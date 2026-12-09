@@ -6,7 +6,7 @@ This document says what the first version of Kntnt AI Visibility is to do, for w
 
 ## Purpose and background
 
-Kntnt AI Visibility regularly puts questions to AI assistants and measures how often a company and its website appear in the answers. The purpose is to give a company a recurring measure of its visibility in those answers. The AI assistants are Claude, Gemini and ChatGPT, which the tool reaches through their APIs and calls providers.
+Kntnt AI Visibility regularly puts questions to AI assistants and measures how often a company and its website appear in the answers. The purpose is to give a company a recurring measure of its visibility in those answers. To start with, the AI assistants are Claude, Gemini and ChatGPT, which the tool reaches through their APIs and calls providers. Others can be added.
 
 - **First use:** Kntnt measures for its customers, from 1 January 2027.
 - **In time:** a paid SaaS service for many customers.
@@ -15,7 +15,7 @@ Kntnt AI Visibility regularly puts questions to AI assistants and measures how o
 
 ## How the tool works
 
-At every run the questions go to all three providers. The answers are stored unchanged, and everything that is shown, exported or printed is worked out from them.
+At every run the questions go to every provider that is switched on. The answers are stored unchanged, and everything that is shown, exported or printed is worked out from them.
 
 ## Goals
 
@@ -58,8 +58,8 @@ Kntnt runs the tool for a company that wants to know how often AI assistants men
 | --- | --- |
 | Questions | About 50 questions, phrased as the company's buyers would ask them and asked word for word. They are spread over the company's areas, target groups and places, and some start from a problem the buyer has. No question names the own company or a competitor |
 | Groupings | Area and place. A question can name a town, ask about the whole country or name no place at all |
-| Providers | ChatGPT, Claude and Gemini, with a mid-range model for each provider |
-| Settings | Web search on, the company's country as the location where the provider allows it, and a new conversation for every question. The settings stay fixed during the year |
+| Providers | ChatGPT, Claude and Gemini, each with a model close to the one most of its users meet in the provider's app, and a medium reasoning effort |
+| Settings | Web search on where the provider's terms allow the answers to be stored and analysed, the company's country as the location where the provider allows it, and a new conversation for every question. The settings stay fixed during the year |
 | Volume | Every question is asked twice a week of every provider. That gives 300 answers a week, spread over the days of the week, and about 1,200 in a 28-day window. The margin of error is then two to three percentage points, so a change of one or two points says little |
 | Tracked companies | The own company and about a dozen competitors, each with its name variants, including common misspellings |
 | Metric | The mention rate of the own company, with the mention rates of the competitors on the same answers beside it |
@@ -72,13 +72,15 @@ A measurement can rest on mentions alone, but citations are part of the tool all
 
 ## Providers and API keys
 
-The tool puts the questions to the providers through their APIs, with the user's own keys. A provider is an AI service: Claude from Anthropic, Gemini from Google or ChatGPT from OpenAI.
+The tool puts the questions to the providers through their APIs, with the user's own keys. A provider is an AI service, such as Claude from Anthropic, Gemini from Google or ChatGPT from OpenAI. The first version has these three, and others can be added.
 
 - **Own keys:** the user enters one API key per provider. The cost of the calls falls on the user's own account with the provider.
 - **Safe storage:** the keys are stored encrypted and are never shown in plain text once saved.
 - **Model:** which model is used with each provider should be configurable, and it is stored with every answer.
-- **Web search:** by default the calls should be made with the provider's own web search tool switched on. Without it the models seldom give links, and the citation rate is then almost empty.
+- **Web search:** by default the calls should be made with the provider's own web search tool switched on. Without it the models seldom give links, and the citation rate is then almost empty. It can be switched off for each provider.
+- **The providers' terms:** they differ, they change, and some limit what may be done with the answers. The tool does not judge them; the README warns that whoever runs the tool must check them.
 - **Location:** where the provider allows it, a country can be given as the location for the web search.
+- **Effort:** where a model has a setting for how much it reasons, it is set explicitly, never left to the provider's default, and stored with every answer.
 - **New conversation:** every question is asked in a new conversation, with no earlier messages.
 - **Fixed settings:** model and settings stay fixed for as long as the metrics are to be compared. If a provider stops offering the model, its successor takes over. Every change is saved with its date as a change record, so that it can be stated in reports.
 - **Errors:** a call that fails is retried a limited number of times. Failed calls are logged and are not counted in the metrics.
@@ -94,7 +96,7 @@ The user sets three things: which questions are asked, what counts as a hit and 
 - **Tracked companies:** the own company and any number of competitors. Every company has one or more name variants, such as different spellings, common misspellings and the name written as two words. The name variants should give no false hits: a company whose name is also an everyday word, or is used about a whole trade, is tracked by a longer form of the name only.
 - **Domains:** one or more domains of the own company's. For every domain there is a pattern, a regular expression, that decides which links count as citations. The tool proposes a pattern that covers the domain and all its subdomains, and the administrator can change it.
 - **Schedule:** the user states how many times a week every question is asked of every provider. The calls are spread evenly over the days of the week. It should also be possible to start a run by hand.
-- **Change records:** changes to questions, name variants and schedule are saved with their dates, since they affect comparability over time.
+- **Change records:** changes to the settings that can affect the metrics, such as questions, name variants, schedule and the providers' models and web search, are saved with their dates, since they affect comparability over time.
 
 The answers vary from one time to the next, so every metric rests on many answers. The number of questions and calls drives the cost with the providers directly, and the interface should show how many calls a setting gives per month.
 
@@ -138,7 +140,7 @@ Proposed views:
 | Overview | The mention rate over time, compared with the year before, in total and by provider |
 | Competitors | The share of answers that mention each of the tracked companies |
 | Questions | All questions with their groups, and the metrics by group |
-| Answers | Individual answers in plain text, with the hits marked |
+| Answers | Individual answers in plain text, with the hits marked and the source references as links that can be clicked |
 | Report and export | A print-friendly report for a chosen period, and download of data |
 | Settings | Providers and keys, tracked companies, domains, schedule, destinations and users. For administrators only |
 
@@ -168,4 +170,4 @@ Collection must be running by 31 December 2026, so that measurement can start on
 2. **Measurement:** hits and metrics by company, provider and group, with windows, year-on-year change, margin of error and tests.
 3. **Interface:** sign-in with two roles, overview, competitors, questions, answers and settings. The interface is in British English and Swedish and has print-friendly pages.
 4. **Export and deliveries:** download as CSV and JSON, and deliveries to destinations.
-5. **Hardening:** error handling, documentation and open publication of the code.
+5. **Hardening:** error handling and documentation.

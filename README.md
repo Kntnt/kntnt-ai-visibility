@@ -12,7 +12,7 @@ Kntnt AI Visibility asks a fixed set of questions through the providers' APIs on
 
 ### Key features
 
-- **Three providers, your own keys.** Claude, Gemini and ChatGPT, each through its API with a key of yours, so that the calls are charged to your own accounts. You choose the model for each, and it is stored with every answer.
+- **Claude, Gemini and ChatGPT, your own keys.** Each through its API with a key of yours, so that the calls are charged to your own accounts. You choose the model for each, and whether it searches the web, and both are stored with every answer. Other providers can be added.
 - **Asked the same way every time.** Each question is asked word for word, in a new conversation, with the provider's own web search switched on by default and, where the provider allows it, a country set as the location of the search.
 - **Mentions and citations.** A mention is a tracked company named in an answer. A citation is a link or source in an answer that points to your own website. The two are counted apart and never added together.
 - **Competitors in the same answers.** Your company and any number of competitors are measured in the same answers, so that their metrics compare directly.
@@ -90,16 +90,19 @@ From the hits it works out two metrics, each a share of the answers in a window:
 
 An administrator sets up:
 
-- **Providers:** an API key for each, the model, whether web search is on, and the country for the search where the provider allows it. A saved key is stored encrypted and never shown in plain text again.
+- **Providers:** which providers to ask, and for each an API key, the model, how much it reasons, whether web search is on, and the country for the search where the provider allows it. A saved key is stored encrypted and never shown in plain text again.
 - **Questions:** plain text, asked word for word. A question can be paused and deleted. Reword it, and it becomes a new question; the old answers belong to the old wording.
 - **Groupings and groups:** groupings of your own, such as area and place, each with its groups, such as the places. A question belongs to at most one group in each grouping, and every metric can be broken down by group.
 - **Tracked companies:** your own company and its competitors, each with the name variants that count, such as other spellings or the name written as two words.
 - **Your website:** one or more domains, each with a regular expression that decides which links count as citations. The tool proposes one that covers the domain and all its subdomains.
 - **Schedule:** how many times a week each question is asked of each provider. The calls are spread evenly over the week, and a run can also be started by hand. The interface shows how many calls the schedule gives per month, which is what drives the cost.
 
+> [!WARNING]
+> **Check the providers' terms before you switch a provider on.** Each provider has terms for how its API and its web search may be used, and they differ from one provider to the next and change over time. The tool stores every answer for good and analyses it. Make sure that the current terms of each provider you use, with the settings you choose, allow that.
+
 ### Keeping the metrics comparable
 
-Keep the model and the settings fixed for as long as you want to compare the metrics, since a new model answers differently. Every change to the questions, the name variants, the schedule or a model is saved with its date in a change history, so that a report can state it.
+Keep the model and the settings fixed for as long as you want to compare the metrics, since a new model answers differently. Every change to the settings that can affect the metrics, such as the questions, the name variants, the schedule, a model or its web search, is saved with its date in a change history, so that a report can state it. A provider that replaces its model without saying so is noticed too, since every answer stores the model that gave it.
 
 When the name variants or the pattern for your website change, the hits are worked out again from the stored answers, back to the first. A reworded question cannot be: its old answers were given to other words.
 
@@ -184,13 +187,13 @@ The format itself, its fields and how to check the signature, is described here 
 
 ### Another provider
 
-Each provider sits behind a common interface in the code, so that a fourth can be added without changing the rest. Such a change goes into the core, as described under [Contributing](#contributing).
+Each provider sits behind a common interface in the code, so that another, such as Perplexity, Grok or Qwen, can be added without changing the rest. Such a change goes into the core, as described under [Contributing](#contributing).
 
 ## Development
 
 Kntnt AI Visibility is a [SvelteKit](https://svelte.dev/docs/kit) app in TypeScript, on Node.js, with PostgreSQL as the only other service it needs. The scheduled runs go through a job queue kept in the same database. To work on it you need:
 
-- Node.js 24 or 26, both long-term support releases;
+- Node.js 26, a long-term support release;
 - [pnpm](https://pnpm.io);
 - Docker with Compose, for PostgreSQL.
 

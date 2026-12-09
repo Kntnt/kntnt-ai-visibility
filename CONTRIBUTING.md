@@ -48,7 +48,7 @@ Work by Kntnt's own people is Kntnt's, and needs no line.
 
 - For anything larger than a fix, open an [issue](https://github.com/Kntnt/kntnt-ai-visibility/issues) first, so that the work fits where the tool is going. Search the existing issues before you open one.
 - Use the words as [`GLOSSARY.md`](GLOSSARY.md) defines them, in code, comments and documentation alike.
-- Everything in the repository is written in British English: code, comments, documentation, the changelog and the interface's source texts.
+- What people read is written in British English: the interface's source texts, the README, the documentation, the decision records, the changelog and the glossary. Code, comments and commit messages may use ordinary programming English, and a name that comes from a library keeps its spelling.
 - Nothing particular to one customer goes into the repository. Questions, tracked companies and API keys are settings, and code for one customer belongs in a private repository.
 - A notable change gets a line under *Unreleased* in [`CHANGELOG.md`](CHANGELOG.md).
 

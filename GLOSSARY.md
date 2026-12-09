@@ -6,8 +6,12 @@ Kntnt AI Visibility puts questions to AI services on a schedule and measures how
 
 ### Asking
 
+**Settings**:
+Everything an administrator sets up: the providers with their keys, models, web search and locations, the questions and groupings, the tracked companies with their name variants and domains, the schedule, the destinations and the users.
+_Avoid_: configuration, config, setup
+
 **Provider**:
-An AI service that the tool puts questions to through its API: Claude, Gemini or ChatGPT.
+An AI service that the tool puts questions to through its API, such as Claude, Gemini or ChatGPT.
 _Avoid_: engine, LLM, vendor, platform
 
 **Model**:
@@ -119,7 +123,7 @@ The difference, in percentage points, between a metric value and the value for t
 _Avoid_: growth, trend, comparison, YoY
 
 **Change record**:
-A dated record of a change to the questions, the name variants, the schedule or a model, kept because it affects comparisons over time.
+A dated record of a change to the settings that can affect the metrics, such as a new model, question or name variant.
 _Avoid_: change, audit entry, event
 
 ### Output
