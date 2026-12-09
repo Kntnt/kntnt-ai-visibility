@@ -1,0 +1,227 @@
+# Kntnt AI Visibility
+
+A web app that puts the same questions to Claude, Gemini and ChatGPT, week after week, and measures how often their answers mention your company and your competitors, and how often they cite your website. You run it yourself, with your own API keys. It keeps every answer word for word, so that every metric can be traced to the answers behind it and worked out again.
+
+## Status
+
+**Under construction.** Nothing runs yet. This README describes the first version as it is planned, and follows the code as it is built. The work goes in five stages: collecting answers, measuring them, the interface, export and deliveries, and hardening. Until the interface comes, the questions, the tracked companies and the schedule are read from a file. [`CHANGELOG.md`](CHANGELOG.md) says what each release holds.
+
+## Description
+
+Kntnt AI Visibility asks a fixed set of questions through the providers' APIs on a schedule, stores each answer as it came, and finds in the answers the mentions of the companies you track and the citations of your own website. It reports the share of answers that hold such a hit over a moving window, compared with the same window a year earlier.
+
+### Key features
+
+- **Three providers, your own keys.** Claude, Gemini and ChatGPT, each through its API with a key of yours, so that the calls are charged to your own accounts. You choose the model for each, and it is stored with every answer.
+- **Asked the same way every time.** Each question is asked word for word, in a new conversation, with the provider's own web search switched on by default and, where the provider allows it, a country set as the location of the search.
+- **Mentions and citations.** A mention is a tracked company named in an answer. A citation is a link or source in an answer that points to your own website. The two are counted apart and never added together.
+- **Competitors in the same answers.** Your company and any number of competitors are measured in the same answers, so that their metrics compare directly.
+- **Metrics you can judge.** Every value comes with the number of answers behind it and a 95% confidence interval, so that a change resting on few answers looks as uncertain as it is.
+- **Over time, and against last year.** A value covers 28 days by default, with one value per day, and is compared, in percentage points, with the value for the window that ended 365 days earlier. Every metric can be broken down by provider, by company and by group of questions.
+- **Answers kept as they came.** Answers never change. Hits and metrics are worked out from them, and are worked out again when you add a name variant or change what counts as your website.
+- **A customer can watch.** Administrators set everything up. Observers see all results, read the answers, download and print, but change nothing and never see the keys.
+- **Your data, out when you want it.** Raw and processed data download as CSV and JSON, can be delivered automatically to stores of your own, and can be taken out in full.
+- **A report on paper.** The report page prints cleanly from the browser, which can also save it as a PDF.
+- **In English and Swedish.** The interface is in British English with a Swedish translation, and can be translated into other languages.
+
+### The problem
+
+When someone asks an AI assistant which supplier to choose, or how to solve a problem your company solves, the answer may name you, a competitor or nobody. You do not see it happen. Web analytics records a visit only when the person follows a link, and the answer differs from one time to the next, so asking the question yourself now and then says little. A company that wants to know whether AI assistants bring it up needs the same questions, asked the same way, many times, over a long period.
+
+### How this tool helps
+
+The tool turns the answers into a share that can be followed over time. It asks every question of every provider as many times a week as the schedule says, spread over the days of the week, and counts an answer as a hit for a company if the company is named in it. Over a window of 28 days the share of answers with a hit becomes a metric that moves when the visibility does, not when one answer happens to differ. Because the answers are stored as they came, the metrics can be checked against them, worked out again when the rules for a hit change, and handed over in full to whoever takes over the measurement.
+
+### Limitations
+
+- **What the APIs answer, not what people see.** The tool asks through the providers' APIs. The ChatGPT, Claude and Gemini apps add instructions, memory and personalisation of their own, so a person in an app may get another answer. The interface and the printed report say so.
+- **Text matching, not understanding.** A mention is a name variant found as a whole word. A name that is also an ordinary word gives false hits, a spelling not on the list is missed, and a mention counts whether the answer praises the company or warns against it. The tone of a mention and its position in the answer are not measured.
+- **A link is not a mention.** A company named only inside a link is not mentioned, and citations are counted for your own website alone, not for your competitors'.
+- **The past cannot be collected.** An answer not asked for today cannot be had later, and a reworded question is a new question, with no history.
+- **The cost is yours.** Every call to a provider is paid for, and the questions, the providers and the schedule decide how many calls there are. The interface shows how many calls a schedule gives per month.
+- **Not a search-engine tracker.** The tool measures neither positions in search engines nor traffic from AI assistants, and it is not a full AI analytics tool.
+- **No PDF file.** The report is printed from the browser, which can save it as a PDF.
+
+## Requirements
+
+- **Docker with Compose,** on the machine that runs the tool, locally or on a server. The tool asks its questions only while it runs, so for the schedule to hold it must run all the time.
+- **An API key for each provider:** Anthropic for Claude, Google for Gemini and OpenAI for ChatGPT, each on an account with billing set up.
+- **On a server, a domain name** that points to it. Caddy, the web server, then gets a certificate for HTTPS by itself.
+- **Somewhere to keep backups,** away from the machine that runs the tool.
+
+## Installation
+
+```bash
+git clone https://github.com/Kntnt/kntnt-ai-visibility.git
+cd kntnt-ai-visibility
+docker compose up -d
+```
+
+This starts the tool, PostgreSQL and Caddy, each in a container of its own. The images are pinned to definite versions, so that every installation runs the same thing, and Caddy is the only container that can be reached from outside. The settings the containers need before the first start are described here when the first stage is done.
+
+### Backups
+
+**Back up the database, and test a restore.** The answers cannot be collected again. If the database is lost, so is every answer the tool has gathered, and with them every year-on-year change.
+
+The tool comes with commands to back up the database and to restore it, described here once they exist. How often to run them, and where to keep the copies, is for whoever runs the tool to decide.
+
+## Usage
+
+### What it measures
+
+At each run the tool puts questions to the providers and stores every answer: its text, its source references, the model and the settings it was asked with, and the provider's raw response. In each answer the tool looks for two kinds of hit:
+
+- **Mention:** a tracked company appears in the text of the answer, in one of its name variants. The match is on whole words, ignores upper and lower case, and treats letters such as å, ä and ö as letters. A name inside a link does not count.
+- **Citation:** a link or source reference in the answer matches the pattern for one of your own domains.
+
+From the hits it works out two metrics, each a share of the answers in a window:
+
+| Metric | The share of answers that |
+| --- | --- |
+| Mention rate | mention the company. It is worked out for every tracked company, on the same answers |
+| Citation rate | cite your own website at least once |
+
+- **Window:** a value covers the days that end on a given day, 28 by default. That gives one value per day, as a moving average.
+- **Year-on-year change:** a value is compared with the value for the window that ended 365 days earlier, and the difference is given in percentage points. A mention rate that goes from 2% to 4% has risen by 2 percentage points.
+- **Basis and margin of error:** every value is shown with the number of answers it rests on and with a 95% confidence interval by Wilson's method, which holds even for few answers and for shares close to zero. There is no minimum number of answers; the interval shows how far to trust the value.
+- **Failed calls:** a call that fails is tried again a few times and then logged. It gives no answer and counts in no metric.
+
+### Setting it up
+
+An administrator sets up:
+
+- **Providers:** an API key for each, the model, whether web search is on, and the country for the search where the provider allows it. A saved key is stored encrypted and never shown in plain text again.
+- **Questions:** plain text, asked word for word. A question can be paused and deleted. Reword it, and it becomes a new question; the old answers belong to the old wording.
+- **Groupings and groups:** groupings of your own, such as area and place, each with its groups, such as the places. A question belongs to at most one group in each grouping, and every metric can be broken down by group.
+- **Tracked companies:** your own company and its competitors, each with the name variants that count, such as other spellings or the name written as two words.
+- **Your website:** one or more domains, each with a regular expression that decides which links count as citations. The tool proposes one that covers the domain and all its subdomains.
+- **Schedule:** how many times a week each question is asked of each provider. The calls are spread evenly over the week, and a run can also be started by hand. The interface shows how many calls the schedule gives per month, which is what drives the cost.
+
+### Keeping the metrics comparable
+
+Keep the model and the settings fixed for as long as you want to compare the metrics, since a new model answers differently. Every change to the questions, the name variants, the schedule or a model is saved with its date in a change history, so that a report can state it.
+
+When the name variants or the pattern for your website change, the hits are worked out again from the stored answers, back to the first. A reworded question cannot be: its old answers were given to other words.
+
+### Roles
+
+- **Administrator:** does everything: the providers and their keys, the questions, the tracked companies, the schedule, the destinations and the users.
+- **Observer:** sees all results, filters them, reads the answers, downloads exports and prints the report. An observer changes nothing, and sees neither the settings, the API keys nor the destinations' secrets.
+
+### Views
+
+| View | Shows |
+| --- | --- |
+| Overview | The mention rate over time, compared with the year before, in total and by provider |
+| Competitors | The share of answers that mention each of the tracked companies |
+| Questions | All questions with their groups, and the metrics by group |
+| Answers | Each answer in plain text, with the hits marked |
+| Report and export | A report for a chosen period, ready to print, and downloads of the data |
+| Settings | Providers and keys, tracked companies, your website, the schedule, destinations and users. For administrators only |
+
+The views with results can be filtered by period, provider, group and company.
+
+### Export
+
+- **Raw data:** every answer with its question, provider, model, time, text and source references.
+- **Processed data:** the hits in each answer, and daily metric values by company, provider and group.
+- **As files:** CSV and JSON, from the report and export view.
+- **To destinations:** new answers and hits are delivered automatically to stores of your own, as described under [Extending](#extending).
+- **In full:** all the data collected can be taken out, so that someone else can take over the measurement.
+
+### Printing a report
+
+Choose a period on the report page and print it from the browser, which can also save it as a PDF. The report holds the mention rate in total, by provider and by group, how it has developed over time, and the comparison with the competitors. It prints on white, with colour only as an accent, and without navigation or buttons.
+
+## Frequently asked questions (FAQ)
+
+#### Why do the answers differ from what I get in ChatGPT?
+
+The tool asks through the API, and the app adds instructions, memory and personalisation of its own, so the two do not always give the same answer or name the same companies. The tool measures what the API answers, asked the same way every time, which is what makes the metrics comparable over time.
+
+#### Why is the margin of error so wide?
+
+Few answers lie behind the value. A mention rate of 25% from 20 answers could as well be anything from 11% to 47%; from 200 answers, it lies between about 20% and 31%. More questions in a group, or more calls a week, narrow the interval, at a higher cost.
+
+#### Does a link to my website count as a mention?
+
+No. A link to your website is a citation and is counted as such, in the citation rate. A mention is your company's name in the text of the answer, and a name that appears only inside a link does not count.
+
+#### What happens to old metrics when I add a name variant?
+
+They change. Hits are worked out from the stored answers, so a new name variant is looked for in every answer the tool has gathered, back to the first, and the change is saved in the change history.
+
+#### Why not let a language model find the mentions?
+
+Text matching is repeatable and cheap: the same answer always gives the same hits, and checking an answer costs nothing. The price is that it judges no tone and understands no paraphrase, as [Limitations](#limitations) says.
+
+#### Can a customer follow the results without being able to change anything?
+
+Yes. Give them the observer role. They see every result and every answer, download exports and print reports, but change nothing and see neither the settings nor the keys.
+
+#### Where is my data, and can I take it with me?
+
+In your own PostgreSQL database, in the Compose project that runs the tool. Destinations you connect get copies. Everything the tool has collected can be exported in full.
+
+## Extending
+
+### Destinations and receivers
+
+The tool's own database, PostgreSQL, holds everything and is written to first. A destination is a store outside the tool that gets a copy of the data, such as a data warehouse. It complements the database and never replaces it, since the tool reads the answers from there.
+
+The tool has one mechanism for destinations: signed deliveries over HTTP to an address you give, that is, a webhook. A receiver is a stand-alone program that takes the deliveries and writes them to a particular store, such as BigQuery. The project supplies no receivers and is tied to no store. Anyone can write one, in any language, as a project of their own.
+
+What a receiver can count on:
+
+- **Content:** new answers and their hits, together with the questions, the groups and the tracked companies, so that the receiver can work out metrics by group.
+- **Signed:** each delivery is signed with the destination's own secret, so that the receiver can tell that it comes from the tool.
+- **At least once:** every record has a stable id and is delivered at least once, so the receiver discards duplicates.
+- **Independent:** zero, one or several destinations can be connected, each with its own progress and its own retries. A destination that is down holds up neither the collection nor the other destinations.
+- **The whole history:** a new destination, or one that is reset, can be given everything from the start.
+- **Versioned:** the format has a version number, since the receivers depend on it.
+
+The format itself, its fields and how to check the signature, is described here when deliveries are built, in the fourth stage.
+
+### Another provider
+
+Each provider sits behind a common interface in the code, so that a fourth can be added without changing the rest. Such a change goes into the core, as described under [Contributing](#contributing).
+
+## Development
+
+Kntnt AI Visibility is a [SvelteKit](https://svelte.dev/docs/kit) app in TypeScript, on Node.js, with PostgreSQL as the only other service it needs. The scheduled runs go through a job queue kept in the same database. To work on it you need:
+
+- Node.js 24 or 26, both long-term support releases;
+- [pnpm](https://pnpm.io);
+- Docker with Compose, for PostgreSQL.
+
+How to build the tool and run its tests is described here once the project is set up, in the first stage. The analysis and the metrics are covered by automated tests, since they are the core of the tool.
+
+### Technical documentation
+
+What the first version is to do, and why, is set out in [the product requirements](docs/product-requirements.md), and how it is built in [the technical design](docs/technical-design.md). The words the project uses, in code and documents alike, are defined in [`GLOSSARY.md`](GLOSSARY.md). The code is written with [Claude Code](https://claude.com/claude-code), and the conventions it follows are in [`AGENTS.md`](AGENTS.md). [Svelte's official plugin for Claude Code](https://svelte.dev/docs/ai/mcp) gives it current documentation and checks of the Svelte code.
+
+## Contributing
+
+Contributions are welcome, and [`CONTRIBUTING.md`](CONTRIBUTING.md) says how. A receiver is a program of its own, and its author's alone. Work that goes into this repository comes in under [the contributor agreement](CONTRIBUTOR-AGREEMENT.md), by which its author keeps the copyright and gives Kntnt Sweden AB a licence to it.
+
+## Acknowledgements
+
+Kntnt AI Visibility is built on SvelteKit, shadcn-svelte, Drizzle ORM, Better Auth, pg-boss and the AI SDK, runs beside PostgreSQL and Caddy, and uses many libraries. [`ACKNOWLEDGEMENTS.md`](ACKNOWLEDGEMENTS.md) names them, with thanks, and says how their licences fit.
+
+## Licence
+
+Copyright (C) 2026 Kntnt Sweden AB
+
+Kntnt AI Visibility is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+
+Kntnt AI Visibility is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+
+[`LICENSE`](LICENSE) holds the licence's text. Its identifier is `AGPL-3.0-or-later`. Whoever runs a changed version of the tool for others over a network must offer them its source, as the licence's section 13 says.
+
+## Name
+
+The licence covers the code, not the name. The name Kntnt AI Visibility is a trademark of Kntnt Sweden AB. Anyone may say truthfully that they use, build on or host Kntnt AI Visibility; other uses of the name take Kntnt's permission, as [`TRADEMARKS.md`](TRADEMARKS.md) says.
+
+## Changelog
+
+All notable changes are recorded in [`CHANGELOG.md`](CHANGELOG.md), which follows [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/). Each release is also on the [GitHub releases page](https://github.com/Kntnt/kntnt-ai-visibility/releases).

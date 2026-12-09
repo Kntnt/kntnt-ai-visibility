@@ -1,0 +1,52 @@
+# Acknowledgements
+
+Kntnt AI Visibility stands on the work of others. This file names what it is built on, with thanks to those who made it, and says under which licence each part comes. While the tool is under construction, it names the planned stack, and it changes as the packages are installed.
+
+## What the tool is made of
+
+Without these there would be no Kntnt AI Visibility.
+
+| Part | What it does in the tool | Licence |
+|---|---|---|
+| [SvelteKit](https://svelte.dev/docs/kit) (`@sveltejs/kit`) and [Svelte](https://svelte.dev) (`svelte`) | The framework for the pages, the forms and the server code | MIT |
+| [shadcn-svelte](https://shadcn-svelte.com), on [Bits UI](https://bits-ui.com) (`bits-ui`) | The components of the interface, copied into the project | MIT |
+| [Tailwind CSS](https://tailwindcss.com) (`tailwindcss`) | The styling of the interface | MIT |
+| [LayerChart](https://layerchart.com) (`layerchart`) | The charts, through shadcn-svelte's chart component | MIT |
+| [Paraglide JS](https://github.com/generaltranslation/paraglide-js) (`@inlang/paraglide-js`) | The translation of the interface | MIT |
+| [Drizzle ORM](https://orm.drizzle.team) (`drizzle-orm`) | Reads and writes the database | Apache-2.0 |
+| [Better Auth](https://better-auth.com) (`better-auth`) | Signs people in, and holds the organisations, their members and their roles | MIT |
+| [pg-boss](https://github.com/timgit/pg-boss) (`pg-boss`) | The job queue for the scheduled runs, kept in PostgreSQL | MIT |
+| [AI SDK](https://ai-sdk.dev) (`ai`) | Puts the questions to Claude, Gemini and ChatGPT, with their web search | Apache-2.0 |
+| [Zod](https://zod.dev) (`zod`) | Checks data where it enters the tool | MIT |
+| [Node.js](https://nodejs.org) | Runs the tool | MIT, with parts under licences of their own |
+
+## What runs beside it
+
+The Compose project runs these as programs of their own. The tool talks to them and holds none of their code.
+
+| Program | What it does for the tool | Licence |
+|---|---|---|
+| [PostgreSQL](https://www.postgresql.org) | Holds all the data, and the job queue | PostgreSQL License |
+| [Caddy](https://caddyserver.com) | Serves the tool, with HTTPS | Apache-2.0 |
+
+The images are built on those of Node.js, PostgreSQL and Caddy, and on the Linux distributions below them, each with the licences of what it holds.
+
+## Tools for development
+
+| Tool | What it does | Licence |
+|---|---|---|
+| [Vitest](https://vitest.dev) | Runs the unit tests | MIT |
+| [Playwright](https://playwright.dev) | Runs the end-to-end tests in real browsers | Apache-2.0 |
+| [ESLint](https://eslint.org) and [Prettier](https://prettier.io) | Check and format the code | MIT |
+| [Svelte CLI](https://github.com/sveltejs/cli) (`sv`) | Sets up the project | MIT |
+
+Each of these stands on many more.
+
+## How the licences fit
+
+Kntnt AI Visibility is released under the AGPL, version 3 or later, and Kntnt Sweden AB stays free to license its own code otherwise. What the tool takes from others must allow both.
+
+- **Built into the tool:** only what is under a permissive licence, or under the MPL or the LGPL as a library used as it is. None binds the tool's code, though most ask for their notice to be kept.
+- **Run beside the tool:** a program of its own keeps its own licence, whichever it is. The tool's licence does not reach it, and its licence does not reach the tool.
+
+[`CONTRIBUTING.md`](CONTRIBUTING.md) says on which terms material of others comes in.
