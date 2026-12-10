@@ -1,0 +1,18 @@
+{
+	"extends": "$app/tsconfig",
+	"compilerOptions": {
+		"strict": true,
+		// The worker runs from the sources through Node's type stripping, which takes only erasable syntax.
+		"erasableSyntaxOnly": true,
+		"types": ["$app/types", "node"]
+	},
+	"include": [
+		"src",
+		"test",
+		"vite.config.ts",
+		"prettier.config.js",
+		"eslint.config.js",
+		"playwright.config.ts",
+		"drizzle.config.ts"
+	]
+}

@@ -1,0 +1,9 @@
+allowBuilds:
+  esbuild: true
+  # Optional native add-ons and a notice script that Testcontainers pulls in; not needed.
+  cpu-features: false
+  protobufjs: false
+  ssh2: false
+engineStrict: true
+# Pin every package that `pnpm add` adds to its exact version.
+savePrefix: ''

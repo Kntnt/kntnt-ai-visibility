@@ -13,3 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The instructions for AI coding agents, `AGENTS.md`.
 - The product requirements, `docs/product-requirements.md`, and the technical design, `docs/technical-design.md`, which say what the first version is to do and how it is built.
 - The decision records, `docs/adr/`, starting with why the background jobs run in a worker of their own.
+- The project, set up with Svelte's command-line tool on SvelteKit 3 and Svelte 5 in TypeScript, with the Node adapter, Drizzle on PostgreSQL, Better Auth with its organisation plugin, Paraglide, Tailwind, Vitest, Playwright, ESLint and Prettier.
+- The first migration, which creates Better Auth's tables, with the organisation table named `organisation`.
+- The worker and the first command, `status`, which run with Node straight from the TypeScript sources and reach the database.
+- Tests against a PostgreSQL of their own in Docker, and GitHub Actions to lint, type-check and test every push to main and every pull request.
