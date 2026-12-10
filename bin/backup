@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Backs up the database: writes a dump of the whole database, in pg_dump's
+# custom format, to standard output, for any backup tool to keep, such as
+#
+#   bin/backup > backup.dump
+#
+# and bin/restore restores it. Messages go to standard error. The dump is made
+# in the database's container, while the tool runs, so the host needs nothing
+# but Docker.
+
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [[ -t 1 ]]; then
+	echo 'Send the dump to a file or a backup tool, such as: bin/backup > backup.dump' >&2
+	exit 2
+fi
+
+# Standard input stays out of it, so that Docker cannot read what is meant for someone else.
+exec docker compose exec -T postgres pg_dump --username postgres --format custom postgres </dev/null

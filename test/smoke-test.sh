@@ -2,7 +2,9 @@
 # The smoke test of the Compose stack, which GitHub Actions runs: it builds the
 # image, starts the stack as `docker compose up` does, waits for the
 # migrations and for /health, and imports the example settings file in the
-# worker's container. It sets no API key, so no provider is asked.
+# worker's container. Then it backs the database up with bin/backup, restores
+# the dump with bin/restore into a fresh database, and checks that it holds the
+# same data. It sets no API key, so no provider is asked.
 #
 # Run it locally with `test/smoke-test.sh`. The stack gets a Compose project of
 # its own, published on 127.0.0.1 at the ports in SMOKE_TEST_HTTP_PORT and
@@ -35,6 +37,22 @@ fail() {
 	echo "FAILED: $*" >&2
 	docker compose logs --no-color >&2 || true
 	exit 1
+}
+
+# The database's schema and data, as plain SQL, to compare a restored database
+# with the one backed up. pg-boss's schema, and the data of runs and calls, are
+# left out: the worker changes them by itself, such as when it starts the day's
+# scheduled run, which may become due at any moment.
+data() {
+	docker compose exec -T postgres pg_dump --username postgres --restrict-key smoketest \
+		--exclude-schema pgboss --exclude-table-data public.run --exclude-table-data public.call postgres
+}
+
+# Whether app and worker both run.
+app_and_worker_run() {
+	local running
+	running="$(docker compose ps --status running --format '{{.Service}}')"
+	[[ $'\n'$running$'\n' == *$'\napp\n'* && $'\n'$running$'\n' == *$'\nworker\n'* ]]
 }
 
 cleanup() {
@@ -104,5 +122,30 @@ imported="$(cli import /settings/settings.example.toml 2>&1)" || fail "import fa
 	fail "import printed: $imported"
 status="$(cli status example 2>&1)" || fail "status failed: $status"
 [[ $status == 'Organisation: Example Ltd (example)'* ]] || fail "status printed: $status"
+
+step 'bin/backup writes a dump in custom format to standard output, and nothing else'
+bin/backup >"$work/backup.dump" 2>"$work/backup.err" || fail "bin/backup failed: $(<"$work/backup.err")"
+[[ ! -s $work/backup.err ]] || fail "bin/backup printed: $(<"$work/backup.err")"
+[[ $(head -c 5 "$work/backup.dump") == PGDMP ]] || fail 'bin/backup wrote no dump in custom format'
+backed_up="$(data)" || fail 'the data could not be read'
+
+step 'bin/restore fails on what is not a dump, and leaves the database as it was'
+if restored="$(echo 'not a dump' | bin/restore 2>&1)"; then
+	fail "bin/restore succeeded with what is not a dump: $restored"
+fi
+[[ $restored == *'The restore failed'* ]] || fail "bin/restore printed: $restored"
+[[ $(data) == "$backed_up" ]] || fail 'the failed restore changed the database'
+app_and_worker_run || fail 'app and worker do not run after the failed restore'
+
+step 'bin/restore restores the dump into a fresh database'
+docker compose down --volumes >/dev/null 2>&1 || fail 'the stack did not come down'
+docker compose up --detach --wait --wait-timeout 300 || fail 'the stack did not start again'
+if status="$(cli status example 2>&1)"; then fail "the fresh database holds the example already: $status"; fi
+restored="$(bin/restore <"$work/backup.dump" 2>&1)" || fail "bin/restore failed: $restored"
+app_and_worker_run || fail 'app and worker do not run after the restore'
+restored_data="$(data)" || fail 'the restored data could not be read'
+diff <(echo "$backed_up") <(echo "$restored_data") >&2 || fail 'the restored database does not hold the data backed up'
+status="$(cli status example 2>&1)" || fail "status failed after the restore: $status"
+[[ $status == 'Organisation: Example Ltd (example)'* ]] || fail "status printed after the restore: $status"
 
 echo 'The smoke test passed.'
