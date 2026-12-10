@@ -73,7 +73,7 @@ export function adapter(definition: AdapterDefinition, options: AdapterOptions):
 			const { error: message, retryable } = failureFrom(error, definition.worthRetrying);
 			// The error is stored and printed, in one line, so it names no key and no account.
 			const anonymous = redacted(message, apiKey)
-				.replaceAll(uuid, '<id>')
+				.replaceAll(accountId, '<id>')
 				.replaceAll(projectNumber, '$1<id>')
 				.replaceAll(/\s*\n\s*/g, ' ');
 			return { ok: false, failure: { error: anonymous, retryable } };
@@ -175,8 +175,12 @@ function parsed(text: string): unknown {
 	}
 }
 
-/** An id such as an organisation's, which a provider's error may name. */
-const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+/**
+ * An id such as an organisation's, which a provider's error may name: a UUID,
+ * as Anthropic's are, or an id such as `org-…` or `proj_…`, as OpenAI's are.
+ */
+const accountId =
+	/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b(?:org|proj)[-_][A-Za-z0-9]{16,}\b/gi;
 
 /** A project's number, as Google's errors name it, such as `project 123`, `projects/123` or `?project=123`. */
 const projectNumber = /(\bprojects?[ /:=]+)\d+/gi;

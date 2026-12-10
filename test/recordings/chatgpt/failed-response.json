@@ -1,0 +1,154 @@
+{
+	"provider": "chatgpt",
+	"built": "Built by hand from OpenAI's documented response object with the status failed, not recorded: a failure on OpenAI's side cannot be provoked on purpose. The request and the rest of the response are those of the recording answer-with-search. Re-record if a real one turns up.",
+	"question": "What is one of today's main news stories? Answer in one sentence.",
+	"settings": {
+		"provider": "chatgpt",
+		"switchedOn": true,
+		"model": "gpt-6.2-astra",
+		"effort": "medium",
+		"webSearch": true,
+		"location": "GB",
+		"longestAnswer": 16000
+	},
+	"exchanges": [
+		{
+			"request": {
+				"method": "POST",
+				"url": "https://api.openai.com/v1/responses",
+				"body": {
+					"model": "gpt-6.2-astra",
+					"input": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "What is one of today's main news stories? Answer in one sentence."
+								}
+							]
+						}
+					],
+					"max_output_tokens": 16000,
+					"store": false,
+					"include": [
+						"web_search_call.action.sources",
+						"reasoning.encrypted_content"
+					],
+					"reasoning": {
+						"effort": "medium"
+					},
+					"tools": [
+						{
+							"type": "web_search",
+							"user_location": {
+								"type": "approximate",
+								"country": "GB"
+							}
+						}
+					],
+					"tool_choice": "auto"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "resp_000000000000000000000000000000000000000000000000f1",
+					"object": "response",
+					"created_at": 1796913494,
+					"status": "failed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": null,
+					"error": {
+						"code": "server_error",
+						"message": "An error occurred while processing your request. You can retry your request, or contact us through our help center if the error persists."
+					},
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16000,
+					"max_tool_calls": null,
+					"model": "gpt-6.2-astra",
+					"moderation": null,
+					"output": [],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 1
+						}
+					},
+					"tools": [
+						{
+							"type": "web_search",
+							"return_token_budget": "default",
+							"search_content_types": [
+								"text"
+							],
+							"search_context_size": "medium",
+							"user_location": {
+								"type": "approximate",
+								"city": null,
+								"country": "GB",
+								"region": null,
+								"timezone": null
+							}
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 1,
+					"truncation": "disabled",
+					"usage": null,
+					"user": null,
+					"metadata": {}
+				}
+			}
+		}
+	]
+}

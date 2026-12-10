@@ -1,7 +1,7 @@
 import type { FinishReason, SourceReference } from '#lib/server/db/collection.schema.ts';
+import { chatgpt, chatgptKeyVariable } from './providers/chatgpt.ts';
 import { claude, claudeKeyVariable } from './providers/claude.ts';
 import { gemini, geminiKeyVariable } from './providers/gemini.ts';
-import { checkQuestion } from './providers/http.ts';
 import type { ProviderSettings } from './settings/settings.ts';
 
 export type { FinishReason, SourceReference };
@@ -107,23 +107,9 @@ export interface Failure {
 	retryable: boolean;
 }
 
-/** Stands in for a provider whose adapter is not built yet: it takes any settings, and every call fails. */
-function notBuiltYet(name: string): Provider {
-	const outcome: Outcome = {
-		ok: false,
-		failure: { error: `Asking ${name} is not built yet.`, retryable: false }
-	};
-	return {
-		concurrency: 1,
-		checkSettings: () => [],
-		ask: () => Promise.resolve(outcome),
-		check: () => Promise.resolve({ question: checkQuestion, outcome, exchanges: [] })
-	};
-}
-
 /** The providers the tool can ask, by the name the settings file gives them. */
 export const providers: Record<string, Provider> = {
 	claude: claude({ apiKey: process.env[claudeKeyVariable], fetch }),
-	chatgpt: notBuiltYet('ChatGPT'),
+	chatgpt: chatgpt({ apiKey: process.env[chatgptKeyVariable], fetch }),
 	gemini: gemini({ apiKey: process.env[geminiKeyVariable], fetch })
 };

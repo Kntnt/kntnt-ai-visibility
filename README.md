@@ -155,15 +155,27 @@ The worker starts each organisation's scheduled run once a day, when the time of
 Each provider is asked through its API, with its own web search, and the settings decide the model, the effort, whether web search is on, the location and the longest answer.
 
 - **Claude** is asked through Anthropic's API, with the API key in the environment variable `AI_VISIBILITY_CLAUDE_API_KEY`. The web search acts from the location's country where one is set. The effort is one of `low`, `medium`, `high`, `xhigh` and `max`, as far as the model takes it, and the longest answer is at most 128,000 tokens; the import refuses other settings. A turn that Claude pauses in the middle of searching is continued, up to five times, and one still paused after that is stored with the reason `other`. Its source references are the sources its answer cites, in the order it first cites them, each once; the search results it read but did not cite are in the raw responses.
+- **ChatGPT** is asked through OpenAI's Responses API, with the API key in the environment variable `AI_VISIBILITY_CHATGPT_API_KEY`. The web search acts from the location's country where one is set. The effort is one of `none`, `minimal`, `low`, `medium`, `high`, `xhigh` and `max`, as far as the model takes it. ChatGPT does not search with `minimal`, so that effort needs web search off. The longest answer is at least 16 tokens. The import refuses other settings. OpenAI is told to keep no copy of the responses. The reason an answer ended is OpenAI's own for an answer cut short, such as `max_output_tokens`, and otherwise the response's status, `completed`. Its source references are the sources its answer cites, in the order it first cites them, each once, with their addresses as ChatGPT gives them. The pages it searched but did not cite are in the raw responses.
 - **Gemini** is asked through Google's Gemini API, with the API key in the environment variable `AI_VISIBILITY_GEMINI_API_KEY`. Its web search is Google Search. It takes no location, since its web search is told no country, so the import refuses one. The effort is Gemini's thinking level, one of `minimal`, `low`, `medium`, `high` and `xhigh`, as far as the model takes it; the import refuses others. The model that answered is the one the response names, which may be newer than the model asked for. An answer that Gemini gives in several requests, each continuing the one before, keeps every raw response. Its source references are the sources its answer cites, in the order it first cites them, each once. Each is a redirect of Google's own, with the site's domain as its title; for now the redirect is stored as it is, not followed. The sources it found but did not cite are in the raw responses. A failure because the prepaid credits have run out is not retried.
 
-The tool reads each key from its own variable, never from the providers' usual ones, such as `ANTHROPIC_API_KEY`.
+The tool reads each key from its own variable, never from the providers' usual ones, such as `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`.
 
 ### Checking the providers
 
 `check <slug>` makes one short call to each provider switched on, with the organisation's settings for it, to test the key, the model and the web search before a measurement starts. It asks for one of the day's news stories, so that a provider with web search searches, and prints for each provider the model that answered, whether it searched, its source references and the reason it ended, or why the call failed and whether a later attempt may succeed. It stores nothing, and fails if any call failed. Each call is paid for like any other.
 
 `check <slug> --save <folder>` also writes each call's HTTP requests and responses to a file of its own, `<folder>/<provider>.json`, for recording test data. The requests are saved with no headers, the responses with only the headers that say nothing about the account, and the key is left out wherever it turns up.
+
+### Health
+
+`/health` tells a monitor outside the server whether the collection is running, so that it can raise an alarm when it is not. Anyone can reach it, so its answer names no organisation. The app's log, on standard output, says which one.
+
+It answers 200, with `The collection is running.`, when every organisation passes two checks:
+
+- **The day's run:** the day's scheduled run has been made, or its time of day has not yet come. The worker looks for runs every five minutes, so it gets ten minutes to make a run that has become due. A run that an import makes due at once, for a new organisation or an earlier time of day, gets ten minutes from the import.
+- **Failed calls:** under 10% of the calls in its latest scheduled run failed. A call waiting for a retry has not failed. `AI_VISIBILITY_HEALTH_THRESHOLD` in the environment sets another share, in per cent, such as `5`.
+
+Otherwise it answers 503, with a line for each reason, such as `The day’s scheduled run is missing for 1 organisation.` It also answers 503 when the database cannot be reached, and when `AI_VISIBILITY_HEALTH_THRESHOLD` is not a number of per cent over 0 and at most 100.
 
 ### Keeping the metrics comparable
 
@@ -274,15 +286,13 @@ pnpm cli status <slug>       # show the latest runs, the failed calls and the mo
 pnpm cli check <slug>        # make one short call to each provider switched on
 ```
 
-Claude and Gemini are asked through their adapters. Until the adapter of ChatGPT is built, every call to it fails with the error that asking it is not built yet.
-
 The tests of an adapter play back HTTP responses recorded from the provider, and never call it. To record one, put a key in `.env`, import a settings file with the provider settings you need, run `pnpm cli check <slug> --save <folder>`, and copy `<folder>/<provider>.json` to `test/recordings/<provider>/<name>.json`. Check the file before you commit it: it must hold no key and nothing about the account. A response that cannot be provoked on purpose, such as a rate limit, is built by hand from the provider's documented format, and says so in its `built` field.
 
 `pnpm lint`, `pnpm check` and `pnpm test` lint, type-check and test the code, and GitHub Actions runs them for every pull request. The tests start a PostgreSQL of their own in Docker, and each test gets a fresh, migrated database. `pnpm test:e2e` runs the end-to-end tests in a browser. The analysis and the metrics are covered by automated tests, since they are the core of the tool.
 
 ### Layout
 
-- `src/routes/` holds the app's pages.
+- `src/routes/` holds the app's pages, and `health/` its `/health`, which `src/lib/server/health.ts` answers.
 - `src/lib/server/` holds the server code that the app and the worker share, such as the database schema in `db/`. It is imported as `#lib/server/…` with file extensions, and reads its configuration from `process.env`.
 - `src/worker/main.ts` is the worker, which runs the background jobs apart from the app. `jobs.ts` starts the jobs on the job queue, which `queue.ts` starts: [pg-boss](https://github.com/timgit/pg-boss), kept in the same database.
 - `src/worker/cli.ts` runs the commands, each in a file of its own in `src/worker/commands/`.
