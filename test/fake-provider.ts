@@ -9,8 +9,11 @@ import type {
 } from '../src/worker/providers.ts';
 import type { ProviderSettings } from '../src/worker/settings/settings.ts';
 
-/** What a fake provider is to give for one call: an answer, with the fields a test cares about, or a failure. */
-export type Scripted = { answer: Partial<Answer> } | { failure: Failure };
+/**
+ * What a fake provider is to give for one call: an answer, with the fields a
+ * test cares about, a failure, or nothing until released.
+ */
+export type Scripted = { answer: Partial<Answer> } | { failure: Failure } | { stuck: true };
 
 /** An answer with these fields; the fake fills in the rest. */
 export const answer = (fields: Partial<Answer> = {}): Scripted => ({ answer: fields });
@@ -19,6 +22,13 @@ export const answer = (fields: Partial<Answer> = {}): Scripted => ({ answer: fie
 export const failure = (error: string, { retryable = false } = {}): Scripted => ({
 	failure: { error, retryable }
 });
+
+/**
+ * A call that never ends by itself, not even when it is aborted, as one that a
+ * worker which crashed was making: nothing comes of it until `release()`, and
+ * then a plain answer.
+ */
+export const stuck = (): Scripted => ({ stuck: true });
 
 export interface FakeProviderOptions {
 	concurrency?: number;
@@ -44,6 +54,7 @@ export class FakeProvider implements Provider {
 	#callTime: number;
 	#scripts = new Map<string, Scripted[]>();
 	#atOnce = 0;
+	#released = Promise.withResolvers<void>();
 
 	constructor({
 		concurrency = 4,
@@ -58,6 +69,11 @@ export class FakeProvider implements Provider {
 	/** Makes the calls of the question give these, one per call, in order. Calls beyond them get a plain answer. */
 	gives(question: string, ...outcomes: Scripted[]): void {
 		this.#scripts.set(question, [...(this.#scripts.get(question) ?? []), ...outcomes]);
+	}
+
+	/** Lets the calls that are stuck end, each with a plain answer. */
+	release(): void {
+		this.#released.resolve();
 	}
 
 	checkSettings(settings: ProviderSettings): string[] {
@@ -75,7 +91,9 @@ export class FakeProvider implements Provider {
 			if (this.#callTime > 0) await setTimeout(this.#callTime, undefined, { signal });
 			const scripted = this.#scripts.get(question)?.shift() ?? answer();
 			if ('failure' in scripted) return { ok: false, failure: scripted.failure };
-			return { ok: true, answer: { ...plainAnswer(question, settings), ...scripted.answer } };
+			if ('stuck' in scripted) await this.#released.promise;
+			const fields = 'answer' in scripted ? scripted.answer : {};
+			return { ok: true, answer: { ...plainAnswer(question, settings), ...fields } };
 		} finally {
 			this.#atOnce--;
 		}

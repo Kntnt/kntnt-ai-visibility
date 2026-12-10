@@ -1,8 +1,9 @@
+import { setTimeout } from 'node:timers/promises';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as tables from '#lib/server/db/schema.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
-import { answer, failure, FakeProvider } from '#test/fake-provider.ts';
+import { answer, failure, FakeProvider, stuck } from '#test/fake-provider.ts';
 import { run } from './commands/run.ts';
 
 const start = Date.parse('2027-01-05T09:30:00Z');
@@ -24,6 +25,12 @@ describe('a call', () => {
 	async function workAt(after: number) {
 		await collection.clock.setTime(start + after);
 		await collection.work();
+	}
+
+	/** Moves the clock to this long after the run started, and lets the worker plan, as it does every minute. */
+	async function planAt(after: number) {
+		await collection.clock.setTime(start + after);
+		await collection.plan();
 	}
 
 	describe('that fails with an error worth retrying', () => {
@@ -117,7 +124,7 @@ describe('a call', () => {
 		expect(await storedAnswers()).toEqual([]);
 	});
 
-	it('cut short by the worker stopping is made again when the worker is back, with no error', async () => {
+	it('cut short by the worker stopping fails the attempt, and is tried again after a pause', async () => {
 		await collection.stop();
 		const claude = new FakeProvider({ callTime: 1500 });
 		collection = await startCollection({ now: '2027-01-05T09:30:00Z', providers: { claude } });
@@ -130,13 +137,112 @@ describe('a call', () => {
 		await working.catch(() => {});
 		await collection.work();
 
+		expect(attemptsMade()).toBe(1);
+		expect(await storedCall()).toMatchObject({
+			status: 'waiting',
+			attempts: 1,
+			lastError: 'The attempt was cut short, as when the worker stops.'
+		});
+
+		await workAt(minutes(8));
 		expect(attemptsMade()).toBe(2);
-		expect(await storedCall()).toMatchObject({ status: 'done', attempts: 2, lastError: null });
+		expect(await storedCall()).toMatchObject({ status: 'done', attempts: 2 });
 		expect(await storedAnswers()).toEqual(['An answer to "Which firm is best?".']);
 		expect(collection.logged).toEqual([]);
 
 		await workAt(minutes(24 * 60));
 		expect(attemptsMade()).toBe(2);
+	});
+
+	describe('whose attempt cannot be recorded, as when the database refuses the answer', () => {
+		// PostgreSQL stores no text with a null character in it.
+		const unstorable = () => answer({ text: 'Example\u0000 Ltd.' });
+
+		it('fails the attempt, and is tried again after a pause, never at once', async () => {
+			collection.providers.claude.gives('Which firm is best?', unstorable());
+
+			await collection.command(run, 'example');
+			await collection.work();
+
+			expect(attemptsMade()).toBe(1);
+			const { status, attempts, lastError } = await storedCall();
+			expect({ status, attempts }).toEqual({ status: 'waiting', attempts: 1 });
+			expect(lastError).toBe(
+				'The attempt could not be recorded: invalid byte sequence for encoding "UTF8": 0x00'
+			);
+			expect(await storedAnswers()).toEqual([]);
+
+			await workAt(minutes(8));
+			expect(attemptsMade()).toBe(2);
+			expect(await storedCall()).toMatchObject({ status: 'done', attempts: 2 });
+			expect(await storedRun()).toBe('complete');
+		});
+
+		it('fails for good after its fifth attempt, and is logged', async () => {
+			collection.providers.claude.gives(
+				'Which firm is best?',
+				...[1, 2, 3, 4, 5].map(() => unstorable())
+			);
+
+			await collection.command(run, 'example');
+			await collection.work();
+			for (const due of [minutes(8), minutes(24), minutes(56), minutes(120)]) await workAt(due);
+
+			expect(attemptsMade()).toBe(5);
+			expect(await storedCall()).toMatchObject({ status: 'failed', attempts: 5 });
+			expect(await storedRun()).toBe('complete');
+			expect(collection.logged).toEqual([
+				expect.stringMatching(
+					/^The call of "Which firm is best\?" to claude for example failed after 5 attempts: The attempt could not be recorded: /
+				)
+			]);
+		});
+	});
+
+	describe('left running by a worker that crashed in the middle of it', () => {
+		beforeEach(async () => {
+			collection.providers.claude.gives('Which firm is best?', stuck());
+			await collection.command(run, 'example');
+			const working = collection.work();
+			await vi.waitFor(() => expect(attemptsMade()).toBe(1));
+			// The call never ends, and nothing is recorded, as if the worker had crashed.
+			await collection.restartWorker();
+			await working.catch(() => {});
+		});
+		afterEach(() => collection.providers.claude.release());
+
+		it('fails the attempt once its time is well past, and is tried again after a pause', async () => {
+			await planAt(minutes(14));
+			await workAt(minutes(14));
+			expect(attemptsMade()).toBe(1);
+			expect(await storedCall()).toMatchObject({ status: 'running', attempts: 1 });
+
+			await planAt(minutes(15));
+			expect(await storedCall()).toMatchObject({
+				status: 'waiting',
+				attempts: 1,
+				lastError: 'The attempt was cut short, as when the worker stops.'
+			});
+
+			await workAt(minutes(15 + 8) - 1000);
+			expect(attemptsMade()).toBe(1);
+
+			await workAt(minutes(15 + 8));
+			expect(attemptsMade()).toBe(2);
+			expect(await storedCall()).toMatchObject({ status: 'done', attempts: 2 });
+			expect(await storedRun()).toBe('complete');
+		});
+
+		it('stores nothing that the cut-short attempt gives after all', async () => {
+			await planAt(minutes(15));
+			await workAt(minutes(15 + 8));
+
+			collection.providers.claude.release();
+			await setTimeout(300);
+
+			expect(await storedAnswers()).toEqual(['An answer to "Which firm is best?".']);
+			expect(await storedCall()).toMatchObject({ status: 'done', attempts: 2 });
+		});
 	});
 
 	it('that gives an answer with no text fails the attempt, and is tried again', async () => {

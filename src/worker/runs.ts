@@ -122,7 +122,7 @@ async function startRun(
 			for (const p of providers) {
 				const jobs = made
 					.filter((c) => c.provider === p.name)
-					.map((c) => ({ data: { callId: c.id } satisfies CallJob, startAfter: now }));
+					.map((c) => ({ data: { callId: c.id, attempt: 1 } satisfies CallJob, startAfter: now }));
 				await boss.insert(callQueue(p.name), jobs, { db: fromDrizzle(tx, sql) });
 			}
 		}
