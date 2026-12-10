@@ -17,3 +17,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The first migration, which creates Better Auth's tables, with the organisation table named `organisation`.
 - The worker and the first command, `status`, which run with Node straight from the TypeScript sources and reach the database.
 - Tests against a PostgreSQL of their own in Docker, and GitHub Actions to lint, type-check and test every push to main and every pull request.
+- shadcn-svelte, set up on Tailwind with its neutral theme, and its button on the start page.

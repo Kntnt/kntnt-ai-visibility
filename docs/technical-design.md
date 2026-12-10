@@ -157,7 +157,7 @@ Checked on 9 December 2026:
 - **Drizzle has not reached 1.0.** Version 1.0 is still a [release candidate](https://releasebot.io/updates/drizzle). Start on the stable 0.x line and pin the version.
 - **AI SDK moves fast.** Version 7 came on 25 June 2026. Pin the version and put the calls behind an interface of the project's own for each provider.
 - **SvelteKit 3 has new imports.** `$lib` has become Node's own `#lib`, and imports need file extensions. Code that the worker shares with the app reads its configuration from `process.env`, not from `$app/env/private`, which exists only inside SvelteKit.
-- **shadcn-svelte may lag behind.** Its documentation still shows `$lib`. If it does not install cleanly on SvelteKit 3 in the first stage, it waits until the interface is built.
+- **shadcn-svelte shows `$lib`.** Its documentation still does, but it installs cleanly on SvelteKit 3 with `#lib`: the aliases in `components.json` point there, so `shadcn-svelte add` writes `#lib` imports. It writes the packages it adds as ranges, which must then be pinned, and the components it adds must be formatted with Prettier. ESLint's rule against links without `resolve()` is off for them.
 - **Gemini's model and Claude's pauses.** The AI SDK reports the model asked for, not the one Gemini used; that is in the raw response's `modelVersion`. It reports a turn that Claude paused as finished; the raw finish reason, `pause_turn`, tells them apart.
 - **Bun is not the runtime.** [Bun's own guide](https://bun.sh/guides/ecosystem/sveltekit) points to the adapter svelte-adapter-bun, which is not one of SvelteKit's official ones. The code should be kept free of Bun-specific APIs, so that the switch can be made later.
 
