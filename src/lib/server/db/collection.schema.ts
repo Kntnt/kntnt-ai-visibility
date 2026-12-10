@@ -83,9 +83,10 @@ export interface SourceReference {
 	url: string;
 	/**
 	 * Set for a link that is the provider's own redirect, which may stop working:
-	 * where it led when the call was made, or null if it could not be followed.
+	 * whether it could be followed when the call was made, and if so, the
+	 * address it led to.
 	 */
-	redirect?: { finalUrl: string | null };
+	redirect?: { followed: true; finalUrl: string } | { followed: false };
 }
 
 /**

@@ -132,13 +132,17 @@ function failureFrom(error: unknown, worthRetrying: AdapterDefinition['worthRetr
 	return { error: error instanceof Error ? error.message : String(error), retryable: true };
 }
 
-/** The response headers an exchange keeps. The others can tell who the account is, such as its organisation's id. */
-const keptHeaders = ['content-type', 'retry-after'];
+/**
+ * The response headers an exchange keeps, `location` for where a redirect
+ * leads. The others can tell who the account is, such as its organisation's id.
+ */
+const keptHeaders = ['content-type', 'retry-after', 'location'];
 
 /**
  * A fetch that keeps every request and its response as an exchange: the
  * request with no headers, since they hold the key, the response with only
  * the headers in `keptHeaders`, and the key left out wherever it turns up.
+ * A redirect is kept without its body, which says no more than its location.
  */
 function recording(fetch: Fetch, into: Exchange[], apiKey: string | undefined): Fetch {
 	return async (input, init) => {
@@ -148,13 +152,18 @@ function recording(fetch: Fetch, into: Exchange[], apiKey: string | undefined): 
 			const value = response.headers.get(name);
 			if (value !== null) headers[name] = value;
 		}
+		const isRedirect = response.status >= 300 && response.status < 400;
 		const exchange: Exchange = {
 			request: {
 				method: init?.method ?? 'GET',
 				url: urlOf(input),
 				body: parsed(typeof init?.body === 'string' ? init.body : '')
 			},
-			response: { status: response.status, headers, body: parsed(await response.clone().text()) }
+			response: {
+				status: response.status,
+				headers,
+				body: isRedirect ? '' : parsed(await response.clone().text())
+			}
 		};
 		into.push(JSON.parse(redacted(JSON.stringify(exchange), apiKey)) as Exchange);
 		return response;
