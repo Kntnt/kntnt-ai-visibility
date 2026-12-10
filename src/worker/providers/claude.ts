@@ -11,11 +11,11 @@ import type { ProviderSettings } from '../settings/settings.ts';
 import { locationProblem } from './countries.ts';
 import {
 	adapter,
-	citedSources,
+	sourceReferencesIn,
 	normalisedFinishReason,
 	UnfinishedAnswer,
 	type AdapterOptions,
-	type Call
+	type Attempt
 } from './http.ts';
 
 /** The environment variable that holds the API key for Claude. */
@@ -69,7 +69,7 @@ function checkSettings({ model, effort, location, longestAnswer }: ProviderSetti
 	return problems;
 }
 
-async function ask({ question, settings, apiKey, fetch, signal }: Call): Promise<Answer> {
+async function ask({ question, settings, apiKey, fetch, signal }: Attempt): Promise<Answer> {
 	// The key and the address are always given, so that the AI SDK never
 	// falls back on the environment variables of Anthropic's own tools.
 	const anthropic = createAnthropic({ apiKey, baseURL: 'https://api.anthropic.com/v1', fetch });
@@ -125,7 +125,7 @@ async function ask({ question, settings, apiKey, fetch, signal }: Call): Promise
 	}
 	return {
 		text: responses.map((r) => r.text).join(''),
-		sourceReferences: citedSources(responses.flatMap((r) => r.content)),
+		sourceReferences: sourceReferencesIn(responses.flatMap((r) => r.content)),
 		modelAskedFor: settings.model,
 		modelThatAnswered: response.finalStep.response.modelId,
 		finishReason: normalisedFinishReason(response.finishReason),

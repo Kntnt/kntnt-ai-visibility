@@ -25,13 +25,13 @@ export interface AdapterOptions {
 	fetch: Fetch;
 }
 
-/** One call, as an adapter makes it. */
-export interface Call {
+/** One attempt of a call, as an adapter makes it. */
+export interface Attempt {
 	question: string;
 	settings: ProviderSettings;
 	apiKey: string;
 	fetch: Fetch;
-	/** Aborts the call, such as when it has taken too long or the worker stops. */
+	/** Aborts the attempt, such as when it has taken too long or the worker stops. */
 	signal: AbortSignal;
 }
 
@@ -42,7 +42,7 @@ export interface AdapterDefinition {
 	concurrency: number;
 	checkSettings(settings: ProviderSettings): string[];
 	/** Asks the provider through the AI SDK, and gives the answer. Throws what the AI SDK throws. */
-	ask(call: Call): Promise<Answer>;
+	ask(attempt: Attempt): Promise<Answer>;
 	/**
 	 * Whether an error from the provider's API is worth retrying, where the
 	 * provider's own error says more than its status code; undefined where it
@@ -95,20 +95,21 @@ export function adapter(definition: AdapterDefinition, options: AdapterOptions):
 }
 
 /**
- * The sources an answer's text cites, in the order it first cites them, each
- * once, from the citations the AI SDK gives with the text. The search results
- * the model read but did not cite are left out; they are in the raw responses.
+ * The answer's source references: the links its text names as its sources,
+ * in the order it first names them, each once, as the AI SDK gives them with
+ * the text. The search results the model read but did not name are left out;
+ * they are in the raw responses.
  */
-export function citedSources(content: ContentPart<ToolSet>[]): SourceReference[] {
-	const sources = new Map<string, SourceReference>();
+export function sourceReferencesIn(content: ContentPart<ToolSet>[]): SourceReference[] {
+	const references = new Map<string, SourceReference>();
 	for (const part of content) {
 		if (part.type !== 'text') continue;
 		for (const { source } of part.citations ?? []) {
-			if (source.sourceType !== 'url' || sources.has(source.url)) continue;
-			sources.set(source.url, { title: source.title ?? null, url: source.url });
+			if (source.sourceType !== 'url' || references.has(source.url)) continue;
+			references.set(source.url, { title: source.title ?? null, url: source.url });
 		}
 	}
-	return [...sources.values()];
+	return [...references.values()];
 }
 
 /**

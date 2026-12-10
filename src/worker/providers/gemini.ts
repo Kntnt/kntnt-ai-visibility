@@ -12,7 +12,7 @@ import {
 	adapter,
 	normalisedFinishReason,
 	type AdapterOptions,
-	type Call,
+	type Attempt,
 	type Fetch
 } from './http.ts';
 
@@ -77,7 +77,7 @@ function checkSettings({ model, effort, location }: ProviderSettings): string[] 
 }
 
 async function ask(
-	{ question, settings, apiKey, fetch, signal }: Call,
+	{ question, settings, apiKey, fetch, signal }: Attempt,
 	redirectTimeLimit: number
 ): Promise<Answer> {
 	// Gemini may answer in several requests, each continuing the one before,
@@ -121,7 +121,7 @@ async function ask(
 		// Google's redirects stop working after a while, and an answer is never
 		// changed once stored, so they are followed now, all at once.
 		sourceReferences: await Promise.all(
-			citedSources(responses).map((reference) =>
+			sourceReferencesIn(responses).map((reference) =>
 				followed(reference, { fetch, signal, timeLimit: redirectTimeLimit })
 			)
 		),
@@ -144,25 +144,25 @@ async function ask(
 }
 
 /**
- * The sources the answers' text cites, in the order it first cites them,
- * each once: the grounding chunks that Google links to parts of the text.
- * Each is Google's own redirect to the source, with the source's domain as
- * its title. The chunks the text does not cite are in the raw responses.
+ * The answer's source references: the grounding chunks that Google links to
+ * parts of the text, in the order the text first names them, each once. Each
+ * is Google's own redirect to the page, with the site's domain as its title.
+ * The chunks the text does not name are in the raw responses.
  */
-function citedSources(bodies: ResponseBody[]): SourceReference[] {
-	const sources = new Map<string, SourceReference>();
+function sourceReferencesIn(bodies: ResponseBody[]): SourceReference[] {
+	const references = new Map<string, SourceReference>();
 	for (const body of bodies) {
 		const grounding = body.candidates?.[0]?.groundingMetadata;
 		const chunks = grounding?.groundingChunks ?? [];
 		for (const support of grounding?.groundingSupports ?? []) {
 			for (const index of support.groundingChunkIndices ?? []) {
 				const web = chunks[index]?.web;
-				if (!web?.uri || sources.has(web.uri)) continue;
-				sources.set(web.uri, { title: web.title ?? null, url: web.uri });
+				if (!web?.uri || references.has(web.uri)) continue;
+				references.set(web.uri, { title: web.title ?? null, url: web.uri });
 			}
 		}
 	}
-	return [...sources.values()];
+	return [...references.values()];
 }
 
 /**

@@ -11,10 +11,10 @@ import type { ProviderSettings } from '../settings/settings.ts';
 import { locationProblem } from './countries.ts';
 import {
 	adapter,
-	citedSources,
+	sourceReferencesIn,
 	normalisedFinishReason,
 	type AdapterOptions,
-	type Call
+	type Attempt
 } from './http.ts';
 
 /** The environment variable that holds the API key for ChatGPT. */
@@ -78,7 +78,7 @@ function checkSettings({
 	return problems;
 }
 
-async function ask({ question, settings, apiKey, fetch, signal }: Call): Promise<Answer> {
+async function ask({ question, settings, apiKey, fetch, signal }: Attempt): Promise<Answer> {
 	// The key and the address are always given, so that the AI SDK never
 	// falls back on the environment variables of OpenAI's own tools.
 	const openai = createOpenAI({ apiKey, baseURL: 'https://api.openai.com/v1', fetch });
@@ -118,7 +118,7 @@ async function ask({ question, settings, apiKey, fetch, signal }: Call): Promise
 	const body = response.finalStep.response.body as ResponseBody;
 	return {
 		text: response.text,
-		sourceReferences: citedSources(response.content),
+		sourceReferences: sourceReferencesIn(response.content),
 		modelAskedFor: settings.model,
 		modelThatAnswered: response.finalStep.response.modelId,
 		finishReason: normalisedFinishReason(response.finishReason),
