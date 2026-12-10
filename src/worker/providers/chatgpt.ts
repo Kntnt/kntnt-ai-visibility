@@ -6,13 +6,14 @@ import {
 } from '@ai-sdk/openai';
 import { APICallError, generateText } from 'ai';
 import type { Answer, Provider } from '../providers.ts';
-import { list } from '#lib/server/words.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
 import { locationProblem } from './countries.ts';
 import {
 	adapter,
-	sourceReferencesIn,
+	effortProblem,
+	jsonIn,
 	normalisedFinishReason,
+	sourceReferencesIn,
 	type AdapterOptions,
 	type Attempt
 } from './http.ts';
@@ -47,22 +48,14 @@ const fewestTokens = 16;
  * known only for the models in the AI SDK's catalogue; another model may
  * take any of ChatGPT's efforts, and `check` tells whether it does.
  */
-function checkSettings({
-	model,
-	effort,
-	webSearch,
-	location,
-	longestAnswer
-}: ProviderSettings): string[] {
+function checkSettings(settings: ProviderSettings): string[] {
+	const { model, effort, webSearch, location, longestAnswer } = settings;
 	const problems: string[] = [];
 	const reasoning = openaiModelCapabilities(model)?.endpoints.responses?.capabilities.reasoning;
-	const known = reasoning?.support ? reasoning.efforts : undefined;
-	if (!efforts.includes(effort)) {
-		problems.push(`ChatGPT takes the efforts ${list(efforts)}, not "${effort}".`);
-	} else if (reasoning && !reasoning.support) {
-		problems.push(`The model ${model} takes no effort, which is always set. Choose another model.`);
-	} else if (known && !known.includes(effort)) {
-		problems.push(`The model ${model} takes the efforts ${list([...known])}, not "${effort}".`);
+	const modelEfforts = reasoning && (reasoning.support ? reasoning.efforts : []);
+	const effortIsWrong = effortProblem('ChatGPT', efforts, settings, modelEfforts);
+	if (effortIsWrong) {
+		problems.push(effortIsWrong);
 	} else if (webSearch && effort === 'minimal') {
 		problems.push(
 			'ChatGPT does not search the web with the effort "minimal". Choose another effort, or switch web search off.'
@@ -154,7 +147,7 @@ function searchesIn({ tool_usage, output }: ResponseBody): number {
  */
 function failedResponse(error: unknown): unknown {
 	if (!APICallError.isInstance(error)) return error;
-	const body = parsedBody(error.responseBody);
+	const body = jsonIn(error.responseBody) as ErrorBody | undefined;
 	if (body?.status !== 'failed') return error;
 	const code = body.error?.code ?? 'no code';
 	return new APICallError({
@@ -172,16 +165,8 @@ function failedResponse(error: unknown): unknown {
  * lasts until more credit is bought.
  */
 function worthRetrying(error: APICallError): boolean | undefined {
-	return parsedBody(error.responseBody)?.error?.code === 'insufficient_quota' ? false : undefined;
-}
-
-/** The body of an error from OpenAI's API, or of a response, or undefined if it is neither. */
-function parsedBody(body: string | undefined): ErrorBody | undefined {
-	try {
-		return body === undefined ? undefined : (JSON.parse(body) as ErrorBody);
-	} catch {
-		return undefined;
-	}
+	const body = jsonIn(error.responseBody) as ErrorBody | undefined;
+	return body?.error?.code === 'insufficient_quota' ? false : undefined;
 }
 
 /** The parts of an error from OpenAI's API, or of a response that failed, that the adapter reads itself. */

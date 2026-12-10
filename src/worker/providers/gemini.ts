@@ -6,11 +6,13 @@ import {
 } from '@ai-sdk/google';
 import { generateText, type APICallError } from 'ai';
 import type { Answer, Provider, SourceReference } from '../providers.ts';
-import { list } from '#lib/server/words.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
 import {
 	adapter,
+	effortProblem,
+	isRedirect,
 	normalisedFinishReason,
+	sum,
 	type AdapterOptions,
 	type Attempt,
 	type Fetch
@@ -57,17 +59,13 @@ const efforts = ['minimal', 'low', 'medium', 'high', 'xhigh'];
  * known only for the models in the AI SDK's catalogue; another model may
  * take any of Gemini's efforts, and `check` tells whether it does.
  */
-function checkSettings({ model, effort, location }: ProviderSettings): string[] {
+function checkSettings(settings: ProviderSettings): string[] {
+	const { model, location } = settings;
 	const problems: string[] = [];
-	const known =
+	const modelEfforts =
 		googleModelCapabilities(model)?.endpoints.generateContent?.capabilities.reasoning?.efforts;
-	if (!efforts.includes(effort)) {
-		problems.push(`Gemini takes the efforts ${list(efforts)}, not "${effort}".`);
-	} else if (known?.length === 0) {
-		problems.push(`The model ${model} takes no effort, which is always set. Choose another model.`);
-	} else if (known && !known.includes(effort)) {
-		problems.push(`The model ${model} takes the efforts ${list([...known])}, not "${effort}".`);
-	}
+	const effortIsWrong = effortProblem('Gemini', efforts, settings, modelEfforts);
+	if (effortIsWrong) problems.push(effortIsWrong);
 	if (location !== null) {
 		problems.push(
 			'Gemini takes no location, since its web search is told no country. Leave the location out.'
@@ -199,8 +197,7 @@ async function whereLeads(url: string, fetch: Fetch, signal: AbortSignal): Promi
 			const response = await fetch(at, { redirect: 'manual', signal });
 			await response.body?.cancel();
 			const location = response.headers.get('location');
-			const isRedirect = response.status >= 300 && response.status < 400;
-			if (!isRedirect || location === null) return null;
+			if (!isRedirect(response) || location === null) return null;
 			at = new URL(location, at).href;
 		} catch {
 			return null;
@@ -215,8 +212,6 @@ const mostRedirects = 5;
 /** Whether an address is one of Google's redirects to the sources it found. */
 const isGoogleRedirect = (url: string) =>
 	url.startsWith('https://vertexaisearch.cloud.google.com/grounding-api-redirect/');
-
-const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0);
 
 /** The parts of the body of a response from Gemini's generateContent that the adapter reads itself. */
 interface ResponseBody {

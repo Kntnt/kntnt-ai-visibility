@@ -2,6 +2,7 @@
 // HTTP through the AI SDK, with a fetch of its own, so that `check` can save
 // the exchanges and the tests can play them back.
 import { APICallError, type ContentPart, type ToolSet } from 'ai';
+import { list } from '#lib/server/words.ts';
 import type {
 	Answer,
 	Checked,
@@ -126,6 +127,30 @@ export class UnfinishedAnswer extends Error {
 	}
 }
 
+/**
+ * What is wrong with the effort, if anything: whether the provider takes it,
+ * and where the AI SDK's catalogue knows the model, whether the model does.
+ * `modelEfforts` are the efforts the model takes, empty if it takes none, or
+ * undefined if the model is not in the catalogue.
+ */
+export function effortProblem(
+	provider: string,
+	efforts: string[],
+	{ model, effort }: ProviderSettings,
+	modelEfforts: readonly string[] | undefined
+): string | undefined {
+	if (!efforts.includes(effort)) {
+		return `${provider} takes the efforts ${list(efforts)}, not "${effort}".`;
+	}
+	if (modelEfforts?.length === 0) {
+		return `The model ${model} takes no effort, which is always set. Choose another model.`;
+	}
+	if (modelEfforts && !modelEfforts.includes(effort)) {
+		return `The model ${model} takes the efforts ${list([...modelEfforts])}, not "${effort}".`;
+	}
+	return undefined;
+}
+
 /** Why an answer ended, as the AI SDK reports it, in the tool's words. */
 export function normalisedFinishReason(reason: string): FinishReason {
 	return reason === 'stop' || reason === 'length' || reason === 'content-filter' ? reason : 'other';
@@ -171,17 +196,16 @@ function recording(fetch: Fetch, into: Exchange[], apiKey: string | undefined): 
 			const value = response.headers.get(name);
 			if (value !== null) headers[name] = value;
 		}
-		const isRedirect = response.status >= 300 && response.status < 400;
 		const exchange: Exchange = {
 			request: {
 				method: init?.method ?? 'GET',
 				url: urlOf(input),
-				body: parsed(typeof init?.body === 'string' ? init.body : '')
+				body: readable(typeof init?.body === 'string' ? init.body : '')
 			},
 			response: {
 				status: response.status,
 				headers,
-				body: isRedirect ? '' : parsed(await response.clone().text())
+				body: isRedirect(response) ? '' : readable(await response.clone().text())
 			}
 		};
 		into.push(JSON.parse(redacted(JSON.stringify(exchange), apiKey)) as Exchange);
@@ -194,14 +218,25 @@ export function urlOf(input: string | URL | Request): string {
 	return typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
 }
 
+/** Whether a response is a redirect. */
+export const isRedirect = (response: Response) => response.status >= 300 && response.status < 400;
+
 /** JSON as a value, so that a saved exchange can be read; anything else as it is. */
-function parsed(text: string): unknown {
+function readable(text: string): unknown {
+	const value = jsonIn(text);
+	return value === undefined ? text : value;
+}
+
+/** The value of a text of JSON, such as the body of an error, or undefined if it is none. */
+export function jsonIn(text: string | undefined): unknown {
 	try {
-		return JSON.parse(text);
+		return text === undefined ? undefined : (JSON.parse(text) as unknown);
 	} catch {
-		return text;
+		return undefined;
 	}
 }
+
+export const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0);
 
 /**
  * An id such as an organisation's, which a provider's error may name: a UUID,

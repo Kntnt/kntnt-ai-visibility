@@ -6,13 +6,15 @@ import {
 } from '@ai-sdk/anthropic';
 import { generateText, type APICallError, type ModelMessage } from 'ai';
 import type { Answer, Provider } from '../providers.ts';
-import { list } from '#lib/server/words.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
 import { locationProblem } from './countries.ts';
 import {
 	adapter,
-	sourceReferencesIn,
+	effortProblem,
+	jsonIn,
 	normalisedFinishReason,
+	sourceReferencesIn,
+	sum,
 	UnfinishedAnswer,
 	type AdapterOptions,
 	type Attempt
@@ -48,17 +50,13 @@ const mostTokens = 128_000;
  * known only for the models in the AI SDK's catalogue; another model may
  * take any of Claude's efforts, and `check` tells whether it does.
  */
-function checkSettings({ model, effort, location, longestAnswer }: ProviderSettings): string[] {
+function checkSettings(settings: ProviderSettings): string[] {
+	const { model, location, longestAnswer } = settings;
 	const problems: string[] = [];
-	const known =
+	const modelEfforts =
 		anthropicModelCapabilities(model)?.endpoints.messages.capabilities.reasoning.efforts;
-	if (!efforts.includes(effort)) {
-		problems.push(`Claude takes the efforts ${list(efforts)}, not "${effort}".`);
-	} else if (known?.length === 0) {
-		problems.push(`The model ${model} takes no effort, which is always set. Choose another model.`);
-	} else if (known && !known.includes(effort)) {
-		problems.push(`The model ${model} takes the efforts ${list([...known])}, not "${effort}".`);
-	}
+	const effortIsWrong = effortProblem('Claude', efforts, settings, modelEfforts);
+	if (effortIsWrong) problems.push(effortIsWrong);
 	const locationIsWrong = locationProblem(location);
 	if (locationIsWrong) problems.push(locationIsWrong);
 	if (longestAnswer > mostTokens) {
@@ -140,25 +138,17 @@ async function ask({ question, settings, apiKey, fetch, signal }: Attempt): Prom
  * one, lasts until the month is out.
  */
 function worthRetrying(error: APICallError): boolean | undefined {
-	const body = parsedError(error.responseBody);
+	const body = jsonIn(error.responseBody) as ErrorBody | undefined;
 	return body?.error?.details?.error_code === 'enforced_spend_limit_reached' ? false : undefined;
 }
 
-/** The body of an error from Anthropic's API, or undefined if it is not one. */
-function parsedError(
-	body: string | undefined
-): { error?: { details?: { error_code?: string } } } | undefined {
-	try {
-		return body === undefined ? undefined : (JSON.parse(body) as ReturnType<typeof parsedError>);
-	} catch {
-		return undefined;
-	}
+/** The parts of an error from Anthropic's API that the adapter reads itself. */
+interface ErrorBody {
+	error?: { details?: { error_code?: string } };
 }
 
 /** How many times a paused turn is continued, at most. */
 const mostContinuations = 5;
-
-const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0);
 
 /** The parts of the body of a response from Anthropic's Messages API that the adapter reads itself. */
 interface MessageBody {
