@@ -1,14 +1,21 @@
 // Claude, through the AI SDK and Anthropic's provider for it.
-import { createAnthropic, type AnthropicLanguageModelOptions } from '@ai-sdk/anthropic';
 import {
-	generateText,
-	type APICallError,
-	type ContentPart,
-	type ModelMessage,
-	type ToolSet
-} from 'ai';
-import type { Answer, FinishReason, Provider, SourceReference } from '../providers.ts';
-import { adapter, type AdapterOptions, type Call } from './http.ts';
+	anthropicModelCapabilities,
+	createAnthropic,
+	type AnthropicLanguageModelOptions
+} from '@ai-sdk/anthropic';
+import { generateText, type APICallError, type ModelMessage } from 'ai';
+import type { Answer, Provider } from '../providers.ts';
+import { list } from '../settings/changes.ts';
+import type { ProviderSettings } from '../settings/settings.ts';
+import { locationProblem } from './countries.ts';
+import {
+	adapter,
+	citedSources,
+	normalisedFinishReason,
+	type AdapterOptions,
+	type Call
+} from './http.ts';
 
 /** The environment variable that holds the API key for Claude. */
 export const claudeKeyVariable = 'AI_VISIBILITY_CLAUDE_API_KEY';
@@ -18,13 +25,47 @@ export function claude(options: AdapterOptions): Provider {
 	return adapter(
 		{
 			keyVariable: claudeKeyVariable,
+			// Few at once: a call with web search reads tens of thousands of
+			// tokens, and Anthropic limits the input tokens a minute.
 			concurrency: 2,
-			checkSettings: () => [],
+			checkSettings,
 			ask,
 			worthRetrying
 		},
 		options
 	);
+}
+
+/** The efforts Claude takes, from the least to the most. */
+const efforts = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+/** The most tokens any Claude model gives in one answer. */
+const mostTokens = 128_000;
+
+/**
+ * What Claude would refuse in the settings. Which efforts a model takes is
+ * known only for the models in the AI SDK's catalogue; another model may
+ * take any of Claude's efforts, and `check` tells whether it does.
+ */
+function checkSettings({ model, effort, location, longestAnswer }: ProviderSettings): string[] {
+	const problems: string[] = [];
+	const known =
+		anthropicModelCapabilities(model)?.endpoints.messages.capabilities.reasoning.efforts;
+	if (!efforts.includes(effort)) {
+		problems.push(`Claude takes the efforts ${list(efforts)}, not "${effort}".`);
+	} else if (known?.length === 0) {
+		problems.push(`The model ${model} takes no effort, which is always set. Choose another model.`);
+	} else if (known && !known.includes(effort)) {
+		problems.push(`The model ${model} takes the efforts ${list([...known])}, not "${effort}".`);
+	}
+	const locationIsWrong = locationProblem(location);
+	if (locationIsWrong) problems.push(locationIsWrong);
+	if (longestAnswer > mostTokens) {
+		problems.push(
+			`The longest answer must be at most ${mostTokens.toLocaleString('en-GB')} tokens, the most that Claude gives.`
+		);
+	}
+	return problems;
 }
 
 async function ask({ question, settings, apiKey, fetch, signal }: Call): Promise<Answer> {
@@ -60,25 +101,23 @@ async function ask({ question, settings, apiKey, fetch, signal }: Call): Promise
 	// continued by sending it back as it came, with the same tools. The AI SDK
 	// reports it as finished; only the raw reason tells.
 	const messages: ModelMessage[] = [{ role: 'user', content: question }];
-	const responses = [await generateText({ ...options, messages })];
-	while (
-		responses.at(-1)?.rawFinishReason === 'pause_turn' &&
-		responses.length <= maxContinuations
-	) {
-		messages.push(...responses.at(-1)!.responseMessages);
-		responses.push(await generateText({ ...options, messages }));
+	let response = await generateText({ ...options, messages });
+	const responses = [response];
+	while (response.rawFinishReason === 'pause_turn' && responses.length <= mostContinuations) {
+		messages.push(...response.responseMessages);
+		response = await generateText({ ...options, messages });
+		responses.push(response);
 	}
 
-	const last = responses.at(-1)!;
 	const bodies = responses.map((r) => r.finalStep.response.body as MessageBody);
-	const stillPaused = last.rawFinishReason === 'pause_turn';
+	const stillPaused = response.rawFinishReason === 'pause_turn';
 	return {
 		text: responses.map((r) => r.text).join(''),
 		sourceReferences: citedSources(responses.flatMap((r) => r.content)),
 		modelAskedFor: settings.model,
-		modelThatAnswered: last.response.modelId,
-		finishReason: stillPaused ? 'other' : normalised(last.finishReason),
-		rawFinishReason: last.rawFinishReason ?? null,
+		modelThatAnswered: response.finalStep.response.modelId,
+		finishReason: stillPaused ? 'other' : normalisedFinishReason(response.finishReason),
+		rawFinishReason: response.rawFinishReason ?? null,
 		usage: {
 			inputTokens: sum(responses.map((r) => r.usage.inputTokens ?? 0)),
 			outputTokens: sum(responses.map((r) => r.usage.outputTokens ?? 0)),
@@ -109,32 +148,11 @@ function parsedError(
 }
 
 /** How many times a paused turn is continued, at most. */
-const maxContinuations = 5;
+const mostContinuations = 5;
 
 const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0);
 
 /** The parts of the body of a response from Anthropic's Messages API that the adapter reads itself. */
 interface MessageBody {
 	usage: { server_tool_use?: { web_search_requests?: number } };
-}
-
-/**
- * The sources the answer's text cites, in the order it first cites them,
- * each once. The search results it read but did not cite are left out; they
- * are in the raw responses.
- */
-function citedSources(content: ContentPart<ToolSet>[]): SourceReference[] {
-	const sources = new Map<string, SourceReference>();
-	for (const part of content) {
-		if (part.type !== 'text') continue;
-		for (const { source } of part.citations ?? []) {
-			if (source.sourceType !== 'url' || sources.has(source.url)) continue;
-			sources.set(source.url, { title: source.title ?? null, url: source.url });
-		}
-	}
-	return [...sources.values()];
-}
-
-function normalised(reason: string): FinishReason {
-	return reason === 'stop' || reason === 'length' || reason === 'content-filter' ? reason : 'other';
 }

@@ -150,6 +150,20 @@ The worker starts each organisation's scheduled run once a day, when the time of
 - the calls that failed in those runs, each with its question, its provider, its number of attempts and its last error. A call waiting for a retry has not failed;
 - the month's use per provider, the month being the organisation's: the calls of the month's runs, and the input tokens, output tokens and searches they used.
 
+### How the providers are asked
+
+Each provider is asked through its API, with its own web search, and the settings decide the model, the effort, whether web search is on, the location and the longest answer.
+
+- **Claude** is asked through Anthropic's API, with the API key in the environment variable `AI_VISIBILITY_CLAUDE_API_KEY`. The web search acts from the location's country where one is set. The effort is one of `low`, `medium`, `high`, `xhigh` and `max`, as far as the model takes it, and the longest answer is at most 128,000 tokens; the import refuses other settings. A turn that Claude pauses in the middle of searching is continued, up to five times, and one still paused after that is stored with the reason `other`. Its source references are the sources its answer cites, in the order it first cites them, each once; the search results it read but did not cite are in the raw responses.
+
+The tool reads each key from its own variable, never from the providers' usual ones, such as `ANTHROPIC_API_KEY`.
+
+### Checking the providers
+
+`check <slug>` makes one short call to each provider switched on, with the organisation's settings for it, to test the key, the model and the web search before a measurement starts. It asks for one of the day's news stories, so that a provider with web search searches, and prints for each provider the model that answered, whether it searched, its source references and the reason it ended, or why the call failed and whether a later attempt may succeed. It stores nothing, and fails if any call failed. Each call is paid for like any other.
+
+`check <slug> --save <folder>` also writes each call's HTTP requests and responses to a file of its own, `<folder>/<provider>.json`, for recording test data. The requests are saved with no headers, the responses with only the headers that say nothing about the account, and the key is left out wherever it turns up.
+
 ### Keeping the metrics comparable
 
 Keep the model and the settings fixed for as long as you want to compare the metrics, since a new model answers differently. Every change to the settings that can affect the metrics, such as the questions, the name variants, the schedule, a model or its web search, is saved with its date in a change history, so that a report can state it. A provider that replaces its model without saying so is noticed too, since every answer stores the model that gave it.
@@ -247,7 +261,7 @@ Kntnt AI Visibility is a [SvelteKit](https://svelte.dev/docs/kit) app in TypeScr
 - [pnpm](https://pnpm.io), in the version that `packageManager` in `package.json` names;
 - Docker with Compose, for PostgreSQL.
 
-To start, install the packages, copy `.env.example` to `.env` and point `DATABASE_URL` in it at a PostgreSQL, such as one started with `docker run -d -e POSTGRES_PASSWORD=password -p 5432:5432 postgres:19.0-alpine`. Then:
+To start, install the packages, copy `.env.example` to `.env`, point `DATABASE_URL` in it at a PostgreSQL, such as one started with `docker run -d -e POSTGRES_PASSWORD=password -p 5432:5432 postgres:19.0-alpine`, and set the API keys of the providers you will ask. Then:
 
 ```bash
 pnpm db:migrate              # apply the migrations to the database
@@ -256,9 +270,12 @@ pnpm worker                  # start the worker, which starts the scheduled runs
 pnpm cli import <file>       # import an organisation's settings file, such as settings.example.toml
 pnpm cli run <slug>          # start a run by hand, whose calls the worker makes
 pnpm cli status <slug>       # show the latest runs, the failed calls and the month's use
+pnpm cli check <slug>        # make one short call to each provider switched on
 ```
 
-Until the providers' adapters are built, every call to them fails with the error that asking them is not built yet.
+Claude is asked through its adapter. Until the adapters of ChatGPT and Gemini are built, every call to them fails with the error that asking them is not built yet.
+
+The tests of an adapter play back HTTP responses recorded from the provider, and never call it. To record one, put a key in `.env`, import a settings file with the provider settings you need, run `pnpm cli check <slug> --save <folder>`, and copy `<folder>/<provider>.json` to `test/recordings/<provider>/<name>.json`. Check the file before you commit it: it must hold no key and nothing about the account. A response that cannot be provoked on purpose, such as a rate limit, is built by hand from the provider's documented format, and says so in its `built` field.
 
 `pnpm lint`, `pnpm check` and `pnpm test` lint, type-check and test the code, and GitHub Actions runs them for every pull request. The tests start a PostgreSQL of their own in Docker, and each test gets a fresh, migrated database. `pnpm test:e2e` runs the end-to-end tests in a browser. The analysis and the metrics are covered by automated tests, since they are the core of the tool.
 
@@ -270,9 +287,9 @@ Until the providers' adapters are built, every call to them fails with the error
 - `src/worker/cli.ts` runs the commands, each in a file of its own in `src/worker/commands/`.
 - `src/worker/settings/` reads a settings file, compares it with the settings in the database and writes them there, for `import`.
 - `src/worker/planner.ts` starts the scheduled runs that are due, `src/worker/runs.ts` starts a run with its calls, and `src/worker/calls.ts` makes a call and stores its answer. `src/worker/settings/days.ts` works out the days of the week each question is asked on.
-- `src/worker/providers.ts` holds the interface that every provider's adapter implements, and names the providers the tool can ask.
+- `src/worker/providers.ts` holds the interface that every provider's adapter implements, and names the providers the tool can ask. The adapters are in `src/worker/providers/`, one file each, such as `claude.ts`, with what they share in `http.ts`: the fetch through which they reach their provider, the saving of exchanges for `check`, and the sorting of failures.
 - `drizzle/` holds the migrations, which `pnpm db:generate` writes from the schema. A migration of SQL written by hand, such as the trigger that refuses changes to answers, is made with `pnpm db:generate --custom --name <name>`.
-- `test/` holds what the tests share, such as the throwaway database. The tests themselves sit beside the code, as `*.test.ts`. Tests of the collection as a whole start it with `test/collection.ts`, with a clock they set and fake providers from `test/fake-provider.ts` that give the answers and failures the test scripts.
+- `test/` holds what the tests share, such as the throwaway database. The tests themselves sit beside the code, as `*.test.ts`. Tests of the collection as a whole start it with `test/collection.ts`, with a clock they set and fake providers from `test/fake-provider.ts` that give the answers and failures the test scripts. Tests of an adapter give it a fetch from `test/playback.ts`, which plays back a recording from `test/recordings/`.
 
 The worker and the commands run with Node straight from the TypeScript sources, with no build step of their own.
 

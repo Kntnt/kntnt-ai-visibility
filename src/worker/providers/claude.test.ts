@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hanging, playback, recording } from '#test/playback.ts';
+import type { ProviderSettings } from '../settings/settings.ts';
 import { claude } from './claude.ts';
 
 const signal = new AbortController().signal;
@@ -258,6 +259,61 @@ describe('Claude', () => {
 			stopping.abort();
 
 			expect(await asking).toMatchObject({ ok: false, failure: { retryable: true } });
+		});
+	});
+
+	describe('settings', () => {
+		const settings: ProviderSettings = {
+			provider: 'claude',
+			switchedOn: true,
+			model: 'claude-sonnet-5-5',
+			effort: 'medium',
+			webSearch: true,
+			location: 'GB',
+			longestAnswer: 16000
+		};
+		const problems = (changed: Partial<ProviderSettings>) =>
+			claude({ apiKey: undefined, fetch: playback([]) }).checkSettings({ ...settings, ...changed });
+
+		it('takes the efforts, locations and longest answers that Claude takes', () => {
+			expect(problems({})).toEqual([]);
+			expect(problems({ effort: 'max', location: 'SE', longestAnswer: 128000 })).toEqual([]);
+			expect(problems({ location: null })).toEqual([]);
+		});
+
+		it('refuses an effort that Claude does not take', () => {
+			expect(problems({ effort: 'minimal' })).toEqual([
+				'Claude takes the efforts low, medium, high, xhigh and max, not "minimal".'
+			]);
+		});
+
+		it('refuses an effort that the model does not take, where the model is known', () => {
+			expect(problems({ model: 'claude-opus-4-6', effort: 'xhigh' })).toEqual([
+				'The model claude-opus-4-6 takes the efforts low, medium, high and max, not "xhigh".'
+			]);
+		});
+
+		it('refuses a model that takes no effort, where the model is known', () => {
+			expect(problems({ model: 'claude-haiku-4-5' })).toEqual([
+				'The model claude-haiku-4-5 takes no effort, which is always set. Choose another model.'
+			]);
+		});
+
+		it('takes any of Claude’s efforts for a model it does not know', () => {
+			expect(problems({ model: 'claude-future-9', effort: 'xhigh' })).toEqual([]);
+		});
+
+		it('refuses a location that is not a country', () => {
+			expect(problems({ location: 'EU' })).toEqual([
+				'There is no country "EU". Give a two-letter country code of ISO 3166-1, such as "GB".'
+			]);
+			expect(problems({ location: 'UK' })).toHaveLength(1);
+		});
+
+		it('refuses a longest answer beyond what Claude gives', () => {
+			expect(problems({ longestAnswer: 128001 })).toEqual([
+				'The longest answer must be at most 128,000 tokens, the most that Claude gives.'
+			]);
 		});
 	});
 

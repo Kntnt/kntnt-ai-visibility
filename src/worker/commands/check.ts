@@ -11,7 +11,10 @@ import { readSettings } from '../settings/store.ts';
  * call's raw responses to a file of its own in the folder, for recording
  * test data.
  */
-export const check: Command = async ({ db, clock, providers, print }, [slug, ...options]) => {
+export const check: Command = async (
+	{ db, clock, providers, print, attemptTimeout },
+	[slug, ...options]
+) => {
 	const folder = saveFolder(options);
 	const organisation = await findOrganisation(db, slug);
 	const settings = await readSettings(db, organisation.slug);
@@ -26,8 +29,9 @@ export const check: Command = async ({ db, clock, providers, print }, [slug, ...
 	let failed = 0;
 	for (const setting of switchedOn) {
 		const recordedAt = new Date(clock.now()).toISOString();
+		// A check gets as long as an attempt of a call does.
 		const { question, outcome, exchanges } = await providers[setting.provider].check(setting, {
-			signal: new AbortController().signal
+			signal: AbortSignal.timeout(attemptTimeout)
 		});
 
 		print(`${setting.provider}, asking ${setting.model} "${question}"`);

@@ -1,8 +1,17 @@
 // What the adapters of the providers share: each reaches its provider over
 // HTTP through the AI SDK, with a fetch of its own, so that `check` can save
 // the exchanges and the tests can play them back.
-import { APICallError } from 'ai';
-import type { Answer, Checked, Exchange, Failure, Outcome, Provider } from '../providers.ts';
+import { APICallError, type ContentPart, type ToolSet } from 'ai';
+import type {
+	Answer,
+	Checked,
+	Exchange,
+	Failure,
+	FinishReason,
+	Outcome,
+	Provider,
+	SourceReference
+} from '../providers.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
 
 export type Fetch = typeof globalThis.fetch;
@@ -79,6 +88,28 @@ export function adapter(definition: AdapterDefinition, options: AdapterOptions):
 			return { question: checkQuestion, outcome, exchanges };
 		}
 	};
+}
+
+/**
+ * The sources an answer's text cites, in the order it first cites them, each
+ * once, from the citations the AI SDK gives with the text. The search results
+ * the model read but did not cite are left out; they are in the raw responses.
+ */
+export function citedSources(content: ContentPart<ToolSet>[]): SourceReference[] {
+	const sources = new Map<string, SourceReference>();
+	for (const part of content) {
+		if (part.type !== 'text') continue;
+		for (const { source } of part.citations ?? []) {
+			if (source.sourceType !== 'url' || sources.has(source.url)) continue;
+			sources.set(source.url, { title: source.title ?? null, url: source.url });
+		}
+	}
+	return [...sources.values()];
+}
+
+/** Why an answer ended, as the AI SDK reports it, in the tool's words. */
+export function normalisedFinishReason(reason: string): FinishReason {
+	return reason === 'stop' || reason === 'length' || reason === 'content-filter' ? reason : 'other';
 }
 
 /**

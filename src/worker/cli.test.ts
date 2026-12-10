@@ -20,10 +20,14 @@ describe('the command line', () => {
 	});
 	afterEach(() => database.drop());
 
+	// With no API keys, so that no test reaches a provider.
+	const env = Object.fromEntries(
+		Object.entries(process.env).filter(([name]) => !/^AI_VISIBILITY_\w+_API_KEY$/.test(name))
+	);
 	const run = (...args: string[]) =>
 		spawnSync(process.execPath, [cli, ...args], {
 			encoding: 'utf8',
-			env: { ...process.env, DATABASE_URL: database.url }
+			env: { ...env, DATABASE_URL: database.url }
 		});
 
 	it('runs status from the sources and reaches the database', () => {
@@ -82,5 +86,21 @@ describe('the command line', () => {
 		expect(run('status', 'example').stdout).toMatch(
 			/\n {2}\d{4}-\d\d-\d\d \d\d:\d\d, by hand, running: 0 succeeded, 0 failed, 6 still waiting\.\n/
 		);
+	});
+
+	it('checks the providers with the real adapters, and says which key is missing', () => {
+		run('import', exampleSettings);
+
+		const checked = run('check', 'example');
+
+		expect(checked.stdout).toMatch(
+			/^Checking the providers switched on for Example Ltd \(example\):\n/
+		);
+		expect(checked.stdout).toContain(
+			`claude, asking claude-sonnet-5-5 "What is one of today's main news stories? Answer in one sentence."\n` +
+				'  Failed, and retrying will not help: The environment variable AI_VISIBILITY_CLAUDE_API_KEY, with the API key, is not set.\n'
+		);
+		expect(checked.stderr).toMatch(/^The check failed for \d of \d providers\.\n$/);
+		expect(checked.status).toBe(1);
 	});
 });
