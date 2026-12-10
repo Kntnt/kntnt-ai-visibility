@@ -9,7 +9,8 @@ Without these there would be no Kntnt AI Visibility.
 | Part | What it does in the tool | Licence |
 |---|---|---|
 | [SvelteKit](https://svelte.dev/docs/kit) (`@sveltejs/kit`) and [Svelte](https://svelte.dev) (`svelte`) | The framework for the pages, the forms and the server code | MIT |
-| [shadcn-svelte](https://shadcn-svelte.com), on [Bits UI](https://bits-ui.com) (`bits-ui`) | The components of the interface, copied into the project | MIT |
+| [shadcn-svelte](https://shadcn-svelte.com) (`shadcn-svelte`), on [Bits UI](https://bits-ui.com) (`bits-ui`) | The components of the interface, copied into the project | MIT |
+| [Tailwind Variants](https://github.com/heroui-inc/tailwind-variants) (`tailwind-variants`), [cn](https://github.com/shadcn-ui/cn) (`cn`) and [tw-animate-css](https://github.com/Wombosvideo/tw-animate-css) (`tw-animate-css`) | Give shadcn-svelte's components their variants, their merged classes and their animations | MIT |
 | [Tailwind CSS](https://tailwindcss.com) (`tailwindcss`) | The styling of the interface | MIT |
 | [LayerChart](https://layerchart.com) (`layerchart`) | The charts, through shadcn-svelte's chart component | MIT |
 | [Paraglide JS](https://github.com/generaltranslation/paraglide-js) (`@inlang/paraglide-js`) | The translation of the interface | MIT |
