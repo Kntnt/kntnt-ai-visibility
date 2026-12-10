@@ -117,6 +117,7 @@ Until the interface comes, an administrator writes the settings of each organisa
 - **Groups are declared.** A question names its groups, at most one of each grouping, and a group that no grouping declares is an error, not a new group. A group's name is therefore unique across all the groupings.
 - **One own company.** Exactly one tracked company is the own company, and it alone has domains. A domain given without a pattern gets one that covers the domain and all its subdomains. For now the tool stores the pattern and checks that it compiles; what it is matched against comes with the measurement.
 - **A provider left out is switched off.** It keeps its settings and its answers, as one switched off in the file does.
+- **Each question has days of the week of its own.** The import gives each question as many days as the times a week, spaced as evenly as seven days allow, and the question keeps them, so that every 28-day window holds the same number of answers for every question and provider. A new question goes where the busiest day gets as few questions as possible, on the days with the fewest. A paused question keeps its days; a deleted one that comes back gets new ones. When the times a week change, every question's days are worked out again.
 
 `import <file>` does this:
 
@@ -129,7 +130,9 @@ The runs read the settings from the database alone, so a broken file, or one not
 
 ### Runs and calls
 
-`run <slug>` starts a run by hand: it puts every active question to every provider switched on, once, and its answers count like any others. Paused and deleted questions, and providers switched off, are left out.
+The worker starts each organisation's scheduled run once a day, when the time of day has come in the organisation's time zone, also across a change to or from summer time. The run puts every active question whose days include the day to every provider switched on. The worker looks for runs that are due every five minutes, and at once when it is back after being down, so a run missed while it was down starts then, on the same day. A day that has passed is never made up. The database holds at most one scheduled run per organisation and day.
+
+`run <slug>` starts a run by hand: it puts every active question to every provider switched on, once, and its answers count like any others. Paused and deleted questions, and providers switched off, are left out. A run by hand neither replaces nor stops the day's scheduled run.
 
 - **Calls:** each question put to a provider is a call. It waits in its provider's queue until the worker makes it, and the worker makes no more calls to a provider at once than that provider allows. The worker must be running for a run to make progress.
 - **Answers:** a call that succeeds stores its answer: the text, the source references in order, the model asked for and the model that answered, the settings it was asked with, the reason it ended, its use of tokens and searches, its times and every raw response the provider gave. The database refuses any change to an answer once it is stored.
@@ -249,7 +252,7 @@ To start, install the packages, copy `.env.example` to `.env` and point `DATABAS
 ```bash
 pnpm db:migrate              # apply the migrations to the database
 pnpm dev                     # start the app
-pnpm worker                  # start the worker
+pnpm worker                  # start the worker, which starts the scheduled runs and makes the calls
 pnpm cli import <file>       # import an organisation's settings file, such as settings.example.toml
 pnpm cli run <slug>          # start a run by hand, whose calls the worker makes
 pnpm cli status <slug>       # show the latest runs, the failed calls and the month's use
@@ -266,7 +269,7 @@ Until the providers' adapters are built, every call to them fails with the error
 - `src/worker/main.ts` is the worker, which runs the background jobs apart from the app. `jobs.ts` starts the jobs on the job queue, which `queue.ts` starts: [pg-boss](https://github.com/timgit/pg-boss), kept in the same database.
 - `src/worker/cli.ts` runs the commands, each in a file of its own in `src/worker/commands/`.
 - `src/worker/settings/` reads a settings file, compares it with the settings in the database and writes them there, for `import`.
-- `src/worker/runs.ts` starts a run with its calls, and `src/worker/calls.ts` makes a call and stores its answer.
+- `src/worker/planner.ts` starts the scheduled runs that are due, `src/worker/runs.ts` starts a run with its calls, and `src/worker/calls.ts` makes a call and stores its answer. `src/worker/settings/days.ts` works out the days of the week each question is asked on.
 - `src/worker/providers.ts` holds the interface that every provider's adapter implements, and names the providers the tool can ask.
 - `drizzle/` holds the migrations, which `pnpm db:generate` writes from the schema. A migration of SQL written by hand, such as the trigger that refuses changes to answers, is made with `pnpm db:generate --custom --name <name>`.
 - `test/` holds what the tests share, such as the throwaway database. The tests themselves sit beside the code, as `*.test.ts`. Tests of the collection as a whole start it with `test/collection.ts`, with a clock they set and fake providers from `test/fake-provider.ts` that give the answers and failures the test scripts.

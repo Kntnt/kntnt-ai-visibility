@@ -1,6 +1,6 @@
 // The worker: `node src/worker/main.ts`, or `pnpm worker`, which loads .env first.
-// It runs the background jobs apart from the app (ADR 0001): it makes the calls
-// in the providers' queues.
+// It runs the background jobs apart from the app (ADR 0001): it starts the
+// scheduled runs and makes the calls in the providers' queues.
 import { connect } from '#lib/server/db/index.ts';
 import { requireEnv } from '#lib/server/env.ts';
 import { attemptTimeout } from './calls.ts';

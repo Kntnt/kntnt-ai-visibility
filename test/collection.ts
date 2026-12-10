@@ -7,7 +7,7 @@ import { attemptTimeout as defaultAttemptTimeout } from '../src/worker/calls.ts'
 import type { Command, Context } from '../src/worker/command.ts';
 import { importSettings } from '../src/worker/commands/import.ts';
 import { startWorker } from '../src/worker/jobs.ts';
-import { startBoss } from '../src/worker/queue.ts';
+import { plannerQueue, startBoss } from '../src/worker/queue.ts';
 import { createTestDatabase, type TestDatabase } from './database.ts';
 import { FakeProvider } from './fake-provider.ts';
 
@@ -30,6 +30,11 @@ export interface Collection {
 	command(command: Command, ...args: string[]): Promise<void>;
 	/** Imports a settings file with this text, printing nothing. */
 	importSettings(toml: string): Promise<void>;
+	/**
+	 * Lets the worker plan the scheduled runs at the clock's time, as it does
+	 * every few minutes, and leaves their calls waiting for `work()`.
+	 */
+	plan(): Promise<void>;
 	/** Lets the worker make every call that is due, and returns when none is left. */
 	work(): Promise<void>;
 	/**
@@ -99,6 +104,10 @@ export async function startCollection({
 			const file = join(folder, 'settings.toml');
 			await writeFile(file, toml);
 			await importSettings({ ...context, print: () => {} }, [file]);
+		},
+		async plan() {
+			await context.boss.send(plannerQueue);
+			await context.boss.drain(plannerQueue);
 		},
 		async work() {
 			await context.boss.drain();

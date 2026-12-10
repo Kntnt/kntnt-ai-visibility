@@ -1,5 +1,5 @@
 import { findOrganisation, type Command } from '../command.ts';
-import { startRun } from '../runs.ts';
+import { startRunByHand } from '../runs.ts';
 
 /**
  * `run <organisation>`: starts a run by hand, which puts every active question
@@ -8,7 +8,7 @@ import { startRun } from '../runs.ts';
  */
 export const run: Command = async ({ db, boss, clock, print }, [slug]) => {
 	const organisation = await findOrganisation(db, slug);
-	const started = await startRun({ db, boss, clock }, organisation, 'hand');
+	const started = await startRunByHand({ db, boss, clock }, organisation);
 	print(
 		`Started a run by hand for ${organisation.name} (${organisation.slug}): ` +
 			`${count(started.calls, 'call')}, ${count(started.questions, 'active question')} ` +

@@ -1,5 +1,5 @@
 // Reads and writes an organisation's settings in the database.
-import { and, eq, inArray, notInArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, ne, notInArray } from 'drizzle-orm';
 import type { Database } from '#lib/server/db/index.ts';
 import {
 	domain,
@@ -12,6 +12,7 @@ import {
 	schedule,
 	trackedCompany
 } from '#lib/server/db/schema.ts';
+import { placeQuestions } from './days.ts';
 import { sorted, type Settings } from './settings.ts';
 
 /** The database, or a transaction in it. */
@@ -145,6 +146,7 @@ export async function writeSettings(
 	const groupIds = await writeGroupings(tx, organisationId, settings);
 	await writeTrackedCompanies(tx, organisationId, settings);
 	await writeQuestions(tx, organisationId, settings, groupIds);
+	await writeDays(tx, organisationId, settings.schedule.timesAWeek);
 }
 
 /** Writes the groupings and their groups, and returns each group's ids by its name. */
@@ -249,5 +251,40 @@ async function writeQuestions(
 		await tx.delete(questionGroup).where(eq(questionGroup.questionId, questionId));
 		const memberships = q.groups.map((name) => ({ questionId, ...groupIds.get(name)! }));
 		if (memberships.length > 0) await tx.insert(questionGroup).values(memberships);
+	}
+}
+
+/**
+ * Gives each question its days of the week. The questions that have days keep
+ * them, and the new ones are placed beside them; a deleted question loses its
+ * days. When the times a week change, every question's days are worked out
+ * again, as for new questions.
+ */
+async function writeDays(tx: Executor, organisationId: string, timesAWeek: number) {
+	await tx
+		.update(question)
+		.set({ days: null })
+		.where(
+			and(
+				eq(question.organisationId, organisationId),
+				eq(question.status, 'deleted'),
+				isNotNull(question.days)
+			)
+		);
+
+	// The active and paused questions, which keep their days.
+	const questions = await tx
+		.select({ id: question.id, days: question.days })
+		.from(question)
+		.where(and(eq(question.organisationId, organisationId), ne(question.status, 'deleted')))
+		.orderBy(asc(question.text));
+	// Days for another number of times a week are all worked out again.
+	const timesChanged = questions.some((q) => q.days !== null && q.days.length !== timesAWeek);
+	const placed = timesChanged ? [] : questions.flatMap((q) => (q.days ? [q.days] : []));
+	const unplaced = timesChanged ? questions : questions.filter((q) => q.days === null);
+
+	const days = placeQuestions(timesAWeek, placed, unplaced.length);
+	for (const [i, q] of unplaced.entries()) {
+		await tx.update(question).set({ days: days[i] }).where(eq(question.id, q.id));
 	}
 }
