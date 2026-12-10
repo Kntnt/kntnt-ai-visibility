@@ -26,3 +26,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A change record of its own when a provider reports another model than it did before.
 - The common interface that every provider's adapter implements, and a fake provider behind it for the tests.
 - `status` shows the organisation's latest runs: when and how each started, its status, and how many of its calls succeeded, failed or are still waiting.
+- The scheduled runs: each organisation's run starts once a day, when its time of day has come in its time zone, and asks the active questions whose days include the day of every provider switched on. A run missed while the worker was down starts when it is back, on the same day; a day that has passed is never made up.
+- Days of the week for each question, which the import assigns: as many as the times a week, spaced as evenly as seven days allow, and kept when questions are added.

@@ -1,9 +1,10 @@
-import { and, eq, inArray, notExists, sql } from 'drizzle-orm';
+import { and, arrayContains, eq, inArray, notExists, sql } from 'drizzle-orm';
 import { fromDrizzle } from 'pg-boss';
 import { call, providerSetting, question, run } from '#lib/server/db/schema.ts';
 import { dayIn } from './clock.ts';
 import { callQueue, type CallJob } from './queue.ts';
 import type { Services } from './services.ts';
+import { weekdayOf } from './settings/days.ts';
 import type { Executor } from './settings/store.ts';
 
 export type RunTrigger = (typeof run.trigger.enumValues)[number];
@@ -16,35 +17,81 @@ export interface StartedRun {
 	providers: number;
 }
 
+/** The organisation a run is for. */
+export interface RunOrganisation {
+	id: string;
+	timeZone: string;
+}
+
+/**
+ * Starts a run by hand: a call of every active question to every provider
+ * switched on.
+ */
+export async function startRunByHand(
+	services: Pick<Services, 'db' | 'boss' | 'clock'>,
+	organisation: RunOrganisation
+): Promise<StartedRun> {
+	const started = await startRun(services, organisation, 'hand', new Date(services.clock.now()));
+	// A day may have any number of runs by hand.
+	return started!;
+}
+
+/**
+ * Starts the organisation's scheduled run for the day that the instant falls
+ * on in its time zone: a call of every active question whose days include the
+ * day to every provider switched on. Undefined if the organisation has had it
+ * already, since the database holds at most one scheduled run per
+ * organisation and day.
+ */
+export function startScheduledRun(
+	services: Pick<Services, 'db' | 'boss'>,
+	organisation: RunOrganisation,
+	at: Date
+): Promise<StartedRun | undefined> {
+	return startRun(services, organisation, 'schedule', at);
+}
+
 /**
  * Starts a run for the organisation: a call of every active question to every
- * provider switched on, each put in its provider's queue for the worker, all
- * in one transaction, so that a run is never half made. The run belongs to the
- * day it starts on in the organisation's time zone, and is complete at once if
- * it has no calls.
+ * provider switched on, or for a scheduled run, of every active question whose
+ * days include the run's day. Each call is put in its provider's queue for the
+ * worker, all in one transaction, so that a run is never half made. The run
+ * belongs to the day it starts on in the organisation's time zone, and is
+ * complete at once if it has no calls.
  */
-export async function startRun(
-	{ db, boss, clock }: Pick<Services, 'db' | 'boss' | 'clock'>,
-	organisation: { id: string; timeZone: string },
-	trigger: RunTrigger
-): Promise<StartedRun> {
-	const now = new Date(clock.now());
+async function startRun(
+	{ db, boss }: Pick<Services, 'db' | 'boss'>,
+	organisation: RunOrganisation,
+	trigger: RunTrigger,
+	now: Date
+): Promise<StartedRun | undefined> {
+	const day = dayIn(organisation.timeZone, now);
 	return db.transaction(async (tx) => {
-		const [{ id: runId }] = await tx
+		const [started] = await tx
 			.insert(run)
 			.values({
 				organisationId: organisation.id,
-				day: dayIn(organisation.timeZone, now),
+				day,
 				trigger,
 				startedAt: now,
 				status: 'running'
 			})
+			.onConflictDoNothing()
 			.returning({ id: run.id });
+		if (!started) return undefined;
+		const runId = started.id;
 
+		// A scheduled run asks the questions whose days include its day.
 		const questions = await tx
 			.select({ id: question.id })
 			.from(question)
-			.where(and(eq(question.organisationId, organisation.id), eq(question.status, 'active')));
+			.where(
+				and(
+					eq(question.organisationId, organisation.id),
+					eq(question.status, 'active'),
+					trigger === 'schedule' ? arrayContains(question.days, [weekdayOf(day)]) : undefined
+				)
+			);
 		const providers = await tx
 			.select({ name: providerSetting.provider })
 			.from(providerSetting)

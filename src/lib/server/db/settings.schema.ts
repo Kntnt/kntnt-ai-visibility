@@ -87,6 +87,9 @@ export const group = pgTable(
 	(t) => [unique().on(t.groupingId, t.name), unique().on(t.id, t.groupingId)]
 );
 
+/** A day of the week, numbered as ISO 8601 and PostgreSQL's `isodow` do: 1 is Monday and 7 is Sunday. */
+export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
 export const questionStatus = pgEnum('question_status', ['active', 'paused', 'deleted']);
 
 /**
@@ -101,7 +104,13 @@ export const question = pgTable(
 			.notNull()
 			.references(() => organisation.id),
 		text: text().notNull(),
-		status: questionStatus().notNull()
+		status: questionStatus().notNull(),
+		/**
+		 * The days of the week the schedule asks it on, as many as the times a
+		 * week. A paused question keeps its days; a deleted one has none, and
+		 * gets new ones if it comes back.
+		 */
+		days: integer().array().$type<Weekday[]>()
 	},
 	(t) => [unique().on(t.organisationId, t.text)]
 );

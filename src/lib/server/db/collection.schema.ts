@@ -1,4 +1,5 @@
 // The collection: the runs, their calls, and the answers the calls gave.
+import { sql } from 'drizzle-orm';
 import {
 	boolean,
 	date,
@@ -9,6 +10,7 @@ import {
 	pgTable,
 	text,
 	timestamp,
+	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core';
 import { organisation } from './auth.schema.ts';
@@ -17,7 +19,11 @@ import { question } from './settings.schema.ts';
 export const runTrigger = pgEnum('run_trigger', ['schedule', 'hand']);
 export const runStatus = pgEnum('run_status', ['running', 'complete']);
 
-/** One occasion on which the questions are put to the providers, by the schedule or by hand. */
+/**
+ * One occasion on which the questions are put to the providers, by the
+ * schedule or by hand. An organisation has at most one scheduled run a day,
+ * and any number by hand.
+ */
 export const run = pgTable(
 	'run',
 	{
@@ -32,7 +38,12 @@ export const run = pgTable(
 		/** Complete once none of its calls is waiting or running. */
 		status: runStatus().notNull()
 	},
-	(t) => [index().on(t.organisationId, t.startedAt)]
+	(t) => [
+		index().on(t.organisationId, t.startedAt),
+		uniqueIndex('run_one_scheduled_a_day')
+			.on(t.organisationId, t.day)
+			.where(sql`${t.trigger} = 'schedule'`)
+	]
 );
 
 export const callStatus = pgEnum('call_status', ['waiting', 'running', 'done', 'failed']);
