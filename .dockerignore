@@ -1,0 +1,16 @@
+# Only what the image is built from, so that no .env, settings file or other
+# local file can end up in it.
+*
+!/package.json
+!/pnpm-lock.yaml
+!/pnpm-workspace.yaml
+!/tsconfig.json
+!/vite.config.ts
+!/project.inlang/settings.json
+!/messages/
+!/static/
+!/drizzle/
+!/src/
+/src/lib/paraglide/
+**/*.test.ts
+**/*.e2e.ts

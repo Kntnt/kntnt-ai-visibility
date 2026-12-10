@@ -38,3 +38,13 @@ jobs:
         run: |
           pnpm exec playwright install --with-deps chromium
           pnpm exec playwright test
+
+  # Builds the image and starts the whole stack with Docker Compose, which the
+  # runner provides. No provider is asked.
+  smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Smoke test of the Compose stack
+        run: test/smoke-test.sh
