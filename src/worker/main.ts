@@ -3,6 +3,7 @@
 // in the providers' queues.
 import { connect } from '#lib/server/db/index.ts';
 import { requireEnv } from '#lib/server/env.ts';
+import { attemptTimeout } from './calls.ts';
 import { systemClock } from './clock.ts';
 import { startWorker } from './jobs.ts';
 import { providers } from './providers.ts';
@@ -11,7 +12,8 @@ import { startBoss } from './queue.ts';
 const url = requireEnv('DATABASE_URL');
 const db = connect(url);
 const boss = await startBoss(url, providers, { worker: true });
-await startWorker({ db, boss, clock: systemClock, providers });
+const log = (line: string) => console.log(line);
+await startWorker({ db, boss, clock: systemClock, providers, attemptTimeout, log });
 console.log('The worker has started and reached the database.');
 
 // Keep running until stopped.

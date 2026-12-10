@@ -1,7 +1,9 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { TestClock, type PgBoss } from 'pg-boss';
+import { attemptTimeout as defaultAttemptTimeout } from '../src/worker/calls.ts';
 import type { Command, Context } from '../src/worker/command.ts';
 import { importSettings } from '../src/worker/commands/import.ts';
 import { startWorker } from '../src/worker/jobs.ts';
@@ -21,6 +23,8 @@ export interface Collection {
 	providers: Record<string, FakeProvider>;
 	/** The lines the commands have printed. */
 	output: string[];
+	/** The lines the worker has logged. */
+	logged: string[];
 	context: Context;
 	/** Runs a command, as the CLI would. */
 	command(command: Command, ...args: string[]): Promise<void>;
@@ -28,6 +32,11 @@ export interface Collection {
 	importSettings(toml: string): Promise<void>;
 	/** Lets the worker make every call that is due, and returns when none is left. */
 	work(): Promise<void>;
+	/**
+	 * Stops the worker, giving calls still being made a second to end, and starts
+	 * it again, as a deploy or a restart of the server would.
+	 */
+	restartWorker(): Promise<void>;
 	/** Stops the job queue and drops the database. */
 	stop(): Promise<void>;
 }
@@ -37,6 +46,8 @@ export interface CollectionOptions {
 	now: string;
 	/** The providers, by name; by default fake ones named claude, chatgpt and gemini. */
 	providers?: Record<string, FakeProvider>;
+	/** How long an attempt of a call may take, in real milliseconds; by default as long as in the worker. */
+	attemptTimeout?: number;
 }
 
 /**
@@ -46,7 +57,11 @@ export interface CollectionOptions {
  *     beforeEach(async () => (collection = await startCollection({ now: '2027-01-05T06:00:00Z' })));
  *     afterEach(() => collection.stop());
  */
-export async function startCollection({ now, providers }: CollectionOptions): Promise<Collection> {
+export async function startCollection({
+	now,
+	providers,
+	attemptTimeout = defaultAttemptTimeout
+}: CollectionOptions): Promise<Collection> {
 	providers ??= {
 		claude: new FakeProvider(),
 		chatgpt: new FakeProvider(),
@@ -54,13 +69,16 @@ export async function startCollection({ now, providers }: CollectionOptions): Pr
 	};
 	const database = await createTestDatabase();
 	const clock = new TestClock(now);
-	const boss = await startBoss(database.url, providers, { clock, worker: true });
+	const startWorkerBoss = () => startBoss(database.url, providers, { clock, worker: true });
 	const output: string[] = [];
+	const logged: string[] = [];
 	const context: Context = {
 		db: database.db,
-		boss,
+		boss: await startWorkerBoss(),
 		clock,
 		providers,
+		attemptTimeout,
+		log: (line) => logged.push(line),
 		print: (line) => output.push(line)
 	};
 	await startWorker(context);
@@ -69,9 +87,12 @@ export async function startCollection({ now, providers }: CollectionOptions): Pr
 	return {
 		database,
 		clock,
-		boss,
+		get boss() {
+			return context.boss;
+		},
 		providers,
 		output,
+		logged,
 		context,
 		command: (command, ...args) => command(context, args),
 		async importSettings(toml) {
@@ -80,10 +101,17 @@ export async function startCollection({ now, providers }: CollectionOptions): Pr
 			await importSettings({ ...context, print: () => {} }, [file]);
 		},
 		async work() {
-			await boss.drain();
+			await context.boss.drain();
+		},
+		async restartWorker() {
+			await context.boss.stop({ graceful: true, timeout: 1000 });
+			context.boss = await startWorkerBoss();
+			await startWorker(context);
+			// pg-boss aborted the calls still being made when the second was up; let them end.
+			await setTimeout(200);
 		},
 		async stop() {
-			await boss.stop({ graceful: true, timeout: 2000 });
+			await context.boss.stop({ graceful: true, timeout: 2000 });
 			await database.drop();
 			await rm(folder, { recursive: true });
 		}

@@ -1,6 +1,6 @@
-import { desc, eq, inArray, sql } from 'drizzle-orm';
-import { call, run } from '#lib/server/db/schema.ts';
-import { timeIn } from '../clock.ts';
+import { and, asc, desc, eq, inArray, sql, type AnyColumn } from 'drizzle-orm';
+import { call, question, run } from '#lib/server/db/schema.ts';
+import { dayIn, timeIn } from '../clock.ts';
 import { findOrganisation, type Command } from '../command.ts';
 
 /** How many of the latest runs `status` shows. */
@@ -8,9 +8,11 @@ const latestRuns = 10;
 
 /**
  * `status <organisation>`: shows how the organisation's collection is going:
- * its latest runs, when and how each started, its status, and how its calls went.
+ * its latest runs, when and how each started, its status, and how its calls
+ * went; the calls that failed in them, and why; and the month's calls, tokens
+ * and searches per provider, which is what the providers charge for.
  */
-export const status: Command = async ({ db, print }, [slug]) => {
+export const status: Command = async ({ db, clock, print }, [slug]) => {
 	const organisation = await findOrganisation(db, slug);
 	print(`Organisation: ${organisation.name} (${organisation.slug})`);
 
@@ -18,6 +20,7 @@ export const status: Command = async ({ db, print }, [slug]) => {
 		sql<number>`count(${call.id}) filter (where ${inArray(call.status, statuses)})::int`;
 	const runs = await db
 		.select({
+			id: run.id,
 			startedAt: run.startedAt,
 			trigger: run.trigger,
 			status: run.status,
@@ -45,4 +48,76 @@ export const status: Command = async ({ db, print }, [slug]) => {
 				`${r.succeeded} succeeded, ${r.failed} failed, ${r.waiting} still waiting.`
 		);
 	}
+
+	const failed = await db
+		.select({
+			startedAt: run.startedAt,
+			provider: call.provider,
+			question: question.text,
+			attempts: call.attempts,
+			lastError: call.lastError
+		})
+		.from(call)
+		.innerJoin(run, eq(run.id, call.runId))
+		.innerJoin(question, eq(question.id, call.questionId))
+		.where(
+			and(
+				inArray(
+					call.runId,
+					runs.map((r) => r.id)
+				),
+				eq(call.status, 'failed')
+			)
+		)
+		.orderBy(desc(run.startedAt), asc(call.provider), asc(question.text));
+	if (failed.length === 0) {
+		print('No calls failed in these runs.');
+	} else {
+		print('The calls that failed in these runs:');
+		for (const f of failed) {
+			print(
+				`  ${timeIn(organisation.timeZone, f.startedAt)}, ${f.provider}, "${f.question}", ` +
+					`failed after ${count(f.attempts, 'attempt')}: ${f.lastError}`
+			);
+		}
+	}
+
+	// The month in the organisation's time zone, as the days of its runs are.
+	const now = new Date(clock.now());
+	const month = dayIn(organisation.timeZone, now).slice(0, 7);
+	const monthName = new Intl.DateTimeFormat('en-GB', {
+		timeZone: organisation.timeZone,
+		month: 'long',
+		year: 'numeric'
+	}).format(now);
+	const sum = (column: AnyColumn) => sql<number>`sum(${column})`.mapWith(Number);
+	const use = await db
+		.select({
+			provider: call.provider,
+			calls: sql<number>`count(*)`.mapWith(Number),
+			inputTokens: sum(call.inputTokens),
+			outputTokens: sum(call.outputTokens),
+			searches: sum(call.searches)
+		})
+		.from(call)
+		.innerJoin(run, eq(run.id, call.runId))
+		.where(
+			and(eq(run.organisationId, organisation.id), sql`to_char(${run.day}, 'YYYY-MM') = ${month}`)
+		)
+		.groupBy(call.provider)
+		.orderBy(call.provider);
+	if (use.length === 0) {
+		print(`No calls in ${monthName}.`);
+		return;
+	}
+	print(`Use in ${monthName}, per provider:`);
+	for (const u of use) {
+		print(
+			`  ${u.provider}: ${count(u.calls, 'call')}, ${count(u.inputTokens, 'input token')}, ` +
+				`${count(u.outputTokens, 'output token')}, ${count(u.searches, 'search', 'searches')}.`
+		);
+	}
 };
+
+const count = (n: number, noun: string, plural = `${noun}s`) =>
+	`${n.toLocaleString('en-GB')} ${n === 1 ? noun : plural}`;
