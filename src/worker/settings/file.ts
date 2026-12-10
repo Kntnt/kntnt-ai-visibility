@@ -2,7 +2,7 @@
 import { parse } from 'smol-toml';
 import { z } from 'zod';
 import type { Provider } from '../providers.ts';
-import { list } from './changes.ts';
+import { list } from '#lib/server/words.ts';
 import { sorted, type ProviderSettings, type Settings } from './settings.ts';
 
 /** The settings in a file, or every error in it, each saying where it is. */

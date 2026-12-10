@@ -6,7 +6,7 @@ import {
 } from '@ai-sdk/google';
 import { generateText, type APICallError } from 'ai';
 import type { Answer, Provider, SourceReference } from '../providers.ts';
-import { list } from '../settings/changes.ts';
+import { list } from '#lib/server/words.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
 import {
 	adapter,

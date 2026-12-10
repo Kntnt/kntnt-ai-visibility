@@ -2,6 +2,7 @@ import { and, count, desc, eq, max, sql } from 'drizzle-orm';
 import { dayBefore, dayIn, timeOfDayHasCome, type Clock } from './clock.ts';
 import type { Database } from './db/index.ts';
 import { call, changeRecord, organisation, run, schedule } from './db/schema.ts';
+import { count as countOf } from './words.ts';
 
 /**
  * The share of failed calls, in per cent, in an organisation's latest
@@ -77,10 +78,10 @@ export async function health({ db, clock, env, log }: HealthServices): Promise<R
 
 	const reasons: string[] = [];
 	if (missing > 0)
-		reasons.push(`The day’s scheduled run is missing for ${ofOrganisations(missing)}.`);
+		reasons.push(`The day’s scheduled run is missing for ${countOf(missing, 'organisation')}.`);
 	if (failing > 0) {
 		reasons.push(
-			`${threshold}% or more of the calls failed in the latest scheduled run of ${ofOrganisations(failing)}.`
+			`${threshold}% or more of the calls failed in the latest scheduled run of ${countOf(failing, 'organisation')}.`
 		);
 	}
 	if (reasons.length > 0) return unhealthy(reasons);
@@ -150,8 +151,6 @@ async function readOrganisations(db: Database) {
 }
 
 const unhealthy = (reasons: string[]) => new Response(reasons.join('\n'), { status: 503 });
-
-const ofOrganisations = (n: number) => `${n} organisation${n === 1 ? '' : 's'}`;
 
 const percent = (share: number) =>
 	share.toLocaleString('en-GB', { style: 'percent', maximumFractionDigits: 1 });

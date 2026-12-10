@@ -9,6 +9,7 @@ import {
 	question,
 	run
 } from '#lib/server/db/schema.ts';
+import { count } from '#lib/server/words.ts';
 import type { Answer, Failure, Outcome, Provider, Usage } from './providers.ts';
 import { callQueue, type CallJob } from './queue.ts';
 import { completeIfDone, lockRun } from './runs.ts';
@@ -293,9 +294,8 @@ async function afterFailure(
 		return asked;
 	});
 	if (failed) {
-		const attempts = `${made.attempts} attempt${made.attempts === 1 ? '' : 's'}`;
 		log(
-			`The call of "${failed.question}" to ${made.provider} for ${failed.organisation} failed after ${attempts}: ${failure.error}`
+			`The call of "${failed.question}" to ${made.provider} for ${failed.organisation} failed after ${count(made.attempts, 'attempt')}: ${failure.error}`
 		);
 	}
 }

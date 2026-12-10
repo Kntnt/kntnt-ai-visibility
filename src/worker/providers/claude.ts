@@ -6,7 +6,7 @@ import {
 } from '@ai-sdk/anthropic';
 import { generateText, type APICallError, type ModelMessage } from 'ai';
 import type { Answer, Provider } from '../providers.ts';
-import { list } from '../settings/changes.ts';
+import { list } from '#lib/server/words.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
 import { locationProblem } from './countries.ts';
 import {

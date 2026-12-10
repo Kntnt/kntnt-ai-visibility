@@ -1,5 +1,6 @@
 // What importing a settings file changes, in words an administrator reads.
 import type { ChangeKind } from '#lib/server/db/schema.ts';
+import { count, list } from '#lib/server/words.ts';
 import { sorted, type ProviderSettings, type Settings } from './settings.ts';
 
 export interface Change {
@@ -61,7 +62,7 @@ export function changesBetween(before: Settings | undefined, after: Settings): C
 	const s = after.schedule;
 	if (!before) {
 		add(
-			`Schedule set: ${times(s.timesAWeek)} a week, at ${s.timeOfDay} in the time zone ${after.organisation.timeZone}.`,
+			`Schedule set: ${count(s.timesAWeek, 'time')} a week, at ${s.timeOfDay} in the time zone ${after.organisation.timeZone}.`,
 			'schedule'
 		);
 	} else {
@@ -220,13 +221,5 @@ function groupingsByGroup(settings: Settings): Map<string, string> {
 	return new Map(settings.groupings.flatMap((g) => g.groups.map((name) => [name, g.name])));
 }
 
-const times = (n: number) => `${n} ${n === 1 ? 'time' : 'times'}`;
-const tokens = (n: number) => `${n.toLocaleString('en-GB')} tokens`;
+const tokens = (n: number) => count(n, 'token');
 const quoted = (items: string[]) => items.map((item) => `"${item}"`);
-
-/** Joins the items as in a sentence: "a, b and c". */
-export function list(items: string[]): string {
-	return items.length <= 1
-		? items.join('')
-		: `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
-}
