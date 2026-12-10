@@ -1,4 +1,4 @@
-/** Tells the time. The worker and the commands take it from here, so that tests can set it. */
+/** Tells the time. The app, the worker and the commands take it from here, so that tests can set it. */
 export interface Clock {
 	/** Milliseconds since the epoch, as `Date.now()`. */
 	now(): number;
@@ -16,6 +16,14 @@ export function dayIn(timeZone: string, instant: Date): string {
 export function timeIn(timeZone: string, instant: Date): string {
 	const part = partsIn(timeZone, instant);
 	return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`;
+}
+
+/**
+ * Whether the time of day, as `HH:MM` or `HH:MM:SS`, has come by the instant
+ * on its day in the time zone.
+ */
+export function timeOfDayHasCome(timeZone: string, timeOfDay: string, instant: Date): boolean {
+	return timeIn(timeZone, instant).slice(11) >= timeOfDay.slice(0, 5);
 }
 
 function partsIn(timeZone: string, instant: Date): Record<string, string> {
