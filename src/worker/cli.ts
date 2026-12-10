@@ -4,13 +4,14 @@ import { connect } from '#lib/server/db/index.ts';
 import { requireEnv } from '#lib/server/env.ts';
 import { systemClock } from './clock.ts';
 import { CommandError, type Command } from './command.ts';
+import { check } from './commands/check.ts';
 import { importSettings } from './commands/import.ts';
 import { run } from './commands/run.ts';
 import { status } from './commands/status.ts';
 import { providers } from './providers.ts';
 import { startBoss } from './queue.ts';
 
-const commands: Record<string, Command> = { import: importSettings, run, status };
+const commands: Record<string, Command> = { check, import: importSettings, run, status };
 
 const [name, ...args] = process.argv.slice(2);
 const command = name === undefined ? undefined : commands[name];

@@ -1,4 +1,5 @@
 import type { FinishReason, SourceReference } from '#lib/server/db/collection.schema.ts';
+import { claude, claudeKeyVariable } from './providers/claude.ts';
 import type { ProviderSettings } from './settings/settings.ts';
 
 export type { FinishReason, SourceReference };
@@ -24,9 +25,42 @@ export interface Provider {
 	ask(question: string, settings: ProviderSettings, options: AskOptions): Promise<Outcome>;
 	/**
 	 * Makes one short call with the settings, for the `check` command, to test
-	 * the key, the model and the web search. Gives what `ask` gives.
+	 * the key, the model and the web search. Gives what `ask` gives, and the
+	 * HTTP exchanges the call was made of, to be saved as test data.
 	 */
-	check(settings: ProviderSettings, options: AskOptions): Promise<Outcome>;
+	check(settings: ProviderSettings, options: AskOptions): Promise<Checked>;
+}
+
+/** What `check` gives. */
+export interface Checked {
+	/** The question it asked. */
+	question: string;
+	outcome: Outcome;
+	/** Every HTTP request of the call and its response, with no key or account details in them. */
+	exchanges: Exchange[];
+}
+
+/**
+ * What `check --save` saves for each provider, one file each: the question
+ * and settings of a call, and its exchanges. The adapters' tests play them back.
+ */
+export interface Recording {
+	provider: string;
+	/** When the call was made, as an ISO 8601 time. */
+	recordedAt?: string;
+	/** For the few that could not be recorded: what they were built from by hand, and why. */
+	built?: string;
+	question: string;
+	settings: ProviderSettings;
+	exchanges: Exchange[];
+}
+
+/** One HTTP request to a provider and the response to it, as `check --save` saves them and the tests play them back. */
+export interface Exchange {
+	/** The request, with no headers, since they hold the key. */
+	request: { method: string; url: string; body: unknown };
+	/** The response, with only the headers that hold nothing about the account. */
+	response: { status: number; headers: Record<string, string>; body: unknown };
 }
 
 export interface AskOptions {
@@ -73,17 +107,21 @@ export interface Failure {
 
 /** Stands in for a provider whose adapter is not built yet: it takes any settings, and every call fails. */
 function notBuiltYet(name: string): Provider {
-	const failure = (): Promise<Outcome> =>
-		Promise.resolve({
-			ok: false,
-			failure: { error: `Asking ${name} is not built yet.`, retryable: false }
-		});
-	return { concurrency: 1, checkSettings: () => [], ask: failure, check: failure };
+	const outcome: Outcome = {
+		ok: false,
+		failure: { error: `Asking ${name} is not built yet.`, retryable: false }
+	};
+	return {
+		concurrency: 1,
+		checkSettings: () => [],
+		ask: () => Promise.resolve(outcome),
+		check: () => Promise.resolve({ question: '', outcome, exchanges: [] })
+	};
 }
 
 /** The providers the tool can ask, by the name the settings file gives them. */
 export const providers: Record<string, Provider> = {
-	claude: notBuiltYet('Claude'),
+	claude: claude({ apiKey: process.env[claudeKeyVariable], fetch }),
 	chatgpt: notBuiltYet('ChatGPT'),
 	gemini: notBuiltYet('Gemini')
 };

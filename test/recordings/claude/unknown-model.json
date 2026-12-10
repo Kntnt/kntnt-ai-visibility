@@ -1,0 +1,67 @@
+{
+	"provider": "claude",
+	"recordedAt": "2026-12-10T14:18:15.152Z",
+	"question": "What is one of today's main news stories? Answer in one sentence.",
+	"settings": {
+		"provider": "claude",
+		"switchedOn": true,
+		"model": "claude-nonexistent-1",
+		"effort": "medium",
+		"webSearch": true,
+		"location": "GB",
+		"longestAnswer": 16000
+	},
+	"exchanges": [
+		{
+			"request": {
+				"method": "POST",
+				"url": "https://api.anthropic.com/v1/messages",
+				"body": {
+					"model": "claude-nonexistent-1",
+					"max_tokens": 16000,
+					"output_config": {
+						"effort": "medium"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "What is one of today's main news stories? Answer in one sentence."
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search_20250305",
+							"name": "web_search",
+							"user_location": {
+								"type": "approximate",
+								"country": "GB"
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "auto"
+					}
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "not_found_error",
+						"message": "model: claude-nonexistent-1"
+					},
+					"request_id": "req_011ChtBxAet8nqzSLX9Czekz"
+				}
+			}
+		}
+	]
+}

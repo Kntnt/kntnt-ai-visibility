@@ -45,7 +45,7 @@ describe('the command line', () => {
 		const result = run('nonsense');
 
 		expect(result.stderr).toBe(
-			'There is no command "nonsense". The commands are: import, run, status.\n'
+			'There is no command "nonsense". The commands are: check, import, run, status.\n'
 		);
 		expect(result.status).toBe(1);
 	});

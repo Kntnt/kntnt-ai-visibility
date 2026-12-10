@@ -1,0 +1,67 @@
+{
+	"provider": "claude",
+	"built": "Built by hand from Anthropic's documented error format, not recorded: a server error cannot be provoked on purpose. The request is that of the recording answer-with-search. Re-record if a real one turns up.",
+	"question": "What is one of today's main news stories? Answer in one sentence.",
+	"settings": {
+		"provider": "claude",
+		"switchedOn": true,
+		"model": "claude-sonnet-5-5",
+		"effort": "high",
+		"webSearch": true,
+		"location": "GB",
+		"longestAnswer": 16000
+	},
+	"exchanges": [
+		{
+			"request": {
+				"method": "POST",
+				"url": "https://api.anthropic.com/v1/messages",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"max_tokens": 16000,
+					"output_config": {
+						"effort": "high"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "What is one of today's main news stories? Answer in one sentence."
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search_20250305",
+							"name": "web_search",
+							"user_location": {
+								"type": "approximate",
+								"country": "GB"
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "auto"
+					}
+				}
+			},
+			"response": {
+				"status": 500,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "api_error",
+						"message": "Internal server error"
+					},
+					"request_id": "req_built_server_error"
+				}
+			}
+		}
+	]
+}
