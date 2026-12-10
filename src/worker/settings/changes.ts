@@ -1,0 +1,232 @@
+// What importing a settings file changes, in words an administrator reads.
+import type { ChangeKind } from '#lib/server/db/schema.ts';
+import { sorted, type ProviderSettings, type Settings } from './settings.ts';
+
+export interface Change {
+	description: string;
+	/** Set for a change that can affect the metrics, which gets a change record. */
+	kind?: ChangeKind;
+}
+
+/**
+ * The settings the database is to hold after importing a file. What the file
+ * leaves out is kept, so that nothing is lost: a provider is switched off, and
+ * a question is deleted, keeping its groups that are still there.
+ */
+export function afterImport(before: Settings | undefined, file: Settings): Settings {
+	if (!before) return file;
+
+	const groupingAfter = groupingsByGroup(file);
+	const groupingBefore = groupingsByGroup(before);
+	const inFile = <T>(items: T[], key: (item: T) => string) => {
+		const keys = new Set(items.map(key));
+		return (item: T) => keys.has(key(item));
+	};
+	const providerInFile = inFile(file.providers, (p) => p.provider);
+	const questionInFile = inFile(file.questions, (q) => q.text);
+
+	return sorted({
+		...file,
+		providers: [
+			...file.providers,
+			...before.providers
+				.filter((p) => !providerInFile(p))
+				.map((p) => ({ ...p, switchedOn: false }))
+		],
+		questions: [
+			...file.questions,
+			...before.questions
+				.filter((q) => !questionInFile(q))
+				.map((q) => ({
+					...q,
+					status: 'deleted' as const,
+					groups: q.groups.filter((g) => groupingAfter.get(g) === groupingBefore.get(g))
+				}))
+		]
+	});
+}
+
+/**
+ * The changes from one set of settings to another, which holds every provider
+ * and question of the first, as `afterImport` gives it.
+ */
+export function changesBetween(before: Settings | undefined, after: Settings): Change[] {
+	const changes: Change[] = [];
+	const add = (description: string, kind?: ChangeKind) => changes.push({ description, kind });
+
+	if (before && before.organisation.name !== after.organisation.name) {
+		add(`Organisation renamed from "${before.organisation.name}" to "${after.organisation.name}".`);
+	}
+
+	const s = after.schedule;
+	if (!before) {
+		add(
+			`Schedule set: ${times(s.timesAWeek)} a week, at ${s.timeOfDay} in the time zone ${after.organisation.timeZone}.`,
+			'schedule'
+		);
+	} else {
+		const b = before.schedule;
+		if (b.timesAWeek !== s.timesAWeek) {
+			add(`Times a week changed from ${b.timesAWeek} to ${s.timesAWeek}.`, 'schedule');
+		}
+		if (b.timeOfDay !== s.timeOfDay) {
+			add(`Time of day changed from ${b.timeOfDay} to ${s.timeOfDay}.`, 'schedule');
+		}
+		if (before.organisation.timeZone !== after.organisation.timeZone) {
+			add(
+				`Time zone changed from ${before.organisation.timeZone} to ${after.organisation.timeZone}.`,
+				'schedule'
+			);
+		}
+	}
+
+	for (const p of after.providers) {
+		const b = before?.providers.find((x) => x.provider === p.provider);
+		const changed = (what: string) => add(`Provider ${p.provider}: ${what}.`, 'provider');
+		if (!b) {
+			add(`Provider added: ${describeProvider(p)}.`, 'provider');
+			continue;
+		}
+		if (b.switchedOn !== p.switchedOn) changed(`switched ${p.switchedOn ? 'on' : 'off'}`);
+		if (b.model !== p.model) changed(`model changed from ${b.model} to ${p.model}`);
+		if (b.effort !== p.effort) changed(`effort changed from ${b.effort} to ${p.effort}`);
+		if (b.webSearch !== p.webSearch) changed(`web search switched ${p.webSearch ? 'on' : 'off'}`);
+		if (b.location !== p.location) {
+			changed(`location changed from ${b.location ?? 'none'} to ${p.location ?? 'none'}`);
+		}
+		if (b.longestAnswer !== p.longestAnswer) {
+			changed(
+				`longest answer changed from ${tokens(b.longestAnswer)} to ${tokens(p.longestAnswer)}`
+			);
+		}
+	}
+
+	for (const g of after.groupings) {
+		const b = before?.groupings.find((x) => x.name === g.name);
+		if (!b) {
+			add(`Grouping added: ${g.name}, with the groups ${list(g.groups)}.`, 'grouping');
+			continue;
+		}
+		for (const name of g.groups.filter((x) => !b.groups.includes(x))) {
+			add(`Group added to ${g.name}: ${name}.`, 'grouping');
+		}
+		for (const name of b.groups.filter((x) => !g.groups.includes(x))) {
+			add(`Group removed from ${g.name}: ${name}.`, 'grouping');
+		}
+	}
+	for (const b of before?.groupings ?? []) {
+		if (!after.groupings.some((g) => g.name === b.name))
+			add(`Grouping removed: ${b.name}.`, 'grouping');
+	}
+
+	for (const c of after.trackedCompanies) {
+		const b = before?.trackedCompanies.find((x) => x.name === c.name);
+		if (!b) {
+			const own = c.own ? ', the own company' : '';
+			add(
+				`Tracked company added: ${c.name}${own}, with the name variants ${list(quoted(c.nameVariants))}.`,
+				'tracked-company'
+			);
+		} else {
+			if (b.own !== c.own) {
+				add(
+					c.own ? `${c.name} is now the own company.` : `${c.name} is no longer the own company.`,
+					'tracked-company'
+				);
+			}
+			for (const v of c.nameVariants.filter((x) => !b.nameVariants.includes(x))) {
+				add(`Name variant added to ${c.name}: "${v}".`, 'tracked-company');
+			}
+			for (const v of b.nameVariants.filter((x) => !c.nameVariants.includes(x))) {
+				add(`Name variant removed from ${c.name}: "${v}".`, 'tracked-company');
+			}
+		}
+		for (const d of c.domains) {
+			const bd = b?.domains.find((x) => x.name === d.name);
+			if (!bd) add(`Domain added to ${c.name}: ${d.name}, with the pattern ${d.pattern}`, 'domain');
+			else if (bd.pattern !== d.pattern) {
+				add(`Pattern for ${d.name} changed from ${bd.pattern} to ${d.pattern}`, 'domain');
+			}
+		}
+		for (const d of b?.domains ?? []) {
+			if (!c.domains.some((x) => x.name === d.name)) {
+				add(`Domain removed from ${c.name}: ${d.name}.`, 'domain');
+			}
+		}
+	}
+	for (const b of before?.trackedCompanies ?? []) {
+		if (!after.trackedCompanies.some((c) => c.name === b.name)) {
+			add(`Tracked company removed: ${b.name}.`, 'tracked-company');
+		}
+	}
+
+	const groupingAfter = groupingsByGroup(after);
+	const groupingBefore = before ? groupingsByGroup(before) : new Map<string, string>();
+	for (const q of after.questions) {
+		const b = before?.questions.find((x) => x.text === q.text);
+		const text = `"${q.text}"`;
+		if (q.status === 'deleted') {
+			if (b && b.status !== 'deleted') add(`Question deleted: ${text}`, 'question');
+			continue;
+		}
+		if (!b || b.status === 'deleted') {
+			const again = b ? ' again' : '';
+			const paused = q.status === 'paused' ? ', paused' : '';
+			const groups = q.groups.length > 0 ? `, in ${list(q.groups)}` : '';
+			add(`Question added${again}${paused}${groups}: ${text}`, 'question');
+			continue;
+		}
+		if (b.status !== q.status) {
+			add(`Question ${q.status === 'paused' ? 'paused' : 'resumed'}: ${text}`, 'question');
+		}
+		// The groups it was in that are still in the same grouping, against those it is in now.
+		const was = new Map(
+			b.groups
+				.filter((g) => groupingAfter.get(g) === groupingBefore.get(g))
+				.map((g) => [groupingAfter.get(g)!, g])
+		);
+		const is = new Map(q.groups.map((g) => [groupingAfter.get(g)!, g]));
+		for (const grouping of new Set([...was.keys(), ...is.keys()])) {
+			const from = was.get(grouping);
+			const to = is.get(grouping);
+			if (from === to) continue;
+			if (from && to) {
+				add(`Question moved from ${from} to ${to}, in ${grouping}: ${text}`, 'question');
+			} else if (to) {
+				add(`Question put in ${to}, in ${grouping}: ${text}`, 'question');
+			} else {
+				add(`Question taken out of ${from}, in ${grouping}: ${text}`, 'question');
+			}
+		}
+	}
+
+	return changes;
+}
+
+function describeProvider(p: ProviderSettings): string {
+	return [
+		p.provider,
+		p.switchedOn ? 'switched on' : 'switched off',
+		`model ${p.model}`,
+		`effort ${p.effort}`,
+		`web search ${p.webSearch ? 'on' : 'off'}`,
+		p.location ? `location ${p.location}` : 'no location',
+		`longest answer ${tokens(p.longestAnswer)}`
+	].join(', ');
+}
+
+/** The grouping of each group, by the group's name, which is unique in an organisation. */
+function groupingsByGroup(settings: Settings): Map<string, string> {
+	return new Map(settings.groupings.flatMap((g) => g.groups.map((name) => [name, g.name])));
+}
+
+const times = (n: number) => `${n} ${n === 1 ? 'time' : 'times'}`;
+const tokens = (n: number) => `${n.toLocaleString('en-GB')} tokens`;
+const quoted = (items: string[]) => items.map((item) => `"${item}"`);
+
+/** Joins the items as in a sentence: "a, b and c". */
+export function list(items: string[]): string {
+	return items.length <= 1
+		? items.join('')
+		: `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+}

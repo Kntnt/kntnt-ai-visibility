@@ -1,0 +1,253 @@
+// Reads and writes an organisation's settings in the database.
+import { and, eq, inArray, notInArray } from 'drizzle-orm';
+import type { Database } from '#lib/server/db/index.ts';
+import {
+	domain,
+	group,
+	grouping,
+	organisation,
+	providerSetting,
+	question,
+	questionGroup,
+	schedule,
+	trackedCompany
+} from '#lib/server/db/schema.ts';
+import { sorted, type Settings } from './settings.ts';
+
+/** The database, or a transaction in it. */
+export type Executor = Database | Parameters<Parameters<Database['transaction']>[0]>[0];
+
+/**
+ * The settings of the organisation with the slug, as the database holds them,
+ * deleted questions included. Undefined if there is no such organisation,
+ * or if no settings have been imported for it.
+ */
+export async function readSettings(db: Executor, slug: string): Promise<Settings | undefined> {
+	const [org] = await db.select().from(organisation).where(eq(organisation.slug, slug));
+	if (!org) return undefined;
+	const [scheduled] = await db.select().from(schedule).where(eq(schedule.organisationId, org.id));
+	if (!scheduled) return undefined;
+
+	const providers = await db
+		.select()
+		.from(providerSetting)
+		.where(eq(providerSetting.organisationId, org.id));
+
+	const groups = await db
+		.select({ id: group.id, name: group.name, grouping: grouping.name })
+		.from(grouping)
+		.leftJoin(group, eq(group.groupingId, grouping.id))
+		.where(eq(grouping.organisationId, org.id));
+	const groupings = new Map<string, string[]>();
+	const groupName = new Map<string, string>();
+	for (const g of groups) {
+		const names = groupings.get(g.grouping) ?? [];
+		groupings.set(g.grouping, names);
+		if (g.id !== null && g.name !== null) {
+			names.push(g.name);
+			groupName.set(g.id, g.name);
+		}
+	}
+
+	const companies = await db
+		.select()
+		.from(trackedCompany)
+		.where(eq(trackedCompany.organisationId, org.id));
+	const domains =
+		companies.length === 0
+			? []
+			: await db
+					.select()
+					.from(domain)
+					.where(
+						inArray(
+							domain.trackedCompanyId,
+							companies.map((c) => c.id)
+						)
+					);
+
+	const questions = await db.select().from(question).where(eq(question.organisationId, org.id));
+	const memberships =
+		questions.length === 0
+			? []
+			: await db
+					.select()
+					.from(questionGroup)
+					.where(
+						inArray(
+							questionGroup.questionId,
+							questions.map((q) => q.id)
+						)
+					);
+
+	return sorted({
+		organisation: { slug: org.slug, name: org.name, timeZone: org.timeZone },
+		schedule: { timesAWeek: scheduled.timesAWeek, timeOfDay: scheduled.timeOfDay.slice(0, 5) },
+		providers: providers.map((p) => ({
+			provider: p.provider,
+			switchedOn: p.switchedOn,
+			model: p.model,
+			effort: p.effort,
+			webSearch: p.webSearch,
+			location: p.location,
+			longestAnswer: p.longestAnswer
+		})),
+		groupings: [...groupings].map(([name, groups]) => ({ name, groups })),
+		trackedCompanies: companies.map((c) => ({
+			name: c.name,
+			own: c.own,
+			nameVariants: c.nameVariants,
+			domains: domains
+				.filter((d) => d.trackedCompanyId === c.id)
+				.map((d) => ({ name: d.name, pattern: d.pattern }))
+		})),
+		questions: questions.map((q) => ({
+			text: q.text,
+			status: q.status,
+			groups: memberships
+				.filter((m) => m.questionId === q.id)
+				.map((m) => groupName.get(m.groupId))
+				.filter((name) => name !== undefined)
+		}))
+	});
+}
+
+/**
+ * Makes the database hold the settings for the organisation, which must
+ * exist. Every question the organisation has had must be among them, the
+ * deleted ones too, since questions are never removed.
+ */
+export async function writeSettings(
+	tx: Executor,
+	organisationId: string,
+	settings: Settings
+): Promise<void> {
+	await tx
+		.update(organisation)
+		.set({ name: settings.organisation.name, timeZone: settings.organisation.timeZone })
+		.where(eq(organisation.id, organisationId));
+
+	await tx
+		.insert(schedule)
+		.values({ organisationId, ...settings.schedule })
+		.onConflictDoUpdate({ target: schedule.organisationId, set: settings.schedule });
+
+	for (const p of settings.providers) {
+		await tx
+			.insert(providerSetting)
+			.values({ organisationId, ...p })
+			.onConflictDoUpdate({
+				target: [providerSetting.organisationId, providerSetting.provider],
+				set: p
+			});
+	}
+
+	const groupIds = await writeGroupings(tx, organisationId, settings);
+	await writeTrackedCompanies(tx, organisationId, settings);
+	await writeQuestions(tx, organisationId, settings, groupIds);
+}
+
+/** Writes the groupings and their groups, and returns each group's ids by its name. */
+async function writeGroupings(tx: Executor, organisationId: string, settings: Settings) {
+	const names = settings.groupings.map((g) => g.name);
+	await tx
+		.delete(grouping)
+		.where(
+			and(
+				eq(grouping.organisationId, organisationId),
+				names.length > 0 ? notInArray(grouping.name, names) : undefined
+			)
+		);
+
+	const groupIds = new Map<string, { groupId: string; groupingId: string }>();
+	for (const g of settings.groupings) {
+		const [{ id: groupingId }] = await tx
+			.insert(grouping)
+			.values({ organisationId, name: g.name })
+			.onConflictDoUpdate({
+				target: [grouping.organisationId, grouping.name],
+				set: { name: g.name }
+			})
+			.returning({ id: grouping.id });
+		await tx
+			.delete(group)
+			.where(and(eq(group.groupingId, groupingId), notInArray(group.name, g.groups)));
+		for (const name of g.groups) {
+			const [{ id: groupId }] = await tx
+				.insert(group)
+				.values({ groupingId, name })
+				.onConflictDoUpdate({ target: [group.groupingId, group.name], set: { name } })
+				.returning({ id: group.id });
+			groupIds.set(name, { groupId, groupingId });
+		}
+	}
+	return groupIds;
+}
+
+async function writeTrackedCompanies(tx: Executor, organisationId: string, settings: Settings) {
+	const names = settings.trackedCompanies.map((c) => c.name);
+	await tx
+		.delete(trackedCompany)
+		.where(
+			and(
+				eq(trackedCompany.organisationId, organisationId),
+				names.length > 0 ? notInArray(trackedCompany.name, names) : undefined
+			)
+		);
+	// No company is the own company for a moment, so that another can become it.
+	await tx
+		.update(trackedCompany)
+		.set({ own: false })
+		.where(eq(trackedCompany.organisationId, organisationId));
+
+	for (const c of settings.trackedCompanies) {
+		const values = { name: c.name, own: c.own, nameVariants: c.nameVariants };
+		const [{ id: trackedCompanyId }] = await tx
+			.insert(trackedCompany)
+			.values({ organisationId, ...values })
+			.onConflictDoUpdate({
+				target: [trackedCompany.organisationId, trackedCompany.name],
+				set: values
+			})
+			.returning({ id: trackedCompany.id });
+		const domains = c.domains.map((d) => d.name);
+		await tx
+			.delete(domain)
+			.where(
+				and(
+					eq(domain.trackedCompanyId, trackedCompanyId),
+					domains.length > 0 ? notInArray(domain.name, domains) : undefined
+				)
+			);
+		for (const d of c.domains) {
+			await tx
+				.insert(domain)
+				.values({ trackedCompanyId, ...d })
+				.onConflictDoUpdate({
+					target: [domain.trackedCompanyId, domain.name],
+					set: { pattern: d.pattern }
+				});
+		}
+	}
+}
+
+async function writeQuestions(
+	tx: Executor,
+	organisationId: string,
+	settings: Settings,
+	groupIds: Map<string, { groupId: string; groupingId: string }>
+) {
+	for (const q of settings.questions) {
+		const [{ id: questionId }] = await tx
+			.insert(question)
+			.values({ organisationId, text: q.text, status: q.status })
+			.onConflictDoUpdate({
+				target: [question.organisationId, question.text],
+				set: { status: q.status }
+			})
+			.returning({ id: question.id });
+		await tx.delete(questionGroup).where(eq(questionGroup.questionId, questionId));
+		const memberships = q.groups.map((name) => ({ questionId, ...groupIds.get(name)! }));
+		if (memberships.length > 0) await tx.insert(questionGroup).values(memberships);
+	}
+}

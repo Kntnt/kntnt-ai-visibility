@@ -17,3 +17,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The first migration, which creates Better Auth's tables, with the organisation table named `organisation`.
 - The worker and the first command, `status`, which run with Node straight from the TypeScript sources and reach the database.
 - Tests against a PostgreSQL of their own in Docker, and GitHub Actions to lint, type-check and test every push to main and every pull request.
+- The settings of an organisation in the database: its time zone, schedule, providers, groupings and groups, tracked companies with their name variants and domains, and questions, with a change record for each change that can affect the metrics.
+- The `import` command, which checks an organisation's settings file, prints what it changes, applies the changes in one transaction with their change records, and prints how many calls a month the settings give.
+- An example settings file, `settings.example.toml`, that shows every setting.
