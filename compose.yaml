@@ -1,7 +1,9 @@
 # Kntnt AI Visibility: `docker compose up` starts the whole tool, locally and on
 # a server. One image runs `migrate`, `app` and `worker` (ADR 0001), beside
-# PostgreSQL and Caddy, the only service with ports. The settings come from
-# .env, as .env.example describes.
+# PostgreSQL and Caddy, the only service with ports. The image is the one a
+# release publishes on GitHub's container registry, in the version that .env
+# names, so nothing is built. The settings come from .env, as .env.example
+# describes.
 #
 # Every service has a read-only file system with a temporary /tmp, drops every
 # capability and cannot gain new privileges.
@@ -14,9 +16,7 @@ x-hardened: &hardened
 
 x-tool: &tool
   <<: *hardened
-  # The tool's image, built from this folder and named after the Compose project.
-  image: ${COMPOSE_PROJECT_NAME}
-  build: .
+  image: ghcr.io/kntnt/kntnt-ai-visibility:${AI_VISIBILITY_VERSION:?Set AI_VISIBILITY_VERSION in .env}
 
 x-database-url: &database-url postgres://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/postgres
 
