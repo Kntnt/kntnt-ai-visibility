@@ -30,7 +30,7 @@ describe('the command line', () => {
 		const result = run('status', 'example');
 
 		expect(result.stderr).toBe('');
-		expect(result.stdout).toBe('Organisation: Example Ltd (example)\nDatabase: reached\n');
+		expect(result.stdout).toBe('Organisation: Example Ltd (example)\nNo runs yet.\n');
 		expect(result.status).toBe(0);
 	});
 
@@ -45,7 +45,7 @@ describe('the command line', () => {
 		const result = run('nonsense');
 
 		expect(result.stderr).toBe(
-			'There is no command "nonsense". The commands are: import, status.\n'
+			'There is no command "nonsense". The commands are: import, run, status.\n'
 		);
 		expect(result.status).toBe(1);
 	});
@@ -67,5 +67,20 @@ describe('the command line', () => {
 				'The settings give about 52 calls a month: 3 active questions, 2 providers switched on, 2 times a week.\n'
 		);
 		expect(second.status).toBe(0);
+	});
+
+	it('starts a run, whose calls wait in the queue for the worker', () => {
+		run('import', exampleSettings);
+
+		const started = run('run', 'example');
+
+		expect(started.stderr).toBe('');
+		expect(started.stdout).toBe(
+			'Started a run by hand for Example Ltd (example): 6 calls, 3 active questions to 2 providers switched on.\n'
+		);
+		expect(started.status).toBe(0);
+		expect(run('status', 'example').stdout).toMatch(
+			/\n {2}\d{4}-\d\d-\d\d \d\d:\d\d, by hand, running: 0 succeeded, 0 failed, 6 still waiting\.\n$/
+		);
 	});
 });

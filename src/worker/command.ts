@@ -1,17 +1,12 @@
 import { eq } from 'drizzle-orm';
 import type { Database } from '#lib/server/db/index.ts';
 import { organisation } from '#lib/server/db/schema.ts';
-import type { Clock } from './clock.ts';
-import type { Provider } from './providers.ts';
+import type { Services } from './services.ts';
 
 /** What a command works with. The CLI gives it the real ones; tests give their own. */
-export interface Context {
-	db: Database;
+export interface Context extends Services {
 	/** Prints a line for the administrator. */
 	print: (line: string) => void;
-	clock: Clock;
-	/** The providers the tool can ask, by the name the settings file gives them. */
-	providers: Record<string, Provider>;
 }
 
 /** A command takes the arguments that follow its name on the command line. */

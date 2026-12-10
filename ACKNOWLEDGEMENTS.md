@@ -17,7 +17,7 @@ Without these there would be no Kntnt AI Visibility.
 | [Drizzle ORM](https://orm.drizzle.team) (`drizzle-orm`) | Reads and writes the database | Apache-2.0 |
 | [Postgres.js](https://github.com/porsager/postgres) (`postgres`) | Connects to PostgreSQL, for Drizzle ORM | Unlicense |
 | [Better Auth](https://better-auth.com) (`better-auth`) | Signs people in, and holds the organisations, their members and their roles | MIT |
-| [pg-boss](https://github.com/timgit/pg-boss) (`pg-boss`) | The job queue for the scheduled runs, kept in PostgreSQL | MIT |
+| [pg-boss](https://github.com/timgit/pg-boss) (`pg-boss`) | The job queue for the calls and the scheduled runs, kept in PostgreSQL | MIT |
 | [AI SDK](https://ai-sdk.dev) (`ai`) | Puts the questions to Claude, Gemini and ChatGPT, with their web search | Apache-2.0 |
 | [Zod](https://zod.dev) (`zod`) | Checks data where it enters the tool | MIT |
 | [smol-toml](https://github.com/squirrelchat/smol-toml) (`smol-toml`) | Reads the settings files | BSD-3-Clause |

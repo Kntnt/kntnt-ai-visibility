@@ -1,11 +1,17 @@
 // The worker: `node src/worker/main.ts`, or `pnpm worker`, which loads .env first.
-// It runs the background jobs apart from the app (ADR 0001); the job queue comes with the runs.
-import { sql } from 'drizzle-orm';
+// It runs the background jobs apart from the app (ADR 0001): it makes the calls
+// in the providers' queues.
 import { connect } from '#lib/server/db/index.ts';
 import { requireEnv } from '#lib/server/env.ts';
+import { systemClock } from './clock.ts';
+import { startWorker } from './jobs.ts';
+import { providers } from './providers.ts';
+import { startBoss } from './queue.ts';
 
-const db = connect(requireEnv('DATABASE_URL'));
-await db.execute(sql`select 1`);
+const url = requireEnv('DATABASE_URL');
+const db = connect(url);
+const boss = await startBoss(url, providers, { worker: true });
+await startWorker({ db, boss, clock: systemClock, providers });
 console.log('The worker has started and reached the database.');
 
 // Keep running until stopped.
@@ -13,6 +19,9 @@ const running = setInterval(() => {}, 60_000);
 
 async function stop() {
 	clearInterval(running);
+	// Calls still being made get a few seconds to end, within the ten that
+	// Docker gives a container to stop before it kills it.
+	await boss.stop({ graceful: true, timeout: 8000 });
 	await db.$client.end();
 	console.log('The worker has stopped.');
 }

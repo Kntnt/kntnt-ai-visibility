@@ -15,6 +15,20 @@
       "when": 1796909578922,
       "tag": "0001_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796910923492,
+      "tag": "0002_collection",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796910929222,
+      "tag": "0003_answers_never_change",
+      "breakpoints": true
     }
   ]
 }
