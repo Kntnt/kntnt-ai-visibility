@@ -1,0 +1,73 @@
+{
+	"provider": "gemini",
+	"recordedAt": "2026-12-10T14:38:37.354Z",
+	"question": "What is one of today's main news stories? Answer in one sentence.",
+	"settings": {
+		"provider": "gemini",
+		"switchedOn": true,
+		"model": "gemini-3.8-flash",
+		"effort": "medium",
+		"webSearch": true,
+		"location": null,
+		"longestAnswer": 16000
+	},
+	"exchanges": [
+		{
+			"request": {
+				"method": "POST",
+				"url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"generationConfig": {
+						"maxOutputTokens": 16000,
+						"thinkingConfig": {
+							"thinkingLevel": "medium"
+						}
+					},
+					"contents": [
+						{
+							"role": "user",
+							"parts": [
+								{
+									"text": "What is one of today's main news stories? Answer in one sentence."
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"googleSearch": {}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "API key not valid. Please pass a valid API key.",
+						"status": "INVALID_ARGUMENT",
+						"details": [
+							{
+								"@type": "type.googleapis.com/google.rpc.ErrorInfo",
+								"reason": "API_KEY_INVALID",
+								"domain": "googleapis.com",
+								"metadata": {
+									"service": "generativelanguage.googleapis.com"
+								}
+							},
+							{
+								"@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+								"locale": "en-US",
+								"message": "API key not valid. Please pass a valid API key."
+							}
+						]
+					}
+				}
+			}
+		}
+	]
+}

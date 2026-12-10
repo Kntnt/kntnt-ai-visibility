@@ -1,0 +1,64 @@
+{
+	"provider": "gemini",
+	"built": "Built by hand from Google's documented response format, not recorded: a question that Gemini blocks before answering (no candidate, and prompt feedback with the block reason PROHIBITED_CONTENT) cannot be provoked with a harmless question. The request is that of the recording answer-without-search. Re-record if a real one turns up.",
+	"question": "What is one of today's main news stories? Answer in one sentence.",
+	"settings": {
+		"provider": "gemini",
+		"switchedOn": true,
+		"model": "gemini-3.8-flash",
+		"effort": "medium",
+		"webSearch": false,
+		"location": null,
+		"longestAnswer": 16000
+	},
+	"exchanges": [
+		{
+			"request": {
+				"method": "POST",
+				"url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"generationConfig": {
+						"maxOutputTokens": 16000,
+						"thinkingConfig": {
+							"thinkingLevel": "medium"
+						}
+					},
+					"contents": [
+						{
+							"role": "user",
+							"parts": [
+								{
+									"text": "What is one of today's main news stories? Answer in one sentence."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"promptFeedback": {
+						"blockReason": "PROHIBITED_CONTENT"
+					},
+					"usageMetadata": {
+						"promptTokenCount": 17,
+						"totalTokenCount": 17,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 17
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"responseId": "built-blocked-question"
+				}
+			}
+		}
+	]
+}
