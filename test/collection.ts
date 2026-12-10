@@ -32,7 +32,7 @@ export interface Collection {
 	importSettings(toml: string): Promise<void>;
 	/**
 	 * Lets the worker plan the scheduled runs at the clock's time, as it does
-	 * every few minutes, and leaves their calls waiting for `work()`.
+	 * every minute, and leaves their calls waiting for `work()`.
 	 */
 	plan(): Promise<void>;
 	/** Lets the worker make every call that is due, and returns when none is left. */

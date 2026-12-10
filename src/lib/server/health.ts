@@ -1,5 +1,5 @@
 import { and, count, desc, eq, max, sql } from 'drizzle-orm';
-import { dayIn, timeOfDayHasCome, type Clock } from './clock.ts';
+import { dayBefore, dayIn, timeOfDayHasCome, type Clock } from './clock.ts';
 import type { Database } from './db/index.ts';
 import { call, changeRecord, organisation, run, schedule } from './db/schema.ts';
 
@@ -13,8 +13,8 @@ const defaultThreshold = 10;
 /**
  * How long an organisation's scheduled run may still be missing after it has
  * become due, by its time of day or by an import that changed its schedule:
- * the worker plans every five minutes, and may need a little longer to get
- * round to it.
+ * the worker plans every minute, and may need a little longer to get round
+ * to it.
  */
 const planningGrace = 10 * 60_000;
 
@@ -31,9 +31,10 @@ export interface HealthServices {
 /**
  * Answers `/health`, so that a monitor outside the server can tell whether
  * the collection is running: 200 when every organisation's scheduled run for
- * the day has been made or is not yet due, and the share of failed calls in
- * its latest scheduled run is under the threshold; otherwise 503 with the
- * reasons. Anyone can reach it, so the answer names no organisation; the log does.
+ * the latest day whose run is due has been made, and the share of failed
+ * calls in its latest scheduled run is under the threshold; otherwise 503 with
+ * the reasons. Anyone can reach it, so the answer names no organisation; the
+ * log does.
  */
 export async function health({ db, clock, env, log }: HealthServices): Promise<Response> {
 	// A threshold that is not a share would silence the alarm, so it sounds it.
@@ -58,16 +59,9 @@ export async function health({ db, clock, env, log }: HealthServices): Promise<R
 	let missing = 0;
 	let failing = 0;
 	for (const org of organisations) {
-		const day = dayIn(org.timeZone, now);
+		const day = dueDay(org, now);
 		const latest = org.latestRun;
-		// Overdue if it was due already when the grace began, by the time of day
-		// and by the schedule as it was imported then.
-		const graceBegan = new Date(now.getTime() - planningGrace);
-		const overdue =
-			dayIn(org.timeZone, graceBegan) === day &&
-			timeOfDayHasCome(org.timeZone, org.timeOfDay, graceBegan) &&
-			!(org.scheduleChangedAt && org.scheduleChangedAt > graceBegan);
-		if (latest?.day !== day && overdue) {
+		if (day && !(latest && latest.day >= day)) {
 			missing++;
 			log(
 				`/health: the scheduled run of ${org.slug} for ${day}, due at ${org.timeOfDay.slice(0, 5)} in ${org.timeZone}, is missing.`
@@ -92,6 +86,26 @@ export async function health({ db, clock, env, log }: HealthServices): Promise<R
 	if (reasons.length > 0) return unhealthy(reasons);
 	return new Response('The collection is running.', { status: 200 });
 }
+
+/**
+ * The latest day whose scheduled run is overdue in the organisation's time
+ * zone: its time of day had come when the grace began, on that day or the day
+ * before, by the schedule as it was imported then. Undefined if that day came
+ * before the schedule was imported.
+ */
+function dueDay(
+	{ timeZone, timeOfDay, scheduleChangedAt }: Organisation,
+	now: Date
+): string | undefined {
+	const graceBegan = new Date(now.getTime() - planningGrace);
+	if (scheduleChangedAt && scheduleChangedAt > graceBegan) return undefined;
+	const day = dayIn(timeZone, graceBegan);
+	if (timeOfDayHasCome(timeZone, timeOfDay, graceBegan)) return day;
+	const before = dayBefore(day);
+	return scheduleChangedAt && dayIn(timeZone, scheduleChangedAt) > before ? undefined : before;
+}
+
+type Organisation = Awaited<ReturnType<typeof readOrganisations>>[number];
 
 /**
  * Every organisation with a schedule, with when its schedule last changed and

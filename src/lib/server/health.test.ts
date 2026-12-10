@@ -44,7 +44,7 @@ describe('/health', () => {
 		]);
 	});
 
-	it('gives the worker ten minutes to make the run once its time of day has come, as it plans every five', async () => {
+	it('gives the worker ten minutes to make the run once its time of day has come', async () => {
 		await collection.importSettings(
 			settings({}, provider('claude'), question('Which firm is best?'))
 		);
@@ -56,6 +56,55 @@ describe('/health', () => {
 		}
 		await collection.clock.setTime('2027-01-04T06:10:00Z');
 		expect((await collection.health()).status).toBe(503);
+	});
+
+	describe('looks at the latest day whose run is due', () => {
+		it('so that a run due late in the day is still missing after midnight', async () => {
+			await collection.importSettings(
+				settings({ timeOfDay: '23:55' }, provider('claude'), question('Who is up late?'))
+			);
+			// The worker is down, so nothing plans the run.
+			await collection.clock.setTime('2027-01-05T00:04:59Z');
+			expect((await collection.health()).status).toBe(200);
+
+			for (const time of ['2027-01-05T00:05:00Z', '2027-01-05T23:59:00Z']) {
+				await collection.clock.setTime(time);
+				collection.logged.length = 0;
+				expect(await collection.health()).toEqual({
+					status: 503,
+					text: 'The day’s scheduled run is missing for 1 organisation.'
+				});
+				expect(collection.logged).toEqual([
+					'/health: the scheduled run of example for 2027-01-04, due at 23:55 in Europe/London, is missing.'
+				]);
+			}
+		});
+
+		it('until the next day’s run is due, and then that one', async () => {
+			await collection.importSettings(
+				settings({ timeOfDay: '06:00' }, provider('claude'), question('Which firm is best?'))
+			);
+			await at('2027-01-04T06:00:00Z');
+
+			// The worker is down from then on.
+			await collection.clock.setTime('2027-01-05T06:09:59Z');
+			expect((await collection.health()).status).toBe(200);
+			await collection.clock.setTime('2027-01-06T06:09:59Z');
+			expect((await collection.health()).status).toBe(503);
+			expect(collection.logged).toEqual([
+				'/health: the scheduled run of example for 2027-01-05, due at 06:00 in Europe/London, is missing.'
+			]);
+		});
+
+		it('but not at a day before the organisation’s schedule was imported', async () => {
+			await collection.clock.setTime('2027-01-04T03:00:00Z');
+			await collection.importSettings(
+				settings({ timeOfDay: '06:00' }, provider('claude'), question('Which firm is best?'))
+			);
+
+			await collection.clock.setTime('2027-01-04T05:59:00Z');
+			expect((await collection.health()).status).toBe(200);
+		});
 	});
 
 	describe('looks at the share of failed calls in each organisation’s latest scheduled run', () => {
@@ -169,6 +218,8 @@ describe('/health', () => {
 		await collection.importSettings(
 			settings({ slug: 'london' }, provider('claude'), question('Who is best in London?'))
 		);
+		// Midnight in New York, so that no run of an earlier day is due there.
+		await collection.clock.setTime('2027-01-04T05:00:00Z');
 		await collection.importSettings(
 			settings(
 				{ slug: 'new-york', timeZone: 'America/New_York' },

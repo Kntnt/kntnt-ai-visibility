@@ -16,10 +16,11 @@ export interface Worker {
 /**
  * Starts the worker's jobs: it works each provider's queue of calls, with no
  * more calls to the provider at once than the provider allows. There is one
- * worker, so its limit is the limit. It plans the scheduled runs every five
- * minutes, and at once when it starts after missing a time to plan, so that a
- * run missed while the worker was down starts as soon as it is back. When it
- * plans, it also ends the attempts that were left running.
+ * worker, so its limit is the limit. It plans the scheduled runs every
+ * minute, so that a run due in the day's last minute starts that day, and at
+ * once when it starts after missing a time to plan, so that a run missed while
+ * the worker was down starts as soon as it is back. When it plans, it also
+ * ends the attempts that were left running.
  */
 export async function startWorker(services: Services): Promise<Worker> {
 	const { boss } = services;
@@ -35,7 +36,7 @@ export async function startWorker(services: Services): Promise<Worker> {
 		await planRuns(services);
 		await endAttemptsLeftRunning(services);
 	});
-	await boss.schedule(plannerQueue, '*/5 * * * *', null, { missed: 'once' });
+	await boss.schedule(plannerQueue, '* * * * *', null, { missed: 'once' });
 
 	const queues = [...Object.keys(services.providers).map(callQueue), plannerQueue];
 	return {

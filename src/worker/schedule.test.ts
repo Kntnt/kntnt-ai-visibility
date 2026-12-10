@@ -11,7 +11,7 @@ describe('the schedule', () => {
 	beforeEach(async () => (collection = await startCollection({ now: '2027-01-04T00:00:00Z' })));
 	afterEach(() => collection.stop());
 
-	/** Sets the clock and lets the worker plan, as it does every few minutes. */
+	/** Sets the clock and lets the worker plan, as it does every minute. */
 	async function at(time: string) {
 		await collection.clock.setTime(time);
 		await collection.plan();
@@ -198,11 +198,22 @@ describe('the schedule', () => {
 			)
 		);
 
-		it('every few minutes', async () => {
-			const [started] = await startedWhenRunning('2027-01-04T05:58:00Z', '2027-01-04T06:06:00Z');
+		it('every minute', async () => {
+			const [started] = await startedWhenRunning('2027-01-04T05:58:30Z', '2027-01-04T06:03:00Z');
 
 			expect(started.getTime()).toBeGreaterThanOrEqual(Date.parse('2027-01-04T06:00:00Z'));
-			expect(started.getTime()).toBeLessThanOrEqual(Date.parse('2027-01-04T06:05:00Z'));
+			expect(started.getTime()).toBeLessThan(Date.parse('2027-01-04T06:01:00Z'));
+		});
+
+		it('often enough to start a run due in the day’s last minute, on that day', async () => {
+			await collection.importSettings(
+				settings({ timeOfDay: '23:59' }, provider('claude'), question('Who is up late?'))
+			);
+
+			const [started] = await startedWhenRunning('2027-01-04T23:57:00Z', '2027-01-05T00:01:00Z');
+
+			expect(started.getTime()).toBeGreaterThanOrEqual(Date.parse('2027-01-04T23:59:00Z'));
+			expect((await scheduledRuns()).map((r) => r.day)).toEqual(['2027-01-04']);
 		});
 
 		it('at once when it is back after being down', async () => {

@@ -6,7 +6,7 @@ import type { Services } from './services.ts';
 
 /**
  * Plans the scheduled runs, as the planner's job, which the worker runs every
- * few minutes: starts the run of every organisation whose time of day has come
+ * minute: starts the run of every organisation whose time of day has come
  * in its time zone.
  */
 export async function planRuns(services: Pick<Services, 'db' | 'boss' | 'clock'>): Promise<void> {

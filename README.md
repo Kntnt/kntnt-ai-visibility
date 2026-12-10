@@ -239,7 +239,7 @@ The runs read the settings from the database alone, so a broken file, or one not
 
 ### Runs and calls
 
-The worker starts each organisation's scheduled run once a day, when the time of day has come in the organisation's time zone, also across a change to or from summer time. The run puts every active question whose days include the day to every provider switched on. The worker looks for runs that are due every five minutes, and at once when it is back after being down, so a run missed while it was down starts then, on the same day. A day that has passed is never made up. The database holds at most one scheduled run per organisation and day.
+The worker starts each organisation's scheduled run once a day, when the time of day has come in the organisation's time zone, also across a change to or from summer time. The run puts every active question whose days include the day to every provider switched on. The worker looks for runs that are due every minute, so a time of day as late as 23:59 works, and at once when it is back after being down, so a run missed while it was down starts then, on the same day. A day that has passed is never made up. The database holds at most one scheduled run per organisation and day.
 
 `run <slug>` starts a run by hand: it puts every active question to every provider switched on, once, and its answers count like any others. Paused and deleted questions, and providers switched off, are left out. A run by hand neither replaces nor stops the day's scheduled run.
 
@@ -281,7 +281,7 @@ The tool reads each key from its own variable, never from the providers' usual o
 
 It answers 200, with `The collection is running.`, when every organisation passes two checks:
 
-- **The day's run:** the day's scheduled run has been made, or its time of day has not yet come. The worker looks for runs every five minutes, so it gets ten minutes to make a run that has become due. A run that an import makes due at once, for a new organisation or an earlier time of day, gets ten minutes from the import.
+- **The day's run:** the scheduled run has been made for the latest day whose time of day has come. The worker looks for runs every minute, and gets ten minutes to make a run that has become due. Until the next day's run is due, the latest day is the day before, so a run due late in the evening that is missing still counts after midnight. A run that an import makes due at once, for a new organisation or an earlier time of day, gets ten minutes from the import, and a day that ended before the import counts for nothing.
 - **Failed calls:** under 10% of the calls in its latest scheduled run failed. A call waiting for a retry has not failed. `AI_VISIBILITY_HEALTH_THRESHOLD` in the environment sets another share, in per cent, such as `5`.
 
 Otherwise it answers 503, with a line for each reason, such as `The day’s scheduled run is missing for 1 organisation.` It also answers 503 when the database cannot be reached, and when `AI_VISIBILITY_HEALTH_THRESHOLD` is not a number of per cent over 0 and at most 100.
