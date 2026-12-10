@@ -39,6 +39,12 @@ export default defineConfig(
 		}
 	},
 	{
+		// shadcn-svelte's components pass on the href their caller gives, and the caller
+		// resolves it; the components stay as the library writes them.
+		files: ['src/lib/components/ui/**'],
+		rules: { 'svelte/no-navigation-without-resolve': 'off' }
+	},
+	{
 		// Override or add rule settings here, such as:
 		// 'svelte/button-has-type': 'error'
 		rules: {}
