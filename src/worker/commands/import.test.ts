@@ -5,6 +5,14 @@ import { PgBoss } from 'pg-boss';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '#test/database.ts';
 import { FakeProvider } from '#test/fake-provider.ts';
+import {
+	company,
+	groupings,
+	organisationSettings,
+	provider,
+	question,
+	scheduleSettings
+} from '#test/settings-file.ts';
 import { count, eq, sql } from 'drizzle-orm';
 import { changeRecord, organisation as organisationTable } from '#lib/server/db/schema.ts';
 import { attemptTimeout } from '../calls.ts';
@@ -13,25 +21,9 @@ import { readSettings } from '../settings/store.ts';
 import { importSettings } from './import.ts';
 
 // Building blocks of a settings file. Each test puts together the parts it needs.
-const organisation = `
-[organisation]
-slug = "example"
-name = "Example Ltd"
-time_zone = "Europe/London"
-`;
-
-const schedule = `
-[schedule]
-times_a_week = 2
-time_of_day = "06:00"
-`;
-
-const ownCompany = `
-[[tracked_companies]]
-name = "Example Ltd"
-own = true
-name_variants = ["Example Ltd", "Example"]
-`;
+const organisation = organisationSettings();
+const schedule = scheduleSettings({ timesAWeek: 2 });
+const ownCompany = company('Example Ltd', ['Example Ltd', 'Example'], { own: true });
 
 describe('import', () => {
 	let database: TestDatabase;
@@ -686,46 +678,3 @@ describe('import', () => {
 			.orderBy(changeRecord.recordedAt, changeRecord.description);
 	}
 });
-
-function question(text: string, more = '') {
-	return `
-[[questions]]
-text = "${text}"
-${more}
-`;
-}
-
-/** A provider's settings, with the values given as TOML; undefined leaves a key out. */
-function provider(name: string, values: Record<string, string | undefined> = {}) {
-	const settings: Record<string, string | undefined> = {
-		provider: `"${name}"`,
-		switched_on: 'true',
-		model: `"${name}-model"`,
-		effort: '"medium"',
-		web_search: 'true',
-		location: '"GB"',
-		longest_answer: '16000',
-		...values
-	};
-	const lines = Object.entries(settings).flatMap(([key, value]) =>
-		value === undefined ? [] : [`${key} = ${value}`]
-	);
-	return `\n[[providers]]\n${lines.join('\n')}\n`;
-}
-
-function groupings(declared: Record<string, string[]>) {
-	return Object.entries(declared)
-		.map(
-			([name, groups]) => `\n[[groupings]]\nname = "${name}"\ngroups = ${JSON.stringify(groups)}\n`
-		)
-		.join('');
-}
-
-function company(name: string, nameVariants: string[]) {
-	return `
-[[tracked_companies]]
-name = "${name}"
-own = false
-name_variants = ${JSON.stringify(nameVariants)}
-`;
-}
