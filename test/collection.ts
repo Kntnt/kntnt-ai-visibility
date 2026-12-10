@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { TestClock, type PgBoss } from 'pg-boss';
+import { health } from '#lib/server/health.ts';
 import { attemptTimeout as defaultAttemptTimeout } from '../src/worker/calls.ts';
 import type { Command, Context } from '../src/worker/command.ts';
 import { importSettings } from '../src/worker/commands/import.ts';
@@ -23,7 +24,7 @@ export interface Collection {
 	providers: Record<string, FakeProvider>;
 	/** The lines the commands have printed. */
 	output: string[];
-	/** The lines the worker has logged. */
+	/** The lines the worker and the app have logged. */
 	logged: string[];
 	context: Context;
 	/** Runs a command, as the CLI would. */
@@ -37,6 +38,11 @@ export interface Collection {
 	plan(): Promise<void>;
 	/** Lets the worker make every call that is due, and returns when none is left. */
 	work(): Promise<void>;
+	/**
+	 * Asks the app's `/health` at the clock's time, as a monitor would, with
+	 * these environment variables, and gives its status and text.
+	 */
+	health(env?: Record<string, string | undefined>): Promise<{ status: number; text: string }>;
 	/**
 	 * Stops the worker, giving calls still being made a second to end, and starts
 	 * it again, as a deploy or a restart of the server would.
@@ -111,6 +117,10 @@ export async function startCollection({
 		},
 		async work() {
 			await context.boss.drain();
+		},
+		async health(env = {}) {
+			const response = await health({ db: database.db, clock, env, log: context.log });
+			return { status: response.status, text: await response.text() };
 		},
 		async restartWorker() {
 			await context.boss.stop({ graceful: true, timeout: 1000 });
