@@ -1,4 +1,5 @@
 import type { FinishReason, SourceReference } from '#lib/server/db/collection.schema.ts';
+import { chatgpt, chatgptKeyVariable } from './providers/chatgpt.ts';
 import { claude, claudeKeyVariable } from './providers/claude.ts';
 import { checkQuestion } from './providers/http.ts';
 import type { ProviderSettings } from './settings/settings.ts';
@@ -123,6 +124,6 @@ function notBuiltYet(name: string): Provider {
 /** The providers the tool can ask, by the name the settings file gives them. */
 export const providers: Record<string, Provider> = {
 	claude: claude({ apiKey: process.env[claudeKeyVariable], fetch }),
-	chatgpt: notBuiltYet('ChatGPT'),
+	chatgpt: chatgpt({ apiKey: process.env[chatgptKeyVariable], fetch }),
 	gemini: notBuiltYet('Gemini')
 };

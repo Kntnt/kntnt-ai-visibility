@@ -1,0 +1,70 @@
+{
+	"provider": "chatgpt",
+	"recordedAt": "2026-12-10T14:38:04.053Z",
+	"question": "What is one of today's main news stories? Answer in one sentence.",
+	"settings": {
+		"provider": "chatgpt",
+		"switchedOn": true,
+		"model": "gpt-6.2-astra",
+		"effort": "medium",
+		"webSearch": true,
+		"location": "GB",
+		"longestAnswer": 16000
+	},
+	"exchanges": [
+		{
+			"request": {
+				"method": "POST",
+				"url": "https://api.openai.com/v1/responses",
+				"body": {
+					"model": "gpt-6.2-astra",
+					"input": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "What is one of today's main news stories? Answer in one sentence."
+								}
+							]
+						}
+					],
+					"max_output_tokens": 16000,
+					"store": false,
+					"include": [
+						"web_search_call.action.sources",
+						"reasoning.encrypted_content"
+					],
+					"reasoning": {
+						"effort": "medium"
+					},
+					"tools": [
+						{
+							"type": "web_search",
+							"user_location": {
+								"type": "approximate",
+								"country": "GB"
+							}
+						}
+					],
+					"tool_choice": "auto"
+				}
+			},
+			"response": {
+				"status": 401,
+				"headers": {
+					"content-type": "text/plain"
+				},
+				"body": {
+					"error": {
+						"message": "Incorrect API key provided: sk-proj-*********************0000. You can find your API key at https://platform.openai.com/account/api-keys.",
+						"type": "invalid_request_error",
+						"code": "invalid_api_key",
+						"param": null
+					},
+					"status": 401
+				}
+			}
+		}
+	]
+}

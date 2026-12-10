@@ -155,8 +155,9 @@ The worker starts each organisation's scheduled run once a day, when the time of
 Each provider is asked through its API, with its own web search, and the settings decide the model, the effort, whether web search is on, the location and the longest answer.
 
 - **Claude** is asked through Anthropic's API, with the API key in the environment variable `AI_VISIBILITY_CLAUDE_API_KEY`. The web search acts from the location's country where one is set. The effort is one of `low`, `medium`, `high`, `xhigh` and `max`, as far as the model takes it, and the longest answer is at most 128,000 tokens; the import refuses other settings. A turn that Claude pauses in the middle of searching is continued, up to five times, and one still paused after that is stored with the reason `other`. Its source references are the sources its answer cites, in the order it first cites them, each once; the search results it read but did not cite are in the raw responses.
+- **ChatGPT** is asked through OpenAI's Responses API, with the API key in the environment variable `AI_VISIBILITY_CHATGPT_API_KEY`. The web search acts from the location's country where one is set. The effort is one of `none`, `minimal`, `low`, `medium`, `high`, `xhigh` and `max`, as far as the model takes it. ChatGPT does not search with `minimal`, so that effort needs web search off. The longest answer is at least 16 tokens. The import refuses other settings. OpenAI is told to keep no copy of the responses. The reason an answer ended is OpenAI's own for an answer cut short, such as `max_output_tokens`, and otherwise the response's status, `completed`. Its source references are the sources its answer cites, in the order it first cites them, each once, with their addresses as ChatGPT gives them. The pages it searched but did not cite are in the raw responses.
 
-The tool reads each key from its own variable, never from the providers' usual ones, such as `ANTHROPIC_API_KEY`.
+The tool reads each key from its own variable, never from the providers' usual ones, such as `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`.
 
 ### Checking the providers
 
@@ -284,7 +285,7 @@ pnpm cli status <slug>       # show the latest runs, the failed calls and the mo
 pnpm cli check <slug>        # make one short call to each provider switched on
 ```
 
-Claude is asked through its adapter. Until the adapters of ChatGPT and Gemini are built, every call to them fails with the error that asking them is not built yet.
+Claude and ChatGPT are asked through their adapters. Until the adapter of Gemini is built, every call to it fails with the error that asking it is not built yet.
 
 The tests of an adapter play back HTTP responses recorded from the provider, and never call it. To record one, put a key in `.env`, import a settings file with the provider settings you need, run `pnpm cli check <slug> --save <folder>`, and copy `<folder>/<provider>.json` to `test/recordings/<provider>/<name>.json`. Check the file before you commit it: it must hold no key and nothing about the account. A response that cannot be provoked on purpose, such as a rate limit, is built by hand from the provider's documented format, and says so in its `built` field.
 

@@ -100,6 +100,10 @@ describe('the command line', () => {
 			`claude, asking claude-sonnet-5-5 "What is one of today's main news stories? Answer in one sentence."\n` +
 				'  Failed, and retrying will not help: The environment variable AI_VISIBILITY_CLAUDE_API_KEY, with the API key, is not set.\n'
 		);
+		expect(checked.stdout).toContain(
+			`chatgpt, asking gpt-6.2-astra "What is one of today's main news stories? Answer in one sentence."\n` +
+				'  Failed, and retrying will not help: The environment variable AI_VISIBILITY_CHATGPT_API_KEY, with the API key, is not set.\n'
+		);
 		expect(checked.stderr).toMatch(/^The check failed for \d of \d providers\.\n$/);
 		expect(checked.status).toBe(1);
 	});
