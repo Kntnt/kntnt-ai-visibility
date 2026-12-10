@@ -12,6 +12,11 @@ export function dayIn(timeZone: string, instant: Date): string {
 	return `${part.year}-${part.month}-${part.day}`;
 }
 
+/** The day before a day, both as `YYYY-MM-DD`. */
+export function dayBefore(day: string): string {
+	return new Date(Date.parse(`${day}T00:00:00Z`) - 24 * 60 * 60_000).toISOString().slice(0, 10);
+}
+
 /** The day and time, as `YYYY-MM-DD HH:MM`, of an instant in a time zone. */
 export function timeIn(timeZone: string, instant: Date): string {
 	const part = partsIn(timeZone, instant);

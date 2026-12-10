@@ -105,6 +105,8 @@ export interface Failure {
 	 * error, and unlike after a refused key or an unknown model.
 	 */
 	retryable: boolean;
+	/** What the attempt used, where the provider reports it, as with an answer with no text. */
+	usage?: Usage;
 }
 
 /** The providers the tool can ask, by the name the settings file gives them. */

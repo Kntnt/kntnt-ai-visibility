@@ -104,6 +104,27 @@ describe('status', () => {
 		]);
 	});
 
+	it('counts the tokens and searches of every attempt, also of those that failed', async () => {
+		collection.providers.claude.gives(
+			'Which accounting firm is best?',
+			// An answer with no text is a failure, but the provider charges for it.
+			answer({ text: '', usage: { inputTokens: 300, outputTokens: 0, searches: 2 } }),
+			answer({ usage: { inputTokens: 500, outputTokens: 2000, searches: 1 } })
+		);
+		await collection.command(run, 'example');
+		await collection.work();
+		await collection.clock.setTime(Date.parse('2027-01-05T09:30:00Z') + 8 * 60_000);
+		await collection.work();
+		collection.output.length = 0;
+
+		await collection.command(status, 'example');
+
+		expect(section('Use in January 2027, per provider:')).toEqual([
+			'  chatgpt: 2 calls, 20 input tokens, 200 output tokens, 0 searches.',
+			'  claude: 2 calls, 810 input tokens, 2,100 output tokens, 3 searches.'
+		]);
+	});
+
 	it('says when the month has no calls yet', async () => {
 		await collection.clock.setTime('2026-12-31T14:30:00Z');
 		await collection.command(run, 'example');

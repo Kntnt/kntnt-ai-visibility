@@ -9,11 +9,13 @@ Without these there would be no Kntnt AI Visibility.
 | Part | What it does in the tool | Licence |
 |---|---|---|
 | [SvelteKit](https://svelte.dev/docs/kit) (`@sveltejs/kit`) and [Svelte](https://svelte.dev) (`svelte`) | The framework for the pages, the forms and the server code | MIT |
+| [SvelteKit's Node adapter](https://svelte.dev/docs/kit/adapter-node) (`@sveltejs/adapter-node`) | Makes the app a Node.js server | MIT |
+| [Vite](https://vite.dev) (`vite`) | Builds the app | MIT |
 | [shadcn-svelte](https://shadcn-svelte.com) (`shadcn-svelte`), on [Bits UI](https://bits-ui.com) (`bits-ui`) | The components of the interface, copied into the project | MIT |
 | [Tailwind Variants](https://github.com/heroui-inc/tailwind-variants) (`tailwind-variants`), [cn](https://github.com/shadcn-ui/cn) (`cn`) and [tw-animate-css](https://github.com/Wombosvideo/tw-animate-css) (`tw-animate-css`) | Give shadcn-svelte's components their variants, their merged classes and their animations | MIT |
-| [Tailwind CSS](https://tailwindcss.com) (`tailwindcss`) | The styling of the interface | MIT |
+| [Tailwind CSS](https://tailwindcss.com) (`tailwindcss`, `@tailwindcss/vite`) | The styling of the interface | MIT |
 | [LayerChart](https://layerchart.com) (`layerchart`) | The charts, through shadcn-svelte's chart component | MIT |
-| [Paraglide JS](https://github.com/generaltranslation/paraglide-js) (`@inlang/paraglide-js`) | The translation of the interface | MIT |
+| [Paraglide JS](https://github.com/generaltranslation/paraglide-js) (`@inlang/paraglide-js`), with inlang's plugins for its messages (`@inlang/plugin-message-format`, `@inlang/plugin-m-function-matcher`) | The translation of the interface | MIT |
 | [Drizzle ORM](https://orm.drizzle.team) (`drizzle-orm`) | Reads and writes the database | Apache-2.0 |
 | [Postgres.js](https://github.com/porsager/postgres) (`postgres`) | Connects to PostgreSQL, for Drizzle ORM | Unlicense |
 | [Better Auth](https://better-auth.com) (`better-auth`) | Signs people in, and holds the organisations, their members and their roles | MIT |
@@ -38,12 +40,13 @@ The images are built on those of Node.js, PostgreSQL and Caddy, and on the Linux
 
 | Tool | What it does | Licence |
 |---|---|---|
-| [Vitest](https://vitest.dev) | Runs the unit tests | MIT |
+| [Vitest](https://vitest.dev) (`vitest`) | Runs the unit tests | MIT |
 | [Testcontainers](https://node.testcontainers.org) (`@testcontainers/postgresql`) | Starts a throwaway PostgreSQL in Docker for the tests | MIT |
 | [Drizzle Kit](https://orm.drizzle.team/docs/kit-overview) (`drizzle-kit`) | Writes the database migrations from the schema | MIT |
 | [Better Auth CLI](https://better-auth.com/docs/concepts/cli) (`auth`) | Writes Better Auth's tables into the schema | MIT |
-| [Playwright](https://playwright.dev) | Runs the end-to-end tests in real browsers | Apache-2.0 |
-| [ESLint](https://eslint.org) and [Prettier](https://prettier.io) | Check and format the code | MIT |
+| [Playwright](https://playwright.dev) (`@playwright/test`) | Runs the end-to-end tests in real browsers | Apache-2.0 |
+| [TypeScript](https://www.typescriptlang.org) (`typescript`), with Node.js's types (`@types/node`), and [svelte-check](https://svelte.dev/docs/cli/sv-check) (`svelte-check`) | Check the types of the code | Apache-2.0 and MIT |
+| [ESLint](https://eslint.org) and [Prettier](https://prettier.io) (`eslint`, `prettier`), with their rules and plugins for JavaScript, TypeScript, Svelte and Tailwind (`@eslint/js`, `typescript-eslint`, `eslint-plugin-svelte`, `eslint-config-prettier`, `globals`, `prettier-plugin-svelte`, `prettier-plugin-tailwindcss`) | Check and format the code | MIT |
 | [Svelte CLI](https://github.com/sveltejs/cli) (`sv`) | Sets up the project | MIT |
 
 Each of these stands on many more.

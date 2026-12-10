@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { failure } from '#test/fake-provider.ts';
+import { provider, question, settingsFile } from '#test/settings-file.ts';
 import { run } from '../../worker/commands/run.ts';
 import { connect } from './db/index.ts';
 import { health } from './health.ts';
@@ -21,7 +22,7 @@ describe('/health', () => {
 
 	it('answers 200 when the organisation’s run for the day has been made and its calls succeeded', async () => {
 		await collection.importSettings(
-			settings({}, provider('claude'), question('Which firm is best?'))
+			settingsFile({}, provider('claude'), question('Which firm is best?'))
 		);
 		await at('2027-01-04T06:00:00Z');
 
@@ -30,7 +31,7 @@ describe('/health', () => {
 
 	it('answers 503 when an organisation’s time of day has passed and there is no scheduled run for the day, naming it only in the log', async () => {
 		await collection.importSettings(
-			settings({}, provider('claude'), question('Which firm is best?'))
+			settingsFile({}, provider('claude'), question('Which firm is best?'))
 		);
 		// The worker is down, so nothing plans the run.
 		await collection.clock.setTime('2027-01-04T07:00:00Z');
@@ -44,9 +45,9 @@ describe('/health', () => {
 		]);
 	});
 
-	it('gives the worker ten minutes to make the run once its time of day has come, as it plans every five', async () => {
+	it('gives the worker ten minutes to make the run once its time of day has come', async () => {
 		await collection.importSettings(
-			settings({}, provider('claude'), question('Which firm is best?'))
+			settingsFile({}, provider('claude'), question('Which firm is best?'))
 		);
 
 		// Ten minutes after midnight, the day's time of day has not come yet.
@@ -58,9 +59,58 @@ describe('/health', () => {
 		expect((await collection.health()).status).toBe(503);
 	});
 
+	describe('looks at the latest day whose run is due', () => {
+		it('so that a run due late in the day is still missing after midnight', async () => {
+			await collection.importSettings(
+				settingsFile({ timeOfDay: '23:55' }, provider('claude'), question('Who is up late?'))
+			);
+			// The worker is down, so nothing plans the run.
+			await collection.clock.setTime('2027-01-05T00:04:59Z');
+			expect((await collection.health()).status).toBe(200);
+
+			for (const time of ['2027-01-05T00:05:00Z', '2027-01-05T23:59:00Z']) {
+				await collection.clock.setTime(time);
+				collection.logged.length = 0;
+				expect(await collection.health()).toEqual({
+					status: 503,
+					text: 'The day’s scheduled run is missing for 1 organisation.'
+				});
+				expect(collection.logged).toEqual([
+					'/health: the scheduled run of example for 2027-01-04, due at 23:55 in Europe/London, is missing.'
+				]);
+			}
+		});
+
+		it('until the next day’s run is due, and then that one', async () => {
+			await collection.importSettings(
+				settingsFile({ timeOfDay: '06:00' }, provider('claude'), question('Which firm is best?'))
+			);
+			await at('2027-01-04T06:00:00Z');
+
+			// The worker is down from then on.
+			await collection.clock.setTime('2027-01-05T06:09:59Z');
+			expect((await collection.health()).status).toBe(200);
+			await collection.clock.setTime('2027-01-06T06:09:59Z');
+			expect((await collection.health()).status).toBe(503);
+			expect(collection.logged).toEqual([
+				'/health: the scheduled run of example for 2027-01-05, due at 06:00 in Europe/London, is missing.'
+			]);
+		});
+
+		it('but not at a day before the organisation’s schedule was imported', async () => {
+			await collection.clock.setTime('2027-01-04T03:00:00Z');
+			await collection.importSettings(
+				settingsFile({ timeOfDay: '06:00' }, provider('claude'), question('Which firm is best?'))
+			);
+
+			await collection.clock.setTime('2027-01-04T05:59:00Z');
+			expect((await collection.health()).status).toBe(200);
+		});
+	});
+
 	describe('looks at the share of failed calls in each organisation’s latest scheduled run', () => {
 		/** Ten questions, each asked of Claude every day at 06:00 in London. */
-		const tenQuestions = settings(
+		const tenQuestions = settingsFile(
 			{},
 			provider('claude'),
 			...texts(10).map((text) => question(text))
@@ -167,10 +217,12 @@ describe('/health', () => {
 
 	it('looks at every organisation, each in its own time zone, and gives every reason', async () => {
 		await collection.importSettings(
-			settings({ slug: 'london' }, provider('claude'), question('Who is best in London?'))
+			settingsFile({ slug: 'london' }, provider('claude'), question('Who is best in London?'))
 		);
+		// Midnight in New York, so that no run of an earlier day is due there.
+		await collection.clock.setTime('2027-01-04T05:00:00Z');
 		await collection.importSettings(
-			settings(
+			settingsFile(
 				{ slug: 'new-york', timeZone: 'America/New_York' },
 				provider('claude'),
 				question('Who is best in New York?')
@@ -240,15 +292,15 @@ describe('/health', () => {
 
 		it('for a new organisation', async () => {
 			await collection.clock.setTime('2027-01-04T14:00:00Z');
-			await collection.importSettings(settings({ timeOfDay: '06:00' }, provider('claude')));
+			await collection.importSettings(settingsFile({ timeOfDay: '06:00' }, provider('claude')));
 
 			expect(await statusAt('14:09:59', '14:10:00')).toEqual([200, 503]);
 		});
 
 		it('for an earlier time of day', async () => {
-			await collection.importSettings(settings({ timeOfDay: '18:00' }, provider('claude')));
+			await collection.importSettings(settingsFile({ timeOfDay: '18:00' }, provider('claude')));
 			await collection.clock.setTime('2027-01-04T14:00:00Z');
-			await collection.importSettings(settings({ timeOfDay: '06:00' }, provider('claude')));
+			await collection.importSettings(settingsFile({ timeOfDay: '06:00' }, provider('claude')));
 
 			expect(await statusAt('14:09:59', '14:10:00')).toEqual([200, 503]);
 		});
@@ -256,53 +308,3 @@ describe('/health', () => {
 });
 
 const texts = (n: number) => Array.from({ length: n }, (_, i) => `Question ${i + 1}?`);
-
-interface ScheduleOptions {
-	slug?: string;
-	timeZone?: string;
-	timeOfDay?: string;
-}
-
-/**
- * An organisation's settings file with this schedule, providers and questions.
- * By default every question is asked every day, at 06:00 in London.
- */
-function settings(
-	{ slug = 'example', timeZone = 'Europe/London', timeOfDay = '06:00' }: ScheduleOptions,
-	...parts: string[]
-): string {
-	return `
-[organisation]
-slug = "${slug}"
-name = "Example ${slug}"
-time_zone = "${timeZone}"
-
-[schedule]
-times_a_week = 7
-time_of_day = "${timeOfDay}"
-
-[[tracked_companies]]
-name = "Example Ltd"
-own = true
-name_variants = ["Example Ltd"]
-${parts.join('\n')}`;
-}
-
-function provider(name: string): string {
-	return `
-[[providers]]
-provider = "${name}"
-switched_on = true
-model = "${name}-model"
-effort = "medium"
-web_search = true
-longest_answer = 16000
-`;
-}
-
-function question(text: string): string {
-	return `
-[[questions]]
-text = "${text}"
-`;
-}

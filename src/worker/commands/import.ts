@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { eq } from 'drizzle-orm';
 import { changeRecord, organisation } from '#lib/server/db/schema.ts';
+import { count } from '#lib/server/words.ts';
 import { CommandError, type Command } from '../command.ts';
 import { afterImport, changesBetween } from '../settings/changes.ts';
 import { parseSettingsFile } from '../settings/file.ts';
@@ -26,10 +27,10 @@ export const importSettings: Command = async ({ db, print, clock, providers }, [
 
 	const parsed = parseSettingsFile(text, providers);
 	if (parsed.errors) {
-		const count = parsed.errors.length === 1 ? 'an error' : `${parsed.errors.length} errors`;
+		const errors = parsed.errors.length === 1 ? 'an error' : count(parsed.errors.length, 'error');
 		throw new CommandError(
 			[
-				`The settings file has ${count}, and nothing was changed:`,
+				`The settings file has ${errors}, and nothing was changed:`,
 				...parsed.errors.map((e) => `  ${e}`)
 			].join('\n')
 		);
@@ -94,5 +95,3 @@ function callsAMonth(settings: Settings): string {
 		`${count(timesAWeek, 'time')} a week.`
 	);
 }
-
-const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;

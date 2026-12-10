@@ -24,7 +24,8 @@ describe('the worker', () => {
 				if (output.includes('started')) resolve();
 			})
 		);
-		const exited = new Promise<number | null>((resolve) => worker.once('exit', resolve));
+		// Once its output is read to the end, too.
+		const exited = new Promise<number | null>((resolve) => worker.once('close', resolve));
 
 		await Promise.race([started, exited]);
 		worker.kill('SIGTERM');

@@ -2,6 +2,7 @@ import { and, between, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as tables from '#lib/server/db/schema.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
+import { provider, question, settingsFile } from '#test/settings-file.ts';
 import { run } from './commands/run.ts';
 
 describe('the schedule', () => {
@@ -11,7 +12,7 @@ describe('the schedule', () => {
 	beforeEach(async () => (collection = await startCollection({ now: '2027-01-04T00:00:00Z' })));
 	afterEach(() => collection.stop());
 
-	/** Sets the clock and lets the worker plan, as it does every few minutes. */
+	/** Sets the clock and lets the worker plan, as it does every minute. */
 	async function at(time: string) {
 		await collection.clock.setTime(time);
 		await collection.plan();
@@ -20,7 +21,7 @@ describe('the schedule', () => {
 	describe('starts an organisation’s scheduled run', () => {
 		it('once its time of day has come in the organisation’s time zone', async () => {
 			await collection.importSettings(
-				settings({ timeOfDay: '06:00' }, provider('claude'), question('Which firm is best?'))
+				settingsFile({ timeOfDay: '06:00' }, provider('claude'), question('Which firm is best?'))
 			);
 
 			await at('2027-01-04T05:59:00Z');
@@ -39,7 +40,7 @@ describe('the schedule', () => {
 
 		it('once a day, however often the worker plans', async () => {
 			await collection.importSettings(
-				settings({ timeOfDay: '06:00' }, provider('claude'), question('Which firm is best?'))
+				settingsFile({ timeOfDay: '06:00' }, provider('claude'), question('Which firm is best?'))
 			);
 
 			for (const time of ['06:00', '06:05', '06:10', '12:00', '23:59']) {
@@ -58,7 +59,7 @@ describe('the schedule', () => {
 
 		it('beside the runs started by hand, which neither replace nor stop it', async () => {
 			await collection.importSettings(
-				settings({ timeOfDay: '06:00' }, provider('claude'), question('Which firm is best?'))
+				settingsFile({ timeOfDay: '06:00' }, provider('claude'), question('Which firm is best?'))
 			);
 
 			await collection.clock.setTime('2027-01-04T05:00:00Z');
@@ -96,9 +97,13 @@ describe('the schedule', () => {
 		}
 
 		it('in its own time zone', async () => {
-			await collection.importSettings(settings({ slug: 'london', timeZone: 'Europe/London' }));
-			await collection.importSettings(settings({ slug: 'new-york', timeZone: 'America/New_York' }));
-			await collection.importSettings(settings({ slug: 'auckland', timeZone: 'Pacific/Auckland' }));
+			await collection.importSettings(settingsFile({ slug: 'london', timeZone: 'Europe/London' }));
+			await collection.importSettings(
+				settingsFile({ slug: 'new-york', timeZone: 'America/New_York' })
+			);
+			await collection.importSettings(
+				settingsFile({ slug: 'auckland', timeZone: 'Pacific/Auckland' })
+			);
 
 			await planAround(['2027-01-04T06:00:00Z', '2027-01-04T11:00:00Z', '2027-01-04T17:00:00Z']);
 
@@ -114,8 +119,10 @@ describe('the schedule', () => {
 		});
 
 		it('across a change to or from summer time', async () => {
-			await collection.importSettings(settings({ slug: 'london', timeZone: 'Europe/London' }));
-			await collection.importSettings(settings({ slug: 'new-york', timeZone: 'America/New_York' }));
+			await collection.importSettings(settingsFile({ slug: 'london', timeZone: 'Europe/London' }));
+			await collection.importSettings(
+				settingsFile({ slug: 'new-york', timeZone: 'America/New_York' })
+			);
 
 			// 06:00 in London and in New York, in UTC. Summer time runs from 14 March
 			// to 7 November 2027 in New York, and from 28 March to 31 October in London.
@@ -140,7 +147,7 @@ describe('the schedule', () => {
 
 		it('also when summer time skips or repeats it', async () => {
 			// In London, 01:30 is skipped on 28 March 2027 and comes twice on 31 October.
-			await collection.importSettings(settings({ slug: 'london', timeOfDay: '01:30' }));
+			await collection.importSettings(settingsFile({ slug: 'london', timeOfDay: '01:30' }));
 
 			await planOn(['2027-03-28'], ['00:59', '01:00']);
 			await planOn(['2027-10-31'], ['00:29', '00:30', '01:29', '01:30']);
@@ -155,7 +162,7 @@ describe('the schedule', () => {
 	describe('after the worker was down at the time of day', () => {
 		beforeEach(async () => {
 			await collection.importSettings(
-				settings({ timeOfDay: '06:00' }, provider('claude'), question('Which firm is best?'))
+				settingsFile({ timeOfDay: '06:00' }, provider('claude'), question('Which firm is best?'))
 			);
 			await at('2027-01-04T05:55:00Z');
 		});
@@ -194,15 +201,26 @@ describe('the schedule', () => {
 
 		beforeEach(() =>
 			collection.importSettings(
-				settings({ timeOfDay: '06:00' }, provider('claude'), question('Which firm is best?'))
+				settingsFile({ timeOfDay: '06:00' }, provider('claude'), question('Which firm is best?'))
 			)
 		);
 
-		it('every few minutes', async () => {
-			const [started] = await startedWhenRunning('2027-01-04T05:58:00Z', '2027-01-04T06:06:00Z');
+		it('every minute', async () => {
+			const [started] = await startedWhenRunning('2027-01-04T05:58:30Z', '2027-01-04T06:03:00Z');
 
 			expect(started.getTime()).toBeGreaterThanOrEqual(Date.parse('2027-01-04T06:00:00Z'));
-			expect(started.getTime()).toBeLessThanOrEqual(Date.parse('2027-01-04T06:05:00Z'));
+			expect(started.getTime()).toBeLessThan(Date.parse('2027-01-04T06:01:00Z'));
+		});
+
+		it('often enough to start a run due in the day’s last minute, on that day', async () => {
+			await collection.importSettings(
+				settingsFile({ timeOfDay: '23:59' }, provider('claude'), question('Who is up late?'))
+			);
+
+			const [started] = await startedWhenRunning('2027-01-04T23:57:00Z', '2027-01-05T00:01:00Z');
+
+			expect(started.getTime()).toBeGreaterThanOrEqual(Date.parse('2027-01-04T23:59:00Z'));
+			expect((await scheduledRuns()).map((r) => r.day)).toEqual(['2027-01-04']);
 		});
 
 		it('at once when it is back after being down', async () => {
@@ -245,7 +263,7 @@ describe('the schedule', () => {
 			'on %i of the seven days, spaced as evenly as they allow, with %i of 10 questions on the busiest day',
 			async (timesAWeek, busiest) => {
 				await collection.importSettings(
-					settings({ timesAWeek }, provider('claude'), ...texts(10).map((t) => question(t)))
+					settingsFile({ timesAWeek }, provider('claude'), ...texts(10).map((t) => question(t)))
 				);
 
 				const asked = await askedInAWeek();
@@ -262,7 +280,7 @@ describe('the schedule', () => {
 		it('and keeps them, putting a new question on the days with the fewest', async () => {
 			const questions = texts(3).map((t) => question(t));
 			await collection.importSettings(
-				settings({ timesAWeek: 2 }, provider('claude'), ...questions)
+				settingsFile({ timesAWeek: 2 }, provider('claude'), ...questions)
 			);
 			const before = await askedInAWeek('2027-01-04');
 			// Six asks over seven days leave one day free.
@@ -272,7 +290,12 @@ describe('the schedule', () => {
 			// It comes first by its text, so that it would take another's days if
 			// the days were all worked out again.
 			await collection.importSettings(
-				settings({ timesAWeek: 2 }, provider('claude'), question('A new question?'), ...questions)
+				settingsFile(
+					{ timesAWeek: 2 },
+					provider('claude'),
+					question('A new question?'),
+					...questions
+				)
 			);
 			const after = await askedInAWeek('2027-01-11');
 
@@ -286,13 +309,13 @@ describe('the schedule', () => {
 		it('of every provider switched on in the same run, and only while it is active', async () => {
 			const active = texts(7);
 			const file = (...more: string[]) =>
-				settings(
+				settingsFile(
 					{ timesAWeek: 1 },
 					provider('claude'),
 					provider('chatgpt'),
-					provider('gemini', { switchedOn: false }),
+					provider('gemini', { switched_on: 'false' }),
 					...active.map((t) => question(t)),
-					question('A paused question?', { paused: true }),
+					question('A paused question?', 'paused = true'),
 					...more
 				);
 			await collection.importSettings(file(question('A deleted question?')));
@@ -314,12 +337,12 @@ describe('the schedule', () => {
 		it('and works them all out again when the times a week change', async () => {
 			const questions = texts(7).map((t) => question(t));
 			await collection.importSettings(
-				settings({ timesAWeek: 2 }, provider('claude'), ...questions)
+				settingsFile({ timesAWeek: 2 }, provider('claude'), ...questions)
 			);
 			await askedInAWeek('2027-01-04');
 
 			await collection.importSettings(
-				settings({ timesAWeek: 3 }, provider('claude'), ...questions)
+				settingsFile({ timesAWeek: 3 }, provider('claude'), ...questions)
 			);
 			const asked = await askedInAWeek('2027-01-11');
 
@@ -334,7 +357,7 @@ describe('the schedule', () => {
 	});
 
 	it('lets the database hold at most one scheduled run per organisation and day', async () => {
-		await collection.importSettings(settings({}, provider('claude')));
+		await collection.importSettings(settingsFile({}, provider('claude')));
 		await at('2027-01-04T06:00:00Z');
 		const [made] = await collection.database.db.select().from(tables.run);
 
@@ -420,61 +443,4 @@ function evenlySpaced(days: number[]): boolean {
 		if (Math.max(...spans) - Math.min(...spans) > 1) return false;
 	}
 	return true;
-}
-
-interface ScheduleOptions {
-	slug?: string;
-	timeZone?: string;
-	timesAWeek?: number;
-	timeOfDay?: string;
-}
-
-/**
- * An organisation's settings file with this schedule, providers and questions.
- * By default every question is asked every day, at 06:00 in London.
- */
-function settings(
-	{
-		slug = 'example',
-		timeZone = 'Europe/London',
-		timesAWeek = 7,
-		timeOfDay = '06:00'
-	}: ScheduleOptions,
-	...parts: string[]
-): string {
-	return `
-[organisation]
-slug = "${slug}"
-name = "Example ${slug}"
-time_zone = "${timeZone}"
-
-[schedule]
-times_a_week = ${timesAWeek}
-time_of_day = "${timeOfDay}"
-
-[[tracked_companies]]
-name = "Example Ltd"
-own = true
-name_variants = ["Example Ltd"]
-${parts.join('\n')}`;
-}
-
-function provider(name: string, { switchedOn = true } = {}): string {
-	return `
-[[providers]]
-provider = "${name}"
-switched_on = ${switchedOn}
-model = "${name}-model"
-effort = "medium"
-web_search = true
-longest_answer = 16000
-`;
-}
-
-function question(text: string, { paused = false } = {}): string {
-	return `
-[[questions]]
-text = "${text}"
-paused = ${paused}
-`;
 }

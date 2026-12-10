@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { count } from '#lib/server/words.ts';
 import { CommandError, findOrganisation, type Command } from '../command.ts';
 import type { Answer, Recording, SourceReference } from '../providers.ts';
 import { readSettings } from '../settings/store.ts';
@@ -82,7 +83,7 @@ function describe(answer: Answer): string[] {
 	);
 	return [
 		`The model that answered: ${answer.modelThatAnswered}`,
-		`Searched: ${searches === 0 ? 'no' : `yes, ${searches} ${searches === 1 ? 'time' : 'times'}`}`,
+		`Searched: ${searches === 0 ? 'no' : `yes, ${count(searches, 'time')}`}`,
 		...(references.length === 0
 			? ['Source references: none']
 			: ['Source references:', ...references]),

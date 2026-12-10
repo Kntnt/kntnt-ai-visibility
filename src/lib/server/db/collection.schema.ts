@@ -69,6 +69,7 @@ export const call = pgTable(
 		startedAt: timestamp({ withTimezone: true }),
 		/** When the call was done or failed. */
 		endedAt: timestamp({ withTimezone: true }),
+		// What its attempts used, summed, also those that failed.
 		inputTokens: integer().notNull(),
 		outputTokens: integer().notNull(),
 		searches: integer().notNull()
@@ -98,7 +99,7 @@ export type FinishReason = 'stop' | 'length' | 'content-filter' | 'other';
 /**
  * The text and source references a provider gave in a successful call, with
  * all that is needed to work anything out again from it later. The database
- * refuses any change to an answer once it is stored.
+ * refuses to change or remove an answer once it is stored.
  */
 export const answer = pgTable('answer', {
 	id: uuid().primaryKey().defaultRandom(),

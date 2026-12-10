@@ -1,3 +1,4 @@
+import { count } from '#lib/server/words.ts';
 import { findOrganisation, type Command } from '../command.ts';
 import { startRunByHand } from '../runs.ts';
 
@@ -15,5 +16,3 @@ export const run: Command = async ({ db, boss, clock, print }, [slug]) => {
 			`to ${count(started.providers, 'provider')} switched on.`
 	);
 };
-
-const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;

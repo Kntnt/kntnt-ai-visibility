@@ -2,6 +2,7 @@
 // HTTP through the AI SDK, with a fetch of its own, so that `check` can save
 // the exchanges and the tests can play them back.
 import { APICallError, type ContentPart, type ToolSet } from 'ai';
+import { list } from '#lib/server/words.ts';
 import type {
 	Answer,
 	Checked,
@@ -10,7 +11,8 @@ import type {
 	FinishReason,
 	Outcome,
 	Provider,
-	SourceReference
+	SourceReference,
+	Usage
 } from '../providers.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
 
@@ -24,13 +26,13 @@ export interface AdapterOptions {
 	fetch: Fetch;
 }
 
-/** One call, as an adapter makes it. */
-export interface Call {
+/** One attempt of a call, as an adapter makes it. */
+export interface Attempt {
 	question: string;
 	settings: ProviderSettings;
 	apiKey: string;
 	fetch: Fetch;
-	/** Aborts the call, such as when it has taken too long or the worker stops. */
+	/** Aborts the attempt, such as when it has taken too long or the worker stops. */
 	signal: AbortSignal;
 }
 
@@ -41,7 +43,7 @@ export interface AdapterDefinition {
 	concurrency: number;
 	checkSettings(settings: ProviderSettings): string[];
 	/** Asks the provider through the AI SDK, and gives the answer. Throws what the AI SDK throws. */
-	ask(call: Call): Promise<Answer>;
+	ask(attempt: Attempt): Promise<Answer>;
 	/**
 	 * Whether an error from the provider's API is worth retrying, where the
 	 * provider's own error says more than its status code; undefined where it
@@ -70,13 +72,13 @@ export function adapter(definition: AdapterDefinition, options: AdapterOptions):
 			const answer = await definition.ask({ question, settings, apiKey, fetch, signal });
 			return { ok: true, answer };
 		} catch (error) {
-			const { error: message, retryable } = failureFrom(error, definition.worthRetrying);
+			const failure = failureFrom(error, definition.worthRetrying);
 			// The error is stored and printed, in one line, so it names no key and no account.
-			const anonymous = redacted(message, apiKey)
+			const anonymous = redacted(failure.error, apiKey)
 				.replaceAll(accountId, '<id>')
 				.replaceAll(projectNumber, '$1<id>')
 				.replaceAll(/\s*\n\s*/g, ' ');
-			return { ok: false, failure: { error: anonymous, retryable } };
+			return { ok: false, failure: { ...failure, error: anonymous } };
 		}
 	};
 
@@ -94,20 +96,59 @@ export function adapter(definition: AdapterDefinition, options: AdapterOptions):
 }
 
 /**
- * The sources an answer's text cites, in the order it first cites them, each
- * once, from the citations the AI SDK gives with the text. The search results
- * the model read but did not cite are left out; they are in the raw responses.
+ * The answer's source references: the links its text names as its sources,
+ * in the order it first names them, each once, as the AI SDK gives them with
+ * the text. The search results the model read but did not name are left out;
+ * they are in the raw responses.
  */
-export function citedSources(content: ContentPart<ToolSet>[]): SourceReference[] {
-	const sources = new Map<string, SourceReference>();
+export function sourceReferencesIn(content: ContentPart<ToolSet>[]): SourceReference[] {
+	const references = new Map<string, SourceReference>();
 	for (const part of content) {
 		if (part.type !== 'text') continue;
 		for (const { source } of part.citations ?? []) {
-			if (source.sourceType !== 'url' || sources.has(source.url)) continue;
-			sources.set(source.url, { title: source.title ?? null, url: source.url });
+			if (source.sourceType !== 'url' || references.has(source.url)) continue;
+			references.set(source.url, { title: source.title ?? null, url: source.url });
 		}
 	}
-	return [...sources.values()];
+	return [...references.values()];
+}
+
+/**
+ * What an adapter throws for an answer that the provider did not finish,
+ * which the AI SDK takes as complete: a failure worth retrying, since an
+ * answer is never stored half-finished, with what the attempt used.
+ */
+export class UnfinishedAnswer extends Error {
+	readonly usage: Usage;
+
+	constructor(message: string, usage: Usage) {
+		super(message);
+		this.usage = usage;
+	}
+}
+
+/**
+ * What is wrong with the effort, if anything: whether the provider takes it,
+ * and where the AI SDK's catalogue knows the model, whether the model does.
+ * `modelEfforts` are the efforts the model takes, empty if it takes none, or
+ * undefined if the model is not in the catalogue.
+ */
+export function effortProblem(
+	provider: string,
+	efforts: string[],
+	{ model, effort }: ProviderSettings,
+	modelEfforts: readonly string[] | undefined
+): string | undefined {
+	if (!efforts.includes(effort)) {
+		return `${provider} takes the efforts ${list(efforts)}, not "${effort}".`;
+	}
+	if (modelEfforts?.length === 0) {
+		return `The model ${model} takes no effort, which is always set. Choose another model.`;
+	}
+	if (modelEfforts && !modelEfforts.includes(effort)) {
+		return `The model ${model} takes the efforts ${list([...modelEfforts])}, not "${effort}".`;
+	}
+	return undefined;
 }
 
 /** Why an answer ended, as the AI SDK reports it, in the tool's words. */
@@ -120,10 +161,13 @@ export function normalisedFinishReason(reason: string): FinishReason {
  * from the provider's API is worth retrying if its status says so, as a rate
  * limit, an overload or a server error does, unless the provider says
  * otherwise; a refused key, an unknown model or an invalid request is not.
- * Anything else, such as a provider that cannot be reached or a call that was
- * aborted, may go better later.
+ * Anything else, such as a provider that cannot be reached, a call that was
+ * aborted or an answer that was not finished, may go better later.
  */
 function failureFrom(error: unknown, worthRetrying: AdapterDefinition['worthRetrying']): Failure {
+	if (error instanceof UnfinishedAnswer) {
+		return { error: error.message, retryable: true, usage: error.usage };
+	}
 	if (APICallError.isInstance(error)) {
 		const retryable = worthRetrying?.(error) ?? error.isRetryable;
 		const status = error.statusCode === undefined ? '' : `HTTP ${error.statusCode}: `;
@@ -152,17 +196,16 @@ function recording(fetch: Fetch, into: Exchange[], apiKey: string | undefined): 
 			const value = response.headers.get(name);
 			if (value !== null) headers[name] = value;
 		}
-		const isRedirect = response.status >= 300 && response.status < 400;
 		const exchange: Exchange = {
 			request: {
 				method: init?.method ?? 'GET',
 				url: urlOf(input),
-				body: parsed(typeof init?.body === 'string' ? init.body : '')
+				body: readable(typeof init?.body === 'string' ? init.body : '')
 			},
 			response: {
 				status: response.status,
 				headers,
-				body: isRedirect ? '' : parsed(await response.clone().text())
+				body: isRedirect(response) ? '' : readable(await response.clone().text())
 			}
 		};
 		into.push(JSON.parse(redacted(JSON.stringify(exchange), apiKey)) as Exchange);
@@ -175,14 +218,25 @@ export function urlOf(input: string | URL | Request): string {
 	return typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
 }
 
+/** Whether a response is a redirect. */
+export const isRedirect = (response: Response) => response.status >= 300 && response.status < 400;
+
 /** JSON as a value, so that a saved exchange can be read; anything else as it is. */
-function parsed(text: string): unknown {
+function readable(text: string): unknown {
+	const value = jsonIn(text);
+	return value === undefined ? text : value;
+}
+
+/** The value of a text of JSON, such as the body of an error, or undefined if it is none. */
+export function jsonIn(text: string | undefined): unknown {
 	try {
-		return JSON.parse(text);
+		return text === undefined ? undefined : (JSON.parse(text) as unknown);
 	} catch {
-		return text;
+		return undefined;
 	}
 }
+
+export const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0);
 
 /**
  * An id such as an organisation's, which a provider's error may name: a UUID,

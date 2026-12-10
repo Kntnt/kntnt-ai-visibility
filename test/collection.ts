@@ -1,7 +1,6 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout } from 'node:timers/promises';
 import { TestClock, type PgBoss } from 'pg-boss';
 import { health } from '#lib/server/health.ts';
 import { attemptTimeout as defaultAttemptTimeout } from '../src/worker/calls.ts';
@@ -33,7 +32,7 @@ export interface Collection {
 	importSettings(toml: string): Promise<void>;
 	/**
 	 * Lets the worker plan the scheduled runs at the clock's time, as it does
-	 * every few minutes, and leaves their calls waiting for `work()`.
+	 * every minute, and leaves their calls waiting for `work()`.
 	 */
 	plan(): Promise<void>;
 	/** Lets the worker make every call that is due, and returns when none is left. */
@@ -92,7 +91,7 @@ export async function startCollection({
 		log: (line) => logged.push(line),
 		print: (line) => output.push(line)
 	};
-	await startWorker(context);
+	let worker = await startWorker(context);
 	const folder = await mkdtemp(join(tmpdir(), 'collection-'));
 
 	return {
@@ -123,14 +122,12 @@ export async function startCollection({
 			return { status: response.status, text: await response.text() };
 		},
 		async restartWorker() {
-			await context.boss.stop({ graceful: true, timeout: 1000 });
+			await worker.stop(1000);
 			context.boss = await startWorkerBoss();
-			await startWorker(context);
-			// pg-boss aborted the calls still being made when the second was up; let them end.
-			await setTimeout(200);
+			worker = await startWorker(context);
 		},
 		async stop() {
-			await context.boss.stop({ graceful: true, timeout: 2000 });
+			await worker.stop(2000);
 			await database.drop();
 			await rm(folder, { recursive: true });
 		}

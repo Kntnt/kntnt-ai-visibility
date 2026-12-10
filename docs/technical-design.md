@@ -98,7 +98,7 @@ All data belongs to an organisation, and the answers are the only source of the 
 | Change record | Date, kind and description of a change to the settings that can affect the metrics | Organisation |
 | Destination | Name, address, signing secret and progress | Organisation |
 
-- **Answers never change** once they have been stored. The database refuses to update them.
+- **Answers never change** once they have been stored. The database refuses to update or remove them.
 - **Hits and metrics are derived** and can be recalculated from the answers.
 - **The settings at the time of the call**, that is, model, web search, location and effort, are stored with every answer. Old and new answers can then be compared.
 - **Times** are stored in UTC. The organisation's time zone decides only when the runs start and which day an answer belongs to.

@@ -13,18 +13,19 @@ const url = requireEnv('DATABASE_URL');
 const db = connect(url);
 const boss = await startBoss(url, providers, { worker: true });
 const log = (line: string) => console.log(line);
-await startWorker({ db, boss, clock: systemClock, providers, attemptTimeout, log });
+const worker = await startWorker({ db, boss, clock: systemClock, providers, attemptTimeout, log });
 console.log('The worker has started and reached the database.');
 
 // Keep running until stopped.
 const running = setInterval(() => {}, 60_000);
 
 async function stop() {
-	clearInterval(running);
-	// Calls still being made get a few seconds to end, within the ten that
-	// Docker gives a container to stop before it kills it.
-	await boss.stop({ graceful: true, timeout: 8000 });
+	// Calls still being made get a few seconds to end, and one more to record
+	// that they were cut short, within the ten that Docker gives a container to
+	// stop before it kills it.
+	await worker.stop(7000);
 	await db.$client.end();
+	clearInterval(running);
 	console.log('The worker has stopped.');
 }
 

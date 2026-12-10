@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, lte, sql } from 'drizzle-orm';
 import { fromDrizzle } from 'pg-boss';
 import {
 	answer,
@@ -9,7 +9,8 @@ import {
 	question,
 	run
 } from '#lib/server/db/schema.ts';
-import type { Answer, Failure, Outcome, Provider } from './providers.ts';
+import { count } from '#lib/server/words.ts';
+import type { Answer, Failure, Outcome, Provider, Usage } from './providers.ts';
 import { callQueue, type CallJob } from './queue.ts';
 import { completeIfDone, lockRun } from './runs.ts';
 import type { Services } from './services.ts';
@@ -31,32 +32,77 @@ const firstPause = 8 * 60_000;
 export const attemptTimeout = 10 * 60_000;
 
 /**
- * Makes a call, as the job for it in its provider's queue: puts its question
- * to its provider, with the organisation's settings for the provider as they
- * are now, and stores what comes back. A call already done or failed is left
- * alone, so that a job run twice asks only once.
+ * How long after its attempt started a call still running is taken to have
+ * been left so, with nobody to end the attempt, as by a worker that crashed:
+ * the time an attempt may take, and five minutes more to record what it gave.
  */
-export async function makeCall(services: Services, callId: string, signal: AbortSignal) {
-	const { db, clock, providers } = services;
+const leftRunningAfter = attemptTimeout + 5 * 60_000;
 
-	// A call still running was cut short, such as by a worker that stopped in
-	// the middle of it, and pg-boss runs its job again.
+/** Why an attempt that was cut short failed. */
+const cutShort = 'The attempt was cut short, as when the worker stops.';
+
+/**
+ * Makes an attempt of a call, as the job for it in its provider's queue: puts
+ * its question to its provider, with the organisation's settings for the
+ * provider as they are now, and records what comes back. Only the job of the
+ * call's next attempt makes it, so that a job that pg-boss runs again, or one
+ * of an attempt made already, asks nothing. Every attempt ends with the call
+ * done, waiting for a retry, or failed: if the worker cannot record that, the
+ * planner does it later (`endAttemptsLeftRunning`).
+ */
+export async function makeCall(services: Services, job: CallJob, signal: AbortSignal) {
+	const { db, clock } = services;
+
 	const [claimed] = await db
 		.update(call)
-		.set({
-			status: 'running',
-			attempts: sql`${call.attempts} + 1`,
-			startedAt: new Date(clock.now())
-		})
-		.where(and(eq(call.id, callId), inArray(call.status, ['waiting', 'running'])))
+		.set({ status: 'running', attempts: job.attempt, startedAt: new Date(clock.now()) })
+		.where(
+			and(eq(call.id, job.callId), eq(call.status, 'waiting'), eq(call.attempts, job.attempt - 1))
+		)
 		.returning();
 	if (!claimed) return;
 
+	try {
+		await makeAttempt(services, claimed, signal);
+	} catch (error) {
+		// What the attempt gave could not be recorded, as when the database
+		// refuses the answer: the attempt failed, and may go better later.
+		const failure = {
+			error: `The attempt could not be recorded: ${reasonOf(error)}`,
+			retryable: true
+		};
+		await afterFailure(services, claimed, failure, new Date(clock.now()));
+	}
+}
+
+/**
+ * Ends the attempts that were left running with nobody to end them, as by a
+ * worker that crashed: each is a failure worth retrying. The planner does
+ * this each time it plans.
+ */
+export async function endAttemptsLeftRunning(services: Services): Promise<void> {
+	const now = new Date(services.clock.now());
+	const leftRunning = await services.db
+		.select()
+		.from(call)
+		.where(
+			and(
+				eq(call.status, 'running'),
+				lte(call.startedAt, new Date(now.getTime() - leftRunningAfter))
+			)
+		);
+	for (const made of leftRunning) {
+		await afterFailure(services, made, { error: cutShort, retryable: true }, now);
+	}
+}
+
+/** Makes the attempt that the call was claimed for, and records what it gave. */
+async function makeAttempt(services: Services, claimed: Call, signal: AbortSignal) {
+	const { db, clock, providers } = services;
 	const [asked] = await db
 		.select({
 			question: question.text,
 			organisationId: run.organisationId,
-			organisationSlug: organisation.slug,
 			settings: {
 				provider: providerSetting.provider,
 				switchedOn: providerSetting.switchedOn,
@@ -70,7 +116,6 @@ export async function makeCall(services: Services, callId: string, signal: Abort
 		.from(call)
 		.innerJoin(question, eq(question.id, call.questionId))
 		.innerJoin(run, eq(run.id, call.runId))
-		.innerJoin(organisation, eq(organisation.id, run.organisationId))
 		.innerJoin(
 			providerSetting,
 			and(
@@ -78,7 +123,7 @@ export async function makeCall(services: Services, callId: string, signal: Abort
 				eq(providerSetting.provider, call.provider)
 			)
 		)
-		.where(eq(call.id, callId));
+		.where(eq(call.id, claimed.id));
 
 	const askedAt = new Date(clock.now());
 	const outcome = await attempt(
@@ -90,23 +135,19 @@ export async function makeCall(services: Services, callId: string, signal: Abort
 	);
 	const endedAt = new Date(clock.now());
 
-	// An attempt cut short by the worker stopping, or by pg-boss taking the job
-	// to have stalled, is left running: pg-boss has failed the job already, and
-	// runs it again.
-	if (!outcome.ok && signal.aborted) return;
-
 	if (outcome.ok) {
 		await storeAnswer(services, claimed, asked, outcome.answer, askedAt, endedAt);
 	} else {
-		await afterFailure(services, claimed, asked, outcome.failure, endedAt);
+		await afterFailure(services, claimed, outcome.failure, endedAt);
 	}
 }
 
 /**
  * Makes one attempt of a call: asks the provider, and judges what it gives the
- * same way for every provider. An attempt that takes too long, or an answer
- * with no text, is a failure worth retrying. A refusal is an answer, since it
- * is what the provider answered, even when it comes with no text.
+ * same way for every provider. An attempt that takes too long or is cut short,
+ * as by the worker stopping, or an answer with no text, is a failure worth
+ * retrying. A refusal is an answer, since it is what the provider answered,
+ * even when it comes with no text.
  */
 async function attempt(
 	provider: Provider | undefined,
@@ -117,6 +158,9 @@ async function attempt(
 ): Promise<Outcome> {
 	const timedOut = AbortSignal.timeout(timeout);
 	const outcome = await ask(provider, text, settings, AbortSignal.any([signal, timedOut]));
+	if (!outcome.ok && signal.aborted) {
+		return { ok: false, failure: { error: cutShort, retryable: true } };
+	}
 	if (!outcome.ok && timedOut.aborted) {
 		return {
 			ok: false,
@@ -130,7 +174,11 @@ async function attempt(
 	) {
 		return {
 			ok: false,
-			failure: { error: 'The provider gave an answer with no text.', retryable: true }
+			failure: {
+				error: 'The provider gave an answer with no text.',
+				retryable: true,
+				usage: outcome.answer.usage
+			}
 		};
 	}
 	return outcome;
@@ -161,7 +209,8 @@ async function ask(
 
 /**
  * Stores the answer and marks the call done, in one transaction. Notes a
- * change of the model the provider reports with a change record.
+ * change of the model the provider reports with a change record. An answer
+ * that comes after its attempt was ended, as left running, is not stored.
  */
 async function storeAnswer(
 	{ db }: Services,
@@ -173,6 +222,12 @@ async function storeAnswer(
 ) {
 	await db.transaction(async (tx) => {
 		await lockRun(tx, made.runId);
+		const [done] = await tx
+			.update(call)
+			.set({ status: 'done', endedAt: answeredAt, ...usedAlso(given.usage) })
+			.where(stillRunning(made))
+			.returning({ id: call.id });
+		if (!done) return;
 		await tx.insert(answer).values({
 			callId: made.id,
 			modelAskedFor: given.modelAskedFor,
@@ -190,10 +245,6 @@ async function storeAnswer(
 			...given.usage,
 			rawResponses: given.rawResponses
 		});
-		await tx
-			.update(call)
-			.set({ status: 'done', endedAt: answeredAt, ...given.usage })
-			.where(eq(call.id, made.id));
 		await noteReportedModel(tx, organisationId, made.provider, given.modelThatAnswered, answeredAt);
 		await completeIfDone(tx, made.runId);
 	});
@@ -204,42 +255,75 @@ async function storeAnswer(
  * retrying is tried again after a pause, up to five attempts in all: the
  * first pause is eight minutes and each one after it twice the one before, so
  * that the last attempt comes two hours after the first. Otherwise the call is
- * marked failed, with its error, and stores no answer.
+ * marked failed, with its error, stores no answer, and is logged. An attempt
+ * that was ended already, as left running, is left as it is.
  */
 async function afterFailure(
 	{ db, boss, log }: Services,
 	made: Call,
-	{ question, organisationSlug }: { question: string; organisationSlug: string },
 	failure: Failure,
 	endedAt: Date
 ) {
-	const retried = await db.transaction(async (tx) => {
+	const failed = await db.transaction(async (tx) => {
 		await lockRun(tx, made.runId);
-		if (failure.retryable && made.attempts < mostAttempts) {
-			const startAfter = new Date(endedAt.getTime() + firstPause * 2 ** (made.attempts - 1));
-			await tx
-				.update(call)
-				.set({ status: 'waiting', lastError: failure.error })
-				.where(eq(call.id, made.id));
-			await boss.send(callQueue(made.provider), { callId: made.id } satisfies CallJob, {
-				startAfter,
-				db: fromDrizzle(tx, sql)
-			});
-			return true;
-		}
-		await tx
+		const retrying = failure.retryable && made.attempts < mostAttempts;
+		const [ended] = await tx
 			.update(call)
-			.set({ status: 'failed', lastError: failure.error, endedAt })
-			.where(eq(call.id, made.id));
+			.set({
+				...(retrying ? { status: 'waiting' } : { status: 'failed', endedAt }),
+				lastError: failure.error,
+				...usedAlso(failure.usage)
+			})
+			.where(stillRunning(made))
+			.returning({ id: call.id });
+		if (!ended) return undefined;
+		if (retrying) {
+			const startAfter = new Date(endedAt.getTime() + firstPause * 2 ** (made.attempts - 1));
+			const job: CallJob = { callId: made.id, attempt: made.attempts + 1 };
+			await boss.send(callQueue(made.provider), job, { startAfter, db: fromDrizzle(tx, sql) });
+			return undefined;
+		}
 		await completeIfDone(tx, made.runId);
-		return false;
+		const [asked] = await tx
+			.select({ question: question.text, organisation: organisation.slug })
+			.from(call)
+			.innerJoin(question, eq(question.id, call.questionId))
+			.innerJoin(run, eq(run.id, call.runId))
+			.innerJoin(organisation, eq(organisation.id, run.organisationId))
+			.where(eq(call.id, made.id));
+		return asked;
 	});
-	if (!retried) {
-		const attempts = `${made.attempts} attempt${made.attempts === 1 ? '' : 's'}`;
+	if (failed) {
 		log(
-			`The call of "${question}" to ${made.provider} for ${organisationSlug} failed after ${attempts}: ${failure.error}`
+			`The call of "${failed.question}" to ${made.provider} for ${failed.organisation} failed after ${count(made.attempts, 'attempt')}: ${failure.error}`
 		);
 	}
+}
+
+/**
+ * The call's use of tokens and searches, over all its attempts, with what one
+ * more used, if it reported anything.
+ */
+function usedAlso(usage: Usage | undefined) {
+	if (!usage) return {};
+	return {
+		inputTokens: sql`${call.inputTokens} + ${usage.inputTokens}`,
+		outputTokens: sql`${call.outputTokens} + ${usage.outputTokens}`,
+		searches: sql`${call.searches} + ${usage.searches}`
+	};
+}
+
+/** The call, as long as the attempt it was claimed for is still running. */
+const stillRunning = (made: Call) =>
+	and(eq(call.id, made.id), eq(call.status, 'running'), eq(call.attempts, made.attempts));
+
+/**
+ * What went wrong, in one line: where the database refused a query, its own
+ * reason, which Drizzle wraps in an error that holds the whole query.
+ */
+function reasonOf(error: unknown): string {
+	const reason = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+	return (reason instanceof Error ? reason.message : String(reason)).replaceAll(/\s*\n\s*/g, ' ');
 }
 
 /**

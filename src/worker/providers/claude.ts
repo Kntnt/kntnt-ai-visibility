@@ -6,15 +6,18 @@ import {
 } from '@ai-sdk/anthropic';
 import { generateText, type APICallError, type ModelMessage } from 'ai';
 import type { Answer, Provider } from '../providers.ts';
-import { list } from '../settings/changes.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
 import { locationProblem } from './countries.ts';
 import {
 	adapter,
-	citedSources,
+	effortProblem,
+	jsonIn,
 	normalisedFinishReason,
+	sourceReferencesIn,
+	sum,
+	UnfinishedAnswer,
 	type AdapterOptions,
-	type Call
+	type Attempt
 } from './http.ts';
 
 /** The environment variable that holds the API key for Claude. */
@@ -47,17 +50,13 @@ const mostTokens = 128_000;
  * known only for the models in the AI SDK's catalogue; another model may
  * take any of Claude's efforts, and `check` tells whether it does.
  */
-function checkSettings({ model, effort, location, longestAnswer }: ProviderSettings): string[] {
+function checkSettings(settings: ProviderSettings): string[] {
+	const { model, location, longestAnswer } = settings;
 	const problems: string[] = [];
-	const known =
+	const modelEfforts =
 		anthropicModelCapabilities(model)?.endpoints.messages.capabilities.reasoning.efforts;
-	if (!efforts.includes(effort)) {
-		problems.push(`Claude takes the efforts ${list(efforts)}, not "${effort}".`);
-	} else if (known?.length === 0) {
-		problems.push(`The model ${model} takes no effort, which is always set. Choose another model.`);
-	} else if (known && !known.includes(effort)) {
-		problems.push(`The model ${model} takes the efforts ${list([...known])}, not "${effort}".`);
-	}
+	const effortIsWrong = effortProblem('Claude', efforts, settings, modelEfforts);
+	if (effortIsWrong) problems.push(effortIsWrong);
 	const locationIsWrong = locationProblem(location);
 	if (locationIsWrong) problems.push(locationIsWrong);
 	if (longestAnswer > mostTokens) {
@@ -68,7 +67,7 @@ function checkSettings({ model, effort, location, longestAnswer }: ProviderSetti
 	return problems;
 }
 
-async function ask({ question, settings, apiKey, fetch, signal }: Call): Promise<Answer> {
+async function ask({ question, settings, apiKey, fetch, signal }: Attempt): Promise<Answer> {
 	// The key and the address are always given, so that the AI SDK never
 	// falls back on the environment variables of Anthropic's own tools.
 	const anthropic = createAnthropic({ apiKey, baseURL: 'https://api.anthropic.com/v1', fetch });
@@ -110,19 +109,26 @@ async function ask({ question, settings, apiKey, fetch, signal }: Call): Promise
 	}
 
 	const bodies = responses.map((r) => r.finalStep.response.body as MessageBody);
-	const stillPaused = response.rawFinishReason === 'pause_turn';
+	const usage = {
+		inputTokens: sum(responses.map((r) => r.usage.inputTokens ?? 0)),
+		outputTokens: sum(responses.map((r) => r.usage.outputTokens ?? 0)),
+		searches: sum(bodies.map((b) => b.usage.server_tool_use?.web_search_requests ?? 0))
+	};
+	// An answer is never stored half-finished.
+	if (response.rawFinishReason === 'pause_turn') {
+		throw new UnfinishedAnswer(
+			`Claude had not finished the answer after ${mostContinuations} continuations of its paused turn.`,
+			usage
+		);
+	}
 	return {
 		text: responses.map((r) => r.text).join(''),
-		sourceReferences: citedSources(responses.flatMap((r) => r.content)),
+		sourceReferences: sourceReferencesIn(responses.flatMap((r) => r.content)),
 		modelAskedFor: settings.model,
 		modelThatAnswered: response.finalStep.response.modelId,
-		finishReason: stillPaused ? 'other' : normalisedFinishReason(response.finishReason),
+		finishReason: normalisedFinishReason(response.finishReason),
 		rawFinishReason: response.rawFinishReason ?? null,
-		usage: {
-			inputTokens: sum(responses.map((r) => r.usage.inputTokens ?? 0)),
-			outputTokens: sum(responses.map((r) => r.usage.outputTokens ?? 0)),
-			searches: sum(bodies.map((b) => b.usage.server_tool_use?.web_search_requests ?? 0))
-		},
+		usage,
 		rawResponses: bodies
 	};
 }
@@ -132,25 +138,17 @@ async function ask({ question, settings, apiKey, fetch, signal }: Call): Promise
  * one, lasts until the month is out.
  */
 function worthRetrying(error: APICallError): boolean | undefined {
-	const body = parsedError(error.responseBody);
+	const body = jsonIn(error.responseBody) as ErrorBody | undefined;
 	return body?.error?.details?.error_code === 'enforced_spend_limit_reached' ? false : undefined;
 }
 
-/** The body of an error from Anthropic's API, or undefined if it is not one. */
-function parsedError(
-	body: string | undefined
-): { error?: { details?: { error_code?: string } } } | undefined {
-	try {
-		return body === undefined ? undefined : (JSON.parse(body) as ReturnType<typeof parsedError>);
-	} catch {
-		return undefined;
-	}
+/** The parts of an error from Anthropic's API that the adapter reads itself. */
+interface ErrorBody {
+	error?: { details?: { error_code?: string } };
 }
 
 /** How many times a paused turn is continued, at most. */
 const mostContinuations = 5;
-
-const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0);
 
 /** The parts of the body of a response from Anthropic's Messages API that the adapter reads itself. */
 interface MessageBody {

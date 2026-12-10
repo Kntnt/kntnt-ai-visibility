@@ -1,8 +1,9 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as tables from '#lib/server/db/schema.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { answer, failure, FakeProvider } from '#test/fake-provider.ts';
+import { provider, question, settingsFile } from '#test/settings-file.ts';
 import { run } from './run.ts';
 
 describe('run', () => {
@@ -16,25 +17,27 @@ describe('run', () => {
 
 	it('puts every active question to every provider switched on, once, through the worker', async () => {
 		await collection.importSettings(
-			settings(
+			settingsFile(
+				{},
 				provider('claude'),
 				provider('chatgpt'),
-				provider('gemini', { switchedOn: false }),
+				provider('gemini', { switched_on: 'false' }),
 				question('Which accounting firm is best?'),
 				question('Who runs payroll for a café?'),
-				question('What does payroll cost?', { paused: true }),
+				question('What does payroll cost?', 'paused = true'),
 				question('Which bank suits a bakery?')
 			)
 		);
 		// Left out of the file, so deleted.
 		await collection.importSettings(
-			settings(
+			settingsFile(
+				{},
 				provider('claude'),
 				provider('chatgpt'),
-				provider('gemini', { switchedOn: false }),
+				provider('gemini', { switched_on: 'false' }),
 				question('Which accounting firm is best?'),
 				question('Who runs payroll for a café?'),
-				question('What does payroll cost?', { paused: true })
+				question('What does payroll cost?', 'paused = true')
 			)
 		);
 
@@ -55,7 +58,11 @@ describe('run', () => {
 
 	it('asks with the organisation’s settings for the provider', async () => {
 		await collection.importSettings(
-			settings(provider('claude', { model: 'claude-model-5' }), question('Which firm is best?'))
+			settingsFile(
+				{},
+				provider('claude', { model: '"claude-model-5"' }),
+				question('Which firm is best?')
+			)
 		);
 
 		await collection.command(run, 'example');
@@ -79,7 +86,11 @@ describe('run', () => {
 
 	it('stores an answer with all the provider gave and the settings it was asked with, and marks the call done', async () => {
 		await collection.importSettings(
-			settings(provider('claude', { model: 'claude-model-5' }), question('Which firm is best?'))
+			settingsFile(
+				{},
+				provider('claude', { model: '"claude-model-5"' }),
+				question('Which firm is best?')
+			)
 		);
 		collection.providers.claude.gives(
 			'Which firm is best?',
@@ -148,7 +159,9 @@ describe('run', () => {
 	});
 
 	it('marks a failed call failed with its error, and stores no answer', async () => {
-		await collection.importSettings(settings(provider('claude'), question('Which firm is best?')));
+		await collection.importSettings(
+			settingsFile({}, provider('claude'), question('Which firm is best?'))
+		);
 		collection.providers.claude.gives(
 			'Which firm is best?',
 			failure('The model claude-model is unknown.')
@@ -175,7 +188,9 @@ describe('run', () => {
 	});
 
 	it('never marks a call done without storing its answer', async () => {
-		await collection.importSettings(settings(provider('claude'), question('Which firm is best?')));
+		await collection.importSettings(
+			settingsFile({}, provider('claude'), question('Which firm is best?'))
+		);
 		// The database refuses to store a part of a token.
 		const usage = { inputTokens: 1.5, outputTokens: 100, searches: 0 };
 		collection.providers.claude.gives('Which firm is best?', answer({ usage }));
@@ -189,7 +204,12 @@ describe('run', () => {
 
 	it('marks the run complete when none of its calls is waiting or running', async () => {
 		await collection.importSettings(
-			settings(provider('claude'), question('Which firm is best?'), question('Who does payroll?'))
+			settingsFile(
+				{},
+				provider('claude'),
+				question('Which firm is best?'),
+				question('Who does payroll?')
+			)
 		);
 		collection.providers.claude.gives('Who does payroll?', failure('Overloaded.'));
 
@@ -201,7 +221,7 @@ describe('run', () => {
 	});
 
 	it('marks a run with nothing to ask complete at once', async () => {
-		await collection.importSettings(settings(provider('claude')));
+		await collection.importSettings(settingsFile({}, provider('claude')));
 
 		await collection.command(run, 'example');
 
@@ -221,7 +241,7 @@ describe('run', () => {
 		});
 		const questions = ['A?', 'B?', 'C?', 'D?', 'E?', 'F?', 'G?'].map((text) => question(text));
 		await collection.importSettings(
-			settings(provider('claude'), provider('chatgpt'), ...questions)
+			settingsFile({}, provider('claude'), provider('chatgpt'), ...questions)
 		);
 
 		await collection.command(run, 'example');
@@ -238,9 +258,10 @@ describe('run', () => {
 		// 20:00 on 5 January in UTC is 09:00 on 6 January in Auckland.
 		collection = await startCollection({ now: '2027-01-05T20:00:00Z' });
 		await collection.importSettings(
-			settings(provider('claude'), question('Which firm is best?')).replace(
-				'Europe/London',
-				'Pacific/Auckland'
+			settingsFile(
+				{ timeZone: 'Pacific/Auckland' },
+				provider('claude'),
+				question('Which firm is best?')
 			)
 		);
 
@@ -256,7 +277,9 @@ describe('run', () => {
 	});
 
 	it('refuses any change to a stored answer', async () => {
-		await collection.importSettings(settings(provider('claude'), question('Which firm is best?')));
+		await collection.importSettings(
+			settingsFile({}, provider('claude'), question('Which firm is best?'))
+		);
 		await collection.command(run, 'example');
 		await collection.work();
 
@@ -274,10 +297,27 @@ describe('run', () => {
 		expect(after.text).toBe('An answer to "Which firm is best?".');
 	});
 
+	it('refuses to remove a stored answer, one by one or all at once', async () => {
+		await collection.importSettings(
+			settingsFile({}, provider('claude'), question('Which firm is best?'))
+		);
+		await collection.command(run, 'example');
+		await collection.work();
+		const { db } = collection.database;
+		const refused = {
+			cause: { code: '23001', message: 'An answer cannot be removed once it is stored.' }
+		};
+
+		await expect(db.delete(tables.answer)).rejects.toMatchObject(refused);
+		await expect(db.execute(sql`truncate answer cascade`)).rejects.toMatchObject(refused);
+		await expect(db.execute(sql`truncate run cascade`)).rejects.toMatchObject(refused);
+		expect(await storedAnswers()).toHaveLength(1);
+	});
+
 	describe('notes a change of the model a provider reports', () => {
 		it('with a dated change record', async () => {
 			await collection.importSettings(
-				settings(provider('claude'), provider('chatgpt'), question('Which firm is best?'))
+				settingsFile({}, provider('claude'), provider('chatgpt'), question('Which firm is best?'))
 			);
 			const claude = collection.providers.claude;
 			claude.gives('Which firm is best?', answer({ modelThatAnswered: 'claude-model-20270101' }));
@@ -300,7 +340,7 @@ describe('run', () => {
 
 		it('but not when the model is the same as before', async () => {
 			await collection.importSettings(
-				settings(provider('claude'), question('Which firm is best?'))
+				settingsFile({}, provider('claude'), question('Which firm is best?'))
 			);
 			await collection.command(run, 'example');
 			await collection.work();
@@ -313,7 +353,7 @@ describe('run', () => {
 		it('once, when several answers report the new model at once', async () => {
 			const texts = ['A?', 'B?', 'C?', 'D?'];
 			await collection.importSettings(
-				settings(provider('claude'), ...texts.map((text) => question(text)))
+				settingsFile({}, provider('claude'), ...texts.map((text) => question(text)))
 			);
 			await collection.command(run, 'example');
 			await collection.work();
@@ -382,46 +422,3 @@ describe('run', () => {
 			.orderBy(question.text, call.provider);
 	}
 });
-
-/** An organisation's settings file with these providers and questions. */
-function settings(...parts: string[]): string {
-	return `
-[organisation]
-slug = "example"
-name = "Example Ltd"
-time_zone = "Europe/London"
-
-[schedule]
-times_a_week = 2
-time_of_day = "06:00"
-
-[[tracked_companies]]
-name = "Example Ltd"
-own = true
-name_variants = ["Example Ltd"]
-${parts.join('\n')}`;
-}
-
-function provider(
-	name: string,
-	{ switchedOn = true, model = `${name}-model`, location = '"GB"' } = {}
-): string {
-	return `
-[[providers]]
-provider = "${name}"
-switched_on = ${switchedOn}
-model = "${model}"
-effort = "medium"
-web_search = true
-location = ${location}
-longest_answer = 16000
-`;
-}
-
-function question(text: string, { paused = false } = {}): string {
-	return `
-[[questions]]
-text = "${text}"
-paused = ${paused}
-`;
-}
