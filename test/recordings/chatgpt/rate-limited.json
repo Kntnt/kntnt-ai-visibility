@@ -1,0 +1,70 @@
+{
+	"provider": "chatgpt",
+	"built": "Built by hand from OpenAI's documented error format, not recorded: a rate limit cannot be provoked on purpose. The request is that of the recording answer-with-search. Re-record if a real one turns up.",
+	"question": "What is one of today's main news stories? Answer in one sentence.",
+	"settings": {
+		"provider": "chatgpt",
+		"switchedOn": true,
+		"model": "gpt-6.2-astra",
+		"effort": "medium",
+		"webSearch": true,
+		"location": "GB",
+		"longestAnswer": 16000
+	},
+	"exchanges": [
+		{
+			"request": {
+				"method": "POST",
+				"url": "https://api.openai.com/v1/responses",
+				"body": {
+					"model": "gpt-6.2-astra",
+					"input": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "What is one of today's main news stories? Answer in one sentence."
+								}
+							]
+						}
+					],
+					"max_output_tokens": 16000,
+					"store": false,
+					"include": [
+						"web_search_call.action.sources",
+						"reasoning.encrypted_content"
+					],
+					"reasoning": {
+						"effort": "medium"
+					},
+					"tools": [
+						{
+							"type": "web_search",
+							"user_location": {
+								"type": "approximate",
+								"country": "GB"
+							}
+						}
+					],
+					"tool_choice": "auto"
+				}
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/json",
+					"retry-after": "8"
+				},
+				"body": {
+					"error": {
+						"message": "Rate limit reached for gpt-6.2-astra in organization org-AbCdEfGhIjKlMnOpQrStUvWx on tokens per min (TPM): Limit 30000, Used 25210, Requested 8678. Please try again in 7.776s. Visit https://platform.openai.com/account/rate-limits to learn more.",
+						"type": "tokens",
+						"param": null,
+						"code": "rate_limit_exceeded"
+					}
+				}
+			}
+		}
+	]
+}

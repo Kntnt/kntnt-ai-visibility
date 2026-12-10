@@ -1,0 +1,69 @@
+{
+	"provider": "chatgpt",
+	"recordedAt": "2026-12-10T14:37:58.648Z",
+	"question": "What is one of today's main news stories? Answer in one sentence.",
+	"settings": {
+		"provider": "chatgpt",
+		"switchedOn": true,
+		"model": "gpt-5-mini",
+		"effort": "minimal",
+		"webSearch": true,
+		"location": "GB",
+		"longestAnswer": 16000
+	},
+	"exchanges": [
+		{
+			"request": {
+				"method": "POST",
+				"url": "https://api.openai.com/v1/responses",
+				"body": {
+					"model": "gpt-5-mini",
+					"input": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "What is one of today's main news stories? Answer in one sentence."
+								}
+							]
+						}
+					],
+					"max_output_tokens": 16000,
+					"store": false,
+					"include": [
+						"web_search_call.action.sources",
+						"reasoning.encrypted_content"
+					],
+					"reasoning": {
+						"effort": "minimal"
+					},
+					"tools": [
+						{
+							"type": "web_search",
+							"user_location": {
+								"type": "approximate",
+								"country": "GB"
+							}
+						}
+					],
+					"tool_choice": "auto"
+				}
+			},
+			"response": {
+				"status": 400,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"message": "The following tools cannot be used with reasoning.effort 'minimal': web_search.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		}
+	]
+}
