@@ -1,0 +1,187 @@
+// What the adapters of the providers share: each reaches its provider over
+// HTTP through the AI SDK, with a fetch of its own, so that `check` can save
+// the exchanges and the tests can play them back.
+import { APICallError, type ContentPart, type ToolSet } from 'ai';
+import type {
+	Answer,
+	Checked,
+	Exchange,
+	Failure,
+	FinishReason,
+	Outcome,
+	Provider,
+	SourceReference
+} from '../providers.ts';
+import type { ProviderSettings } from '../settings/settings.ts';
+
+export type Fetch = typeof globalThis.fetch;
+
+/** What an adapter is made with. */
+export interface AdapterOptions {
+	/** The provider's API key, or undefined if its environment variable is not set. */
+	apiKey: string | undefined;
+	/** How the adapter reaches the provider: Node's own fetch, or a recording played back in the tests. */
+	fetch: Fetch;
+}
+
+/** One call, as an adapter makes it. */
+export interface Call {
+	question: string;
+	settings: ProviderSettings;
+	apiKey: string;
+	fetch: Fetch;
+	/** Aborts the call, such as when it has taken too long or the worker stops. */
+	signal: AbortSignal;
+}
+
+/** What an adapter says about its provider; `adapter` makes a provider of it. */
+export interface AdapterDefinition {
+	/** The environment variable that holds the provider's API key, such as `AI_VISIBILITY_CLAUDE_API_KEY`. */
+	keyVariable: string;
+	concurrency: number;
+	checkSettings(settings: ProviderSettings): string[];
+	/** Asks the provider through the AI SDK, and gives the answer. Throws what the AI SDK throws. */
+	ask(call: Call): Promise<Answer>;
+	/**
+	 * Whether an error from the provider's API is worth retrying, where the
+	 * provider's own error says more than its status code; undefined where it
+	 * does not.
+	 */
+	worthRetrying?: (error: APICallError) => boolean | undefined;
+}
+
+/**
+ * Makes a provider of an adapter: it asks through the fetch it is given, and
+ * turns what the adapter throws into a failure.
+ */
+export function adapter(definition: AdapterDefinition, options: AdapterOptions): Provider {
+	const { apiKey } = options;
+	const attempt = async (
+		question: string,
+		settings: ProviderSettings,
+		signal: AbortSignal,
+		fetch: Fetch
+	): Promise<Outcome> => {
+		if (!apiKey) {
+			const error = `The environment variable ${definition.keyVariable}, with the API key, is not set.`;
+			return { ok: false, failure: { error, retryable: false } };
+		}
+		try {
+			const answer = await definition.ask({ question, settings, apiKey, fetch, signal });
+			return { ok: true, answer };
+		} catch (error) {
+			const { error: message, retryable } = failureFrom(error, definition.worthRetrying);
+			// The error is stored and printed, so it names no key and no account.
+			const anonymous = redacted(message, apiKey).replaceAll(uuid, '<id>');
+			return { ok: false, failure: { error: anonymous, retryable } };
+		}
+	};
+
+	return {
+		concurrency: definition.concurrency,
+		checkSettings: (settings) => definition.checkSettings(settings),
+		ask: (question, settings, { signal }) => attempt(question, settings, signal, options.fetch),
+		async check(settings, { signal }): Promise<Checked> {
+			const exchanges: Exchange[] = [];
+			const fetch = recording(options.fetch, exchanges, apiKey);
+			const outcome = await attempt(checkQuestion, settings, signal, fetch);
+			return { question: checkQuestion, outcome, exchanges };
+		}
+	};
+}
+
+/**
+ * The sources an answer's text cites, in the order it first cites them, each
+ * once, from the citations the AI SDK gives with the text. The search results
+ * the model read but did not cite are left out; they are in the raw responses.
+ */
+export function citedSources(content: ContentPart<ToolSet>[]): SourceReference[] {
+	const sources = new Map<string, SourceReference>();
+	for (const part of content) {
+		if (part.type !== 'text') continue;
+		for (const { source } of part.citations ?? []) {
+			if (source.sourceType !== 'url' || sources.has(source.url)) continue;
+			sources.set(source.url, { title: source.title ?? null, url: source.url });
+		}
+	}
+	return [...sources.values()];
+}
+
+/** Why an answer ended, as the AI SDK reports it, in the tool's words. */
+export function normalisedFinishReason(reason: string): FinishReason {
+	return reason === 'stop' || reason === 'length' || reason === 'content-filter' ? reason : 'other';
+}
+
+/**
+ * Sorts what the AI SDK threw into a failure worth retrying or not. An error
+ * from the provider's API is worth retrying if its status says so, as a rate
+ * limit, an overload or a server error does, unless the provider says
+ * otherwise; a refused key, an unknown model or an invalid request is not.
+ * Anything else, such as a provider that cannot be reached or a call that was
+ * aborted, may go better later.
+ */
+function failureFrom(error: unknown, worthRetrying: AdapterDefinition['worthRetrying']): Failure {
+	if (APICallError.isInstance(error)) {
+		const retryable = worthRetrying?.(error) ?? error.isRetryable;
+		const status = error.statusCode === undefined ? '' : `HTTP ${error.statusCode}: `;
+		return { error: `${status}${error.message}`, retryable };
+	}
+	return { error: error instanceof Error ? error.message : String(error), retryable: true };
+}
+
+/** The response headers an exchange keeps. The others can tell who the account is, such as its organisation's id. */
+const keptHeaders = ['content-type', 'retry-after'];
+
+/**
+ * A fetch that keeps every request and its response as an exchange: the
+ * request with no headers, since they hold the key, the response with only
+ * the headers in `keptHeaders`, and the key left out wherever it turns up.
+ */
+function recording(fetch: Fetch, into: Exchange[], apiKey: string | undefined): Fetch {
+	return async (input, init) => {
+		const response = await fetch(input, init);
+		const headers: Record<string, string> = {};
+		for (const name of keptHeaders) {
+			const value = response.headers.get(name);
+			if (value !== null) headers[name] = value;
+		}
+		const exchange: Exchange = {
+			request: {
+				method: init?.method ?? 'GET',
+				url: urlOf(input),
+				body: parsed(typeof init?.body === 'string' ? init.body : '')
+			},
+			response: { status: response.status, headers, body: parsed(await response.clone().text()) }
+		};
+		into.push(JSON.parse(redacted(JSON.stringify(exchange), apiKey)) as Exchange);
+		return response;
+	};
+}
+
+/** The address a fetch is asked for. */
+export function urlOf(input: string | URL | Request): string {
+	return typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+}
+
+/** JSON as a value, so that a saved exchange can be read; anything else as it is. */
+function parsed(text: string): unknown {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return text;
+	}
+}
+
+/** An id such as an organisation's, which a provider's error may name. */
+const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+/** The text with the key left out. */
+function redacted(text: string, apiKey: string | undefined): string {
+	return apiKey ? text.replaceAll(apiKey, '<API key>') : text;
+}
+
+/**
+ * The question `check` asks every provider: short, and about the news, so
+ * that a model with web search searches.
+ */
+export const checkQuestion = "What is one of today's main news stories? Answer in one sentence.";

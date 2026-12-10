@@ -34,6 +34,8 @@
 		"auth:schema": "auth generate --config src/lib/server/auth.ts --output src/lib/server/db/auth.schema.ts --yes"
 	},
 	"dependencies": {
+		"@ai-sdk/anthropic": "4.0.119",
+		"ai": "7.1.4",
 		"better-auth": "1.7.30",
 		"drizzle-orm": "0.45.4",
 		"pg-boss": "12.41.0",

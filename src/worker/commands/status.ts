@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, sql, type AnyColumn } from 'drizzle-orm';
-import { call, question, run } from '#lib/server/db/schema.ts';
 import { dayIn, timeIn } from '#lib/server/clock.ts';
+import { call, question, run } from '#lib/server/db/schema.ts';
 import { findOrganisation, type Command } from '../command.ts';
 
 /** How many of the latest runs `status` shows. */

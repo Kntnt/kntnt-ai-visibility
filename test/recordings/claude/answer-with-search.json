@@ -1,0 +1,201 @@
+{
+	"provider": "claude",
+	"recordedAt": "2026-12-10T14:17:56.323Z",
+	"question": "What is one of today's main news stories? Answer in one sentence.",
+	"settings": {
+		"provider": "claude",
+		"switchedOn": true,
+		"model": "claude-sonnet-5-5",
+		"effort": "high",
+		"webSearch": true,
+		"location": "GB",
+		"longestAnswer": 16000
+	},
+	"exchanges": [
+		{
+			"request": {
+				"method": "POST",
+				"url": "https://api.anthropic.com/v1/messages",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"max_tokens": 16000,
+					"output_config": {
+						"effort": "high"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "What is one of today's main news stories? Answer in one sentence."
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search_20250305",
+							"name": "web_search",
+							"user_location": {
+								"type": "approximate",
+								"country": "GB"
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "auto"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"id": "msg_011ChtBvnTcbAbhEisV91aGH",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01NxzGaVnpLKNwpfFkUDj29M",
+							"name": "web_search",
+							"input": {
+								"query": "top news stories today"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "web_search_tool_result",
+							"tool_use_id": "srvtoolu_01NxzGaVnpLKNwpfFkUDj29M",
+							"content": [
+								{
+									"type": "web_search_result",
+									"title": "Latest News: Breaking Headlines and Video on Today's Top Stories",
+									"url": "https://www.nbcnews.com/latest-stories",
+									"encrypted_content": "EuQNCioIFhgCIiRkZDcyNTA0Yy04ODVkLTQ0OWQtODA1Yy01NTUzNTQ0YTdkMzMSDK0GWnw7A9SgkFKHjBoMV9ib0hszuDqO/pr3IjAw+jxyzHtGruVMEmyIzWEoeY4PIC7gSoekL5L0f/pG/WIoriHm7xas2n2WCYSzg6sq5wy6+U9Gz4yvVbe3+IuSAw7gPGkjdmAx+U1381iOSAOJaJRIN2P3jlkqRef0SXL7AtO4KpffrtHFZyZWyDkukbZvhQyPO1zu+E7bgG5SFlhvTst04FLpjbJEzXZZG+4FgiOiYpgGffDgvz3kM+C2skR4fsJcoSvCAB3htpohxhZBQPO+AD8z6Ei6UP8eEzgf53iuHUGpGZIGEyABazREZ4WtNudhrwRpWqbavU3KS1wRTK/54JDvY0aLwHEcuMgnYFw4yQYOXzlBMwrp+Z/JNXXE37GZMUuhRYGVArICCPx4x0eLWPiorT77U7ENkuxoLTBl1GNOB39wFokmj9M4w7BIbBD/JxjFlbu/0hGZkQPv4cB+x+tLom7iOmDUkFjfwyXmDktJEyosZuuw5k7e+H8LUN6DDN57iJO+YyPp7yxo2iE5MySCVTjvoDHn6OS+WeCYmxUQZwzKuX/YeTQjzNEyZf99xfM/Ov2dq0ni1dVijVq8a2suWdzzeDwFxWmI7Z9VXl+9fjmjC784m5Y/UUAsxJKoAr4S0n9fPP1uZcjc8evSHFdB/uA2qcBWtmy+w5v+8Qvn7HdFMlKyMLWNRUXEK7BcfUdO+R95ML8l4ULLshQNHLzvCWMt/Lw+x+YABdLslcUXGjviqAOKaeJo5MkIXl8U2njFakEbDM1svi61jzb3Mdx0zIdd5l6Oft+wWVKFc8lnjwC2uo9tEgNXVrpgPg+b6WNLpZqX7fwX9hkQadpXMcuoTt3pCSn6is6nElSYj26v96f2DCwZoqfan+ty1WjG2hGf98Iz5vKab+GkGt8/6+JM4KdytGsSY/WUXJJ+0Omm2MP0ym0wJI6k1du5F6pJEpdvocxEm/8mEWEpYHXAbeISYh3SCOFo3E751bX03AQCqr3YSkOwuzIUysG6eheWJks6GPT6VcXxdIU36kKGLpHg18N2dm4t/CejxQR1JxZiRS+Nl+FwM+ge3DeEk6pl23B1DS7AOec3OYhL9Pc0VG5kiVFaSG4jfAjk9LE/CtS9/nyvie6ZOPtor2IQnxoQhUbAzeFfuVVfzHNeZdw8eX0Q8tKQftudtGfnI7+sfkw7g9ZF2xmg0y5J+BOVxmwXVWZ466hjPRxtB+ZkCjxfxX19s3XhMzgNjAA/HZeP1YX637MLMyA0XFJ7MxDOfcZVo3FtIDQ9yONblJDsqhZYU81lkMXWhANKNrFzJkI37n7yLImXMTeyM+d//Dia1CIg2RQzfF5AkkHVydtE7sRz3MGJ8mYAYbhXsV+YBZNekI0xg64GjvAT/oYgI+HoAakP5B4iQBowmbKx9F4mepCbUm+AbhFLXLiRnztphMZG+E3wKL7T4dBKR/+nqYKh6clKl91RqRHPglUj3AFvrFeZiN5HtlpOIG6HD+zQ4rTlS58BijTxcHGcjOtSnpgpQ89B1qKw0MpsMwLZg1t2gk5jlopAsuFOywSqhkkIYHP33mZZmbwY9BnnnXw00SsC5E4HnArSxwasx1q/FyuG8HnR7PG1uNiqNNY9Gj7+9ZcvmD1BNzktPIlbiRJONwzXbJhstyIzancnmO8w67089SaK71zJxkpWAQo0UV2v/SyEkBTVS2TlLCfyixktq8fdPVak5aFTk1Jq79JMOTlyl5zG3KE65J1IV/97kC89+VJ17+wd7Qj3Icq/B2YwhA9DutqzGzMsipWSUOTG16VhX0nj+uxqpTI7gyyMc0qI4rCkahX/ZJSnIBm7KKp/SiGJ276IxjuS2e5rfjsNj7vYWwuSEUUPvJJwqv34cWT27P+eDDssCyuhuzWmGTnFH4mXwnv7Zx0VKW+U+cX4a5SFA+kyz/6Jl2gABzjbEnjxDSmxkyxXOV5tY4gHMpFC+lbzHUQwEDgILKnQyanL3BvjH7+3viig7dV1qJ8WalR4cp4SaN4hkK2aj/2JomrQb0RPkbfUz2AjHoYBq+zCwkHLAcRlEtHH/XkSysDp6/9uHZwqHT5+hoWVJnj89qwyOKOvxVXpqgb1uYc/S8XIzNkGKAvHb4b4qWRd7OHL3fySsX9Ah5G9T3PgGge563YCMDS5bdJ/IG0wEF++OeoxnMSz4qKLdy65h1t5/bcvt/8REU9IO8520TlD+yk6uTjTRrJE0bgCSnJAckcjql78VyVXSfdHiglHEfyjjmmiG4PUTRrxyw7bNEWiGAM=",
+									"page_age": "7 days ago"
+								},
+								{
+									"type": "web_search_result",
+									"title": "Top News, Latest headlines, Latest News, World News & U.S News - UPI.com",
+									"url": "https://www.upi.com/",
+									"encrypted_content": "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",
+									"page_age": "41 days ago"
+								},
+								{
+									"type": "web_search_result",
+									"title": "Top stories",
+									"url": "https://news.google.com/home?hl=en-US&tab=wn&gl=US&ceid=US%3Aen",
+									"encrypted_content": "EooLCioIFhgCIiRkZDcyNTA0Yy04ODVkLTQ0OWQtODA1Yy01NTUzNTQ0YTdkMzMSDPEgZStF4ApT4g9IzxoMENoiIGAjyU6z5mKuIjCdKqtdm4ZQQ8w4fw5L2L0k2Nkjy7m8d6AEceWCqtQ9Kxrtdzb8ugPoP3b/Z4V80yMqjQr7zsLxoscUdnH8hG3E0WVBlxaAI/hNd4RbdJqjPflZ9nHu9jMK3bz1tjiNqLqK9fe+kZpZH3kbQKrcQXr/3HK4RrabPJ7Gifd/pALzDPMn71YqHsVxISGGoBksHrQJ+qoRVmQSl+aC7oTz5z8HJVq4+Vz3mgffeJRz80Vcf8f2VPnQ/9rnPl/vteMDueuXvN1bIvGibmmvGXb5bgQY4U9vyAY0BjgXneuunAFQ+C6M5+A38JdWKp6gxpc+8GhDuNdETXBpTRYvPxilafgFsdCwAaHT+fwvea4K7f+QT51xWV1/EwGJ4a92K4JZwlggK6ZD/34h2Os0OTQMmrxfUudWX6VIjpyAn1kh5jAWLl8Mv9TqL9kmTZw5t8HIB62yks7BJ72Y/S3H5/b+dlAco555vinJUUyeaKmnXmxa4Cn0RImPYVt/cDcvQFDS4jq5Lr6Qwqg7VAOCiWo3/abh/MGEeyssgj8kNDNOmadi6QTG/nQUXiyDTflhqeuahvNzcpsk7YvDwf5ziYtDieGp3AMPmya/+Fs9SSC0aGPOJhufcwobP9436qBrF2eF+xFgQ7eOQNB1VJlQKr5AruEkHavc++tOC16rAnTh/4Rz5XoewhcJJe5OIVCh016TsTT6zGyV9p+4S3ysF1ded5T/5D6ifdv2ZgMXVGqDj4Gkyijvw7ghtycDQm4QAtANGQoAgiBbnZaFSyKMi4Rw8K7QukfxfTikAwzMpMW5RrpxIRN+YULmKsOuNcHOWFZAfCGD2Kwd6XbmlnambEaW1MZSwgOFkYSXy6CS02Y45HrAMJNaJDh164XzDV8LsP4/DNRTFDTzc9j1j068W/1DPUDQcrbd+w62JpBRHaxpkOGLNCoH/Vs/wsT7ZDzmf1kq0mFHaT9Ww9OLE39PMMPA/Xe6q75ETTRfUlaGZ2H+7l6/TIvhH3NuEBZgUbasVeeTbP2SZpYM+NN3vekD4IlmZS3J7EUmFS8pqrAKfmBP3btGZNLJrDQf0KuPWzkaVsxjcl2YyldURBj0CgLDWdqnNBX/k6kRuRwYE8p4kp8C/Cl7eK9lE5YivpFjEvqKSkVNuh9atOhUo4yzJAg5SFG+zeRV7Q2O4TaRMf51hLPv1r+1PQkG/MIHI8jBq9DRs0aa5XmsrlJp/Sz5UPsjDMbFxZikLBEiDNtIAcqMAw0PnjcUr7b7MGiog01DK3q1rDSu7erpBzkdmNXBGO2H6+JchBkD8AdD+t0BP/FC61KVKM6Ue1KHD0yjsQtOl74U7axmhKo85hUibtcM3o6aK8pqXnVq1lqQ7tpMPuL1+b4YqzYXPhMd8mUxSwMvbeF3EYHIaUQrneeQxoxVT0Na0rl93KaS1IzEej127oWiaRgcT4DtmV3PVGEk8GzkF03+uGLFTFUlRa4HYPisvyuOgv+BMF6RUtRZhPWeLi+/Jjxls94VfEPMsOwCXoDnAB9fGzFg0cFrC3yPRpdQyXwOm7lHfuBlq38pLOrJmCquvdsTDx/wsT+If5V1cUc/kZdJ0Xj3A0QPVeFrCchia2wtTq3ljrWuF4GhrBieieMD9D/JRY/MuIMZX58RdlWfpyXsTF5V7q6WxS41h3NMbi9kJTd0oeEPRCD0jsuChGE3TPS3fpnBjUZr+YPjb7O1WjIHMt4UZtRQCMEXtNTxR96mceqVzo8ZL8mCJ6kGB9+ud3Oa+7L6J9NHWuYPSyoeKvPzMUGkJNQYAw==",
+									"page_age": "2 days ago"
+								},
+								{
+									"type": "web_search_result",
+									"title": "ABC News - Breaking News, Latest News and Videos",
+									"url": "https://abcnews.com/",
+									"encrypted_content": "ErwNCioIFhgCIiRkZDcyNTA0Yy04ODVkLTQ0OWQtODA1Yy01NTUzNTQ0YTdkMzMSDJmMiZ1upPI5ebyApxoMJXM1+uFVYxpcPQu9IjD1xjoISQ/UNgAaKm25Kbjsh27TCOCe9IfTPjTSQdn/MOTAwGMgOefesQ9JMhwCMjsqvwyQvWH0E9P6QMCJ4ma5j1LoZz4rRS8do/iovtcCLAy+W1r43NsJ05cQyrMEVgN7TSbXGhmbPaKFxqDdgRN5wR5hO/lHxoYP3rcrP/PL0IdhTcCxUwzKYvclQvhVsba98lRsJoCpXyXpAJ72ZDR0+msTzLGBHk9SxwybWAOy2T4ybNkJZAvMpSkxS7P9WpZS0SDQ4jIpvc3LZcQq44rZONP68AJAjmL5sKGjpv/HAvMuq/mn/ssHR6BEpFfD/M+2kNDqow6hGCMsPojsRr0LTCX9VsKkXL8+NzQ2GDbvcfONP49PPRy9wf1u39MaQXYh4cLKjUaDSzMQfRfbIUPvr6PZxFWd9u+E/X4eJnSPPXPOgV9ghloftQemgRmu1Jwujy35YTTn8CUgHaemPpgdsR2W8gX7D1q8NLOEogT+AKYeKZwB0bPAmJrYtFfGDwJWDuWCkMDcrH8Rdn4xKewAJ2nXxYPw7zkUaom859vCOnpmIr68ZO4H6cfkkObk6z/zsBew3+GPyH58sWXlYxbaTuyrcheyJmQc6aHhqeC/V7XrhyiDCAv01DxyzGWHCOjHtRWo7iVgDHtmfJQmT/nXBW20HRX15DMXPRMh4lS8EIENdJHyva7nFPRcHRGAkpmrKv/CytWX9sYgdh+O1JDtC6D4kh7hfQd3/VC6tLHFcXUTlnLLKbzTBNk4EbDvxz/7TGPZ3TX1TvCmn70JjiZAdflPFvUKj6KUdLh6x3mNKf8dfw5AK86AzEXgQhORu2TTt85rHEbZVzZ/ym5umfgxQVLRsMgZHmaaMX8ZHiWwBRirXnvEUZfGHVZb/BupjPWtJZynRtl7b1o0AUlapze0KcMF6+9KbmwlD2fwjmZMShFIKkKf8QKwMJfuPuLXlH2t4Y5J1/58BXmklnxzN4pdjqhsAM30x8MIPvLJVFYMaXxmF5her1YTN7RGlrDH3lrqIuz0kZ63xOWRP6K5NH2t9hmJQvHCFjQvlXEE/YVfX+sNvRJlZrTrvUnh+WoKDpfOLFSVfmXWhSfnz6pNT1m2qSdtYgjrPuE+CScZecF4aNZbI42d3M+Wjquy8JtdTNQqz0lAGkDRcHQenMT44PRInJ8ZAle9DJFZlhSR5/PyFloBE7/idIaXqQ8GVAbqs3glkSPVIPeqNmFvYK/Fty8EeJ4ge9sIrbpWw6kIlXFxY6lpmf5MMkubAYc8+b3QkeQTnqjZNNEM/8Xe0HyfjOZEyTzLfhKf03HM877lArKfTqk7fDW/yyBKCHuDxgFbDDzTheajglZBlKLnkhax9/wBL02+cbAmHt2zt5CTgOyJSL4HkK02D5sdwPW5D1i0XScbySzaeMnBIALvpO1ZkBeZxfzk7teAcCjtgQ/vFd+ShuF3ufmT3DKvWWIMSN1hAxK56VpsvszBiQdVj8qgbt3umOMVBh1QuDMxl5yE1LCHYopGwY3kaMkXQIw56JColkXlLAImBgtFQY9m/7/d2w0EbQx0CASFYhCdHfPnyl86cLJ1fh3qS6X0d/17JmTa8O5n4kYqKhbbUfBZCij1/ZOAKkivi4Reys9Oy8D6a5rMbeMNFyJO93YwIYWiNSC1B2RGy9MMKyn3+tGVk3UMGD1nibzuHG5qu4Rhh/Rt3tILsNxYFSQ5RdWUjfd8JM/hPUNz7gm+Ueodz/Fzn7yAAZTtOyraLc1KURKFn0na5hYnmy5PGaf1buY6HLul9thg6AHFWZpEQa6OqPLsUKALHMpF7cIlucYkDhFb2ABfsmXGNDGhdu+nJaLbSIW2JWsdTtq4KEx2C6SptVs3lgWvTK+WHmBdgyO1tx/TY4nZ0KI5HnMnQBjMquABtBYuOrzZt58bNbB4GJtoWqGWUnuhwiAgDRd/6iwFBweSX7zD7p47WmN0ApbzMVBMe54lHhRujt86DIEi7rLG3ry3HPMGLn24r8Q3zi1LjHr/ClsNL2CgRRLza+dYnDHn+S1osgoQwBbOJxceIEl+DPYVfxb3NRltVnnynxjW9GmCcjAnQJ5y8pVpaoESltDFxttuhpw1wDVzL5To/B8ufKgWokQJrz4v5KAb5ArBDDHATcbR+gxX2gqK4RkbycdF+7F6HKjj12ookOa8RBzBrpr+xBWZS+Ge9FEYAw==",
+									"page_age": "0 days ago"
+								},
+								{
+									"type": "web_search_result",
+									"title": "top stories",
+									"url": "https://www.euronews.com/tag/top-stories?p=223",
+									"encrypted_content": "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",
+									"page_age": null
+								},
+								{
+									"type": "web_search_result",
+									"title": "world news",
+									"url": "https://www.euronews.com/index.php/tag/world-news?p=202",
+									"encrypted_content": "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",
+									"page_age": null
+								},
+								{
+									"type": "web_search_result",
+									"title": "world news",
+									"url": "https://www.euronews.com/tag/world-news?p=217",
+									"encrypted_content": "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",
+									"page_age": null
+								},
+								{
+									"type": "web_search_result",
+									"title": "top stories",
+									"url": "https://www.euronews.com/tag/top-stories?p=224",
+									"encrypted_content": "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",
+									"page_age": null
+								},
+								{
+									"type": "web_search_result",
+									"title": "top stories",
+									"url": "https://www.euronews.com/tag/top-stories?p=227",
+									"encrypted_content": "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",
+									"page_age": null
+								}
+							],
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS2AUKEAgUGAI4AUIIdGhpbmtpbmcSDN5K6pL7XRJ4F951kRoM4zm5k3rapu+GfkSlIjDyIrkQVYW+KEeJINM6T9aRfMgq2JN58Ny6X6OHyJw40l+pu2RP/17fmUuLEcrLKlwq9QREKAphe0ezLnLRbdVs+p/VWYsc7nF1H/ONgtSdUDFQ3XWflbelTB9nkhklQx0r70M5ZSwiUyh+iwmDIssB80ES6RveLUqFrlPSkeTUbpEKWpGi7d689JnEv86xcKggbYR0mmKMeY5WhINaqDPRLMd2oqbT+m+UP47FiX1YciyX0hsDw+VPPaWbx6fAJ0V0f79iwnjwoceUwuZ+DDz3IyCzBMmsMkXpRs5ZKINEqCylqUtCCwGNoiT8pPblDrMzWrYzEkw3XryVh+L0WpsUNj/1DGAjQMbwv2BDeLgAfLuiuj5/j1YHR/Dwgz7B52UtjKJkpZG+CmQtqAi+J2Kla5dC1iLtr7NGcE86V1POWkZKwhnZF44+mfLS9eREtjagH7IPSzmk9yD60Lp9qYDyN4UMJaFSBm+mUMKqjZmE2xalV6ZRqeJoOqXxz5xf82cd2egbfYL5jzieGHo+yWbly2+YNqTETjsMfJQ6vXNdw+ceJVFKSDgWlWzCnlhjdkXRBzXpqN/il1HCWJiihSpTVbq6BY0GARqv2o/J8RerttNJM40f02ZK5OAVFlRh8p8O8v5MmU40+isa0Ey22XlcE3Adnr/43RTruwFGj1vm/pWA9C8ZcEE7Q2CnFX6Z5G0K7D5p8fGVGvLQpe6KsZntLAa0drKpbYVQ/1sX7a14sbgJhZD6yG4T6c1uvhVGRGQflSKr29GgZ7iHPhglDOzTGGtJfI6EyulkRaOEg9BBUvFyTH67fNfBxen+chRiiMGGwGqREkqOmObhIkjL0L2zvr3IDlCcoq1Wb+jNfG9YCXwjBbSacBwMcB7YIUZtvYNkM+rS5aoq3hgB"
+						},
+						{
+							"type": "text",
+							"text": "Justices on the Supreme Court "
+						},
+						{
+							"citations": [
+								{
+									"type": "web_search_result_location",
+									"cited_text": "Escaped tiger evades hundreds of trackers in India · **Earth just experienced its warmest November** · Author Salman Rushdie’s attacker faces sentenci...",
+									"url": "https://abcnews.com/",
+									"title": "ABC News - Breaking News, Latest News and Videos",
+									"encrypted_index": "Eo8BCioIFhgCIiRkZDcyNTA0Yy04ODVkLTQ0OWQtODA1Yy01NTUzNTQ0YTdkMzMSDHXbDlxtuM3c0x3xZBoMd1FzNiDTSx3Rbq+9IjCAB9mzShefFxB/bQ4PjxGW8aKvxgF2XcJCoqZmDqJ7XWQo4Dpcsp8csVaFskQ5TBMqEzDBtCZ2Dx/jjh0XkQdtX+xKbBoYBA=="
+								}
+							],
+							"type": "text",
+							"text": "appeared divided over the Trump administration's policy of rapidly deporting people to third countries"
+						},
+						{
+							"type": "text",
+							"text": "."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 12352,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 164,
+						"output_tokens_details": {
+							"thinking_tokens": 52
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 1,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		}
+	]
+}
