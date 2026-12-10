@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { CommandError, findOrganisation, type Command } from '../command.ts';
-import type { Answer, Recording } from '../providers.ts';
+import type { Answer, Recording, SourceReference } from '../providers.ts';
 import { readSettings } from '../settings/store.ts';
 
 /**
@@ -78,7 +78,7 @@ function saveFolder(options: string[]): string | undefined {
 function describe(answer: Answer): string[] {
 	const { searches } = answer.usage;
 	const references = answer.sourceReferences.map(
-		(r, i) => `  ${i + 1}. ${r.title === null ? '' : `${r.title} `}<${r.url}>`
+		(r, i) => `  ${i + 1}. ${r.title === null ? '' : `${r.title} `}<${r.url}>${whereLed(r)}`
 	);
 	return [
 		`The model that answered: ${answer.modelThatAnswered}`,
@@ -88,4 +88,12 @@ function describe(answer: Answer): string[] {
 			: ['Source references:', ...references]),
 		`Ended: ${answer.finishReason}${answer.rawFinishReason === null ? '' : ` (${answer.rawFinishReason})`}`
 	];
+}
+
+/** Where a source reference that is the provider's own redirect led, if it is one. */
+function whereLed({ redirect }: SourceReference): string {
+	if (!redirect) return '';
+	return redirect.followed
+		? `, which led to <${redirect.finalUrl}>`
+		: ', a redirect that could not be followed';
 }
