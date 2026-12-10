@@ -1,0 +1,38 @@
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createTestDatabase, type TestDatabase } from '#test/database.ts';
+
+// The worker runs straight from the TypeScript sources, with Node and no build step.
+const main = fileURLToPath(new URL('main.ts', import.meta.url));
+
+describe('the worker', () => {
+	let database: TestDatabase;
+
+	beforeEach(async () => (database = await createTestDatabase()));
+	afterEach(() => database.drop());
+
+	it('starts from the sources, reaches the database and stops when told to', async () => {
+		const worker = spawn(process.execPath, [main], {
+			env: { ...process.env, DATABASE_URL: database.url }
+		});
+		let output = '';
+		worker.stderr.on('data', (chunk) => (output += chunk));
+		const started = new Promise<void>((resolve) =>
+			worker.stdout.on('data', (chunk) => {
+				output += chunk;
+				if (output.includes('started')) resolve();
+			})
+		);
+		const exited = new Promise<number | null>((resolve) => worker.once('exit', resolve));
+
+		await Promise.race([started, exited]);
+		worker.kill('SIGTERM');
+		const code = await exited;
+
+		expect(output).toBe(
+			'The worker has started and reached the database.\nThe worker has stopped.\n'
+		);
+		expect(code).toBe(0);
+	});
+});

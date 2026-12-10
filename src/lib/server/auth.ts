@@ -1,0 +1,18 @@
+import { betterAuth } from 'better-auth/minimal';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { organization } from 'better-auth/plugins/organization';
+import { connect } from '#lib/server/db/index.ts';
+import { requireEnv } from '#lib/server/env.ts';
+
+/**
+ * Better Auth, with its organisation plugin. In the first stage it only
+ * defines Better Auth's tables, which `pnpm auth:schema` writes to
+ * `db/auth.schema.ts`; sign-in comes with the interface.
+ *
+ * The organisation plugin's table is named `organisation` in the database,
+ * while Better Auth's names in code keep their American spelling.
+ */
+export const auth = betterAuth({
+	database: drizzleAdapter(connect(requireEnv('DATABASE_URL')), { provider: 'pg' }),
+	plugins: [organization({ schema: { organization: { modelName: 'organisation' } } })]
+});

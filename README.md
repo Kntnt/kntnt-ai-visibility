@@ -194,10 +194,30 @@ Each provider sits behind a common interface in the code, so that another, such 
 Kntnt AI Visibility is a [SvelteKit](https://svelte.dev/docs/kit) app in TypeScript, on Node.js, with PostgreSQL as the only other service it needs. The scheduled runs go through a job queue kept in the same database. To work on it you need:
 
 - Node.js 26, a long-term support release;
-- [pnpm](https://pnpm.io);
+- [pnpm](https://pnpm.io), in the version that `packageManager` in `package.json` names;
 - Docker with Compose, for PostgreSQL.
 
-How to build the tool and run its tests is described here once the project is set up, in the first stage. The analysis and the metrics are covered by automated tests, since they are the core of the tool.
+To start, install the packages, copy `.env.example` to `.env` and point `DATABASE_URL` in it at a PostgreSQL, such as one started with `docker run -d -e POSTGRES_PASSWORD=password -p 5432:5432 postgres:19.0-alpine`. Then:
+
+```bash
+pnpm db:migrate              # apply the migrations to the database
+pnpm dev                     # start the app
+pnpm worker                  # start the worker
+pnpm cli status <slug>       # run a command for an organisation
+```
+
+`pnpm lint`, `pnpm check` and `pnpm test` lint, type-check and test the code, and GitHub Actions runs them for every pull request. The tests start a PostgreSQL of their own in Docker, and each test gets a fresh, migrated database. `pnpm test:e2e` runs the end-to-end tests in a browser. The analysis and the metrics are covered by automated tests, since they are the core of the tool.
+
+### Layout
+
+- `src/routes/` holds the app's pages.
+- `src/lib/server/` holds the server code that the app and the worker share, such as the database schema in `db/`. It is imported as `#lib/server/…` with file extensions, and reads its configuration from `process.env`.
+- `src/worker/main.ts` is the worker, which runs the background jobs apart from the app.
+- `src/worker/cli.ts` runs the commands, each in a file of its own in `src/worker/commands/`.
+- `drizzle/` holds the migrations, which `pnpm db:generate` writes from the schema.
+- `test/` holds what the tests share, such as the throwaway database. The tests themselves sit beside the code, as `*.test.ts`.
+
+The worker and the commands run with Node straight from the TypeScript sources, with no build step of their own.
 
 ### Technical documentation
 

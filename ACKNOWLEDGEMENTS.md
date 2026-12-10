@@ -14,6 +14,7 @@ Without these there would be no Kntnt AI Visibility.
 | [LayerChart](https://layerchart.com) (`layerchart`) | The charts, through shadcn-svelte's chart component | MIT |
 | [Paraglide JS](https://github.com/generaltranslation/paraglide-js) (`@inlang/paraglide-js`) | The translation of the interface | MIT |
 | [Drizzle ORM](https://orm.drizzle.team) (`drizzle-orm`) | Reads and writes the database | Apache-2.0 |
+| [Postgres.js](https://github.com/porsager/postgres) (`postgres`) | Connects to PostgreSQL, for Drizzle ORM | Unlicense |
 | [Better Auth](https://better-auth.com) (`better-auth`) | Signs people in, and holds the organisations, their members and their roles | MIT |
 | [pg-boss](https://github.com/timgit/pg-boss) (`pg-boss`) | The job queue for the scheduled runs, kept in PostgreSQL | MIT |
 | [AI SDK](https://ai-sdk.dev) (`ai`) | Puts the questions to Claude, Gemini and ChatGPT, with their web search | Apache-2.0 |
@@ -36,6 +37,9 @@ The images are built on those of Node.js, PostgreSQL and Caddy, and on the Linux
 | Tool | What it does | Licence |
 |---|---|---|
 | [Vitest](https://vitest.dev) | Runs the unit tests | MIT |
+| [Testcontainers](https://node.testcontainers.org) (`@testcontainers/postgresql`) | Starts a throwaway PostgreSQL in Docker for the tests | MIT |
+| [Drizzle Kit](https://orm.drizzle.team/docs/kit-overview) (`drizzle-kit`) | Writes the database migrations from the schema | MIT |
+| [Better Auth CLI](https://better-auth.com/docs/concepts/cli) (`auth`) | Writes Better Auth's tables into the schema | MIT |
 | [Playwright](https://playwright.dev) | Runs the end-to-end tests in real browsers | Apache-2.0 |
 | [ESLint](https://eslint.org) and [Prettier](https://prettier.io) | Check and format the code | MIT |
 | [Svelte CLI](https://github.com/sveltejs/cli) (`sv`) | Sets up the project | MIT |
