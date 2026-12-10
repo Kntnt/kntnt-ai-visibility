@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startCollection, type Collection } from '#test/collection.ts';
-import { failure } from '#test/fake-provider.ts';
+import { answer, failure } from '#test/fake-provider.ts';
 import { CommandError } from '../command.ts';
 import { run } from './run.ts';
 import { status } from './status.ts';
@@ -24,12 +24,96 @@ describe('status', () => {
 
 		await collection.command(status, 'example');
 
-		expect(collection.output).toEqual([
-			'Organisation: Example Ltd (example)',
-			'The latest runs, with times in Asia/Tokyo:',
+		expect(collection.output[0]).toBe('Organisation: Example Ltd (example)');
+		expect(section('The latest runs, with times in Asia/Tokyo:')).toEqual([
 			'  2027-01-06 23:05, by hand, running: 0 succeeded, 0 failed, 4 still waiting.',
 			'  2027-01-05 18:30, by hand, complete: 3 succeeded, 1 failed, 0 still waiting.'
 		]);
+	});
+
+	it('lists the calls that failed in those runs, with their question, provider, attempts and last error', async () => {
+		const { claude, chatgpt } = collection.providers;
+		claude.gives('Who runs payroll for a café?', failure('The model claude-model is unknown.'));
+		chatgpt.gives(
+			'Which accounting firm is best?',
+			...[1, 2, 3, 4, 5].map((n) => failure(`Rate limited ${n}.`, { retryable: true }))
+		);
+		await collection.command(run, 'example');
+		await collection.work();
+		for (const after of [8, 24, 56, 120]) {
+			await collection.clock.setTime(Date.parse('2027-01-05T09:30:00Z') + after * 60_000);
+			await collection.work();
+		}
+		// A call waiting for a retry has not failed.
+		await collection.clock.setTime('2027-01-06T14:05:00Z');
+		claude.gives('Which accounting firm is best?', failure('Overloaded.', { retryable: true }));
+		await collection.command(run, 'example');
+		await collection.work();
+		collection.output.length = 0;
+
+		await collection.command(status, 'example');
+
+		expect(section('The calls that failed in these runs:')).toEqual([
+			'  2027-01-05 18:30, chatgpt, "Which accounting firm is best?", failed after 5 attempts: Rate limited 5.',
+			'  2027-01-05 18:30, claude, "Who runs payroll for a café?", failed after 1 attempt: The model claude-model is unknown.'
+		]);
+	});
+
+	it('says when no call failed in those runs', async () => {
+		await collection.command(run, 'example');
+		await collection.work();
+		collection.output.length = 0;
+
+		await collection.command(status, 'example');
+
+		expect(collection.output).toContain('No calls failed in these runs.');
+	});
+
+	it('prints the month’s calls, tokens and searches per provider, the month being the organisation’s', async () => {
+		const usage = (inputTokens: number, outputTokens: number, searches: number) =>
+			answer({ usage: { inputTokens, outputTokens, searches } });
+		collection.providers.claude.gives(
+			'Which accounting firm is best?',
+			answer(),
+			usage(1200, 34000, 3)
+		);
+		collection.providers.claude.gives(
+			'Who runs payroll for a café?',
+			answer(),
+			usage(800, 16000, 1),
+			failure('The model claude-model is unknown.')
+		);
+		// 23:30 on 31 December in Tokyo.
+		await collection.clock.setTime('2026-12-31T14:30:00Z');
+		await collection.command(run, 'example');
+		await collection.work();
+		// 00:30 on 1 January in Tokyo.
+		await collection.clock.setTime('2026-12-31T15:30:00Z');
+		await collection.command(run, 'example');
+		await collection.work();
+		await collection.clock.setTime('2027-01-05T09:30:00Z');
+		await collection.command(run, 'example');
+		await collection.work();
+		collection.output.length = 0;
+
+		await collection.command(status, 'example');
+
+		expect(section('Use in January 2027, per provider:')).toEqual([
+			'  chatgpt: 4 calls, 40 input tokens, 400 output tokens, 0 searches.',
+			'  claude: 4 calls, 2,010 input tokens, 50,100 output tokens, 4 searches.'
+		]);
+	});
+
+	it('says when the month has no calls yet', async () => {
+		await collection.clock.setTime('2026-12-31T14:30:00Z');
+		await collection.command(run, 'example');
+		await collection.work();
+		await collection.clock.setTime('2027-01-05T09:30:00Z');
+		collection.output.length = 0;
+
+		await collection.command(status, 'example');
+
+		expect(collection.output.at(-1)).toBe('No calls in January 2027.');
 	});
 
 	it('prints the ten latest runs', async () => {
@@ -41,10 +125,20 @@ describe('status', () => {
 
 		await collection.command(status, 'example');
 
-		expect(collection.output).toHaveLength(12);
-		expect(collection.output[2]).toMatch(/^ {2}2027-01-06 05:00, /);
-		expect(collection.output[11]).toMatch(/^ {2}2027-01-05 20:00, /);
+		const runs = section('The latest runs, with times in Asia/Tokyo:');
+		expect(runs).toHaveLength(10);
+		expect(runs[0]).toMatch(/^ {2}2027-01-06 05:00, /);
+		expect(runs[9]).toMatch(/^ {2}2027-01-05 20:00, /);
 	});
+
+	/** The lines under a heading that status printed. */
+	function section(heading: string): string[] {
+		const from = collection.output.indexOf(heading);
+		expect(from).toBeGreaterThanOrEqual(0);
+		const lines = collection.output.slice(from + 1);
+		const end = lines.findIndex((line) => !line.startsWith('  '));
+		return end === -1 ? lines : lines.slice(0, end);
+	}
 
 	it('says when there are no runs yet', async () => {
 		await collection.command(status, 'example');

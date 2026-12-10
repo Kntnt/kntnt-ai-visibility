@@ -12,7 +12,8 @@ name = "Example Ltd"
 time_zone = "Europe/London"
 
 # How many times a week every question is put to every provider, from 1 to 7,
-# and the time of day the runs start.
+# and the time of day the runs start. Each question is asked on days of the
+# week of its own, spread evenly over the week.
 [schedule]
 times_a_week = 2
 time_of_day = "06:00"

@@ -1,0 +1,2 @@
+ALTER TABLE "question" ADD COLUMN "days" integer[];--> statement-breakpoint
+CREATE UNIQUE INDEX "run_one_scheduled_a_day" ON "run" USING btree ("organisation_id","day") WHERE "run"."trigger" = 'schedule';

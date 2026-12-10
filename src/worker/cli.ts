@@ -2,6 +2,7 @@
 // or `pnpm cli <command> [arguments]`, which loads .env first.
 import { connect } from '#lib/server/db/index.ts';
 import { requireEnv } from '#lib/server/env.ts';
+import { attemptTimeout } from './calls.ts';
 import { systemClock } from './clock.ts';
 import { CommandError, type Command } from './command.ts';
 import { check } from './commands/check.ts';
@@ -27,8 +28,9 @@ if (!command) {
 	const db = connect(url);
 	const boss = await startBoss(url, providers, { worker: false });
 	try {
+		const print = (line: string) => console.log(line);
 		await command(
-			{ db, boss, print: (line) => console.log(line), clock: systemClock, providers },
+			{ db, boss, print, log: print, clock: systemClock, providers, attemptTimeout },
 			args
 		);
 	} catch (error) {
