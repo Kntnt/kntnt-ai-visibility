@@ -13,6 +13,7 @@ import {
 	adapter,
 	citedSources,
 	normalisedFinishReason,
+	UnfinishedAnswer,
 	type AdapterOptions,
 	type Call
 } from './http.ts';
@@ -110,19 +111,26 @@ async function ask({ question, settings, apiKey, fetch, signal }: Call): Promise
 	}
 
 	const bodies = responses.map((r) => r.finalStep.response.body as MessageBody);
-	const stillPaused = response.rawFinishReason === 'pause_turn';
+	const usage = {
+		inputTokens: sum(responses.map((r) => r.usage.inputTokens ?? 0)),
+		outputTokens: sum(responses.map((r) => r.usage.outputTokens ?? 0)),
+		searches: sum(bodies.map((b) => b.usage.server_tool_use?.web_search_requests ?? 0))
+	};
+	// An answer is never stored half-finished.
+	if (response.rawFinishReason === 'pause_turn') {
+		throw new UnfinishedAnswer(
+			`Claude had not finished the answer after ${mostContinuations} continuations of its paused turn.`,
+			usage
+		);
+	}
 	return {
 		text: responses.map((r) => r.text).join(''),
 		sourceReferences: citedSources(responses.flatMap((r) => r.content)),
 		modelAskedFor: settings.model,
 		modelThatAnswered: response.finalStep.response.modelId,
-		finishReason: stillPaused ? 'other' : normalisedFinishReason(response.finishReason),
+		finishReason: normalisedFinishReason(response.finishReason),
 		rawFinishReason: response.rawFinishReason ?? null,
-		usage: {
-			inputTokens: sum(responses.map((r) => r.usage.inputTokens ?? 0)),
-			outputTokens: sum(responses.map((r) => r.usage.outputTokens ?? 0)),
-			searches: sum(bodies.map((b) => b.usage.server_tool_use?.web_search_requests ?? 0))
-		},
+		usage,
 		rawResponses: bodies
 	};
 }

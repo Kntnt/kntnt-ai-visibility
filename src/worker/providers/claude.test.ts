@@ -130,7 +130,7 @@ describe('Claude', () => {
 			});
 		});
 
-		it('is continued at most five times, and then ends as something other than complete', async () => {
+		it('is continued at most five times, and then fails, worth retrying, with what it used', async () => {
 			const { question, settings, exchanges } = await recording('claude/paused-turn');
 			const pausing = Array.from({ length: 7 }, () => exchanges[0]);
 			const fetch = playback(pausing);
@@ -140,15 +140,14 @@ describe('Claude', () => {
 			});
 
 			expect(fetch.requests).toHaveLength(6);
-			expect(outcome).toMatchObject({
-				ok: true,
-				answer: {
-					finishReason: 'other',
-					rawFinishReason: 'pause_turn',
+			expect(outcome).toEqual({
+				ok: false,
+				failure: {
+					error: 'Claude had not finished the answer after 5 continuations of its paused turn.',
+					retryable: true,
 					usage: { inputTokens: 6 * 455071, outputTokens: 6 * 980, searches: 6 * 10 }
 				}
 			});
-			expect(outcome.ok && outcome.answer.rawResponses).toHaveLength(6);
 		});
 	});
 

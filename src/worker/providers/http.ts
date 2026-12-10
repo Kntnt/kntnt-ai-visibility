@@ -10,7 +10,8 @@ import type {
 	FinishReason,
 	Outcome,
 	Provider,
-	SourceReference
+	SourceReference,
+	Usage
 } from '../providers.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
 
@@ -70,13 +71,13 @@ export function adapter(definition: AdapterDefinition, options: AdapterOptions):
 			const answer = await definition.ask({ question, settings, apiKey, fetch, signal });
 			return { ok: true, answer };
 		} catch (error) {
-			const { error: message, retryable } = failureFrom(error, definition.worthRetrying);
+			const failure = failureFrom(error, definition.worthRetrying);
 			// The error is stored and printed, in one line, so it names no key and no account.
-			const anonymous = redacted(message, apiKey)
+			const anonymous = redacted(failure.error, apiKey)
 				.replaceAll(accountId, '<id>')
 				.replaceAll(projectNumber, '$1<id>')
 				.replaceAll(/\s*\n\s*/g, ' ');
-			return { ok: false, failure: { error: anonymous, retryable } };
+			return { ok: false, failure: { ...failure, error: anonymous } };
 		}
 	};
 
@@ -110,6 +111,20 @@ export function citedSources(content: ContentPart<ToolSet>[]): SourceReference[]
 	return [...sources.values()];
 }
 
+/**
+ * What an adapter throws for an answer that the provider did not finish,
+ * which the AI SDK takes as complete: a failure worth retrying, since an
+ * answer is never stored half-finished, with what the attempt used.
+ */
+export class UnfinishedAnswer extends Error {
+	readonly usage: Usage;
+
+	constructor(message: string, usage: Usage) {
+		super(message);
+		this.usage = usage;
+	}
+}
+
 /** Why an answer ended, as the AI SDK reports it, in the tool's words. */
 export function normalisedFinishReason(reason: string): FinishReason {
 	return reason === 'stop' || reason === 'length' || reason === 'content-filter' ? reason : 'other';
@@ -120,10 +135,13 @@ export function normalisedFinishReason(reason: string): FinishReason {
  * from the provider's API is worth retrying if its status says so, as a rate
  * limit, an overload or a server error does, unless the provider says
  * otherwise; a refused key, an unknown model or an invalid request is not.
- * Anything else, such as a provider that cannot be reached or a call that was
- * aborted, may go better later.
+ * Anything else, such as a provider that cannot be reached, a call that was
+ * aborted or an answer that was not finished, may go better later.
  */
 function failureFrom(error: unknown, worthRetrying: AdapterDefinition['worthRetrying']): Failure {
+	if (error instanceof UnfinishedAnswer) {
+		return { error: error.message, retryable: true, usage: error.usage };
+	}
 	if (APICallError.isInstance(error)) {
 		const retryable = worthRetrying?.(error) ?? error.isRetryable;
 		const status = error.statusCode === undefined ? '' : `HTTP ${error.statusCode}: `;
