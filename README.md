@@ -150,6 +150,17 @@ The worker starts each organisation's scheduled run once a day, when the time of
 - the calls that failed in those runs, each with its question, its provider, its number of attempts and its last error. A call waiting for a retry has not failed;
 - the month's use per provider, the month being the organisation's: the calls of the month's runs, and the input tokens, output tokens and searches they used.
 
+### Health
+
+`/health` tells a monitor outside the server whether the collection is running, so that it can raise an alarm when it is not. Anyone can reach it, so its answer names no organisation. The app's log, on standard output, says which one.
+
+It answers 200, with `The collection is running.`, when every organisation passes two checks:
+
+- **The day's run:** the day's scheduled run has been made, or its time of day has not yet come. The worker looks for runs every five minutes, so it gets ten minutes to make a run that has become due. A run that an import makes due at once, for a new organisation or an earlier time of day, gets ten minutes from the import.
+- **Failed calls:** under 10% of the calls in its latest scheduled run failed. A call waiting for a retry has not failed. `AI_VISIBILITY_HEALTH_THRESHOLD` in the environment sets another share, in per cent, such as `5`.
+
+Otherwise it answers 503, with a line for each reason, such as `The day’s scheduled run is missing for 1 organisation.` It also answers 503 when the database cannot be reached, and when `AI_VISIBILITY_HEALTH_THRESHOLD` is not a number of per cent over 0 and at most 100.
+
 ### Keeping the metrics comparable
 
 Keep the model and the settings fixed for as long as you want to compare the metrics, since a new model answers differently. Every change to the settings that can affect the metrics, such as the questions, the name variants, the schedule, a model or its web search, is saved with its date in a change history, so that a report can state it. A provider that replaces its model without saying so is noticed too, since every answer stores the model that gave it.
@@ -264,7 +275,7 @@ Until the providers' adapters are built, every call to them fails with the error
 
 ### Layout
 
-- `src/routes/` holds the app's pages.
+- `src/routes/` holds the app's pages, and `health/` its `/health`, which `src/lib/server/health.ts` answers.
 - `src/lib/server/` holds the server code that the app and the worker share, such as the database schema in `db/`. It is imported as `#lib/server/…` with file extensions, and reads its configuration from `process.env`.
 - `src/worker/main.ts` is the worker, which runs the background jobs apart from the app. `jobs.ts` starts the jobs on the job queue, which `queue.ts` starts: [pg-boss](https://github.com/timgit/pg-boss), kept in the same database.
 - `src/worker/cli.ts` runs the commands, each in a file of its own in `src/worker/commands/`.

@@ -1,6 +1,6 @@
 import type { PgBoss } from 'pg-boss';
 import type { Database } from '#lib/server/db/index.ts';
-import type { Clock } from './clock.ts';
+import type { Clock } from '#lib/server/clock.ts';
 import type { Provider } from './providers.ts';
 
 /**

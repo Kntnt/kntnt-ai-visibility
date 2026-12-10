@@ -1,0 +1,143 @@
+import { and, count, desc, eq, max, sql } from 'drizzle-orm';
+import { dayIn, timeOfDayHasCome, type Clock } from './clock.ts';
+import type { Database } from './db/index.ts';
+import { call, changeRecord, organisation, run, schedule } from './db/schema.ts';
+
+/**
+ * The share of failed calls, in per cent, in an organisation's latest
+ * scheduled run at or over which `/health` answers 503, unless
+ * `AI_VISIBILITY_HEALTH_THRESHOLD` sets another.
+ */
+const defaultThreshold = 10;
+
+/**
+ * How long an organisation's scheduled run may still be missing after it has
+ * become due, by its time of day or by an import that changed its schedule:
+ * the worker plans every five minutes, and may need a little longer to get
+ * round to it.
+ */
+const planningGrace = 10 * 60_000;
+
+/** What `/health` works with. The app gives it the real ones; the tests give their own. */
+export interface HealthServices {
+	db: Database;
+	clock: Clock;
+	/** The environment variables, such as `process.env`. */
+	env: Record<string, string | undefined>;
+	/** Logs a line for whoever runs the tool. */
+	log: (line: string) => void;
+}
+
+/**
+ * Answers `/health`, so that a monitor outside the server can tell whether
+ * the collection is running: 200 when every organisation's scheduled run for
+ * the day has been made or is not yet due, and the share of failed calls in
+ * its latest scheduled run is under the threshold; otherwise 503 with the
+ * reasons. Anyone can reach it, so the answer names no organisation; the log does.
+ */
+export async function health({ db, clock, env, log }: HealthServices): Promise<Response> {
+	// A threshold that is not a share would silence the alarm, so it sounds it.
+	const threshold = Number(env.AI_VISIBILITY_HEALTH_THRESHOLD || defaultThreshold);
+	if (!(threshold > 0 && threshold <= 100)) {
+		return unhealthy([
+			'AI_VISIBILITY_HEALTH_THRESHOLD must be a number of per cent over 0 and at most 100, such as 10.'
+		]);
+	}
+
+	const now = new Date(clock.now());
+	let organisations: Awaited<ReturnType<typeof readOrganisations>>;
+	try {
+		organisations = await readOrganisations(db);
+	} catch (error) {
+		// Drizzle wraps the driver's error, which says why.
+		const { cause } = error as Error;
+		log(`/health: the database cannot be reached: ${String((cause as Error)?.message ?? error)}`);
+		return unhealthy(['The database cannot be reached.']);
+	}
+
+	let missing = 0;
+	let failing = 0;
+	for (const org of organisations) {
+		const day = dayIn(org.timeZone, now);
+		const latest = org.latestRun;
+		// Overdue if it was due already when the grace began, by the time of day
+		// and by the schedule as it was imported then.
+		const graceBegan = new Date(now.getTime() - planningGrace);
+		const overdue =
+			dayIn(org.timeZone, graceBegan) === day &&
+			timeOfDayHasCome(org.timeZone, org.timeOfDay, graceBegan) &&
+			!(org.scheduleChangedAt && org.scheduleChangedAt > graceBegan);
+		if (latest?.day !== day && overdue) {
+			missing++;
+			log(
+				`/health: the scheduled run of ${org.slug} for ${day}, due at ${org.timeOfDay.slice(0, 5)} in ${org.timeZone}, is missing.`
+			);
+		}
+		if (latest && latest.failed > 0 && latest.failed * 100 >= threshold * latest.calls) {
+			failing++;
+			log(
+				`/health: ${latest.failed} of ${latest.calls} calls (${percent(latest.failed / latest.calls)}) failed in the latest scheduled run of ${org.slug}, for ${latest.day}.`
+			);
+		}
+	}
+
+	const reasons: string[] = [];
+	if (missing > 0)
+		reasons.push(`The day’s scheduled run is missing for ${ofOrganisations(missing)}.`);
+	if (failing > 0) {
+		reasons.push(
+			`${threshold}% or more of the calls failed in the latest scheduled run of ${ofOrganisations(failing)}.`
+		);
+	}
+	if (reasons.length > 0) return unhealthy(reasons);
+	return new Response('The collection is running.', { status: 200 });
+}
+
+/**
+ * Every organisation with a schedule, with when its schedule last changed and
+ * its latest scheduled run, if it has one, with how many of the run's calls
+ * there are and how many failed.
+ */
+async function readOrganisations(db: Database) {
+	const organisations = await db
+		.select({
+			id: organisation.id,
+			slug: organisation.slug,
+			timeZone: organisation.timeZone,
+			timeOfDay: schedule.timeOfDay,
+			scheduleChangedAt: max(changeRecord.recordedAt)
+		})
+		.from(organisation)
+		.innerJoin(schedule, eq(schedule.organisationId, organisation.id))
+		.leftJoin(
+			changeRecord,
+			and(eq(changeRecord.organisationId, organisation.id), eq(changeRecord.kind, 'schedule'))
+		)
+		.groupBy(organisation.id, schedule.timeOfDay);
+	const latestRuns = await db
+		.selectDistinctOn([run.organisationId], {
+			organisationId: run.organisationId,
+			day: run.day,
+			calls: count(call.id),
+			// A call waiting for a retry has not failed.
+			failed: sql<number>`count(${call.id}) filter (where ${eq(call.status, 'failed')})`.mapWith(
+				Number
+			)
+		})
+		.from(run)
+		.leftJoin(call, eq(call.runId, run.id))
+		.where(eq(run.trigger, 'schedule'))
+		.groupBy(run.id)
+		.orderBy(run.organisationId, desc(run.startedAt));
+	return organisations.map((org) => ({
+		...org,
+		latestRun: latestRuns.find((r) => r.organisationId === org.id)
+	}));
+}
+
+const unhealthy = (reasons: string[]) => new Response(reasons.join('\n'), { status: 503 });
+
+const ofOrganisations = (n: number) => `${n} organisation${n === 1 ? '' : 's'}`;
+
+const percent = (share: number) =>
+	share.toLocaleString('en-GB', { style: 'percent', maximumFractionDigits: 1 });

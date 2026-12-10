@@ -4,7 +4,7 @@
 import { connect } from '#lib/server/db/index.ts';
 import { requireEnv } from '#lib/server/env.ts';
 import { attemptTimeout } from './calls.ts';
-import { systemClock } from './clock.ts';
+import { systemClock } from '#lib/server/clock.ts';
 import { startWorker } from './jobs.ts';
 import { providers } from './providers.ts';
 import { startBoss } from './queue.ts';

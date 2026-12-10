@@ -3,7 +3,7 @@
 import { connect } from '#lib/server/db/index.ts';
 import { requireEnv } from '#lib/server/env.ts';
 import { attemptTimeout } from './calls.ts';
-import { systemClock } from './clock.ts';
+import { systemClock } from '#lib/server/clock.ts';
 import { CommandError, type Command } from './command.ts';
 import { importSettings } from './commands/import.ts';
 import { run } from './commands/run.ts';

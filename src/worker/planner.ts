@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
+import { timeOfDayHasCome } from '#lib/server/clock.ts';
 import { organisation, schedule } from '#lib/server/db/schema.ts';
-import { timeIn } from './clock.ts';
 import { startScheduledRun } from './runs.ts';
 import type { Services } from './services.ts';
 
@@ -25,12 +25,4 @@ export async function planRuns(services: Pick<Services, 'db' | 'boss' | 'clock'>
 			await startScheduledRun(services, org, now);
 		}
 	}
-}
-
-/**
- * Whether the time of day, as `HH:MM` or `HH:MM:SS`, has come by the instant
- * on its day in the time zone.
- */
-export function timeOfDayHasCome(timeZone: string, timeOfDay: string, instant: Date): boolean {
-	return timeIn(timeZone, instant).slice(11) >= timeOfDay.slice(0, 5);
 }
