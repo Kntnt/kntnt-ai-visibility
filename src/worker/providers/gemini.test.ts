@@ -2,8 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { hanging, playback, recording } from '#test/playback.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
 import { gemini } from './gemini.ts';
+import { urlOf, type Fetch } from './http.ts';
 
 const signal = new AbortController().signal;
+
+/** The redirects that the answer in `gemini/answer-with-search` cites. */
+const googleNews =
+	'https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQG30mT_zJBYDtT-_Ket6feEIvOFNEnrsNvb6L9ysh0LzyYibvZCH9uZr2pk-7qDdTjXWgwhutcviCUf55nO-g0oe6JFkwL2b53F_96JNOM=';
+const cbsNews =
+	'https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQH7K6f2HplnH03BaFnjqJjwtnJj7sCSZzYVv-hrx9gc5LHnIXD-q_4RFquoxSlRm2zyRJczzhcupNI_jws_DRW6ISSHcCIB5I1tPvaF6vLIKVwrCMo=';
 
 describe('Gemini', () => {
 	it('asks the question alone, with the settings and no search tool when web search is off, and gives the answer', async () => {
@@ -51,25 +58,157 @@ describe('Gemini', () => {
 		expect(outcome).toEqual({
 			ok: true,
 			answer: {
-				text: "Russian President Vladimir Putin held his marathon annual end-of-year press conference in Moscow, reaffirming his war aims in Ukraine and announcing plans to boost Russia's military posture in Kaliningrad.",
+				text: 'In international politics, Israeli Prime Minister Benjamin Netanyahu faces a pivotal vote that could see his government replaced by a new coalition led by centrist politician Gadi Eisenkot.',
 				sourceReferences: [
 					{
-						title: 'theguardian.com',
-						url: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQH8kSba2g3VRwSOdM3Hp1LXtKR1kUnV1_xnVExaZIv1WbBKPhY2eSaZCmgx33PEZNBaGmhq9GH3M8oWl1XvPULqjBnCDZxeVz21kD9IevgDJtSZxr9FopA='
+						title: 'google.com',
+						url: googleNews,
+						redirect: { followed: true, finalUrl: 'https://news.google.com/' }
 					},
 					{
-						title: 'omni.se',
-						url: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQG_emObPG2PRh0Q-cpB2DzhQ5s7-z5BwDAYXp4_GdHCS1_dE2fYJ0OMRFOa_0_q0tdV_7VHg56kVgBTAahQ5aN2Lw1qCygM'
+						title: 'cbsnews.com',
+						url: cbsNews,
+						redirect: { followed: true, finalUrl: 'https://www.cbsnews.com/world/' }
 					}
 				],
 				modelAskedFor: 'gemini-3.8-flash',
 				modelThatAnswered: 'gemini-3.8-flash',
 				finishReason: 'stop',
 				rawFinishReason: 'STOP',
-				usage: { inputTokens: 174, outputTokens: 384, searches: 1 },
+				usage: { inputTokens: 200, outputTokens: 492, searches: 1 },
 				rawResponses: [exchanges[0].response.body]
 			}
 		});
+	});
+
+	it('follows each of Google’s redirects at the call, and gives where it led beside it', async () => {
+		const { question, settings, exchanges } = await recording('gemini/answer-with-search');
+		const fetch = playback(exchanges);
+
+		const outcome = await gemini({ apiKey: 'test-key', fetch }).ask(question, settings, { signal });
+
+		expect(fetch.requests.slice(1)).toEqual([
+			{ method: 'GET', url: googleNews, body: null },
+			{ method: 'GET', url: cbsNews, body: null }
+		]);
+		expect(outcome).toMatchObject({
+			ok: true,
+			answer: {
+				sourceReferences: [
+					{
+						title: 'google.com',
+						url: googleNews,
+						redirect: { followed: true, finalUrl: 'https://news.google.com/' }
+					},
+					{
+						title: 'cbsnews.com',
+						url: cbsNews,
+						redirect: { followed: true, finalUrl: 'https://www.cbsnews.com/world/' }
+					}
+				],
+				rawResponses: [exchanges[0].response.body]
+			}
+		});
+	});
+
+	it('keeps a redirect that no longer works as it is, marked as not followed, and still gives the answer', async () => {
+		const { question, settings, exchanges } = await recording('gemini/redirect-expired');
+
+		const outcome = await gemini({ apiKey: 'test-key', fetch: playback(exchanges) }).ask(
+			question,
+			settings,
+			{ signal }
+		);
+
+		expect(outcome).toMatchObject({
+			ok: true,
+			answer: {
+				sourceReferences: [
+					{ title: 'google.com', url: googleNews, redirect: { followed: false } },
+					{
+						title: 'cbsnews.com',
+						url: cbsNews,
+						redirect: { followed: true, finalUrl: 'https://www.cbsnews.com/world/' }
+					}
+				]
+			}
+		});
+	});
+
+	it('gives up a redirect that takes too long, after a time limit of its own, and still gives the answer', async () => {
+		const { question, settings, exchanges } = await recording('gemini/answer-with-search');
+		const answering = playback(exchanges.filter((e) => e.request.url !== googleNews));
+		const fetch: Fetch = (input, init) =>
+			urlOf(input) === googleNews ? hanging(input, init) : answering(input, init);
+
+		const outcome = await gemini({ apiKey: 'test-key', fetch, redirectTimeLimit: 50 }).ask(
+			question,
+			settings,
+			{ signal }
+		);
+
+		expect(outcome).toMatchObject({
+			ok: true,
+			answer: {
+				sourceReferences: [
+					{ title: 'google.com', url: googleNews, redirect: { followed: false } },
+					{
+						title: 'cbsnews.com',
+						url: cbsNews,
+						redirect: { followed: true, finalUrl: 'https://www.cbsnews.com/world/' }
+					}
+				]
+			}
+		});
+	});
+
+	it('gives up a redirect that leads back to itself through another of Google’s, and still gives the answer', async () => {
+		const { question, settings, exchanges } = await recording('gemini/redirect-loop');
+		const fetch = playback(exchanges);
+
+		const outcome = await gemini({ apiKey: 'test-key', fetch }).ask(question, settings, { signal });
+
+		expect(fetch.requests.slice(1).map((r) => r.url)).toEqual([
+			googleNews,
+			cbsNews,
+			'https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQbuiltLoop'
+		]);
+		expect(outcome).toMatchObject({
+			ok: true,
+			answer: {
+				sourceReferences: [
+					{ title: 'google.com', url: googleNews, redirect: { followed: false } },
+					{
+						title: 'cbsnews.com',
+						url: cbsNews,
+						redirect: { followed: true, finalUrl: 'https://www.cbsnews.com/world/' }
+					}
+				]
+			}
+		});
+	});
+
+	it('follows only Google’s own redirects, and gives any other address as it is', async () => {
+		const { question, settings, exchanges } = await recording('gemini/answer-with-search');
+		const [answer, , toCbsNews] = structuredClone(exchanges);
+		const body = answer.response.body as {
+			candidates: { groundingMetadata: { groundingChunks: { web: { uri: string } }[] } }[];
+		};
+		body.candidates[0].groundingMetadata.groundingChunks[0].web.uri = 'https://news.example/today';
+		const fetch = playback([answer, toCbsNews]);
+
+		const outcome = await gemini({ apiKey: 'test-key', fetch }).ask(question, settings, { signal });
+
+		expect(fetch.requests.slice(1).map((r) => r.url)).toEqual([cbsNews]);
+		if (!outcome.ok) throw new Error('Expected an answer.');
+		expect(outcome.answer.sourceReferences).toEqual([
+			{ title: 'google.com', url: 'https://news.example/today' },
+			{
+				title: 'cbsnews.com',
+				url: cbsNews,
+				redirect: { followed: true, finalUrl: 'https://www.cbsnews.com/world/' }
+			}
+		]);
 	});
 
 	it('gives the sources in the order the answer first cites them, each once, and leaves out those it does not cite', async () => {
@@ -122,7 +261,7 @@ describe('Gemini', () => {
 
 		const outcome = await gemini({ apiKey: 'test-key', fetch }).ask(question, settings, { signal });
 
-		expect(fetch.requests.map((r) => r.body)).toEqual([
+		expect(fetch.requests.filter((r) => r.method === 'POST').map((r) => r.body)).toEqual([
 			exchanges[0].request.body,
 			{ ...(exchanges[0].request.body as object), continuationToken: 'built-continuation-token' }
 		]);
@@ -135,11 +274,13 @@ describe('Gemini', () => {
 				sourceReferences: [
 					{
 						title: 'a.example',
-						url: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQbuiltA'
+						url: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQbuiltA',
+						redirect: { followed: true, finalUrl: 'https://a.example/printing' }
 					},
 					{
 						title: 'b.example',
-						url: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQbuiltB'
+						url: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQbuiltB',
+						redirect: { followed: true, finalUrl: 'https://b.example/gutenberg' }
 					}
 				],
 				modelAskedFor: 'gemini-4-argon',
@@ -313,7 +454,7 @@ describe('Gemini', () => {
 		});
 	});
 
-	it('checks with a short question, and gives every exchange of the call', async () => {
+	it('checks with a short question, and gives every exchange of the call, the redirects it followed included', async () => {
 		const { settings, exchanges } = await recording('gemini/long-answer');
 		const fetch = playback(exchanges);
 
@@ -323,9 +464,10 @@ describe('Gemini', () => {
 			contents: [{ role: 'user', parts: [{ text: checked.question }] }]
 		});
 		expect(checked.exchanges.map((e) => e.response)).toEqual(exchanges.map((e) => e.response));
+		const answers = exchanges.filter((e) => e.request.method === 'POST');
 		expect(checked.outcome).toMatchObject({
 			ok: true,
-			answer: { rawResponses: exchanges.map((e) => e.response.body) }
+			answer: { rawResponses: answers.map((e) => e.response.body) }
 		});
 	});
 

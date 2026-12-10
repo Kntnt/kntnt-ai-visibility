@@ -1,6 +1,6 @@
 {
 	"provider": "gemini",
-	"built": "Built by hand from Google's documentation of long decode, not recorded: a Gemini 4 answer that reaches the limit of one request, 32,768 tokens, ends with the reason CONTINUATION and a continuation token, which the AI SDK sends back in a second request. Such an answer is slow and costly to provoke. Re-record if a real one turns up.",
+	"built": "Built by hand from Google's documentation of long decode, not recorded: a Gemini 4 answer that reaches the limit of one request, 32,768 tokens, ends with the reason CONTINUATION and a continuation token, which the AI SDK sends back in a second request. Such an answer is slow and costly to provoke. Re-record if a real one turns up. Its two redirects lead to pages of the example sites, as those of the recording answer-with-search do.",
 	"question": "Write a detailed history of the printing press, chapter by chapter.",
 	"settings": {
 		"provider": "gemini",
@@ -181,6 +181,36 @@
 					"modelVersion": "gemini-4-argon",
 					"responseId": "built-response-2"
 				}
+			}
+		},
+		{
+			"request": {
+				"method": "GET",
+				"url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQbuiltA",
+				"body": ""
+			},
+			"response": {
+				"status": 302,
+				"headers": {
+					"content-type": "text/html; charset=UTF-8",
+					"location": "https://a.example/printing"
+				},
+				"body": ""
+			}
+		},
+		{
+			"request": {
+				"method": "GET",
+				"url": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQbuiltB",
+				"body": ""
+			},
+			"response": {
+				"status": 302,
+				"headers": {
+					"content-type": "text/html; charset=UTF-8",
+					"location": "https://b.example/gutenberg"
+				},
+				"body": ""
 			}
 		}
 	]

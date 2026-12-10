@@ -113,6 +113,31 @@ describe('check', () => {
 		expect(collection.providers.gemini.asked).toEqual([]);
 	});
 
+	it('prints where each of a provider’s redirects led, or that it could not be followed', async () => {
+		collection.providers.claude.gives(
+			checkQuestion,
+			answer({
+				sourceReferences: [
+					{
+						title: 'a.example',
+						url: 'https://redirect.example/1',
+						redirect: { followed: true, finalUrl: 'https://a.example/london' }
+					},
+					{ title: 'b.example', url: 'https://redirect.example/2', redirect: { followed: false } }
+				]
+			})
+		);
+
+		await collection.command(check, 'example');
+
+		expect(collection.output).toEqual(
+			expect.arrayContaining([
+				'    1. a.example <https://redirect.example/1>, which led to <https://a.example/london>',
+				'    2. b.example <https://redirect.example/2>, a redirect that could not be followed'
+			])
+		);
+	});
+
 	it('prints a failure and whether a later attempt may succeed, and fails', async () => {
 		collection.providers.claude.gives(
 			checkQuestion,
