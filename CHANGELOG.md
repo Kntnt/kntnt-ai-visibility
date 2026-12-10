@@ -26,3 +26,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A change record of its own when a provider reports another model than it did before.
 - The common interface that every provider's adapter implements, and a fake provider behind it for the tests.
 - `status` shows the organisation's latest runs: when and how each started, its status, and how many of its calls succeeded, failed or are still waiting.
+- Retries of failed calls: a call that fails with an error worth retrying is tried again, up to five attempts in all, after pauses of 8, 16, 32 and 64 minutes, and one that cannot be mended fails at once. An attempt that takes more than ten minutes, or an answer with no text, is a failure worth retrying; an answer cut off at its length limit, or a refusal, is stored as an answer. A call that fails its last attempt is logged, and a call cut short by the worker stopping is made again when the worker is back.
+- `status` lists the calls that failed in the latest runs, with their question, provider, attempts and last error, and the month's calls, tokens and searches per provider.

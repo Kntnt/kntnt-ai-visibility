@@ -80,7 +80,7 @@ describe('the command line', () => {
 		);
 		expect(started.status).toBe(0);
 		expect(run('status', 'example').stdout).toMatch(
-			/\n {2}\d{4}-\d\d-\d\d \d\d:\d\d, by hand, running: 0 succeeded, 0 failed, 6 still waiting\.\n$/
+			/\n {2}\d{4}-\d\d-\d\d \d\d:\d\d, by hand, running: 0 succeeded, 0 failed, 6 still waiting\.\n/
 		);
 	});
 });

@@ -7,6 +7,7 @@ import { createTestDatabase, type TestDatabase } from '#test/database.ts';
 import { FakeProvider } from '#test/fake-provider.ts';
 import { count, eq, sql } from 'drizzle-orm';
 import { changeRecord, organisation as organisationTable } from '#lib/server/db/schema.ts';
+import { attemptTimeout } from '../calls.ts';
 import { CommandError, type Context } from '../command.ts';
 import { readSettings } from '../settings/store.ts';
 import { importSettings } from './import.ts';
@@ -52,7 +53,9 @@ describe('import', () => {
 				claude: new FakeProvider(),
 				chatgpt: new FakeProvider(),
 				gemini: new FakeProvider()
-			}
+			},
+			attemptTimeout,
+			log: () => {}
 		};
 	});
 	afterEach(async () => {
