@@ -1,0 +1,15 @@
+{
+	# Caddy's container cannot add its own certificate authority to any trust store.
+	skip_install_trust
+	# The health check asks the admin API every half minute.
+	log {
+		exclude admin.api
+	}
+}
+
+# Caddy serves the app at the address in AI_VISIBILITY_ADDRESS, with a
+# certificate it gets by itself: from a public certificate authority for a
+# domain name, or from a certificate authority of its own for localhost.
+{$AI_VISIBILITY_ADDRESS} {
+	reverse_proxy app:3000
+}

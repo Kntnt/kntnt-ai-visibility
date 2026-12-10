@@ -42,3 +42,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The import refuses Gemini settings that Gemini would refuse: any location, and an effort it or the model does not take.
 - A failed call's error is stored in one line, and names no project of the account.
 - Tests of the Gemini adapter against responses recorded from Google's API, played back with no network.
+- `docker compose up` starts the whole tool, from one image: `migrate`, which applies the migrations and exits; `app` and `worker`, which start only once it has succeeded, so that an upgrade needs no extra step; PostgreSQL; and Caddy, the only service with ports, which serves the app with a certificate it gets by itself for the address in `.env`. The images are pinned by digest, and every container has a read-only file system with a temporary `/tmp`, drops every capability and cannot gain new privileges. The app, PostgreSQL and Caddy have health checks.
+- The commands run in the worker's container, which sees the folder of settings files read-only as `/settings`.
+- The example environment file, `.env.example`, lists every variable that Compose and the tool read, with a comment on each: the address, Caddy's ports, the folder of settings files, the database's password, Better Auth's secret, the API keys and the threshold of `/health`.
+- The README describes running with Compose, the environment, the commands in the worker's container, and leaving Caddy out with an override file of one's own on a server with a shared web server.
+- A smoke test of the Compose stack, which GitHub Actions runs for every pull request: it builds the image, starts the stack, waits for the migrations and for `/health`, and imports the example settings file, without asking any provider.
