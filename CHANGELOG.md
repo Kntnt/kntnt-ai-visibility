@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.0] – 2026-12-10
+
 ### Added
 
 - `docker compose up` starts the whole tool: `migrate`, which brings the database up to date and exits; `app` and `worker`, which start once it has succeeded; PostgreSQL; and Caddy, which serves the tool with a certificate for HTTPS that it gets by itself. `.env.example` lists every variable to set in `.env`.
