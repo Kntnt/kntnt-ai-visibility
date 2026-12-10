@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as tables from '#lib/server/db/schema.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
@@ -272,6 +272,21 @@ describe('run', () => {
 		});
 		const [{ answer: after }] = await storedAnswers();
 		expect(after.text).toBe('An answer to "Which firm is best?".');
+	});
+
+	it('refuses to remove a stored answer, one by one or all at once', async () => {
+		await collection.importSettings(settings(provider('claude'), question('Which firm is best?')));
+		await collection.command(run, 'example');
+		await collection.work();
+		const { db } = collection.database;
+		const refused = {
+			cause: { code: '23001', message: 'An answer cannot be removed once it is stored.' }
+		};
+
+		await expect(db.delete(tables.answer)).rejects.toMatchObject(refused);
+		await expect(db.execute(sql`truncate answer cascade`)).rejects.toMatchObject(refused);
+		await expect(db.execute(sql`truncate run cascade`)).rejects.toMatchObject(refused);
+		expect(await storedAnswers()).toHaveLength(1);
 	});
 
 	describe('notes a change of the model a provider reports', () => {
