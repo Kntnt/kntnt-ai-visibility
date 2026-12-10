@@ -9,7 +9,7 @@ import {
 	question,
 	run
 } from '#lib/server/db/schema.ts';
-import type { Answer, Failure, Outcome, Provider } from './providers.ts';
+import type { Answer, Failure, Outcome, Provider, Usage } from './providers.ts';
 import { callQueue, type CallJob } from './queue.ts';
 import { completeIfDone, lockRun } from './runs.ts';
 import type { Services } from './services.ts';
@@ -173,7 +173,11 @@ async function attempt(
 	) {
 		return {
 			ok: false,
-			failure: { error: 'The provider gave an answer with no text.', retryable: true }
+			failure: {
+				error: 'The provider gave an answer with no text.',
+				retryable: true,
+				usage: outcome.answer.usage
+			}
 		};
 	}
 	return outcome;
@@ -219,7 +223,7 @@ async function storeAnswer(
 		await lockRun(tx, made.runId);
 		const [done] = await tx
 			.update(call)
-			.set({ status: 'done', endedAt: answeredAt, ...given.usage })
+			.set({ status: 'done', endedAt: answeredAt, ...usedAlso(given.usage) })
 			.where(stillRunning(made))
 			.returning({ id: call.id });
 		if (!done) return;
@@ -264,11 +268,11 @@ async function afterFailure(
 		const retrying = failure.retryable && made.attempts < mostAttempts;
 		const [ended] = await tx
 			.update(call)
-			.set(
-				retrying
-					? { status: 'waiting', lastError: failure.error }
-					: { status: 'failed', lastError: failure.error, endedAt }
-			)
+			.set({
+				...(retrying ? { status: 'waiting' } : { status: 'failed', endedAt }),
+				lastError: failure.error,
+				...usedAlso(failure.usage)
+			})
 			.where(stillRunning(made))
 			.returning({ id: call.id });
 		if (!ended) return undefined;
@@ -294,6 +298,19 @@ async function afterFailure(
 			`The call of "${failed.question}" to ${made.provider} for ${failed.organisation} failed after ${attempts}: ${failure.error}`
 		);
 	}
+}
+
+/**
+ * The call's use of tokens and searches, over all its attempts, with what one
+ * more used, if it reported anything.
+ */
+function usedAlso(usage: Usage | undefined) {
+	if (!usage) return {};
+	return {
+		inputTokens: sql`${call.inputTokens} + ${usage.inputTokens}`,
+		outputTokens: sql`${call.outputTokens} + ${usage.outputTokens}`,
+		searches: sql`${call.searches} + ${usage.searches}`
+	};
 }
 
 /** The call, as long as the attempt it was claimed for is still running. */

@@ -69,6 +69,7 @@ export const call = pgTable(
 		startedAt: timestamp({ withTimezone: true }),
 		/** When the call was done or failed. */
 		endedAt: timestamp({ withTimezone: true }),
+		// What its attempts used, summed, also those that failed.
 		inputTokens: integer().notNull(),
 		outputTokens: integer().notNull(),
 		searches: integer().notNull()

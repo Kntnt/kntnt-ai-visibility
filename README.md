@@ -257,7 +257,7 @@ The worker starts each organisation's scheduled run once a day, when the time of
 
 - the organisation's ten latest runs, newest first: when each started, in the organisation's time zone; whether it was started by hand or by the schedule; whether it is running or complete; and how many of its calls succeeded, failed or are still waiting;
 - the calls that failed in those runs, each with its question, its provider, its number of attempts and its last error. A call waiting for a retry has not failed;
-- the month's use per provider, the month being the organisation's: the calls of the month's runs, and the input tokens, output tokens and searches they used.
+- the month's use per provider, the month being the organisation's: the calls of the month's runs, and the input tokens, output tokens and searches they used in all their attempts, also those that failed, as the providers charge for them.
 
 ### How the providers are asked
 
