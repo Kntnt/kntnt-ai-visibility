@@ -1,8 +1,10 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PgBoss } from 'pg-boss';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '#test/database.ts';
+import { FakeProvider } from '#test/fake-provider.ts';
 import { count, eq, sql } from 'drizzle-orm';
 import { changeRecord, organisation as organisationTable } from '#lib/server/db/schema.ts';
 import { CommandError, type Context } from '../command.ts';
@@ -42,9 +44,15 @@ describe('import', () => {
 		output = [];
 		context = {
 			db: database.db,
+			// The import sends no jobs, so the job queue is never started.
+			boss: new PgBoss(database.url),
 			print: (line) => output.push(line),
 			clock: { now: () => Date.parse('2027-01-05T09:30:00Z') },
-			providers: { claude: noRules, chatgpt: noRules, gemini: noRules }
+			providers: {
+				claude: new FakeProvider(),
+				chatgpt: new FakeProvider(),
+				gemini: new FakeProvider()
+			}
 		};
 	});
 	afterEach(async () => {
@@ -186,10 +194,10 @@ describe('import', () => {
 
 		it('with a provider the tool does not know, or settings the provider does not take', async () => {
 			context.providers = {
-				claude: {
+				claude: new FakeProvider({
 					checkSettings: (settings) =>
 						settings.effort === 'medium' ? [] : [`Claude takes no effort "${settings.effort}".`]
-				}
+				})
 			};
 
 			const providers = `
@@ -718,5 +726,3 @@ own = false
 name_variants = ${JSON.stringify(nameVariants)}
 `;
 }
-
-const noRules = { checkSettings: () => [] };

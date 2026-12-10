@@ -21,3 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The settings of an organisation in the database: its time zone, schedule, providers, groupings and groups, tracked companies with their name variants and domains, and questions, with a change record for each change that can affect the metrics.
 - The `import` command, which checks an organisation's settings file, prints what it changes, applies the changes in one transaction with their change records, and prints how many calls a month the settings give.
 - An example settings file, `settings.example.toml`, that shows every setting.
+- Runs, calls and answers in the database. The database refuses any change to a stored answer.
+- The `run` command, which starts a run by hand that puts every active question to every provider switched on, once. The worker makes each call as a job in its provider's queue in pg-boss, with a limit on how many run at once, and stores the answer with everything the provider gave, or marks the call failed with its error.
+- A change record of its own when a provider reports another model than it did before.
+- The common interface that every provider's adapter implements, and a fake provider behind it for the tests.
+- `status` shows the organisation's latest runs: when and how each started, its status, and how many of its calls succeeded, failed or are still waiting.

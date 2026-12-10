@@ -53,7 +53,12 @@ export const providerSetting = pgTable(
 		/** The country a provider's web search acts from, where it takes one. */
 		location: text(),
 		/** The longest answer allowed, in tokens. */
-		longestAnswer: integer().notNull()
+		longestAnswer: integer().notNull(),
+		/**
+		 * The model the provider last reported answering with. The worker keeps it,
+		 * so that it notices when the provider changes the model.
+		 */
+		reportedModel: text()
 	},
 	(t) => [unique().on(t.organisationId, t.provider)]
 );
@@ -172,5 +177,6 @@ export const changeRecord = pgTable(
 	(t) => [index().on(t.organisationId, t.recordedAt)]
 );
 
+/** What a change record is about. `model` is a change of the model a provider reports, which the worker notices. */
 export type ChangeKind =
-	'schedule' | 'provider' | 'grouping' | 'tracked-company' | 'domain' | 'question';
+	'schedule' | 'provider' | 'model' | 'grouping' | 'tracked-company' | 'domain' | 'question';

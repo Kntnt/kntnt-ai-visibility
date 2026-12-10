@@ -5,10 +5,12 @@ import { requireEnv } from '#lib/server/env.ts';
 import { systemClock } from './clock.ts';
 import { CommandError, type Command } from './command.ts';
 import { importSettings } from './commands/import.ts';
+import { run } from './commands/run.ts';
 import { status } from './commands/status.ts';
 import { providers } from './providers.ts';
+import { startBoss } from './queue.ts';
 
-const commands: Record<string, Command> = { import: importSettings, status };
+const commands: Record<string, Command> = { import: importSettings, run, status };
 
 const [name, ...args] = process.argv.slice(2);
 const command = name === undefined ? undefined : commands[name];
@@ -20,14 +22,20 @@ if (!command) {
 	);
 	process.exitCode = 1;
 } else {
-	const db = connect(requireEnv('DATABASE_URL'));
+	const url = requireEnv('DATABASE_URL');
+	const db = connect(url);
+	const boss = await startBoss(url, providers, { worker: false });
 	try {
-		await command({ db, print: (line) => console.log(line), clock: systemClock, providers }, args);
+		await command(
+			{ db, boss, print: (line) => console.log(line), clock: systemClock, providers },
+			args
+		);
 	} catch (error) {
 		if (!(error instanceof CommandError)) throw error;
 		console.error(error.message);
 		process.exitCode = 1;
 	} finally {
+		await boss.stop();
 		await db.$client.end();
 	}
 }

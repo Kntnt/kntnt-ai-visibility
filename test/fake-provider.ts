@@ -1,0 +1,93 @@
+import { setTimeout } from 'node:timers/promises';
+import type { Answer, AskOptions, Failure, Outcome, Provider } from '../src/worker/providers.ts';
+import type { ProviderSettings } from '../src/worker/settings/settings.ts';
+
+/** What a fake provider is to give for one call: an answer, with the fields a test cares about, or a failure. */
+export type Scripted = { answer: Partial<Answer> } | { failure: Failure };
+
+/** An answer with these fields; the fake fills in the rest. */
+export const answer = (fields: Partial<Answer> = {}): Scripted => ({ answer: fields });
+
+/** A failure with this error, not worth retrying unless it says so. */
+export const failure = (error: string, { retryable = false } = {}): Scripted => ({
+	failure: { error, retryable }
+});
+
+export interface FakeProviderOptions {
+	concurrency?: number;
+	/** The provider's own rules for its settings; by default it takes any. */
+	checkSettings?: (settings: ProviderSettings) => string[];
+	/** How long each call takes, in real milliseconds, so that calls can overlap. */
+	callTime?: number;
+}
+
+/**
+ * A provider that the tests put in place of the real ones. It implements the
+ * same interface, never touches the network, and gives what the test scripts
+ * for each question; a question with nothing scripted gets a plain answer.
+ */
+export class FakeProvider implements Provider {
+	concurrency: number;
+	/** The questions it has been asked, in the order it was asked them. */
+	readonly asked: { question: string; settings: ProviderSettings }[] = [];
+	/** The most calls it has had at once. */
+	mostAtOnce = 0;
+
+	#rules: (settings: ProviderSettings) => string[];
+	#callTime: number;
+	#scripts = new Map<string, Scripted[]>();
+	#atOnce = 0;
+
+	constructor({
+		concurrency = 4,
+		checkSettings = () => [],
+		callTime = 0
+	}: FakeProviderOptions = {}) {
+		this.concurrency = concurrency;
+		this.#rules = checkSettings;
+		this.#callTime = callTime;
+	}
+
+	/** Makes the calls of the question give these, one per call, in order. Calls beyond them get a plain answer. */
+	gives(question: string, ...outcomes: Scripted[]): void {
+		this.#scripts.set(question, [...(this.#scripts.get(question) ?? []), ...outcomes]);
+	}
+
+	checkSettings(settings: ProviderSettings): string[] {
+		return this.#rules(settings);
+	}
+
+	async ask(
+		question: string,
+		settings: ProviderSettings,
+		{ signal }: AskOptions
+	): Promise<Outcome> {
+		this.asked.push({ question, settings });
+		this.mostAtOnce = Math.max(this.mostAtOnce, ++this.#atOnce);
+		try {
+			if (this.#callTime > 0) await setTimeout(this.#callTime, undefined, { signal });
+			const scripted = this.#scripts.get(question)?.shift() ?? answer();
+			if ('failure' in scripted) return { ok: false, failure: scripted.failure };
+			return { ok: true, answer: { ...plainAnswer(question, settings), ...scripted.answer } };
+		} finally {
+			this.#atOnce--;
+		}
+	}
+
+	check(settings: ProviderSettings, options: AskOptions): Promise<Outcome> {
+		return this.ask('What is the capital of the United Kingdom?', settings, options);
+	}
+}
+
+function plainAnswer(question: string, settings: ProviderSettings): Answer {
+	return {
+		text: `An answer to "${question}".`,
+		sourceReferences: [],
+		modelAskedFor: settings.model,
+		modelThatAnswered: settings.model,
+		finishReason: 'stop',
+		rawFinishReason: 'end_turn',
+		usage: { inputTokens: 10, outputTokens: 100, searches: 0 },
+		rawResponses: [{ question }]
+	};
+}

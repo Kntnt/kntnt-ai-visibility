@@ -127,6 +127,19 @@ Until the interface comes, an administrator writes the settings of each organisa
 
 The runs read the settings from the database alone, so a broken file, or one not yet imported, never stops the collection.
 
+### Runs and calls
+
+`run <slug>` starts a run by hand: it puts every active question to every provider switched on, once, and its answers count like any others. Paused and deleted questions, and providers switched off, are left out.
+
+- **Calls:** each question put to a provider is a call. It waits in its provider's queue until the worker makes it, and the worker makes no more calls to a provider at once than that provider allows. The worker must be running for a run to make progress.
+- **Answers:** a call that succeeds stores its answer: the text, the source references in order, the model asked for and the model that answered, the settings it was asked with, the reason it ended, its use of tokens and searches, its times and every raw response the provider gave. The database refuses any change to an answer once it is stored.
+- **Failures:** a call that fails is marked failed with its error, and stores no answer.
+- **Complete:** a run is complete when none of its calls is still waiting.
+- **A new model:** when a provider reports another model than it did before, the worker saves the change with its date, as a change record.
+- **Times:** every time is stored in UTC. A run belongs to the day it starts on in the organisation's time zone.
+
+`status <slug>` prints the organisation's ten latest runs, newest first: when each started, in the organisation's time zone; whether it was started by hand or by the schedule; whether it is running or complete; and how many of its calls succeeded, failed or are still waiting.
+
 ### Keeping the metrics comparable
 
 Keep the model and the settings fixed for as long as you want to compare the metrics, since a new model answers differently. Every change to the settings that can affect the metrics, such as the questions, the name variants, the schedule, a model or its web search, is saved with its date in a change history, so that a report can state it. A provider that replaces its model without saying so is noticed too, since every answer stores the model that gave it.
@@ -231,8 +244,11 @@ pnpm db:migrate              # apply the migrations to the database
 pnpm dev                     # start the app
 pnpm worker                  # start the worker
 pnpm cli import <file>       # import an organisation's settings file, such as settings.example.toml
-pnpm cli status <slug>       # run a command for an organisation
+pnpm cli run <slug>          # start a run by hand, whose calls the worker makes
+pnpm cli status <slug>       # show the organisation's latest runs
 ```
+
+Until the providers' adapters are built, every call to them fails with the error that asking them is not built yet.
 
 `pnpm lint`, `pnpm check` and `pnpm test` lint, type-check and test the code, and GitHub Actions runs them for every pull request. The tests start a PostgreSQL of their own in Docker, and each test gets a fresh, migrated database. `pnpm test:e2e` runs the end-to-end tests in a browser. The analysis and the metrics are covered by automated tests, since they are the core of the tool.
 
@@ -240,12 +256,13 @@ pnpm cli status <slug>       # run a command for an organisation
 
 - `src/routes/` holds the app's pages.
 - `src/lib/server/` holds the server code that the app and the worker share, such as the database schema in `db/`. It is imported as `#lib/server/…` with file extensions, and reads its configuration from `process.env`.
-- `src/worker/main.ts` is the worker, which runs the background jobs apart from the app.
+- `src/worker/main.ts` is the worker, which runs the background jobs apart from the app. `jobs.ts` starts the jobs on the job queue, which `queue.ts` starts: [pg-boss](https://github.com/timgit/pg-boss), kept in the same database.
 - `src/worker/cli.ts` runs the commands, each in a file of its own in `src/worker/commands/`.
 - `src/worker/settings/` reads a settings file, compares it with the settings in the database and writes them there, for `import`.
-- `src/worker/providers.ts` names the providers the tool can ask, and lets each check its own settings.
-- `drizzle/` holds the migrations, which `pnpm db:generate` writes from the schema.
-- `test/` holds what the tests share, such as the throwaway database. The tests themselves sit beside the code, as `*.test.ts`.
+- `src/worker/runs.ts` starts a run with its calls, and `src/worker/calls.ts` makes a call and stores its answer.
+- `src/worker/providers.ts` holds the interface that every provider's adapter implements, and names the providers the tool can ask.
+- `drizzle/` holds the migrations, which `pnpm db:generate` writes from the schema. A migration of SQL written by hand, such as the trigger that refuses changes to answers, is made with `pnpm db:generate --custom --name <name>`.
+- `test/` holds what the tests share, such as the throwaway database. The tests themselves sit beside the code, as `*.test.ts`. Tests of the collection as a whole start it with `test/collection.ts`, with a clock they set and fake providers from `test/fake-provider.ts` that give the answers and failures the test scripts.
 
 The worker and the commands run with Node straight from the TypeScript sources, with no build step of their own.
 

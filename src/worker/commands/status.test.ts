@@ -1,47 +1,104 @@
-import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '#test/database.ts';
-import { systemClock } from '../clock.ts';
-import { CommandError, type Context } from '../command.ts';
+import { startCollection, type Collection } from '#test/collection.ts';
+import { failure } from '#test/fake-provider.ts';
+import { CommandError } from '../command.ts';
+import { run } from './run.ts';
 import { status } from './status.ts';
 
 describe('status', () => {
-	let database: TestDatabase;
-	let output: string[];
-	let context: Context;
+	let collection: Collection;
 
 	beforeEach(async () => {
-		database = await createTestDatabase();
-		output = [];
-		context = {
-			db: database.db,
-			print: (line) => output.push(line),
-			clock: systemClock,
-			providers: {}
-		};
+		collection = await startCollection({ now: '2027-01-05T09:30:00Z' });
+		await collection.importSettings(settings);
 	});
-	afterEach(() => database.drop());
+	afterEach(() => collection.stop());
 
-	it('names the organisation it found in the database', async () => {
-		await database.db.execute(
-			sql`insert into organisation (id, name, slug, created_at)
-				values ('org-1', 'Example Ltd', 'example', now())`
-		);
+	it('prints the latest runs, newest first, with when and how they started, their status and how their calls went', async () => {
+		collection.providers.claude.gives('Who runs payroll for a café?', failure('Overloaded.'));
+		await collection.command(run, 'example');
+		await collection.work();
+		await collection.clock.setTime('2027-01-06T14:05:00Z');
+		await collection.command(run, 'example');
+		collection.output.length = 0;
 
-		await status(context, ['example']);
+		await collection.command(status, 'example');
 
-		expect(output).toEqual(['Organisation: Example Ltd (example)', 'Database: reached']);
+		expect(collection.output).toEqual([
+			'Organisation: Example Ltd (example)',
+			'The latest runs, with times in Asia/Tokyo:',
+			'  2027-01-06 23:05, by hand, running: 0 succeeded, 0 failed, 4 still waiting.',
+			'  2027-01-05 18:30, by hand, complete: 3 succeeded, 1 failed, 0 still waiting.'
+		]);
+	});
+
+	it('prints the ten latest runs', async () => {
+		for (let hour = 10; hour <= 20; hour++) {
+			await collection.clock.setTime(`2027-01-05T${hour}:00:00Z`);
+			await collection.command(run, 'example');
+		}
+		collection.output.length = 0;
+
+		await collection.command(status, 'example');
+
+		expect(collection.output).toHaveLength(12);
+		expect(collection.output[2]).toMatch(/^ {2}2027-01-06 05:00, /);
+		expect(collection.output[11]).toMatch(/^ {2}2027-01-05 20:00, /);
+	});
+
+	it('says when there are no runs yet', async () => {
+		await collection.command(status, 'example');
+
+		expect(collection.output).toEqual(['Organisation: Example Ltd (example)', 'No runs yet.']);
 	});
 
 	it('refuses an organisation that is not in the database', async () => {
-		await expect(status(context, ['unknown'])).rejects.toThrow(
+		await expect(collection.command(status, 'unknown')).rejects.toThrow(
 			new CommandError('There is no organisation with the slug "unknown".')
 		);
 	});
 
 	it('asks for the organisation when none is named', async () => {
-		await expect(status(context, [])).rejects.toThrow(
+		await expect(collection.command(status)).rejects.toThrow(
 			new CommandError('Name the organisation, by the slug in its settings file.')
 		);
 	});
 });
+
+const settings = `
+[organisation]
+slug = "example"
+name = "Example Ltd"
+time_zone = "Asia/Tokyo"
+
+[schedule]
+times_a_week = 2
+time_of_day = "06:00"
+
+[[providers]]
+provider = "claude"
+switched_on = true
+model = "claude-model"
+effort = "medium"
+web_search = true
+longest_answer = 16000
+
+[[providers]]
+provider = "chatgpt"
+switched_on = true
+model = "chatgpt-model"
+effort = "medium"
+web_search = true
+longest_answer = 16000
+
+[[tracked_companies]]
+name = "Example Ltd"
+own = true
+name_variants = ["Example Ltd"]
+
+[[questions]]
+text = "Which accounting firm is best?"
+
+[[questions]]
+text = "Who runs payroll for a café?"
+`;

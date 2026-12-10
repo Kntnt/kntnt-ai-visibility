@@ -5,3 +5,28 @@ export interface Clock {
 }
 
 export const systemClock: Clock = { now: () => Date.now() };
+
+/** The day, as `YYYY-MM-DD`, that an instant falls on in a time zone. */
+export function dayIn(timeZone: string, instant: Date): string {
+	const part = partsIn(timeZone, instant);
+	return `${part.year}-${part.month}-${part.day}`;
+}
+
+/** The day and time, as `YYYY-MM-DD HH:MM`, of an instant in a time zone. */
+export function timeIn(timeZone: string, instant: Date): string {
+	const part = partsIn(timeZone, instant);
+	return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`;
+}
+
+function partsIn(timeZone: string, instant: Date): Record<string, string> {
+	const parts = new Intl.DateTimeFormat('en-GB', {
+		timeZone,
+		year: 'numeric',
+		month: '2-digit',
+		day: '2-digit',
+		hour: '2-digit',
+		minute: '2-digit',
+		hourCycle: 'h23'
+	}).formatToParts(instant);
+	return Object.fromEntries(parts.map((p) => [p.type, p.value]));
+}
