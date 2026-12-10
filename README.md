@@ -46,7 +46,7 @@ The tool turns the answers into a share that can be followed over time. It asks 
 
 - **Docker with Compose,** on the machine that runs the tool, locally or on a server. The tool asks its questions only while it runs, so for the schedule to hold it must run all the time.
 - **An API key for each provider:** Anthropic for Claude, Google for Gemini and OpenAI for ChatGPT, each on an account with billing set up.
-- **On a server, a domain name** that points to it. Caddy, the web server, then gets a certificate for HTTPS by itself.
+- **On a server, a domain name** that points to it, and the ports 80 and 443 open. Caddy, the web server, then gets a certificate for HTTPS by itself.
 - **Somewhere to keep backups,** away from the machine that runs the tool.
 
 ## Installation
@@ -54,10 +54,75 @@ The tool turns the answers into a share that can be followed over time. It asks 
 ```bash
 git clone https://github.com/Kntnt/kntnt-ai-visibility.git
 cd kntnt-ai-visibility
+cp .env.example .env    # and fill it in, as described below
 docker compose up -d
 ```
 
-This starts the tool, PostgreSQL and Caddy, each in a container of its own. The images are pinned to definite versions, so that every installation runs the same thing, and Caddy is the only container that can be reached from outside. The settings the containers need before the first start are described here when the first stage is done.
+This builds the tool's image and starts it with PostgreSQL and Caddy, each service in a container of its own:
+
+| Service | What it does |
+| --- | --- |
+| `migrate` | Applies the database migrations that the database has not had yet, and exits |
+| `app` | The web app, which answers `/health` |
+| `worker` | Starts the scheduled runs and makes the calls. The commands run in its container |
+| `postgres` | PostgreSQL, the database, which keeps its data in a volume of its own |
+| `caddy` | Caddy, the web server, which serves the app at the address in `.env` with a certificate for HTTPS that it gets by itself |
+
+- **The migrations run first.** `app` and `worker` start only once `migrate` has succeeded, so an upgrade needs no extra step: `git pull`, then `docker compose up -d --build`.
+- **Only Caddy can be reached from outside.** No other container has ports on the host.
+- **Pinned images.** The images of Node.js, PostgreSQL and Caddy are pinned by digest, and the packages to exact versions, so that every installation runs the same thing.
+- **Hardened containers.** Every container has a read-only file system with a temporary `/tmp`, drops every capability and cannot gain new privileges.
+- **Logs.** The app and the worker log to standard output. `docker compose logs -f worker` shows the worker's, such as the calls that failed.
+
+### The environment
+
+`.env` holds what the containers need, and [`.env.example`](.env.example) lists every variable with a comment. Keep `.env` to yourself: it holds the API keys and the passwords. Git ignores it.
+
+| Variable | Holds |
+| --- | --- |
+| `AI_VISIBILITY_ADDRESS` | The address Caddy serves the tool at, such as `visibility.example.com`. With `localhost`, Caddy serves it on your own machine, with a certificate from a certificate authority of its own, which browsers warn about |
+| `AI_VISIBILITY_HTTP_PORT`, `AI_VISIBILITY_HTTPS_PORT` | The ports on the host that Caddy takes, 80 and 443 when not set. Set others if those are taken, as they may be on your own machine |
+| `AI_VISIBILITY_SETTINGS` | The folder of the settings files, `settings/` beside `compose.yaml` when not set |
+| `POSTGRES_PASSWORD` | The database's password, in letters and digits only. It is set when the database is made, at the first start |
+| `BETTER_AUTH_SECRET` | The secret that will sign the sign-ins when the interface comes, at least 32 random characters |
+| `AI_VISIBILITY_CLAUDE_API_KEY`, `AI_VISIBILITY_CHATGPT_API_KEY`, `AI_VISIBILITY_GEMINI_API_KEY` | The API key of each provider you switch on |
+| `AI_VISIBILITY_HEALTH_THRESHOLD` | The share of failed calls, in per cent, at which `/health` fails, 10 when not set |
+| `DATABASE_URL` | Only in development, outside Docker, as described under [Development](#development) |
+
+Compose reads `.env` when it starts the containers, so a change takes effect with the next `docker compose up -d`.
+
+### The commands
+
+The commands run in the worker's container. It sees the folder of settings files, read-only, as `/settings`, so a settings file `settings/acme.toml` is imported like this:
+
+```bash
+docker compose exec worker node src/worker/cli.ts import /settings/acme.toml
+```
+
+The other commands run the same way, and [Usage](#usage) describes each:
+
+```bash
+docker compose exec worker node src/worker/cli.ts run <slug>      # start a run by hand
+docker compose exec worker node src/worker/cli.ts status <slug>   # show the latest runs, the failed calls and the month's use
+docker compose exec worker node src/worker/cli.ts check <slug>    # make one short call to each provider switched on
+```
+
+### Behind a shared web server
+
+On a server where one web server serves several projects, leave the tool's own Caddy out and let the shared web server pass the requests on to the app. Write an override file of your own, `compose.override.yaml`, beside `compose.yaml`. Compose reads it by itself, and Git ignores it:
+
+```yaml
+services:
+  # Left out: the shared web server serves the app instead.
+  caddy:
+    profiles: [own-web-server]
+  # The app's port, on the server alone, for the shared web server.
+  app:
+    ports:
+      - 127.0.0.1:3000:3000
+```
+
+A service with a profile that is not switched on does not start, so `docker compose up -d` then starts the tool without Caddy. Point the shared web server at `http://127.0.0.1:3000` for the address the tool is to have, and let it handle HTTPS. A shared web server in a container of its own can instead join the tool's network and reach the app at `http://app:3000`, with no port published.
 
 ### Backups
 
@@ -102,7 +167,7 @@ An administrator sets up:
 
 ### The settings file
 
-Until the interface comes, an administrator writes the settings of each organisation in a TOML file of its own, kept outside the repository, and imports it with the `import` command. [`settings.example.toml`](settings.example.toml) shows every setting, with a comment on each. Every string is in quotes.
+Until the interface comes, an administrator writes the settings of each organisation in a TOML file of its own, kept in the folder of settings files, `settings/` unless `AI_VISIBILITY_SETTINGS` names another, which Git ignores, and imports it with the `import` command, as [The commands](#the-commands) shows. [`settings.example.toml`](settings.example.toml) shows every setting, with a comment on each. Every string is in quotes.
 
 | Part | Holds |
 | --- | --- |
@@ -272,7 +337,7 @@ Kntnt AI Visibility is a [SvelteKit](https://svelte.dev/docs/kit) app in TypeScr
 
 - Node.js 26, a long-term support release;
 - [pnpm](https://pnpm.io), in the version that `packageManager` in `package.json` names;
-- Docker with Compose, for PostgreSQL.
+- Docker with Compose, for PostgreSQL and the smoke test.
 
 To start, install the packages, copy `.env.example` to `.env`, point `DATABASE_URL` in it at a PostgreSQL, such as one started with `docker run -d -e POSTGRES_PASSWORD=password -p 5432:5432 postgres:19.0-alpine`, and set the API keys of the providers you will ask. Then:
 
@@ -290,17 +355,20 @@ The tests of an adapter play back HTTP responses recorded from the provider, and
 
 `pnpm lint`, `pnpm check` and `pnpm test` lint, type-check and test the code, and GitHub Actions runs them for every pull request. The tests start a PostgreSQL of their own in Docker, and each test gets a fresh, migrated database. `pnpm test:e2e` runs the end-to-end tests in a browser. The analysis and the metrics are covered by automated tests, since they are the core of the tool.
 
+`test/smoke-test.sh` tests the Compose stack as a whole, and GitHub Actions runs it for every pull request too. It builds the image, starts the stack in a Compose project of its own, waits for the migrations and for `/health` through Caddy, and imports the example settings file in the worker's container. It sets no API key, so no provider is asked, and it removes the stack, its volumes and its image when it is done. Locally, Caddy takes the ports 18080 and 18443 on 127.0.0.1, or those in `SMOKE_TEST_HTTP_PORT` and `SMOKE_TEST_HTTPS_PORT`.
+
 ### Layout
 
 - `src/routes/` holds the app's pages, and `health/` its `/health`, which `src/lib/server/health.ts` answers.
 - `src/lib/server/` holds the server code that the app and the worker share, such as the database schema in `db/`. It is imported as `#lib/server/…` with file extensions, and reads its configuration from `process.env`.
-- `src/worker/main.ts` is the worker, which runs the background jobs apart from the app. `jobs.ts` starts the jobs on the job queue, which `queue.ts` starts: [pg-boss](https://github.com/timgit/pg-boss), kept in the same database.
+- `src/worker/main.ts` is the worker, which runs the background jobs apart from the app. `jobs.ts` starts the jobs on the job queue, which `queue.ts` starts: [pg-boss](https://github.com/timgit/pg-boss), kept in the same database. `migrate.ts` applies the migrations, for the `migrate` service.
 - `src/worker/cli.ts` runs the commands, each in a file of its own in `src/worker/commands/`.
 - `src/worker/settings/` reads a settings file, compares it with the settings in the database and writes them there, for `import`.
 - `src/worker/planner.ts` starts the scheduled runs that are due, `src/worker/runs.ts` starts a run with its calls, and `src/worker/calls.ts` makes a call and stores its answer. `src/worker/settings/days.ts` works out the days of the week each question is asked on.
 - `src/worker/providers.ts` holds the interface that every provider's adapter implements, and names the providers the tool can ask. The adapters are in `src/worker/providers/`, one file each, such as `claude.ts`, with what they share in `http.ts`: the fetch through which they reach their provider, the saving of exchanges for `check`, and the sorting of failures.
 - `drizzle/` holds the migrations, which `pnpm db:generate` writes from the schema. A migration of SQL written by hand, such as the trigger that refuses changes to answers, is made with `pnpm db:generate --custom --name <name>`.
-- `test/` holds what the tests share, such as the throwaway database. The tests themselves sit beside the code, as `*.test.ts`. Tests of the collection as a whole start it with `test/collection.ts`, with a clock they set and fake providers from `test/fake-provider.ts` that give the answers and failures the test scripts. Tests of an adapter give it a fetch from `test/playback.ts`, which plays back a recording from `test/recordings/`.
+- `Dockerfile` builds the one image that `migrate`, `app` and `worker` run, and `compose.yaml` runs them with PostgreSQL and Caddy, which `Caddyfile` sets up.
+- `test/` holds what the tests share, such as the throwaway database, and the smoke test of the Compose stack. The tests themselves sit beside the code, as `*.test.ts`. Tests of the collection as a whole start it with `test/collection.ts`, with a clock they set and fake providers from `test/fake-provider.ts` that give the answers and failures the test scripts. Tests of an adapter give it a fetch from `test/playback.ts`, which plays back a recording from `test/recordings/`.
 
 The worker and the commands run with Node straight from the TypeScript sources, with no build step of their own.
 

@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# The smoke test of the Compose stack, which GitHub Actions runs: it builds the
+# image, starts the stack as `docker compose up` does, waits for the
+# migrations and for /health, and imports the example settings file in the
+# worker's container. It sets no API key, so no provider is asked.
+#
+# Run it locally with `test/smoke-test.sh`. The stack gets a Compose project of
+# its own, published on 127.0.0.1 at the ports in SMOKE_TEST_HTTP_PORT and
+# SMOKE_TEST_HTTPS_PORT, 18080 and 18443 unless set. The stack, its volumes and
+# its image are removed at the end, whether the test passes or not.
+
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+https_port="${SMOKE_TEST_HTTPS_PORT:-18443}"
+work="$(mktemp -d)"
+
+# Every `docker compose` below, and in any script it runs, works on the test's
+# own project, with compose.yaml alone and the test's environment file, never
+# the developer's .env or compose.override.yaml.
+export COMPOSE_PROJECT_NAME="ai-visibility-smoke-test-$$"
+export COMPOSE_FILE=compose.yaml
+export COMPOSE_ENV_FILES="$work/.env"
+
+# Runs one of the tool's commands in the worker's container, as the README shows.
+cli() {
+	docker compose exec -T worker node src/worker/cli.ts "$@"
+}
+
+step() {
+	echo "--- $*"
+}
+
+fail() {
+	echo "FAILED: $*" >&2
+	docker compose logs --no-color >&2 || true
+	exit 1
+}
+
+cleanup() {
+	docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+	docker image rm "$COMPOSE_PROJECT_NAME" >/dev/null 2>&1 || true
+	rm -rf "$work"
+}
+trap cleanup EXIT
+
+# No API key reaches the stack, whatever the shell holds: Compose prefers the
+# shell's variables to the environment file's.
+for name in $(compgen -e); do
+	if [[ $name == AI_VISIBILITY_* ]]; then unset "$name"; fi
+done
+
+mkdir "$work/settings"
+cp settings.example.toml "$work/settings/"
+cat >"$work/.env" <<EOF
+AI_VISIBILITY_ADDRESS=localhost
+AI_VISIBILITY_HTTP_PORT=127.0.0.1:${SMOKE_TEST_HTTP_PORT:-18080}
+AI_VISIBILITY_HTTPS_PORT=127.0.0.1:$https_port
+AI_VISIBILITY_SETTINGS=$work/settings
+POSTGRES_PASSWORD=$(openssl rand -hex 16)
+BETTER_AUTH_SECRET=$(openssl rand -base64 32)
+EOF
+
+step 'Building the image and starting the stack'
+docker compose up --build --detach --wait --wait-timeout 300 || fail 'the stack did not start'
+
+step 'migrate applied the migrations and exited'
+[[ $(docker compose ps --all --format '{{.State}} {{.ExitCode}}' migrate) == 'exited 0' ]] ||
+	fail 'migrate did not exit with 0'
+[[ $(docker compose logs --no-log-prefix migrate) == *'The database is migrated.'* ]] ||
+	fail 'migrate did not say that it migrated the database'
+
+step 'Every service is hardened, and only Caddy publishes ports'
+for container in $(docker compose ps --all --quiet); do
+	read -r name read_only cap_drop security_opt tmpfs ports < <(
+		docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}} {{.HostConfig.ReadonlyRootfs}} {{json .HostConfig.CapDrop}} {{json .HostConfig.SecurityOpt}} {{json .HostConfig.Tmpfs}} {{len .HostConfig.PortBindings}}' "$container"
+	)
+	[[ $read_only == true ]] || fail "$name has a file system that is not read-only"
+	[[ $cap_drop == '["ALL"]' ]] || fail "$name does not drop every capability"
+	[[ $security_opt == *'"no-new-privileges:true"'* ]] || fail "$name can gain new privileges"
+	[[ $tmpfs == *'"/tmp":'* ]] || fail "$name has no temporary /tmp"
+	if [[ $name == caddy ]]; then
+		[[ $ports != 0 ]] || fail 'caddy publishes no ports'
+	else
+		[[ $ports == 0 ]] || fail "$name publishes ports"
+	fi
+done
+
+step 'Caddy serves /health with a certificate for the address'
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$work/root.crt" >/dev/null 2>&1 ||
+	fail 'Caddy has no certificate authority of its own for localhost'
+health=''
+for _ in $(seq 30); do
+	if health="$(curl --silent --show-error --fail --cacert "$work/root.crt" "https://localhost:$https_port/health" 2>&1)"; then
+		break
+	fi
+	sleep 1
+done
+[[ $health == 'The collection is running.' ]] || fail "/health answered: $health"
+
+step 'The worker imports the example settings file from the mounted folder'
+imported="$(cli import /settings/settings.example.toml 2>&1)" || fail "import failed: $imported"
+[[ $imported == 'Changes to the settings of Example Ltd (example):'* ]] ||
+	fail "import printed: $imported"
+status="$(cli status example 2>&1)" || fail "status failed: $status"
+[[ $status == 'Organisation: Example Ltd (example)'* ]] || fail "status printed: $status"
+
+echo 'The smoke test passed.'

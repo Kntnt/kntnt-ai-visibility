@@ -1,0 +1,125 @@
+# Kntnt AI Visibility: `docker compose up` starts the whole tool, locally and on
+# a server. One image runs `migrate`, `app` and `worker` (ADR 0001), beside
+# PostgreSQL and Caddy, the only service with ports. The settings come from
+# .env, as .env.example describes.
+#
+# Every service has a read-only file system with a temporary /tmp, drops every
+# capability and cannot gain new privileges.
+
+x-hardened: &hardened
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+x-tool: &tool
+  <<: *hardened
+  # The tool's image, built from this folder and named after the Compose project.
+  image: ${COMPOSE_PROJECT_NAME}
+  build: .
+
+x-database-url: &database-url postgres://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/postgres
+
+services:
+  # Applies the migrations the database has not had yet, and exits. The app and
+  # the worker start only once it has succeeded, so an upgrade needs no extra step.
+  migrate:
+    <<: *tool
+    command: [node, src/worker/migrate.ts]
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # The SvelteKit server, which answers /health.
+  app:
+    <<: *tool
+    environment:
+      DATABASE_URL: *database-url
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env}
+      AI_VISIBILITY_HEALTH_THRESHOLD: ${AI_VISIBILITY_HEALTH_THRESHOLD:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    healthcheck:
+      # Up when it answers at all, with a static file. /health reports on the
+      # collection, not on the app, and a missing run must not keep Caddy from
+      # starting.
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:3000/robots.txt').then(() => process.exit(0), () => process.exit(1))
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 1s
+
+  # The scheduled runs and the calls. The commands run in its container, with
+  # the settings files read-only in /settings.
+  worker:
+    <<: *tool
+    command: [node, src/worker/main.ts]
+    environment:
+      DATABASE_URL: *database-url
+      AI_VISIBILITY_CLAUDE_API_KEY: ${AI_VISIBILITY_CLAUDE_API_KEY:-}
+      AI_VISIBILITY_CHATGPT_API_KEY: ${AI_VISIBILITY_CHATGPT_API_KEY:-}
+      AI_VISIBILITY_GEMINI_API_KEY: ${AI_VISIBILITY_GEMINI_API_KEY:-}
+    volumes:
+      - ${AI_VISIBILITY_SETTINGS:-./settings}:/settings:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  postgres:
+    <<: *hardened
+    image: postgres:19.0-alpine@sha256:5486f5ec5895b1865a92723024e364ed90d09f3def5380251a0523df50608baa
+    # As the postgres user from the start: switching to it would take capabilities.
+    user: postgres
+    tmpfs: [/tmp, /var/run/postgresql]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    restart: unless-stopped
+    healthcheck:
+      # Over TCP, which the server takes only once the set-up of its first start is done.
+      test: [CMD, pg_isready, --host, 127.0.0.1, --username, postgres]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 1s
+
+  caddy:
+    <<: *hardened
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    environment:
+      AI_VISIBILITY_ADDRESS: ${AI_VISIBILITY_ADDRESS:?Set AI_VISIBILITY_ADDRESS in .env}
+    ports:
+      - ${AI_VISIBILITY_HTTP_PORT:-80}:80
+      - ${AI_VISIBILITY_HTTPS_PORT:-443}:443
+      # HTTP/3
+      - ${AI_VISIBILITY_HTTPS_PORT:-443}:443/udp
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      # Caddy's admin API, which answers inside the container alone.
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:2019/config/]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 1s
+
+volumes:
+  postgres-data:
+  caddy-data:
+  caddy-config:
