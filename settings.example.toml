@@ -1,0 +1,110 @@
+# The settings of one organisation, for the `import` command. Copy this file,
+# change it, and import it with `import <file>`. The import checks the whole
+# file, prints what it changes, and applies the changes all at once.
+#
+# Every string is in quotes. A line that starts with # is a comment.
+
+# The organisation the settings belong to. The slug names it in the commands.
+[organisation]
+slug = "example"
+name = "Example Ltd"
+# The time zone of the time of day below, as in the IANA time zone database.
+time_zone = "Europe/London"
+
+# How many times a week every question is put to every provider, from 1 to 7,
+# and the time of day the runs start.
+[schedule]
+times_a_week = 2
+time_of_day = "06:00"
+
+# The providers to ask, each with the settings it is asked with. A provider
+# switched off, or left out of the file, keeps its settings and its answers.
+# Check each provider's terms before you switch it or its web search on.
+[[providers]]
+# claude, chatgpt or gemini.
+provider = "claude"
+switched_on = true
+model = "claude-sonnet-5-5"
+# How much the model reasons. Which efforts there are depends on the provider and the model.
+effort = "medium"
+web_search = true
+# The country the web search acts from, as two capital letters. Leave it out for none.
+location = "GB"
+# The longest answer allowed, in tokens.
+longest_answer = 16000
+
+[[providers]]
+provider = "chatgpt"
+switched_on = true
+model = "gpt-6.2-astra"
+effort = "medium"
+web_search = true
+location = "GB"
+longest_answer = 16000
+
+[[providers]]
+provider = "gemini"
+switched_on = false
+model = "gemini-3.8-flash"
+effort = "medium"
+web_search = true
+# Gemini takes no location.
+longest_answer = 16000
+
+# The groupings that sort the questions, each with its groups. A group's name
+# is unique across all the groupings.
+[[groupings]]
+name = "Area"
+groups = ["Accounting", "Payroll"]
+
+[[groupings]]
+name = "Place"
+groups = ["Leeds", "York"]
+
+# The tracked companies: the own company, marked with own = true, and its
+# competitors. Each has the name variants that count as a mention.
+[[tracked_companies]]
+name = "Example Ltd"
+own = true
+name_variants = ["Example Ltd", "Example Limited", "Exampel"]
+
+# The own company's domains. The pattern is a regular expression that decides
+# which links to the domain count as citations. Leave it out, and the domain
+# gets one that covers the domain and all its subdomains.
+[[tracked_companies.domains]]
+domain = "example.com"
+
+[[tracked_companies.domains]]
+domain = "example.org"
+# In single quotes, a backslash is just a backslash.
+pattern = '^https?://(www\.)?example\.org/accounting/'
+
+[[tracked_companies]]
+name = "Sample & Co"
+name_variants = ["Sample & Co", "Sample and Co"]
+
+[[tracked_companies]]
+name = "Demo Partners"
+own = false
+name_variants = ["Demo Partners"]
+
+# The questions, each asked word for word. A question is known by its text:
+# reword it, and it becomes a new question. Leave one out, and it is deleted,
+# but keeps its answers. Each is in at most one group of each grouping.
+[[questions]]
+text = "Which accounting firm in Leeds is best for a small business?"
+groups = ["Accounting", "Leeds"]
+
+[[questions]]
+text = "Who can run the payroll for a café with ten staff in York?"
+groups = ["Payroll", "York"]
+
+[[questions]]
+text = "How do I choose an accountant for a new limited company?"
+groups = ["Accounting"]
+
+[[questions]]
+text = "What does it cost to outsource payroll in the UK?"
+groups = ["Payroll"]
+# A paused question is not asked, but keeps its place and its answers.
+paused = true

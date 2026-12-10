@@ -6,6 +6,7 @@ import { createTestDatabase, type TestDatabase } from '#test/database.ts';
 
 // The commands run straight from the TypeScript sources, with Node and no build step.
 const cli = fileURLToPath(new URL('cli.ts', import.meta.url));
+const exampleSettings = fileURLToPath(new URL('../../settings.example.toml', import.meta.url));
 
 describe('the command line', () => {
 	let database: TestDatabase;
@@ -43,7 +44,28 @@ describe('the command line', () => {
 	it('names the commands when given none it knows', () => {
 		const result = run('nonsense');
 
-		expect(result.stderr).toBe('There is no command "nonsense". The commands are: status.\n');
+		expect(result.stderr).toBe(
+			'There is no command "nonsense". The commands are: import, status.\n'
+		);
 		expect(result.status).toBe(1);
+	});
+
+	it('imports the example settings file cleanly, and again with no changes', () => {
+		const first = run('import', exampleSettings);
+
+		expect(first.stderr).toBe('');
+		expect(first.stdout).toMatch(/^Changes to the settings of Example Ltd \(example\):\n/);
+		expect(first.stdout).toMatch(
+			/\nThe settings give about 52 calls a month: 3 active questions, 2 providers switched on, 2 times a week.\n$/
+		);
+		expect(first.status).toBe(0);
+
+		const second = run('import', exampleSettings);
+
+		expect(second.stdout).toBe(
+			'The settings of Example Ltd (example) are unchanged.\n' +
+				'The settings give about 52 calls a month: 3 active questions, 2 providers switched on, 2 times a week.\n'
+		);
+		expect(second.status).toBe(0);
 	});
 });

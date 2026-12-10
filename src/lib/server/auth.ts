@@ -14,5 +14,17 @@ import { requireEnv } from '#lib/server/env.ts';
  */
 export const auth = betterAuth({
 	database: drizzleAdapter(connect(requireEnv('DATABASE_URL')), { provider: 'pg' }),
-	plugins: [organization({ schema: { organization: { modelName: 'organisation' } } })]
+	plugins: [
+		organization({
+			schema: {
+				organization: {
+					modelName: 'organisation',
+					// The organisation's time zone decides when its runs start and which day they belong to.
+					additionalFields: {
+						timeZone: { type: 'string', required: true, defaultValue: 'UTC' }
+					}
+				}
+			}
+		})
+	]
 });

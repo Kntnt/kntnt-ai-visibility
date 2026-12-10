@@ -100,6 +100,33 @@ An administrator sets up:
 > [!WARNING]
 > **Check the providers' terms before you switch a provider on.** Each provider has terms for how its API and its web search may be used, and they differ from one provider to the next and change over time. The tool stores every answer for good and analyses it. Make sure that the current terms of each provider you use, with the settings you choose, allow that.
 
+### The settings file
+
+Until the interface comes, an administrator writes the settings of each organisation in a TOML file of its own, kept outside the repository, and imports it with the `import` command. [`settings.example.toml`](settings.example.toml) shows every setting, with a comment on each. Every string is in quotes.
+
+| Part | Holds |
+| --- | --- |
+| `[organisation]` | The slug, which names the organisation in the commands; the name; and the time zone, such as `"Europe/London"` |
+| `[schedule]` | How many times a week every question is put to every provider, from 1 to 7, and the time of day the runs start, such as `"06:00"` |
+| `[[providers]]` | One for each provider, `claude`, `chatgpt` or `gemini`: whether it is switched on, the model, the effort, whether web search is on, the location as a country code of two capital letters, which can be left out, and the longest answer in tokens |
+| `[[groupings]]` | One for each grouping, with its name and its groups |
+| `[[tracked_companies]]` | One for each tracked company, with its name and its name variants. The own company is marked with `own = true`, and its domains follow, each in a `[[tracked_companies.domains]]` with an optional pattern |
+| `[[questions]]` | One for each question, with its text, its groups, and `paused = true` if it is not to be asked for a while |
+
+- **A question is known by its text.** Spaces at either end do not count, but any other change makes it a new question. A question left out of the file is deleted, but stays in the database with its answers, and if it comes back word for word it is the same question again.
+- **Groups are declared.** A question names its groups, at most one of each grouping, and a group that no grouping declares is an error, not a new group. A group's name is therefore unique across all the groupings.
+- **One own company.** Exactly one tracked company is the own company, and it alone has domains. A domain given without a pattern gets one that covers the domain and all its subdomains. For now the tool stores the pattern and checks that it compiles; what it is matched against comes with the measurement.
+- **A provider left out is switched off.** It keeps its settings and its answers, as one switched off in the file does.
+
+`import <file>` does this:
+
+1. It checks the whole file. A file with errors is refused with every error and where it is, such as `questions[3].groups` for the groups of the third question, and nothing is changed.
+2. It prints what it is about to change, and then applies every change at once, in one transaction.
+3. It saves each change that can affect the metrics with its date, as a change record: questions added, paused, resumed, deleted or moved between groups; groupings and groups; tracked companies and name variants; domains and patterns; the schedule and the time zone; and a provider's model, effort, web search, location, longest answer and being switched on or off. A file with no changes changes nothing.
+4. It prints how many calls a month the settings give: the active questions, times the providers switched on, times the times a week, over an average month.
+
+The runs read the settings from the database alone, so a broken file, or one not yet imported, never stops the collection.
+
 ### Keeping the metrics comparable
 
 Keep the model and the settings fixed for as long as you want to compare the metrics, since a new model answers differently. Every change to the settings that can affect the metrics, such as the questions, the name variants, the schedule, a model or its web search, is saved with its date in a change history, so that a report can state it. A provider that replaces its model without saying so is noticed too, since every answer stores the model that gave it.
@@ -203,6 +230,7 @@ To start, install the packages, copy `.env.example` to `.env` and point `DATABAS
 pnpm db:migrate              # apply the migrations to the database
 pnpm dev                     # start the app
 pnpm worker                  # start the worker
+pnpm cli import <file>       # import an organisation's settings file, such as settings.example.toml
 pnpm cli status <slug>       # run a command for an organisation
 ```
 
@@ -214,6 +242,8 @@ pnpm cli status <slug>       # run a command for an organisation
 - `src/lib/server/` holds the server code that the app and the worker share, such as the database schema in `db/`. It is imported as `#lib/server/…` with file extensions, and reads its configuration from `process.env`.
 - `src/worker/main.ts` is the worker, which runs the background jobs apart from the app.
 - `src/worker/cli.ts` runs the commands, each in a file of its own in `src/worker/commands/`.
+- `src/worker/settings/` reads a settings file, compares it with the settings in the database and writes them there, for `import`.
+- `src/worker/providers.ts` names the providers the tool can ask, and lets each check its own settings.
 - `drizzle/` holds the migrations, which `pnpm db:generate` writes from the schema.
 - `test/` holds what the tests share, such as the throwaway database. The tests themselves sit beside the code, as `*.test.ts`.
 

@@ -1,0 +1,176 @@
+// The settings of each organisation, which the import writes, and the change records
+// that it and the worker keep of changes that can affect the metrics.
+import { sql } from 'drizzle-orm';
+import {
+	boolean,
+	check,
+	foreignKey,
+	index,
+	integer,
+	pgEnum,
+	pgTable,
+	primaryKey,
+	text,
+	time,
+	timestamp,
+	unique,
+	uniqueIndex,
+	uuid
+} from 'drizzle-orm/pg-core';
+import { organisation } from './auth.schema.ts';
+
+/** How many times a week every question is put to every provider, and when the runs start. */
+export const schedule = pgTable(
+	'schedule',
+	{
+		organisationId: text()
+			.primaryKey()
+			.references(() => organisation.id),
+		timesAWeek: integer().notNull(),
+		/** In the organisation's time zone. */
+		timeOfDay: time().notNull()
+	},
+	(t) => [check('schedule_times_a_week', sql`${t.timesAWeek} between 1 and 7`)]
+);
+
+/**
+ * How an organisation asks one provider. A provider switched off keeps its
+ * settings. Each provider's own rules for them are its adapter's to check.
+ */
+export const providerSetting = pgTable(
+	'provider_setting',
+	{
+		id: uuid().primaryKey().defaultRandom(),
+		organisationId: text()
+			.notNull()
+			.references(() => organisation.id),
+		/** The provider's name in the settings file, such as `claude`. */
+		provider: text().notNull(),
+		switchedOn: boolean().notNull(),
+		model: text().notNull(),
+		effort: text().notNull(),
+		webSearch: boolean().notNull(),
+		/** The country a provider's web search acts from, where it takes one. */
+		location: text(),
+		/** The longest answer allowed, in tokens. */
+		longestAnswer: integer().notNull()
+	},
+	(t) => [unique().on(t.organisationId, t.provider)]
+);
+
+export const grouping = pgTable(
+	'grouping',
+	{
+		id: uuid().primaryKey().defaultRandom(),
+		organisationId: text()
+			.notNull()
+			.references(() => organisation.id),
+		name: text().notNull()
+	},
+	(t) => [unique().on(t.organisationId, t.name)]
+);
+
+export const group = pgTable(
+	'group',
+	{
+		id: uuid().primaryKey().defaultRandom(),
+		groupingId: uuid()
+			.notNull()
+			.references(() => grouping.id, { onDelete: 'cascade' }),
+		name: text().notNull()
+	},
+	(t) => [unique().on(t.groupingId, t.name), unique().on(t.id, t.groupingId)]
+);
+
+export const questionStatus = pgEnum('question_status', ['active', 'paused', 'deleted']);
+
+/**
+ * A question is known by its text, so rewording it makes a new one. A deleted
+ * question is kept, with its answers, and is the same question if it comes back.
+ */
+export const question = pgTable(
+	'question',
+	{
+		id: uuid().primaryKey().defaultRandom(),
+		organisationId: text()
+			.notNull()
+			.references(() => organisation.id),
+		text: text().notNull(),
+		status: questionStatus().notNull()
+	},
+	(t) => [unique().on(t.organisationId, t.text)]
+);
+
+/** The group a question is in, in one grouping. A question is in at most one group of each. */
+export const questionGroup = pgTable(
+	'question_group',
+	{
+		questionId: uuid()
+			.notNull()
+			.references(() => question.id),
+		groupingId: uuid().notNull(),
+		groupId: uuid().notNull()
+	},
+	(t) => [
+		primaryKey({ columns: [t.questionId, t.groupingId] }),
+		foreignKey({
+			columns: [t.groupId, t.groupingId],
+			foreignColumns: [group.id, group.groupingId]
+		}).onDelete('cascade')
+	]
+);
+
+/** A company whose mentions are counted: the own company, or a competitor. */
+export const trackedCompany = pgTable(
+	'tracked_company',
+	{
+		id: uuid().primaryKey().defaultRandom(),
+		organisationId: text()
+			.notNull()
+			.references(() => organisation.id),
+		name: text().notNull(),
+		own: boolean().notNull(),
+		/** The forms of the name that count as a mention. */
+		nameVariants: text().array().notNull()
+	},
+	(t) => [
+		unique().on(t.organisationId, t.name),
+		uniqueIndex('tracked_company_one_own')
+			.on(t.organisationId)
+			.where(sql`${t.own}`)
+	]
+);
+
+/** A domain of the own company's, with the pattern that decides which links to it are citations. */
+export const domain = pgTable(
+	'domain',
+	{
+		id: uuid().primaryKey().defaultRandom(),
+		trackedCompanyId: uuid()
+			.notNull()
+			.references(() => trackedCompany.id, { onDelete: 'cascade' }),
+		name: text().notNull(),
+		/** A regular expression. */
+		pattern: text().notNull()
+	},
+	(t) => [unique().on(t.trackedCompanyId, t.name)]
+);
+
+/** A dated record of a change to the settings that can affect the metrics. */
+export const changeRecord = pgTable(
+	'change_record',
+	{
+		id: uuid().primaryKey().defaultRandom(),
+		organisationId: text()
+			.notNull()
+			.references(() => organisation.id),
+		recordedAt: timestamp({ withTimezone: true }).notNull(),
+		/** What the change is to, such as `question` or `provider`. */
+		kind: text().$type<ChangeKind>().notNull(),
+		description: text().notNull()
+	},
+	(t) => [index().on(t.organisationId, t.recordedAt)]
+);
+
+export type ChangeKind =
+	'schedule' | 'provider' | 'grouping' | 'tracked-company' | 'domain' | 'question';
