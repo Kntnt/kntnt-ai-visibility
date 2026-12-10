@@ -128,7 +128,30 @@ A service with a profile that is not switched on does not start, so `docker comp
 
 **Back up the database, and test a restore.** The answers cannot be collected again. If the database is lost, so is every answer the tool has gathered, and with them every year-on-year change.
 
-The tool comes with commands to back up the database and to restore it, described here once they exist. How often to run them, and where to keep the copies, is for whoever runs the tool to decide.
+`bin/backup` writes a dump of the whole database to standard output, in the custom format of PostgreSQL's `pg_dump`, and `bin/restore` restores one from standard input. They do their work in the database's container, so the host needs nothing but Docker, and they work on the installation they belong to, whatever folder they are run from. The backup needs no downtime: it is made while the tool runs.
+
+```bash
+bin/backup > ai-visibility.dump     # back up the database to a file
+bin/restore < ai-visibility.dump    # replace the database with the one in the file
+```
+
+The restore stops `app` and `worker`, restores the dump into a new, empty database, puts it in place of the old one, and starts them again once the migrations have run. If the restore fails, it says so and exits with an error, and the old database is left as it was. While it runs, the disk needs room for both databases.
+
+The tool is tied to no store. How often to back up, and where to keep the dumps and for how long, is for whoever runs it to decide, but keep them away from the machine that runs the tool. Here is an example with [restic](https://restic.net), which runs on the host, outside the tool's containers. It keeps the dumps encrypted in a repository of their own, here on another server over SFTP:
+
+```bash
+export RESTIC_REPOSITORY=sftp:backup@backup.example.com:ai-visibility
+export RESTIC_PASSWORD_FILE=~/.config/restic/ai-visibility-password
+restic init    # once, to create the repository
+
+# Back up: restic keeps no snapshot if bin/backup fails.
+restic backup --stdin-filename ai-visibility.dump --stdin-from-command -- bin/backup
+
+# Restore the latest backup.
+restic dump latest ai-visibility.dump | bin/restore
+```
+
+Run the backup on a schedule, such as every night with cron. **Test a restore now and then,** on another machine with the tool installed as above, with `localhost` as its address and no API keys in its `.env`, so that it asks no provider. `status` then shows whether the latest runs are there.
 
 ## Usage
 
@@ -355,7 +378,7 @@ The tests of an adapter play back HTTP responses recorded from the provider, and
 
 `pnpm lint`, `pnpm check` and `pnpm test` lint, type-check and test the code, and GitHub Actions runs them for every pull request. The tests start a PostgreSQL of their own in Docker, and each test gets a fresh, migrated database. `pnpm test:e2e` runs the end-to-end tests in a browser. The analysis and the metrics are covered by automated tests, since they are the core of the tool.
 
-`test/smoke-test.sh` tests the Compose stack as a whole, and GitHub Actions runs it for every pull request too. It builds the image, starts the stack in a Compose project of its own, waits for the migrations and for `/health` through Caddy, and imports the example settings file in the worker's container. It sets no API key, so no provider is asked, and it removes the stack, its volumes and its image when it is done. Locally, Caddy takes the ports 18080 and 18443 on 127.0.0.1, or those in `SMOKE_TEST_HTTP_PORT` and `SMOKE_TEST_HTTPS_PORT`.
+`test/smoke-test.sh` tests the Compose stack as a whole, and GitHub Actions runs it for every pull request too. It builds the image, starts the stack in a Compose project of its own, waits for the migrations and for `/health` through Caddy, and imports the example settings file in the worker's container. Then it backs the database up with `bin/backup`, restores the dump with `bin/restore` into a fresh database, and checks that it holds the same data. It sets no API key, so no provider is asked, and it removes the stack, its volumes and its image when it is done. Locally, Caddy takes the ports 18080 and 18443 on 127.0.0.1, or those in `SMOKE_TEST_HTTP_PORT` and `SMOKE_TEST_HTTPS_PORT`.
 
 ### Layout
 
@@ -368,6 +391,7 @@ The tests of an adapter play back HTTP responses recorded from the provider, and
 - `src/worker/providers.ts` holds the interface that every provider's adapter implements, and names the providers the tool can ask. The adapters are in `src/worker/providers/`, one file each, such as `claude.ts`, with what they share in `http.ts`: the fetch through which they reach their provider, the saving of exchanges for `check`, and the sorting of failures.
 - `drizzle/` holds the migrations, which `pnpm db:generate` writes from the schema. A migration of SQL written by hand, such as the trigger that refuses changes to answers, is made with `pnpm db:generate --custom --name <name>`.
 - `Dockerfile` builds the one image that `migrate`, `app` and `worker` run, and `compose.yaml` runs them with PostgreSQL and Caddy, which `Caddyfile` sets up.
+- `bin/` holds `backup` and `restore`, which back up and restore the database from the host.
 - `test/` holds what the tests share, such as the throwaway database, and the smoke test of the Compose stack. The tests themselves sit beside the code, as `*.test.ts`. Tests of the collection as a whole start it with `test/collection.ts`, with a clock they set and fake providers from `test/fake-provider.ts` that give the answers and failures the test scripts. Tests of an adapter give it a fetch from `test/playback.ts`, which plays back a recording from `test/recordings/`.
 
 The worker and the commands run with Node straight from the TypeScript sources, with no build step of their own.

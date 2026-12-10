@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Restores the database from a dump that bin/backup wrote, read from standard
+# input, such as
+#
+#   bin/restore < backup.dump
+#
+# It stops app and worker, restores the dump into a new, empty database, puts
+# that in place of the old one, and starts them again, after the migrations. If
+# the restore fails, it exits with an error and leaves the old database as it
+# was. Messages go to standard error. The restore is made in the database's
+# container, so the host needs nothing but Docker.
+
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [[ -t 0 ]]; then
+	echo 'Give the dump on standard input, such as: bin/restore < backup.dump' >&2
+	exit 2
+fi
+
+# The dump stays on file descriptor 3, for pg_restore alone, since Docker would
+# read standard input for every command it runs. Nothing goes to standard output.
+exec 3<&0 </dev/null >&2
+
+# Runs one SQL command from the template database, since the tool's database is
+# the one to be replaced.
+sql() {
+	docker compose exec -T --env PGOPTIONS='--client-min-messages=warning' postgres \
+		psql --username postgres --dbname template1 --no-psqlrc --quiet --set ON_ERROR_STOP=1 --command "$1"
+}
+
+start_app_and_worker() {
+	echo 'Starting app and worker.'
+	docker compose up --detach --wait app worker
+}
+
+docker compose up --detach --wait postgres
+echo 'Stopping app and worker.'
+docker compose stop app worker
+
+echo 'Restoring the dump into a new database.'
+sql 'DROP DATABASE IF EXISTS restoring'
+sql 'CREATE DATABASE restoring TEMPLATE template0'
+if ! docker compose exec -T postgres pg_restore --username postgres --dbname restoring --exit-on-error <&3; then
+	sql 'DROP DATABASE restoring'
+	start_app_and_worker
+	echo 'The restore failed, so the database is left as it was.'
+	exit 1
+fi
+sql 'DROP DATABASE postgres WITH (FORCE)'
+sql 'ALTER DATABASE restoring RENAME TO postgres'
+start_app_and_worker
+echo 'The database is restored.'
