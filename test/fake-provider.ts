@@ -1,5 +1,12 @@
 import { setTimeout } from 'node:timers/promises';
-import type { Answer, AskOptions, Failure, Outcome, Provider } from '../src/worker/providers.ts';
+import type {
+	Answer,
+	AskOptions,
+	Checked,
+	Failure,
+	Outcome,
+	Provider
+} from '../src/worker/providers.ts';
 import type { ProviderSettings } from '../src/worker/settings/settings.ts';
 
 /** What a fake provider is to give for one call: an answer, with the fields a test cares about, or a failure. */
@@ -74,8 +81,17 @@ export class FakeProvider implements Provider {
 		}
 	}
 
-	check(settings: ProviderSettings, options: AskOptions): Promise<Outcome> {
-		return this.ask('What is the capital of the United Kingdom?', settings, options);
+	/** Asks a question of its own, and gives each raw response of an answer as an exchange. */
+	async check(settings: ProviderSettings, options: AskOptions): Promise<Checked> {
+		const question = 'What is the capital of the United Kingdom?';
+		const outcome = await this.ask(question, settings, options);
+		const exchanges = outcome.ok
+			? outcome.answer.rawResponses.map((body) => ({
+					request: { method: 'POST', url: 'https://provider.example/ask', body: { question } },
+					response: { status: 200, headers: { 'content-type': 'application/json' }, body }
+				}))
+			: [];
+		return { question, outcome, exchanges };
 	}
 }
 

@@ -5,5 +5,16 @@ allowBuilds:
   protobufjs: false
   ssh2: false
 engineStrict: true
+# The AI SDK's packages were republished on 9 December 2026, too recently for
+# pnpm's minimum release age; these exact versions are taken on purpose.
+minimumReleaseAgeExclude:
+  - '@ai-sdk/anthropic@4.0.119'
+  - '@ai-sdk/gateway@4.0.166'
+  - '@ai-sdk/provider-utils@5.0.91'
+  - ai@7.1.4
+# The AI SDK ships skills for coding agents; the project does not install them.
+permissions:
+  ai:
+    skills: false
 # Pin every package that `pnpm add` adds to its exact version.
 savePrefix: ''

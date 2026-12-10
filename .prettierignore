@@ -11,3 +11,5 @@ bun.lockb
 *.md
 /static/
 /drizzle/
+# Provider responses, kept as `check --save` writes them.
+/test/recordings/
