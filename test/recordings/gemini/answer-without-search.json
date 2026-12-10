@@ -1,0 +1,78 @@
+{
+	"provider": "gemini",
+	"recordedAt": "2026-12-10T14:38:14.281Z",
+	"question": "What is one of today's main news stories? Answer in one sentence.",
+	"settings": {
+		"provider": "gemini",
+		"switchedOn": true,
+		"model": "gemini-3.8-flash",
+		"effort": "medium",
+		"webSearch": false,
+		"location": null,
+		"longestAnswer": 16000
+	},
+	"exchanges": [
+		{
+			"request": {
+				"method": "POST",
+				"url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"generationConfig": {
+						"maxOutputTokens": 16000,
+						"thinkingConfig": {
+							"thinkingLevel": "medium"
+						}
+					},
+					"contents": [
+						{
+							"role": "user",
+							"parts": [
+								{
+									"text": "What is one of today's main news stories? Answer in one sentence."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "I cannot provide today's news stories because I do not have access to real-time information or live internet updates.",
+										"thoughtSignature": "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"
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 17,
+						"candidatesTokenCount": 24,
+						"totalTokenCount": 361,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 17
+							}
+						],
+						"thoughtsTokenCount": 320,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"responseId": "Vrkaa7aCIuuykdUPoJHl2AE"
+				}
+			}
+		}
+	]
+}

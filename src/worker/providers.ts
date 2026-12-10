@@ -1,5 +1,6 @@
 import type { FinishReason, SourceReference } from '#lib/server/db/collection.schema.ts';
 import { claude, claudeKeyVariable } from './providers/claude.ts';
+import { gemini, geminiKeyVariable } from './providers/gemini.ts';
 import { checkQuestion } from './providers/http.ts';
 import type { ProviderSettings } from './settings/settings.ts';
 
@@ -124,5 +125,5 @@ function notBuiltYet(name: string): Provider {
 export const providers: Record<string, Provider> = {
 	claude: claude({ apiKey: process.env[claudeKeyVariable], fetch }),
 	chatgpt: notBuiltYet('ChatGPT'),
-	gemini: notBuiltYet('Gemini')
+	gemini: gemini({ apiKey: process.env[geminiKeyVariable], fetch })
 };

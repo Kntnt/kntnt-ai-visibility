@@ -1,0 +1,77 @@
+{
+	"provider": "gemini",
+	"recordedAt": "2026-12-10T14:38:27.268Z",
+	"question": "What is one of today's main news stories? Answer in one sentence.",
+	"settings": {
+		"provider": "gemini",
+		"switchedOn": true,
+		"model": "gemini-3.5-flash",
+		"effort": "minimal",
+		"webSearch": false,
+		"location": null,
+		"longestAnswer": 20
+	},
+	"exchanges": [
+		{
+			"request": {
+				"method": "POST",
+				"url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent",
+				"body": {
+					"generationConfig": {
+						"maxOutputTokens": 20,
+						"thinkingConfig": {
+							"thinkingLevel": "minimal"
+						}
+					},
+					"contents": [
+						{
+							"role": "user",
+							"parts": [
+								{
+									"text": "What is one of today's main news stories? Answer in one sentence."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "As of today, rescuers in Texas are continuing search and recovery operations following severe severe",
+										"thoughtSignature": "Eq0BCqoBAVjVB3tLvp7+l4a8cAPqC185VLVIuBnH8LK6DxNm/+eWU5XnRWVrz5v3BcGTE+b6TgSsnMncAGoYmvgJym689FyBL6HScZYXNLYRP5dPADfWqteWZNa+vtEU3H6pnZ80uXZeY0IFftPKhV79V2/wjEygw91c3LcNao8d4DUJh1i1+qVkIOWwYkD5MYqbLNEob3MPxUgO8lQASelA0n07pg9YGlOvTMZVbHs="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "MAX_TOKENS",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 17,
+						"candidatesTokenCount": 16,
+						"totalTokenCount": 33,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 17
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.6-flash",
+					"responseId": "Y7kaa43YHaiUvdIPz5nCcA"
+				}
+			}
+		}
+	]
+}

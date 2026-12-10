@@ -155,6 +155,7 @@ The worker starts each organisation's scheduled run once a day, when the time of
 Each provider is asked through its API, with its own web search, and the settings decide the model, the effort, whether web search is on, the location and the longest answer.
 
 - **Claude** is asked through Anthropic's API, with the API key in the environment variable `AI_VISIBILITY_CLAUDE_API_KEY`. The web search acts from the location's country where one is set. The effort is one of `low`, `medium`, `high`, `xhigh` and `max`, as far as the model takes it, and the longest answer is at most 128,000 tokens; the import refuses other settings. A turn that Claude pauses in the middle of searching is continued, up to five times, and one still paused after that is stored with the reason `other`. Its source references are the sources its answer cites, in the order it first cites them, each once; the search results it read but did not cite are in the raw responses.
+- **Gemini** is asked through Google's Gemini API, with the API key in the environment variable `AI_VISIBILITY_GEMINI_API_KEY`. Its web search is Google Search. It takes no location, since its web search is told no country, so the import refuses one. The effort is Gemini's thinking level, one of `minimal`, `low`, `medium`, `high` and `xhigh`, as far as the model takes it; the import refuses others. The model that answered is the one the response names, which may be newer than the model asked for. An answer that Gemini gives in several requests, each continuing the one before, keeps every raw response. Its source references are the sources its answer cites, in the order it first cites them, each once. Each is a redirect of Google's own, with the site's domain as its title; for now the redirect is stored as it is, not followed. The sources it found but did not cite are in the raw responses. A failure because the prepaid credits have run out is not retried.
 
 The tool reads each key from its own variable, never from the providers' usual ones, such as `ANTHROPIC_API_KEY`.
 
@@ -273,7 +274,7 @@ pnpm cli status <slug>       # show the latest runs, the failed calls and the mo
 pnpm cli check <slug>        # make one short call to each provider switched on
 ```
 
-Claude is asked through its adapter. Until the adapters of ChatGPT and Gemini are built, every call to them fails with the error that asking them is not built yet.
+Claude and Gemini are asked through their adapters. Until the adapter of ChatGPT is built, every call to it fails with the error that asking it is not built yet.
 
 The tests of an adapter play back HTTP responses recorded from the provider, and never call it. To record one, put a key in `.env`, import a settings file with the provider settings you need, run `pnpm cli check <slug> --save <folder>`, and copy `<folder>/<provider>.json` to `test/recordings/<provider>/<name>.json`. Check the file before you commit it: it must hold no key and nothing about the account. A response that cannot be provoked on purpose, such as a rate limit, is built by hand from the provider's documented format, and says so in its `built` field.
 

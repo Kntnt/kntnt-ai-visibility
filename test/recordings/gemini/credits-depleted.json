@@ -1,0 +1,58 @@
+{
+	"provider": "gemini",
+	"built": "Built by hand from the errors Gemini is reported to give when a project's prepaid credits run out, not recorded: it cannot be provoked on purpose. Google documents the error as HTTP 402, but it is also reported as HTTP 429, which would otherwise be worth retrying. The request is that of the recording answer-with-search. Re-record if a real one turns up.",
+	"question": "What is one of today's main news stories? Answer in one sentence.",
+	"settings": {
+		"provider": "gemini",
+		"switchedOn": true,
+		"model": "gemini-3.8-flash",
+		"effort": "medium",
+		"webSearch": true,
+		"location": null,
+		"longestAnswer": 16000
+	},
+	"exchanges": [
+		{
+			"request": {
+				"method": "POST",
+				"url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"generationConfig": {
+						"maxOutputTokens": 16000,
+						"thinkingConfig": {
+							"thinkingLevel": "medium"
+						}
+					},
+					"contents": [
+						{
+							"role": "user",
+							"parts": [
+								{
+									"text": "What is one of today's main news stories? Answer in one sentence."
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"googleSearch": {}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 429,
+						"message": "Your prepayment credits are depleted. Please go to AI Studio at https://ai.studio/projects to manage your project and billing. Learn more at https://ai.google.dev/gemini-api/docs/billing#prepay.",
+						"status": "RESOURCE_EXHAUSTED"
+					}
+				}
+			}
+		}
+	]
+}

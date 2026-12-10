@@ -71,8 +71,11 @@ export function adapter(definition: AdapterDefinition, options: AdapterOptions):
 			return { ok: true, answer };
 		} catch (error) {
 			const { error: message, retryable } = failureFrom(error, definition.worthRetrying);
-			// The error is stored and printed, so it names no key and no account.
-			const anonymous = redacted(message, apiKey).replaceAll(uuid, '<id>');
+			// The error is stored and printed, in one line, so it names no key and no account.
+			const anonymous = redacted(message, apiKey)
+				.replaceAll(uuid, '<id>')
+				.replaceAll(projectNumber, '$1<id>')
+				.replaceAll(/\s*\n\s*/g, ' ');
 			return { ok: false, failure: { error: anonymous, retryable } };
 		}
 	};
@@ -174,6 +177,9 @@ function parsed(text: string): unknown {
 
 /** An id such as an organisation's, which a provider's error may name. */
 const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+/** A project's number, as Google's errors name it, such as `project 123`, `projects/123` or `?project=123`. */
+const projectNumber = /(\bprojects?[ /:=]+)\d+/gi;
 
 /** The text with the key left out. */
 function redacted(text: string, apiKey: string | undefined): string {

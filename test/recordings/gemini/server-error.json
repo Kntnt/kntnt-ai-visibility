@@ -1,0 +1,58 @@
+{
+	"provider": "gemini",
+	"built": "Built by hand from the error format of Google's APIs, not recorded: a server error cannot be provoked on purpose. The request is that of the recording answer-with-search. Re-record if a real one turns up.",
+	"question": "What is one of today's main news stories? Answer in one sentence.",
+	"settings": {
+		"provider": "gemini",
+		"switchedOn": true,
+		"model": "gemini-3.8-flash",
+		"effort": "medium",
+		"webSearch": true,
+		"location": null,
+		"longestAnswer": 16000
+	},
+	"exchanges": [
+		{
+			"request": {
+				"method": "POST",
+				"url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"generationConfig": {
+						"maxOutputTokens": 16000,
+						"thinkingConfig": {
+							"thinkingLevel": "medium"
+						}
+					},
+					"contents": [
+						{
+							"role": "user",
+							"parts": [
+								{
+									"text": "What is one of today's main news stories? Answer in one sentence."
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"googleSearch": {}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 500,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 500,
+						"message": "An internal error has occurred. Please retry or report in https://developers.generativeai.google/guide/troubleshooting",
+						"status": "INTERNAL"
+					}
+				}
+			}
+		}
+	]
+}

@@ -1,0 +1,187 @@
+{
+	"provider": "gemini",
+	"built": "Built by hand from Google's documentation of long decode, not recorded: a Gemini 4 answer that reaches the limit of one request, 32,768 tokens, ends with the reason CONTINUATION and a continuation token, which the AI SDK sends back in a second request. Such an answer is slow and costly to provoke. Re-record if a real one turns up.",
+	"question": "Write a detailed history of the printing press, chapter by chapter.",
+	"settings": {
+		"provider": "gemini",
+		"switchedOn": true,
+		"model": "gemini-4-argon",
+		"effort": "high",
+		"webSearch": true,
+		"location": null,
+		"longestAnswer": 100000
+	},
+	"exchanges": [
+		{
+			"request": {
+				"method": "POST",
+				"url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-argon:generateContent",
+				"body": {
+					"generationConfig": {
+						"maxOutputTokens": 100000,
+						"thinkingConfig": {
+							"thinkingLevel": "high"
+						}
+					},
+					"contents": [
+						{
+							"role": "user",
+							"parts": [
+								{
+									"text": "Write a detailed history of the printing press, chapter by chapter."
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"googleSearch": {}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "Chapter 1. Before Gutenberg, books in Europe were copied by hand. "
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "CONTINUATION",
+							"continuationToken": "built-continuation-token",
+							"index": 0,
+							"groundingMetadata": {
+								"groundingChunks": [
+									{
+										"web": {
+											"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQbuiltA",
+											"title": "a.example"
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"endIndex": 65,
+											"text": "Chapter 1. Before Gutenberg, books in Europe were copied by hand."
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									}
+								],
+								"webSearchQueries": [
+									"history of printing before Gutenberg"
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 120,
+						"candidatesTokenCount": 2768,
+						"totalTokenCount": 32888,
+						"thoughtsTokenCount": 30000,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-4-argon",
+					"responseId": "built-response-1"
+				}
+			}
+		},
+		{
+			"request": {
+				"method": "POST",
+				"url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-argon:generateContent",
+				"body": {
+					"generationConfig": {
+						"maxOutputTokens": 100000,
+						"thinkingConfig": {
+							"thinkingLevel": "high"
+						}
+					},
+					"contents": [
+						{
+							"role": "user",
+							"parts": [
+								{
+									"text": "Write a detailed history of the printing press, chapter by chapter."
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"googleSearch": {}
+						}
+					],
+					"continuationToken": "built-continuation-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "Chapter 2. Gutenberg's press spread across Europe within fifty years."
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0,
+							"groundingMetadata": {
+								"groundingChunks": [
+									{
+										"web": {
+											"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQbuiltB",
+											"title": "b.example"
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"endIndex": 70,
+											"text": "Chapter 2. Gutenberg's press spread across Europe within fifty years."
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									}
+								],
+								"webSearchQueries": [
+									"Gutenberg press spread Europe",
+									"printing press 1500 cities"
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 32888,
+						"candidatesTokenCount": 1500,
+						"totalTokenCount": 38388,
+						"thoughtsTokenCount": 4000,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-4-argon",
+					"responseId": "built-response-2"
+				}
+			}
+		}
+	]
+}
