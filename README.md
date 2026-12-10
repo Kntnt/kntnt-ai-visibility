@@ -4,7 +4,7 @@ A web app that puts the same questions to Claude, Gemini and ChatGPT, week after
 
 ## Status
 
-**Under construction.** Nothing runs yet. This README describes the first version as it is planned, and follows the code as it is built. The work goes in five stages: collecting answers, measuring them, the interface, export and deliveries, and hardening. Until the interface comes, the questions, the tracked companies and the schedule are read from a file. [`CHANGELOG.md`](CHANGELOG.md) says what each release holds.
+**Under construction.** The work goes in five stages: collecting answers, measuring them, the interface, export and deliveries, and hardening. The first is built. The tool puts the questions to the providers on a schedule and keeps every answer, but it has no interface yet and works out no metrics. An administrator writes the settings in a file and imports them with a command, as [Usage](#usage) describes. Where this README describes the measurement, the roles, the views, the exports, the deliveries and the report, it describes what is planned. [`CHANGELOG.md`](CHANGELOG.md) says what each release holds.
 
 ## Description
 
@@ -38,13 +38,14 @@ The tool turns the answers into a share that can be followed over time. It asks 
 - **Text matching, not understanding.** A mention is a name variant found as a whole word. A name that is also an ordinary word gives false hits, a spelling not on the list is missed, and a mention counts whether the answer praises the company or warns against it. The tone of a mention and its position in the answer are not measured.
 - **A link is not a mention.** A company named only inside a link is not mentioned, and citations are counted for your own website alone, not for your competitors'.
 - **The past cannot be collected.** An answer not asked for today cannot be had later, and a reworded question is a new question, with no history.
-- **The cost is yours.** Every call to a provider is paid for, and the questions, the providers and the schedule decide how many calls there are. The interface shows how many calls a schedule gives per month.
+- **The cost is yours.** Every call to a provider is paid for, and the questions, the providers and the schedule decide how many calls there are. The import shows how many calls a month the settings give.
 - **Not a search-engine tracker.** The tool measures neither positions in search engines nor traffic from AI assistants, and it is not a full AI analytics tool.
 - **No PDF file.** The report is printed from the browser, which can save it as a PDF.
 
 ## Requirements
 
 - **Docker with Compose,** on the machine that runs the tool, locally or on a server. The tool asks its questions only while it runs, so for the schedule to hold it must run all the time.
+- **Git,** to fetch the tool's files and to upgrade them.
 - **An API key for each provider:** Anthropic for Claude, Google for Gemini and OpenAI for ChatGPT, each on an account with billing set up.
 - **On a server, a domain name** that points to it, and the ports 80 and 443 open. Caddy, the web server, then gets a certificate for HTTPS by itself.
 - **Somewhere to keep backups,** away from the machine that runs the tool.
@@ -52,13 +53,14 @@ The tool turns the answers into a share that can be followed over time. It asks 
 ## Installation
 
 ```bash
-git clone https://github.com/Kntnt/kntnt-ai-visibility.git
+git clone --branch v<version> https://github.com/Kntnt/kntnt-ai-visibility.git
 cd kntnt-ai-visibility
 cp .env.example .env    # and fill it in, as described below
+mkdir settings          # the folder of the settings files
 docker compose up -d
 ```
 
-This builds the tool's image and starts it with PostgreSQL and Caddy, each service in a container of its own:
+`<version>` is the release to install, such as `0.1.0`. The [releases page](https://github.com/Kntnt/kntnt-ai-visibility/releases) lists them, newest first. Set the same version in `.env`, as `AI_VISIBILITY_VERSION`. Compose then fetches the tool's image of that release from GitHub's container registry, `ghcr.io/kntnt/kntnt-ai-visibility:<version>`, for amd64 or arm64 as the machine needs, so nothing is built. It starts the tool with PostgreSQL and Caddy, each service in a container of its own:
 
 | Service | What it does |
 | --- | --- |
@@ -68,9 +70,9 @@ This builds the tool's image and starts it with PostgreSQL and Caddy, each servi
 | `postgres` | PostgreSQL, the database, which keeps its data in a volume of its own |
 | `caddy` | Caddy, the web server, which serves the app at the address in `.env` with a certificate for HTTPS that it gets by itself |
 
-- **The migrations run first.** `app` and `worker` start only once `migrate` has succeeded, so an upgrade needs no extra step: `git pull`, then `docker compose up -d --build`.
+- **The migrations run first.** `app` and `worker` start only once `migrate` has succeeded, so an upgrade needs no step of its own for the database, as [Upgrading](#upgrading) shows.
 - **Only Caddy can be reached from outside.** No other container has ports on the host.
-- **Pinned images.** The images of Node.js, PostgreSQL and Caddy are pinned by digest, and the packages to exact versions, so that every installation runs the same thing.
+- **Pinned images.** The tool's image is that of the version in `.env`. It is built on an image of Node.js pinned by digest, with the packages pinned to exact versions, and the images of PostgreSQL and Caddy are pinned by digest too, so that every installation of a version runs the same thing.
 - **Hardened containers.** Every container has a read-only file system with a temporary `/tmp`, drops every capability and cannot gain new privileges.
 - **Logs.** The app and the worker log to standard output. `docker compose logs -f worker` shows the worker's, such as the calls that failed.
 
@@ -80,6 +82,7 @@ This builds the tool's image and starts it with PostgreSQL and Caddy, each servi
 
 | Variable | Holds |
 | --- | --- |
+| `AI_VISIBILITY_VERSION` | The version of the tool to run, such as `0.1.0`: that of the release whose files you checked out |
 | `AI_VISIBILITY_ADDRESS` | The address Caddy serves the tool at, such as `visibility.example.com`. With `localhost`, Caddy serves it on your own machine, with a certificate from a certificate authority of its own, which browsers warn about |
 | `AI_VISIBILITY_HTTP_PORT`, `AI_VISIBILITY_HTTPS_PORT` | The ports on the host that Caddy takes, 80 and 443 when not set. Set others if those are taken, as they may be on your own machine |
 | `AI_VISIBILITY_SETTINGS` | The folder of the settings files, `settings/` beside `compose.yaml` when not set |
@@ -106,6 +109,8 @@ docker compose exec worker node src/worker/cli.ts run <slug>      # start a run 
 docker compose exec worker node src/worker/cli.ts status <slug>   # show the latest runs, the failed calls and the month's use
 docker compose exec worker node src/worker/cli.ts check <slug>    # make one short call to each provider switched on
 ```
+
+To set up an organisation, copy [`settings.example.toml`](settings.example.toml) into `settings/` under a name of your own, change it as [The settings file](#the-settings-file) describes, and import it. Then run `check`, to test the keys, the models and the web search before the first run. Check each provider's terms before you switch it on, as the warning under [Setting it up](#setting-it-up) says.
 
 ### Behind a shared web server
 
@@ -153,6 +158,22 @@ restic dump latest ai-visibility.dump | bin/restore
 
 Run the backup on a schedule, such as every night with cron. **Test a restore now and then,** on another machine with the tool installed as above, with `localhost` as its address and no API keys in its `.env`, so that it asks no provider. `status` then shows whether the latest runs are there.
 
+### Upgrading
+
+Each release is on the [releases page](https://github.com/Kntnt/kntnt-ai-visibility/releases), and [`CHANGELOG.md`](CHANGELOG.md) says what it changes. To upgrade, back up the database, check out the new release's files, set its version in `.env`, and start the tool again:
+
+```bash
+bin/backup > before-upgrade.dump    # in case you need to go back
+git fetch --tags
+git checkout v<version>             # the files of the new release
+# Set AI_VISIBILITY_VERSION to <version> in .env, then:
+docker compose up -d
+```
+
+Compose fetches the new image and starts the tool from it, and `migrate` brings the database up to date before `app` and `worker` start. Compare `.env` with the new `.env.example`, in case the release reads a variable that is new. Git ignores `.env`, the `settings/` folder and `compose.override.yaml`, so the checkout leaves them as they are.
+
+To go back, check out the old release's files, set its version in `.env` again, and restore the backup made before the upgrade, since the migrations may have changed the database.
+
 ## Usage
 
 ### What it measures
@@ -176,14 +197,14 @@ From the hits it works out two metrics, each a share of the answers in a window:
 
 ### Setting it up
 
-An administrator sets up:
+An administrator sets up the following. Until the interface comes, it is written in a settings file, as the next section describes, and the API keys are kept in `.env`.
 
-- **Providers:** which providers to ask, and for each an API key, the model, how much it reasons, whether web search is on, and the country for the search where the provider allows it. A saved key is stored encrypted and never shown in plain text again.
+- **Providers:** which providers to ask, and for each an API key, the model, how much it reasons, whether web search is on, and the country for the search where the provider allows it. In the interface, a saved key will be stored encrypted and never shown in plain text again.
 - **Questions:** plain text, asked word for word. A question can be paused and deleted. Reword it, and it becomes a new question; the old answers belong to the old wording.
 - **Groupings and groups:** groupings of your own, such as area and place, each with its groups, such as the places. A question belongs to at most one group in each grouping, and every metric can be broken down by group.
 - **Tracked companies:** your own company and its competitors, each with the name variants that count, such as other spellings or the name written as two words.
 - **Your website:** one or more domains, each with a regular expression that decides which links count as citations. The tool proposes one that covers the domain and all its subdomains.
-- **Schedule:** how many times a week each question is asked of each provider. The calls are spread evenly over the week, and a run can also be started by hand. The interface shows how many calls the schedule gives per month, which is what drives the cost.
+- **Schedule:** how many times a week each question is asked of each provider. The calls are spread evenly over the week, and a run can also be started by hand. The import shows how many calls the settings give per month, which is what drives the cost.
 
 > [!WARNING]
 > **Check the providers' terms before you switch a provider on.** Each provider has terms for how its API and its web search may be used, and they differ from one provider to the next and change over time. The tool stores every answer for good and analyses it. Make sure that the current terms of each provider you use, with the settings you choose, allow that.
@@ -378,7 +399,11 @@ The tests of an adapter play back HTTP responses recorded from the provider, and
 
 `pnpm lint`, `pnpm check` and `pnpm test` lint, type-check and test the code, and GitHub Actions runs them for every pull request. The tests start a PostgreSQL of their own in Docker, and each test gets a fresh, migrated database. `pnpm test:e2e` runs the end-to-end tests in a browser. The analysis and the metrics are covered by automated tests, since they are the core of the tool.
 
-`test/smoke-test.sh` tests the Compose stack as a whole, and GitHub Actions runs it for every pull request too. It builds the image, starts the stack in a Compose project of its own, waits for the migrations and for `/health` through Caddy, and imports the example settings file in the worker's container. Then it backs the database up with `bin/backup`, restores the dump with `bin/restore` into a fresh database, and checks that it holds the same data. It sets no API key, so no provider is asked, and it removes the stack, its volumes and its image when it is done. Locally, Caddy takes the ports 18080 and 18443 on 127.0.0.1, or those in `SMOKE_TEST_HTTP_PORT` and `SMOKE_TEST_HTTPS_PORT`.
+`test/smoke-test.sh` tests the Compose stack as a whole, and GitHub Actions runs it for every pull request too. It builds the image under the name that `compose.yaml` runs, with a version of its own, and starts the stack from it in a Compose project of its own, as an installation runs a release. It waits for the migrations and for `/health` through Caddy, and imports the example settings file in the worker's container. Then it backs the database up with `bin/backup`, restores the dump with `bin/restore` into a fresh database, and checks that it holds the same data. It sets no API key, so no provider is asked, and it removes the stack, its volumes and its image when it is done. Locally, Caddy takes the ports 18080 and 18443 on 127.0.0.1, or those in `SMOKE_TEST_HTTP_PORT` and `SMOKE_TEST_HTTPS_PORT`.
+
+To run the code you have checked out with Compose, build the image under a version of your own, such as `docker build --tag ghcr.io/kntnt/kntnt-ai-visibility:dev .`, and set `AI_VISIBILITY_VERSION="dev"` in `.env`. Compose uses an image it already has rather than fetch one.
+
+Each release gets a tag, `vX.Y.Z`, once `package.json` holds its version and `CHANGELOG.md` its section. When the tag is pushed, GitHub Actions builds the image for amd64 and arm64 and publishes it on GitHub's container registry as `ghcr.io/kntnt/kntnt-ai-visibility:X.Y.Z`, and nothing else: there is no `latest`. It refuses a tag that is not the version in `package.json`.
 
 ### Layout
 
@@ -392,6 +417,7 @@ The tests of an adapter play back HTTP responses recorded from the provider, and
 - `drizzle/` holds the migrations, which `pnpm db:generate` writes from the schema. A migration of SQL written by hand, such as the trigger that refuses changes to answers, is made with `pnpm db:generate --custom --name <name>`.
 - `Dockerfile` builds the one image that `migrate`, `app` and `worker` run, and `compose.yaml` runs them with PostgreSQL and Caddy, which `Caddyfile` sets up.
 - `bin/` holds `backup` and `restore`, which back up and restore the database from the host.
+- `.github/workflows/` holds what GitHub Actions runs: `ci.yml` checks every pull request and every push to `main`, and `release.yml` publishes the image of each release.
 - `test/` holds what the tests share, such as the throwaway database, and the smoke test of the Compose stack. The tests themselves sit beside the code, as `*.test.ts`. Tests of the collection as a whole start it with `test/collection.ts`, with a clock they set and fake providers from `test/fake-provider.ts` that give the answers and failures the test scripts. Tests of an adapter give it a fetch from `test/playback.ts`, which plays back a recording from `test/recordings/`.
 
 The worker and the commands run with Node straight from the TypeScript sources, with no build step of their own.

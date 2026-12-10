@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The smoke test of the Compose stack, which GitHub Actions runs: it builds the
-# image, starts the stack as `docker compose up` does, waits for the
-# migrations and for /health, and imports the example settings file in the
-# worker's container. Then it backs the database up with bin/backup, restores
+# image from this folder, under the name and version that compose.yaml runs,
+# starts the stack as `docker compose up` does with a published version, waits
+# for the migrations and for /health, and imports the example settings file in
+# the worker's container. Then it backs the database up with bin/backup, restores
 # the dump with bin/restore into a fresh database, and checks that it holds the
 # same data. It sets no API key, so no provider is asked.
 #
@@ -16,6 +17,10 @@ cd "$(dirname "$0")/.."
 
 https_port="${SMOKE_TEST_HTTPS_PORT:-18443}"
 work="$(mktemp -d)"
+
+# The image as a release publishes it, with a version of the test's own.
+version="smoke-test-$$"
+image="ghcr.io/kntnt/kntnt-ai-visibility:$version"
 
 # Every `docker compose` below, and in any script it runs, works on the test's
 # own project, with compose.yaml alone and the test's environment file, never
@@ -57,7 +62,7 @@ app_and_worker_run() {
 
 cleanup() {
 	docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
-	docker image rm "$COMPOSE_PROJECT_NAME" >/dev/null 2>&1 || true
+	docker image rm "$image" >/dev/null 2>&1 || true
 	rm -rf "$work"
 }
 trap cleanup EXIT
@@ -71,6 +76,7 @@ done
 mkdir "$work/settings"
 cp settings.example.toml "$work/settings/"
 cat >"$work/.env" <<EOF
+AI_VISIBILITY_VERSION=$version
 AI_VISIBILITY_ADDRESS=localhost
 AI_VISIBILITY_HTTP_PORT=127.0.0.1:${SMOKE_TEST_HTTP_PORT:-18080}
 AI_VISIBILITY_HTTPS_PORT=127.0.0.1:$https_port
@@ -79,8 +85,17 @@ POSTGRES_PASSWORD=$(openssl rand -hex 16)
 BETTER_AUTH_SECRET=$(openssl rand -base64 32)
 EOF
 
-step 'Building the image and starting the stack'
-docker compose up --build --detach --wait --wait-timeout 300 || fail 'the stack did not start'
+step 'Building the image'
+docker build --tag "$image" . || fail 'the image did not build'
+
+step 'Starting the stack'
+docker compose up --detach --wait --wait-timeout 300 || fail 'the stack did not start'
+
+step 'migrate, app and worker run the image of the version in .env'
+for service in migrate app worker; do
+	[[ $(docker compose ps --all --format '{{.Image}}' "$service") == "$image" ]] ||
+		fail "$service does not run $image"
+done
 
 step 'migrate applied the migrations and exited'
 [[ $(docker compose ps --all --format '{{.State}} {{.ExitCode}}' migrate) == 'exited 0' ]] ||

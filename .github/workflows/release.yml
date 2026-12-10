@@ -1,0 +1,56 @@
+name: Release
+
+# When a release tag vX.Y.Z is pushed, builds the tool's image for amd64 and
+# arm64 and publishes it on GitHub's container registry, tagged X.Y.Z, such as
+# ghcr.io/kntnt/kntnt-ai-visibility:0.1.0, which compose.yaml runs.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The release writes its version into package.json before it is tagged.
+      - name: The tag is the version in package.json
+        run: |
+          version="$(jq -r .version package.json)"
+          if [[ "v$version" != "$GITHUB_REF_NAME" ]]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but package.json holds the version $version."
+            exit 1
+          fi
+
+      # QEMU builds the image for the platform the runner is not.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The image's name, in lower case, and its tag X.Y.Z, with no `latest`,
+      # since an installation names the version it runs. The labels link the
+      # image to this repository.
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: type=semver,pattern={{version}}
+          flavor: latest=false
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
