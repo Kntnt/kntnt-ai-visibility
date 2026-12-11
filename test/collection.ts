@@ -8,7 +8,7 @@ import { attemptTimeout as defaultAttemptTimeout } from '../src/worker/calls.ts'
 import type { Command, Context } from '../src/worker/command.ts';
 import { importSettings } from '../src/worker/commands/import.ts';
 import { startWorker } from '../src/worker/jobs.ts';
-import { plannerQueue, startBoss } from '../src/worker/queue.ts';
+import { analysisQueue, plannerQueue, startBoss } from '../src/worker/queue.ts';
 import { createTestDatabase, type TestDatabase } from './database.ts';
 import { FakeProvider } from './fake-provider.ts';
 
@@ -103,6 +103,9 @@ export async function startCollection({
 		print: (line) => output.push(line)
 	};
 	let worker = await startWorker(context);
+	// The worker starts the analysis when it starts. Once that has run, with
+	// nothing to analyse, no analysis is under way that the test did not start.
+	await context.boss.drain(analysisQueue);
 	const folder = await mkdtemp(join(tmpdir(), 'collection-'));
 
 	return {

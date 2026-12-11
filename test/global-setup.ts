@@ -18,7 +18,12 @@ declare module 'vitest' {
  * Testcontainers removes the container when the run ends, even if it crashes.
  */
 export default async function setup(project: TestProject) {
-	const container = await new PostgreSqlContainer('postgres:19.0-alpine').start();
+	// PostgreSQL allows 100 connections by default, fewer than the test files
+	// that run at once open between them: each test's database, its job queue,
+	// and any worker or command it starts have pools of their own.
+	const container = await new PostgreSqlContainer('postgres:19.0-alpine')
+		.withCommand(['postgres', '-c', 'max_connections=1000'])
+		.start();
 	const postgresUrl = container.getConnectionUri();
 
 	const server = postgres(postgresUrl, { onnotice: () => {} });
