@@ -9,6 +9,7 @@ import {
 } from '#lib/analysis/index.ts';
 import type { Executor } from './db/index.ts';
 import {
+	analysisFailure,
 	analysisRecord,
 	answer,
 	call,
@@ -132,8 +133,9 @@ export async function analyseAnswers(
 /**
  * Works out the hits of every answer of the organisation again, by its
  * settings as the database now holds them, a batch at a time, and gives how
- * many answers there are. Call it in a transaction that holds the
- * organisation's lock, as `analyseAnswers` says.
+ * many answers there are. The analysis of its answers then no longer fails,
+ * so the error kept for `status` goes. Call it in a transaction that holds
+ * the organisation's lock, as `analyseAnswers` says.
  */
 export async function recalculateHits(tx: Executor, organisationId: string): Promise<number> {
 	const ids = await tx
@@ -152,6 +154,7 @@ export async function recalculateHits(tx: Executor, organisationId: string): Pro
 			.where(inArray(answer.id, batch));
 		await analyseAnswers(tx, answers, settings);
 	}
+	await tx.delete(analysisFailure).where(eq(analysisFailure.organisationId, organisationId));
 	return ids.length;
 }
 

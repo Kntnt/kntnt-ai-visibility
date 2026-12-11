@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { rulesVersion } from '#lib/analysis/index.ts';
+import * as tables from '#lib/server/db/schema.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { answer, failure } from '#test/fake-provider.ts';
 import { CommandError } from '../command.ts';
@@ -196,6 +198,29 @@ describe('status', () => {
 		await collection.command(status, 'example');
 
 		expect(collection.output).toContain('No answers await analysis.');
+		expect(collection.output.join('\n')).not.toContain('The analysis keeps failing');
+	});
+
+	it('no longer shows the analysis’s error once an import has worked out the hits again', async () => {
+		await collection.breakAnalysis();
+		await collection.command(run, 'example');
+		await collection.work();
+		await collection.mendAnalysis();
+		await collection.importSettings(
+			settings.replace(
+				'name_variants = ["Example Ltd"]',
+				'name_variants = ["Example Ltd", "Example"]'
+			)
+		);
+		// As after an upgrade to newer rules, so that the answers await analysis again.
+		await collection.database.db
+			.update(tables.analysisRecord)
+			.set({ rulesVersion: rulesVersion - 1 });
+		collection.output.length = 0;
+
+		await collection.command(status, 'example');
+
+		expect(collection.output).toContain('4 answers await analysis.');
 		expect(collection.output.join('\n')).not.toContain('The analysis keeps failing');
 	});
 
