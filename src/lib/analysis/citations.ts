@@ -1,5 +1,4 @@
-import type { SourceReference } from '#lib/server/db/collection.schema.ts';
-import type { Citation, Position, TrackedCompany } from './index.ts';
+import type { Citation, Position, SourceReference, TrackedCompany } from './index.ts';
 
 /** A web address in the text, as the text writes it, with where it is in the text as stored. */
 export interface WebAddressInText {

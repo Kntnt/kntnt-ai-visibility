@@ -13,6 +13,7 @@ import {
 	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core';
+import type { SourceReference } from '../../analysis/index.ts';
 import { organisation } from './auth.schema.ts';
 import { question } from './settings.schema.ts';
 
@@ -76,19 +77,6 @@ export const call = pgTable(
 	},
 	(t) => [index().on(t.runId)]
 );
-
-/** A link that a provider gives with an answer as one of its sources. */
-export interface SourceReference {
-	/** The title the provider gave, if it gave one. */
-	title: string | null;
-	url: string;
-	/**
-	 * Set for a link that is the provider's own redirect, which may stop working:
-	 * whether it could be followed when the call was made, and if so, the
-	 * address it led to.
-	 */
-	redirect?: { followed: true; finalUrl: string } | { followed: false };
-}
 
 /**
  * Why an answer ended, the same for every provider: it was complete, it was cut

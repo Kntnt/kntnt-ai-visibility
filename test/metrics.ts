@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { and, eq, inArray } from 'drizzle-orm';
 import { PgBoss } from 'pg-boss';
-import { rulesVersion } from '#lib/analysis/index.ts';
-import type { FinishReason, SourceReference } from '#lib/server/db/collection.schema.ts';
+import { rulesVersion, type SourceReference } from '#lib/analysis/index.ts';
+import type { FinishReason } from '#lib/server/db/collection.schema.ts';
 import {
 	analysisRecord,
 	answer,
