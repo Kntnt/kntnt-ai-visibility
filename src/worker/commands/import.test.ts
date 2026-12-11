@@ -103,7 +103,8 @@ describe('import', () => {
 
 		it('and refuses an ending of anything but letters', async () => {
 			const broken = importFile(
-				organisationSettings({ endings: ['s', "'s", '', 'n2', 'e\u0301'] }),
+				// The last is a combining acute accent with no letter to go on.
+				organisationSettings({ endings: ['s', "'s", '', 'n2', 'e\u0301', '\u0301'] }),
 				schedule,
 				ownCompany
 			);
@@ -111,10 +112,11 @@ describe('import', () => {
 			await expect(broken).rejects.toThrow(
 				new CommandError(
 					[
-						'The settings file has 3 errors, and nothing was changed:',
+						'The settings file has 4 errors, and nothing was changed:',
 						'  organisation.endings[2]: Give letters only, such as "s".',
 						'  organisation.endings[3]: Give letters only, such as "s".',
-						'  organisation.endings[4]: Give letters only, such as "s".'
+						'  organisation.endings[4]: Give letters only, such as "s".',
+						'  organisation.endings[6]: Give letters only, such as "s".'
 					].join('\n')
 				)
 			);

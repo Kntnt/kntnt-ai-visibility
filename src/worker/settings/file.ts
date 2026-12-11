@@ -70,9 +70,9 @@ const sections = {
 		time_zone: z
 			.string()
 			.refine(isTimeZone, 'There is no such time zone. Give one such as "Europe/London".'),
-		// Letters as the analysis takes them: letters with their combining marks, of any alphabet.
+		// Letters as the analysis takes them: letters of any alphabet, each with its combining marks.
 		endings: z
-			.array(z.string().regex(/^[\p{L}\p{M}]+$/u, 'Give letters only, such as "s".'))
+			.array(z.string().regex(/^(?:\p{L}\p{M}*)+$/u, 'Give letters only, such as "s".'))
 			.default(['s']),
 		measurement_start: z
 			.string()
