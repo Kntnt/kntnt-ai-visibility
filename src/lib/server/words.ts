@@ -28,6 +28,17 @@ const percentFormat = new Intl.NumberFormat('en-GB', {
 	maximumFractionDigits: 1
 });
 
+/** A number with one decimal and its sign, such as "+2.2" or "-0.9", and "0.0" with none. */
+export function signed(n: number): string {
+	return signedFormat.format(n);
+}
+
+const signedFormat = new Intl.NumberFormat('en-GB', {
+	minimumFractionDigits: 1,
+	maximumFractionDigits: 1,
+	signDisplay: 'exceptZero'
+});
+
 /**
  * What went wrong, in one line: where the database refused a query, its own
  * reason, which Drizzle wraps in an error that holds the whole query.
