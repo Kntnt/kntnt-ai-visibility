@@ -1,6 +1,5 @@
 // The analysis: finds the hits in an answer by text matching. It is pure, with
 // no database and no clock, so that the worker and the app use the same rules.
-import type { SourceReference } from '#lib/server/db/collection.schema.ts';
 import { findCitations } from './citations.ts';
 import { findMentions } from './mentions.ts';
 import { prepare } from './prepared-text.ts';
@@ -10,12 +9,25 @@ import { findWebAddresses } from './web-addresses.ts';
  * The version of the rules for a hit. It is raised with every change to what
  * the analysis finds, so that the worker knows which answers to analyse again.
  */
-export const rulesVersion = 3;
+export const rulesVersion = 4;
 
 /** What the analysis looks in: an answer's text and source references. */
 export interface AnalysedAnswer {
 	text: string;
 	sourceReferences: SourceReference[];
+}
+
+/** A link that a provider gives with an answer as one of its sources. */
+export interface SourceReference {
+	/** The title the provider gave, if it gave one. */
+	title: string | null;
+	url: string;
+	/**
+	 * Set for a link that is the provider's own redirect, which may stop working:
+	 * whether it could be followed when the call was made, and if so, the
+	 * address it led to.
+	 */
+	redirect?: { followed: true; finalUrl: string } | { followed: false };
 }
 
 /** What the analysis looks for: the organisation's settings for hits. */

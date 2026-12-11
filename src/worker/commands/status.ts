@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, sql, type AnyColumn } from 'drizzle-orm';
 import { dayIn, timeIn } from '#lib/server/clock.ts';
 import { analysisFailure, answer, call, question, run } from '#lib/server/db/schema.ts';
 import { awaitingAnalysis } from '#lib/server/hits.ts';
-import { count } from '#lib/server/words.ts';
+import { agreeing, count } from '#lib/server/words.ts';
 import { findOrganisation, type Command } from '../command.ts';
 
 /** How many of the latest runs `status` shows. */
@@ -95,7 +95,7 @@ export const status: Command = async ({ db, clock, print }, [slug]) => {
 	if (awaiting === 0) {
 		print('No answers await analysis.');
 	} else {
-		print(`${count(awaiting, 'answer')} ${awaiting === 1 ? 'awaits' : 'await'} analysis.`);
+		print(`${count(awaiting, 'answer')} ${agreeing(awaiting, 'await')} analysis.`);
 		// The analysis keeps failing while answers await it and its latest attempt failed.
 		const [failure] = await db
 			.select()

@@ -1,4 +1,5 @@
-import type { FinishReason, SourceReference } from '#lib/server/db/collection.schema.ts';
+import type { SourceReference } from '#lib/analysis/index.ts';
+import type { FinishReason } from '#lib/server/db/collection.schema.ts';
 import { chatgpt, chatgptKeyVariable } from './providers/chatgpt.ts';
 import { claude, claudeKeyVariable } from './providers/claude.ts';
 import { gemini, geminiKeyVariable } from './providers/gemini.ts';

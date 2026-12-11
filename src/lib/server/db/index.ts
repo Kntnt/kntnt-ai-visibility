@@ -16,3 +16,12 @@ export type Database = ReturnType<typeof connect>;
 
 /** The database, or a transaction in it. */
 export type Executor = Database | Parameters<Parameters<Database['transaction']>[0]>[0];
+
+/**
+ * What went wrong, in one line: where the database refused a query, its own
+ * reason, which Drizzle wraps in an error that holds the whole query.
+ */
+export function reasonOf(error: unknown): string {
+	const reason = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+	return (reason instanceof Error ? reason.message : String(reason)).replaceAll(/\s*\n\s*/g, ' ');
+}

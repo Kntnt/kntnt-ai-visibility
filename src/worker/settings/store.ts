@@ -15,8 +15,6 @@ import {
 import { placeQuestions } from './days.ts';
 import { sorted, type Settings } from './settings.ts';
 
-export type { Executor };
-
 /**
  * The settings of the organisation with the slug, as the database holds them,
  * deleted questions included. Undefined if there is no such organisation,

@@ -1,10 +1,10 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { and, eq, inArray } from 'drizzle-orm';
 import { PgBoss } from 'pg-boss';
-import { rulesVersion } from '#lib/analysis/index.ts';
-import type { FinishReason, SourceReference } from '#lib/server/db/collection.schema.ts';
+import { rulesVersion, type SourceReference } from '#lib/analysis/index.ts';
+import type { FinishReason } from '#lib/server/db/collection.schema.ts';
 import {
 	analysisRecord,
 	answer,
@@ -17,7 +17,7 @@ import { analyseAnswers, readAnalysisSettings } from '#lib/server/hits.ts';
 import { workOutMetrics, type Metrics, type MetricsRequest } from '#lib/server/metrics.ts';
 import { attemptTimeout } from '../src/worker/calls.ts';
 import type { Context } from '../src/worker/command.ts';
-import { importSettings } from '../src/worker/commands/import.ts';
+import { importSettingsText } from './collection.ts';
 import { createTestDatabase, type TestDatabase } from './database.ts';
 import { FakeProvider } from './fake-provider.ts';
 
@@ -112,9 +112,7 @@ export async function startMetricsTest(settings: string): Promise<MetricsTest> {
 
 	async function importFile(toml: string, at = '2027-01-05T09:30:00Z') {
 		now = Date.parse(at);
-		const file = join(folder, 'settings.toml');
-		await writeFile(file, toml);
-		await importSettings(context, [file]);
+		await importSettingsText(context, folder, toml);
 	}
 	await importFile(settings);
 	const [{ organisationId }] = await db

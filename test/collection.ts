@@ -8,7 +8,7 @@ import { attemptTimeout as defaultAttemptTimeout } from '../src/worker/calls.ts'
 import type { Command, Context } from '../src/worker/command.ts';
 import { importSettings } from '../src/worker/commands/import.ts';
 import { startWorker } from '../src/worker/jobs.ts';
-import { plannerQueue, startBoss } from '../src/worker/queue.ts';
+import { analysisQueue, plannerQueue, startBoss } from '../src/worker/queue.ts';
 import { createTestDatabase, type TestDatabase } from './database.ts';
 import { FakeProvider } from './fake-provider.ts';
 
@@ -103,6 +103,9 @@ export async function startCollection({
 		print: (line) => output.push(line)
 	};
 	let worker = await startWorker(context);
+	// The worker starts the analysis when it starts. Once that has run, with
+	// nothing to analyse, no analysis is under way that the test did not start.
+	await context.boss.drain(analysisQueue);
 	const folder = await mkdtemp(join(tmpdir(), 'collection-'));
 
 	return {
@@ -117,10 +120,8 @@ export async function startCollection({
 		context,
 		command: (command, ...args) => command(context, args),
 		async importSettings(toml) {
-			const file = join(folder, 'settings.toml');
-			await writeFile(file, toml);
 			const printed: string[] = [];
-			await importSettings({ ...context, print: (line) => printed.push(line) }, [file]);
+			await importSettingsText({ ...context, print: (line) => printed.push(line) }, folder, toml);
 			return printed;
 		},
 		async plan() {
@@ -160,4 +161,14 @@ export async function startCollection({
 			await rm(folder, { recursive: true });
 		}
 	};
+}
+
+/**
+ * Imports a settings file with this text, as `import <file>` does: from a file
+ * that it writes in the folder, and replaces there the next time.
+ */
+export async function importSettingsText(context: Context, folder: string, toml: string) {
+	const file = join(folder, 'settings.toml');
+	await writeFile(file, toml);
+	await importSettings(context, [file]);
 }

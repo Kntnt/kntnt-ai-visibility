@@ -3,6 +3,7 @@
 // The `metrics` command, and later the interface, the report and the exports,
 // all take them from here, so that they never disagree.
 import { and, asc, between, count, eq, gte, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { daysBefore } from './clock.ts';
 import type { Database, Executor } from './db/index.ts';
 import {
 	answer,
@@ -43,10 +44,9 @@ export interface MetricsRequest {
 
 /** The metrics of an organisation's answers in a window. */
 export interface Metrics {
-	/** The window's first and last days, as `YYYY-MM-DD`. */
-	window: { first: string; last: string };
-	/** The first and last days of the window of the same length that ended 365 days before the window. */
-	windowAYearEarlier: { first: string; last: string };
+	window: Window;
+	/** The window of the same length that ended 365 days before the window. */
+	windowAYearEarlier: Window;
 	/** The change records whose day lies in the window or in the window a year earlier, oldest first. */
 	changeRecords: ChangeRecord[];
 	/** The values of all the answers counted in the window. */
@@ -61,6 +61,12 @@ export interface Metrics {
 	measurementStart: string | null;
 	/** Whether the window begins before the measurement start, so that its first days count in no value. */
 	beginsBeforeMeasurementStart: boolean;
+}
+
+/** A window, by its first and last days, as `YYYY-MM-DD`. */
+export interface Window {
+	first: string;
+	last: string;
 }
 
 /** A change record, on its day in the organisation's time zone. */
@@ -180,25 +186,37 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 				)
 			});
 
-			const total = await countBy(tx, scope, sql`select answer_id, '' as key from counted`);
-			const byProvider = await countBy(
+			const total = await countBy<string>(tx, scope, sql`select answer_id, '' as key from counted`);
+			const byProvider = await countBy<string>(
 				tx,
 				scope,
 				sql`select answer_id, provider as key from counted`
 			);
-			const byGroup = await countBy(
-				tx,
-				scope,
-				sql`
-					select counted.answer_id,
-						${grouping.id}::text || ' ' || coalesce(${questionGroup.groupId}::text, '') as key
-					from counted
-					join ${grouping} on ${eq(grouping.organisationId, scope.organisationId)}
-					left join ${questionGroup}
-						on ${questionGroup.questionId} = counted.question_id
-						and ${questionGroup.groupingId} = ${grouping.id}
-				`
-			);
+			// Each grouping by its group, the key null for the answers to questions in none of them.
+			const byGroup: GroupingValues[] = [];
+			for (const g of groupings) {
+				const counts = await countBy<string | null>(
+					tx,
+					scope,
+					sql`
+						select counted.answer_id, ${questionGroup.groupId} as key
+						from counted
+						left join ${questionGroup}
+							on ${questionGroup.questionId} = counted.question_id
+							and ${eq(questionGroup.groupingId, g.id)}
+					`
+				);
+				byGroup.push({
+					grouping: g.name,
+					groups: [
+						...g.groups.map(({ id, name }) => ({
+							group: name,
+							...valuesOf(counts.get(id) ?? noCounts)
+						})),
+						{ group: null, ...valuesOf(counts.get(null) ?? noCounts) }
+					]
+				});
+			}
 			const [{ awaiting }] = await tx
 				.select({ awaiting: count() })
 				.from(answer)
@@ -216,16 +234,7 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 				byProvider: [...byProvider]
 					.sort(([a], [b]) => a.localeCompare(b))
 					.map(([provider, counts]) => ({ provider, ...valuesOf(counts) })),
-				byGroup: groupings.map((g) => ({
-					grouping: g.name,
-					groups: [
-						...g.groups.map((r) => ({
-							group: r.name,
-							...valuesOf(byGroup.get(`${g.id} ${r.id}`) ?? noCounts)
-						})),
-						{ group: null, ...valuesOf(byGroup.get(`${g.id} `) ?? noCounts) }
-					]
-				})),
+				byGroup,
 				awaitingAnalysis: awaiting,
 				measurementStart: scope.measurementStart,
 				beginsBeforeMeasurementStart:
@@ -242,7 +251,7 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
  */
 interface Scope {
 	organisationId: string;
-	window: { first: string; last: string };
+	window: Window;
 	/** None for all. */
 	providers: string[];
 	/** The ids of the groups asked for, grouping by grouping: an answer counts if its question is in one group of each. None for all. */
@@ -255,7 +264,7 @@ interface Scope {
  * The window of the length that ends with the day. One that would reach back
  * before the year 1, which no day as `YYYY-MM-DD` can name, begins then.
  */
-function windowEnding(day: string, length: number): Scope['window'] {
+function windowEnding(day: string, length: number): Window {
 	return { first: daysBefore(day, length - 1), last: day };
 }
 
@@ -264,17 +273,8 @@ function windowEnding(day: string, length: number): Scope['window'] {
  * that would reach back before the year 1 begins then, as the window does, and
  * one that would end before it holds that day alone, from which no answer is.
  */
-function aYearEarlier(window: Scope['window']): Scope['window'] {
+function aYearEarlier(window: Window): Window {
 	return { first: daysBefore(window.first, 365), last: daysBefore(window.last, 365) };
-}
-
-/** The day that many days before the day, both as `YYYY-MM-DD`; at the earliest the first day of the year 1. */
-function daysBefore(day: string, days: number): string {
-	const time = Math.max(
-		Date.parse(`${day}T00:00:00Z`) - days * 24 * 60 * 60_000,
-		Date.parse('0001-01-01T00:00:00Z')
-	);
-	return new Date(time).toISOString().slice(0, 10);
 }
 
 /** The condition on `answer`, `call` and `run` in a query for the answers in the scope. */
@@ -292,7 +292,7 @@ function inScope({ organisationId, window, providers, groups, measurementStart }
 }
 
 /** The organisation's change records whose day, in its time zone, lies in one of the windows, oldest first. */
-function changeRecordsIn(tx: Executor, organisationId: string, windows: Scope['window'][]) {
+function changeRecordsIn(tx: Executor, organisationId: string, windows: Window[]) {
 	const day = sql`(${changeRecord.recordedAt} at time zone ${organisation.timeZone})::date`;
 	return tx
 		.select({
@@ -372,7 +372,7 @@ async function groupingsOf(tx: Executor, organisationId: string): Promise<Groupi
  */
 function groupsAskedFor(groupings: Grouping[], names: string[]): string[][] {
 	const known = groupings
-		.flatMap((g) => g.groups.map((r) => r.name))
+		.flatMap((g) => g.groups.map(({ name }) => name))
 		.sort((a, b) => a.localeCompare(b));
 	const unknown = names.find((name) => !known.includes(name));
 	if (unknown !== undefined) {
@@ -384,7 +384,7 @@ function groupsAskedFor(groupings: Grouping[], names: string[]): string[][] {
 		);
 	}
 	return groupings
-		.map((g) => g.groups.filter((r) => names.includes(r.name)).map((r) => r.id))
+		.map((g) => g.groups.filter(({ name }) => names.includes(name)).map(({ id }) => id))
 		.filter((ids) => ids.length > 0);
 }
 
@@ -412,12 +412,16 @@ const noCounts: Counts = { window: noAnswers, yearEarlier: noAnswers };
  * in the window a year earlier, broken down into rows. The breakdown is a
  * query over `counted`, the answers counted, with the columns `answer_id`,
  * `provider` and `question_id`, that gives the key of the row, or rows, that
- * each answer is in, as `answer_id` and `key`. A row that holds no answer in
- * either window is left out.
+ * each answer is in, as `answer_id` and `key`, of the type `Key`. A row that
+ * holds no answer in either window is left out.
  */
-async function countBy(tx: Executor, scope: Scope, breakdown: SQL): Promise<Map<string, Counts>> {
-	const inWindow = await countIn(tx, scope, breakdown);
-	const yearEarlier = await countIn(
+async function countBy<Key extends string | null>(
+	tx: Executor,
+	scope: Scope,
+	breakdown: SQL
+): Promise<Map<Key, Counts>> {
+	const inWindow = await countIn<Key>(tx, scope, breakdown);
+	const yearEarlier = await countIn<Key>(
 		tx,
 		{ ...scope, window: aYearEarlier(scope.window) },
 		breakdown
@@ -432,13 +436,13 @@ async function countBy(tx: Executor, scope: Scope, breakdown: SQL): Promise<Map<
 }
 
 /** Counts the answers in the scope's window, broken down as `countBy` does. */
-async function countIn(
+async function countIn<Key extends string | null>(
 	tx: Executor,
 	scope: Scope,
 	breakdown: SQL
-): Promise<Map<string, WindowCounts>> {
+): Promise<Map<Key, WindowCounts>> {
 	const rows = await tx.execute<{
-		key: string;
+		key: Key;
 		kind: HitKind | null;
 		tracked_company_id: string | null;
 		answers: number;
@@ -461,16 +465,13 @@ async function countIn(
 		group by keyed.key, ${hit.kind}, ${hit.trackedCompanyId}
 	`);
 
-	const counts = new Map<string, WindowCounts>();
+	const counts = new Map<Key, WindowCounts>();
 	for (const row of rows.filter((r) => r.kind === null)) {
-		const withHit = new Map(
-			rows
-				.filter((r) => r.key === row.key && r.kind !== null)
-				.map((r) => [`${r.kind} ${r.tracked_company_id}`, r.answers])
-		);
+		const hits = rows.filter((r) => r.key === row.key && r.kind !== null);
 		counts.set(row.key, {
 			basis: row.answers,
-			withHit: (kind, trackedCompanyId) => withHit.get(`${kind} ${trackedCompanyId}`) ?? 0
+			withHit: (kind, trackedCompanyId) =>
+				hits.find((r) => r.kind === kind && r.tracked_company_id === trackedCompanyId)?.answers ?? 0
 		});
 	}
 	return counts;

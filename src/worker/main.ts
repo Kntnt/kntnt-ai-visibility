@@ -14,7 +14,6 @@ const db = connect(url);
 const boss = await startBoss(url, providers, { worker: true });
 const log = (line: string) => console.log(line);
 const worker = await startWorker({ db, boss, clock: systemClock, providers, attemptTimeout, log });
-console.log('The worker has started and reached the database.');
 
 // Keep running until stopped.
 const running = setInterval(() => {}, 60_000);
@@ -31,3 +30,5 @@ async function stop() {
 
 process.once('SIGINT', () => void stop());
 process.once('SIGTERM', () => void stop());
+// Only once it can be stopped, so that whoever is told it has started can stop it.
+console.log('The worker has started and reached the database.');

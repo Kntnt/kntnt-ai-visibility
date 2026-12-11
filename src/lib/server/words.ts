@@ -1,8 +1,22 @@
 // How the tool puts numbers and lists into the sentences it prints and logs.
+import type { Interval } from './intervals.ts';
 
 /** A number of things, such as "1 call" or "1,234 calls". */
 export function count(n: number, noun: string, plural = `${noun}s`): string {
-	return `${n.toLocaleString('en-GB')} ${n === 1 ? noun : plural}`;
+	return `${number(n)} ${n === 1 ? noun : plural}`;
+}
+
+/** A number with its thousands separated, such as "1,234". */
+export function number(n: number): string {
+	return n.toLocaleString('en-GB');
+}
+
+/**
+ * A verb in the present tense as it agrees with a number of things as its
+ * subject, such as "awaits" for 1 and "await" for 0 or 2.
+ */
+export function agreeing(n: number, verb: string): string {
+	return n === 1 ? `${verb}s` : verb;
 }
 
 /** Joins the items as in a sentence: "a, b and c". */
@@ -18,7 +32,7 @@ export function percent(share: number | null): string {
 }
 
 /** A range of shares as percentages with one decimal, such as "10.5–14.2%"; a dash for none. */
-export function percentRange(range: { low: number; high: number } | null): string {
+export function percentRange(range: Interval | null): string {
 	return range === null ? '–' : `${percent(range.low).replace('%', '')}–${percent(range.high)}`;
 }
 
@@ -38,12 +52,3 @@ const signedFormat = new Intl.NumberFormat('en-GB', {
 	maximumFractionDigits: 1,
 	signDisplay: 'exceptZero'
 });
-
-/**
- * What went wrong, in one line: where the database refused a query, its own
- * reason, which Drizzle wraps in an error that holds the whole query.
- */
-export function reasonOf(error: unknown): string {
-	const reason = error instanceof Error && error.cause instanceof Error ? error.cause : error;
-	return (reason instanceof Error ? reason.message : String(reason)).replaceAll(/\s*\n\s*/g, ' ');
-}

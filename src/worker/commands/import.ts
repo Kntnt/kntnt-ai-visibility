@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import type { Executor } from '#lib/server/db/index.ts';
 import { changeRecord, organisation } from '#lib/server/db/schema.ts';
 import { answersWithHits, recalculateHits, type AnswersWithHits } from '#lib/server/hits.ts';
-import { count } from '#lib/server/words.ts';
+import { count, number } from '#lib/server/words.ts';
 import { CommandError, type Command } from '../command.ts';
 import { afterImport, changesBetween, type Change } from '../settings/changes.ts';
 import { parseSettingsFile } from '../settings/file.ts';
@@ -63,11 +63,11 @@ export const importSettings: Command = async ({ db, print, clock, providers }, [
 		if (!org) print('  Organisation added.');
 		for (const change of changes) print(`  ${change.description}`);
 
-		// An organisation that had no settings has no answers, and so no hits to work out again.
-		const recalculate =
-			before && changes.some(affectsHits)
-				? await startRecalculation(tx, org.id, before, after)
-				: undefined;
+		// The answers with a hit are counted before the settings are written, to
+		// set beside those after. An organisation that had no settings has no
+		// answers, and so no hits to work out again.
+		const hitsBefore =
+			before && changes.some(affectsHits) ? await answersWithHits(tx, org.id) : undefined;
 
 		if (!org) {
 			[org] = await tx
@@ -86,7 +86,8 @@ export const importSettings: Command = async ({ db, print, clock, providers }, [
 			kind ? [{ organisationId: org.id, recordedAt: now, kind, description }] : []
 		);
 		if (records.length > 0) await tx.insert(changeRecord).values(records);
-		const recalculated = recalculate ? await recalculate() : [];
+		const recalculated =
+			before && hitsBefore ? await workOutHitsAgain(tx, org.id, before, after, hitsBefore) : [];
 		print('The changes are applied.');
 		for (const line of recalculated) print(line);
 	});
@@ -100,39 +101,34 @@ function affectsHits({ kind }: Change): boolean {
 }
 
 /**
- * Counts the answers that hold a hit of each tracked company, as the hits
- * stand before the settings are written, and gives what is to follow once
- * they are: it works out the hits of every answer of the organisation again,
- * and describes how many answers held a mention of each tracked company
- * before and after, and how many a citation of the own company. A company new
- * in the file has no number before.
+ * Works out the hits of every answer of the organisation again, once its
+ * settings are written, and gives the lines that say how many answers held a
+ * mention of each tracked company before and after, and how many a citation
+ * of the own company, from the answers with a hit counted before. A company
+ * new in the file has no number before.
  */
-async function startRecalculation(
+async function workOutHitsAgain(
 	tx: Executor,
 	organisationId: string,
 	before: Settings,
-	after: Settings
-): Promise<() => Promise<string[]>> {
-	const hitsBefore = await answersWithHits(tx, organisationId);
-	return async () => {
-		const answers = await recalculateHits(tx, organisationId);
-		const hitsAfter = await answersWithHits(tx, organisationId);
-		const line = (what: string, company: string, of: keyof AnswersWithHits) => {
-			const wasTracked = before.trackedCompanies.some((c) => c.name === company);
-			const was = wasTracked ? number(hitsBefore.get(company)?.[of] ?? 0) : '–';
-			const is = number(hitsAfter.get(company)?.[of] ?? 0);
-			return `  ${what} ${company}: ${was} before, ${is} after.`;
-		};
-		const own = after.trackedCompanies.find((c) => c.own)!;
-		return [
-			`The hits of ${count(answers, 'answer')} are worked out again. The answers with a hit, before and after:`,
-			...after.trackedCompanies.map((c) => line('Mentioning', c.name, 'mentioning')),
-			line('Citing', own.name, 'citing')
-		];
+	after: Settings,
+	hitsBefore: Map<string, AnswersWithHits>
+): Promise<string[]> {
+	const answers = await recalculateHits(tx, organisationId);
+	const hitsAfter = await answersWithHits(tx, organisationId);
+	const line = (what: string, company: string, of: keyof AnswersWithHits) => {
+		const wasTracked = before.trackedCompanies.some((c) => c.name === company);
+		const was = wasTracked ? number(hitsBefore.get(company)?.[of] ?? 0) : '–';
+		const is = number(hitsAfter.get(company)?.[of] ?? 0);
+		return `  ${what} ${company}: ${was} before, ${is} after.`;
 	};
+	const own = after.trackedCompanies.find((c) => c.own)!;
+	return [
+		`The hits of ${count(answers, 'answer')} are worked out again. The answers with a hit, before and after:`,
+		...after.trackedCompanies.map((c) => line('Mentioning', c.name, 'mentioning')),
+		line('Citing', own.name, 'citing')
+	];
 }
-
-const number = (n: number) => n.toLocaleString('en-GB');
 
 /** An average month: a year of 365.25 days, over 12 months of weeks. */
 const weeksAMonth = 365.25 / 12 / 7;
@@ -143,7 +139,7 @@ function callsAMonth(settings: Settings): string {
 	const { timesAWeek } = settings.schedule;
 	const calls = Math.round(questions * providers * timesAWeek * weeksAMonth);
 	return (
-		`The settings give about ${calls.toLocaleString('en-GB')} calls a month: ` +
+		`The settings give about ${number(calls)} calls a month: ` +
 		`${count(questions, 'active question')}, ${count(providers, 'provider')} switched on, ` +
 		`${count(timesAWeek, 'time')} a week.`
 	);

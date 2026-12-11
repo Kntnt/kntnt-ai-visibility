@@ -1,5 +1,6 @@
 import { and, eq, lte, sql } from 'drizzle-orm';
 import { fromDrizzle } from 'pg-boss';
+import { reasonOf, type Executor } from '#lib/server/db/index.ts';
 import {
 	answer,
 	call,
@@ -9,14 +10,13 @@ import {
 	question,
 	run
 } from '#lib/server/db/schema.ts';
-import { count, reasonOf } from '#lib/server/words.ts';
+import { count } from '#lib/server/words.ts';
 import { startAnalysis } from './analysis.ts';
 import type { Answer, Failure, Outcome, Provider, Usage } from './providers.ts';
 import { callQueue, type CallJob } from './queue.ts';
 import { completeIfDone, lockRun } from './runs.ts';
 import type { Services } from './services.ts';
 import type { ProviderSettings } from './settings/settings.ts';
-import type { Executor } from './settings/store.ts';
 
 type Call = typeof call.$inferSelect;
 

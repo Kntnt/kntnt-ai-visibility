@@ -163,7 +163,9 @@ describe('the analysis', () => {
 			['Sample \n Group'],
 			['Sample Group'],
 			['Sample Group'],
-			['Sample\tGroup']
+			['Sample\tGroup'],
+			// Next line, which Unicode counts as whitespace.
+			['Sample\u0085Group']
 		])('as in %j', (text) => {
 			expect(mentionsIn(text, company('Sample Group'))).toEqual(['Sample Group: Sample Group']);
 		});
@@ -232,6 +234,7 @@ describe('the analysis', () => {
 			['[example.com](https://example.com)'],
 			['[www.example.com](https://www.example.com)'],
 			['**[example.co.uk](https://example.co.uk/)**'],
+			['[![Logo](/img/example.png)](https://sample.test)'],
 			['Läs på example.com/kontakt.'],
 			['Exempel finns på example-appen.se.'],
 			['Gå till example.com.Där finns mer.']
@@ -274,6 +277,7 @@ describe('the analysis', () => {
 				['https://example.com', 'sample.test']
 			],
 			['[Läs mer](<https://example.com/a b> "Om oss")', ['https://example.com/a b']],
+			['[![Logo](/img/logo.png)](https://example.com)', ['/img/logo.png', 'https://example.com']],
 			['Se <https://example.com>.', ['https://example.com']],
 			[
 				'Se https://example.com/om-oss, eller (https://sample.test/a_(b)).',
@@ -287,7 +291,16 @@ describe('the analysis', () => {
 			['Gå till Example.se: där finns mer.', ['Example.se']],
 			['Gå till example.com.Där finns mer.', ['example.com']],
 			['Se exempel.рф och example.com:8080.', ['exempel.рф', 'example.com:8080']],
-			['[1]: https://example.com/källa', ['https://example.com/källa']]
+			['[1]: https://example.com/källa', ['https://example.com/källa']],
+			[
+				'देखें https://example.com। और www.sample.test/पृष्ठ।',
+				['https://example.com', 'www.sample.test/पृष्ठ']
+			],
+			['زر https://example.com، أو example.com/صفحة؟', ['https://example.com', 'example.com/صفحة']],
+			[
+				'見る（https://example.com/a）\nhttps://example.com/b（c）。',
+				['https://example.com/a', 'https://example.com/b（c）']
+			]
 		])('in %j', (text, addresses) => {
 			expect(webAddressesIn(text)).toEqual(addresses);
 		});
@@ -371,6 +384,12 @@ describe('the analysis', () => {
 				'example.com: https://www.example.com/kontakt',
 				'example.com: http://example.com/a',
 				'example.com: https://shop.example.com'
+			]);
+		});
+
+		it('in a web address followed by punctuation of any script, which is not part of it', () => {
+			expect(citationsIn({ text: '詳しくは https://example.com。' }, own('example.com'))).toEqual([
+				'example.com: https://example.com'
 			]);
 		});
 

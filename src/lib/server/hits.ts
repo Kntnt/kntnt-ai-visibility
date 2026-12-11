@@ -1,4 +1,4 @@
-// The hits stored for the answers: how the analysis's findings are written,
+// The hits stored for the answers: how the hits the analysis finds are written,
 // with the settings they are found by, and which answers' hits are current.
 import { asc, countDistinct, eq, inArray, not, sql, type SQL } from 'drizzle-orm';
 import {
@@ -9,6 +9,7 @@ import {
 } from '#lib/analysis/index.ts';
 import type { Executor } from './db/index.ts';
 import {
+	analysisFailure,
 	analysisRecord,
 	answer,
 	call,
@@ -29,6 +30,13 @@ export const analysisBatchSize = 200;
 export interface StoredAnswer extends AnalysedAnswer {
 	id: string;
 }
+
+/** The columns of the table `answer` that make a `StoredAnswer`, to select. */
+export const storedAnswer = {
+	id: answer.id,
+	text: answer.text,
+	sourceReferences: answer.sourceReferences
+};
 
 /**
  * Whether an answer's hits were worked out with the current version of the
@@ -132,8 +140,9 @@ export async function analyseAnswers(
 /**
  * Works out the hits of every answer of the organisation again, by its
  * settings as the database now holds them, a batch at a time, and gives how
- * many answers there are. Call it in a transaction that holds the
- * organisation's lock, as `analyseAnswers` says.
+ * many answers there are. The analysis of its answers then no longer fails,
+ * so the error kept for `status` goes. Call it in a transaction that holds
+ * the organisation's lock, as `analyseAnswers` says.
  */
 export async function recalculateHits(tx: Executor, organisationId: string): Promise<number> {
 	const ids = await tx
@@ -146,12 +155,10 @@ export async function recalculateHits(tx: Executor, organisationId: string): Pro
 	const settings = await readAnalysisSettings(tx, organisationId);
 	for (let i = 0; i < ids.length; i += analysisBatchSize) {
 		const batch = ids.slice(i, i + analysisBatchSize).map((a) => a.id);
-		const answers = await tx
-			.select({ id: answer.id, text: answer.text, sourceReferences: answer.sourceReferences })
-			.from(answer)
-			.where(inArray(answer.id, batch));
+		const answers = await tx.select(storedAnswer).from(answer).where(inArray(answer.id, batch));
 		await analyseAnswers(tx, answers, settings);
 	}
+	await tx.delete(analysisFailure).where(eq(analysisFailure.organisationId, organisationId));
 	return ids.length;
 }
 
