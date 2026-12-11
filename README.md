@@ -4,7 +4,7 @@ A web app that puts the same questions to Claude, Gemini and ChatGPT, week after
 
 ## Status
 
-**Under construction.** The work goes in five stages: collecting answers, measuring them, the interface, export and deliveries, and hardening. The first is built. The tool puts the questions to the providers on a schedule and keeps every answer, but it has no interface yet and works out no metrics. An administrator writes the settings in a file and imports them with a command, as [Usage](#usage) describes. Where this README describes the measurement, the roles, the views, the exports, the deliveries and the report, it describes what is planned. [`CHANGELOG.md`](CHANGELOG.md) says what each release holds.
+**Under construction.** The work goes in five stages: collecting answers, measuring them, the interface, export and deliveries, and hardening. The first two are built. The tool puts the questions to the providers on a schedule, keeps every answer, finds the hits in it, and prints the metrics with a command, but it has no interface yet. An administrator writes the settings in a file and imports them with a command, as [Usage](#usage) describes. Where this README describes the roles, the views, the exports, the deliveries and the report, it describes what is planned. [`CHANGELOG.md`](CHANGELOG.md) says what each release holds.
 
 ## Description
 
@@ -14,11 +14,11 @@ Kntnt AI Visibility asks a fixed set of questions through the providers' APIs on
 
 - **Claude, Gemini and ChatGPT, your own keys.** Each through its API with a key of yours, so that the calls are charged to your own accounts. You choose the model for each, and whether it searches the web, and both are stored with every answer. Other providers can be added.
 - **Asked the same way every time.** Each question is asked word for word, in a new conversation, with the provider's own web search switched on by default and, where the provider allows it, a country set as the location of the search.
-- **Mentions and citations.** A mention is a tracked company named in an answer. A citation is a link or source in an answer that points to your own website. The two are counted apart and never added together.
+- **Mentions and citations.** A mention is a tracked company named in an answer. A citation is a web address or source reference in an answer that points to your own website. The two are counted apart and never added together.
 - **Competitors in the same answers.** Your company and any number of competitors are measured in the same answers, so that their metrics compare directly.
 - **Metrics you can judge.** Every value comes with the number of answers behind it and a 95% confidence interval, so that a change resting on few answers looks as uncertain as it is.
-- **Over time, and against last year.** A value covers 28 days by default, with one value per day, and is compared, in percentage points, with the value for the window that ended 365 days earlier. Every metric can be broken down by provider, by company and by group of questions.
-- **Answers kept as they came.** Answers never change. Hits and metrics are worked out from them, and are worked out again when you add a name variant or change what counts as your website.
+- **Over time, and against last year.** A value covers 28 days by default, with one value per day, and is compared with the value for the window that ended 365 days earlier, the change given in percentage points with a margin of error of its own. Every metric can be broken down by provider, by company and by group of questions.
+- **Answers kept as they came.** Answers never change. Hits and metrics are worked out from them, and are worked out again when you add a name variant or an ending or change what counts as your website.
 - **A customer can watch.** Administrators set everything up. Observers see all results, read the answers, download and print, but change nothing and never see the keys.
 - **Your data, out when you want it.** Raw and processed data download as CSV and JSON, can be delivered automatically to stores of your own, and can be taken out in full.
 - **A report on paper.** The report page prints cleanly from the browser, which can also save it as a PDF.
@@ -30,13 +30,13 @@ When someone asks an AI assistant which supplier to choose, or how to solve a pr
 
 ### How this tool helps
 
-The tool turns the answers into a share that can be followed over time. It asks every question of every provider as many times a week as the schedule says, spread over the days of the week, and counts an answer as a hit for a company if the company is named in it. Over a window of 28 days the share of answers with a hit becomes a metric that moves when the visibility does, not when one answer happens to differ. Because the answers are stored as they came, the metrics can be checked against them, worked out again when the rules for a hit change, and handed over in full to whoever takes over the measurement.
+The tool turns the answers into a share that can be followed over time. It asks every question of every provider as many times a week as the schedule says, spread over the days of the week, and finds a mention of a company in each answer that names it. Over a window of 28 days the share of answers with a hit becomes a metric that moves when the visibility does, not when one answer happens to differ. Because the answers are stored as they came, the metrics can be checked against them, worked out again when the rules for a hit change, and handed over in full to whoever takes over the measurement.
 
 ### Limitations
 
 - **What the APIs answer, not what people see.** The tool asks through the providers' APIs. The ChatGPT, Claude and Gemini apps add instructions, memory and personalisation of their own, so a person in an app may get another answer. The interface and the printed report say so.
-- **Text matching, not understanding.** A mention is a name variant found as a whole word. A name that is also an ordinary word gives false hits, a spelling not on the list is missed, and a mention counts whether the answer praises the company or warns against it. The tone of a mention and its position in the answer are not measured.
-- **A link is not a mention.** A company named only inside a link is not mentioned, and citations are counted for your own website alone, not for your competitors'.
+- **Text matching, not understanding.** A mention is a name variant found as a whole word, on its own or with one of the organisation's endings, such as the genitive s, directly after it. A name that is also an ordinary word gives false hits, and so does a name that lies inside another tracked company's, since both companies are then mentioned. A spelling that is not on the list of name variants is missed, and so is a form that no ending gives, such as an irregular one, unless it goes on the list as a name variant of its own. A mention counts whether the answer praises the company or warns against it. The tone of a mention and its position in the answer are not measured.
+- **A web address is not a mention.** A company named only inside a web address, a link's target or an email address is not mentioned, while the text of a link counts, unless it is itself a web address. A company whose name is a domain name, such as Example.com, is therefore mentioned only where the answer writes its name without the top-level domain. Citations are counted for your own website alone, not for your competitors'.
 - **The past cannot be collected.** An answer not asked for today cannot be had later, and a reworded question is a new question, with no history.
 - **The cost is yours.** Every call to a provider is paid for, and the questions, the providers and the schedule decide how many calls there are. The import shows how many calls a month the settings give.
 - **Not a search-engine tracker.** The tool measures neither positions in search engines nor traffic from AI assistants, and it is not a full AI analytics tool.
@@ -171,7 +171,7 @@ git checkout v<version>             # the files of the new release
 docker compose up -d
 ```
 
-Compose fetches the new image and starts the tool from it, and `migrate` brings the database up to date before `app` and `worker` start. Compare `.env` with the new `.env.example`, in case the release reads a variable that is new. Git ignores `.env`, the `settings/` folder and `compose.override.yaml`, so the checkout leaves them as they are.
+Compose fetches the new image and starts the tool from it, and `migrate` brings the database up to date before `app` and `worker` start. A release that changes the rules for a hit needs no step of its own either: the worker analyses the stored answers again by itself, as [Keeping the metrics comparable](#keeping-the-metrics-comparable) says. Compare `.env` with the new `.env.example`, in case the release reads a variable that is new. Git ignores `.env`, the `settings/` folder and `compose.override.yaml`, so the checkout leaves them as they are.
 
 To go back, check out the old release's files, set its version in `.env` again, and restore the backup made before the upgrade, since the migrations may have changed the database.
 
@@ -181,7 +181,7 @@ To go back, check out the old release's files, set its version in `.env` again, 
 
 At each run the tool puts questions to the providers and stores every answer: its text, its source references, the model and the settings it was asked with, and the provider's raw response. In each answer the tool looks for two kinds of hit:
 
-- **Mention:** a tracked company appears in the text of the answer, in one of its name variants, with or without one of the organisation's endings. The match is on whole words, ignores upper and lower case, and treats letters such as å, ä and ö as letters. An ending, such as the genitive s in "Examples tjänster", counts only directly after the name variant and together with it as a whole word, so "Examplesjour" does not count. In a name variant of several words the ending follows the last word, as in "Sample Groups". A name inside a web address, a link's target or an email address does not count, but a link's text does, unless it is itself a web address: `[Example](https://example.com)` mentions Example, while `example.com`, `info@example.com` and `([example.com](https://example.com/page))` do not. The titles of source references are not searched.
+- **Mention:** a tracked company appears in the text of the answer, in one of its name variants, with or without one of the organisation's endings. The match is on whole words and ignores upper and lower case. Letters, combining marks and digits of any alphabet, å, ä and ö among them, make up words, and everything else separates them, so "Example-appen", "**Example**", "Example:s" and a name in a table cell count, but "Exampleappen" does not. A space in a name variant matches any run of whitespace, such as a line break or a no-break space; invisible characters inside a name, such as a soft hyphen, are ignored; and the text and the name variants are compared in the same Unicode form. An ending, such as the genitive s in "Examples tjänster", counts only directly after the name variant and together with it as a whole word, so "Examplesjour" does not count. In a name variant of several words the ending follows the last word, as in "Sample Groups". A name inside a web address, a link's target or an email address does not count, but a link's text does, unless it is itself a web address: `[Example](https://example.com)` mentions Example, while `example.com`, `info@example.com` and `([example.com](https://example.com/page))` do not. The titles of source references are not searched. An answer gives one mention per tracked company and name variant, however often it occurs.
 - **Citation:** an address in the answer points to one of your own domains, by matching the domain's pattern, ignoring upper and lower case. The addresses tested are each source reference, by the address it led to if it was a provider's redirect; each link's target; and each other web address in the text, a bare domain or a `www.` address as if `https://` came before it. An email address is not a citation. An answer gives one citation per domain and address, however often the address occurs.
 
 A web address is the target of a link, an address that begins with `http://`, `https://` or `www.`, or a domain name whose last part is a top-level domain in the [Public Suffix List](https://publicsuffix.org), such as `example.com`. An abbreviation such as "t.ex." is therefore not one, and nor is a name followed by a full stop and another word with no space between them, unless that word is a top-level domain.
@@ -196,6 +196,7 @@ From the hits it works out two metrics, each a share of the answers in a window:
 - **Window:** a value covers the days that end on a given day, 28 by default. That gives one value per day, as a moving average.
 - **Year-on-year change:** a value is compared with the value for the window that ended 365 days earlier, and the difference is given in percentage points. A mention rate that goes from 2% to 4% has risen by 2 percentage points. The change comes with its own 95% confidence interval by Newcombe's hybrid score method, so that a change resting on few answers looks as uncertain as it is. Where either window has no answers, there is no change.
 - **Basis and margin of error:** every value is shown with the number of answers it rests on and with a 95% confidence interval by Wilson's method, which holds even for few answers and for shares close to zero. There is no minimum number of answers; the interval shows how far to trust the value.
+- **Measurement start:** the answers from before the organisation's measurement start, if it has one, are kept but count in no metric.
 - **Failed calls:** a call that fails is tried again a few times and then logged. It gives no answer and counts in no metric.
 
 ### Setting it up
@@ -207,6 +208,8 @@ An administrator sets up the following. Until the interface comes, it is written
 - **Groupings and groups:** groupings of your own, such as area and place, each with its groups, such as the places. A question belongs to at most one group in each grouping, and every metric can be broken down by group.
 - **Tracked companies:** your own company and its competitors, each with the name variants that count, such as other spellings or the name written as two words.
 - **Your website:** one or more domains, each with a regular expression that decides which links count as citations. The tool proposes one that covers the domain and all its subdomains.
+- **Endings:** the letters that a name variant also counts with directly after it, such as the genitive s, for every tracked company alike.
+- **Measurement start:** the first day whose answers count in the metrics, if the answers from before it are not to count.
 - **Schedule:** how many times a week each question is asked of each provider. The calls are spread evenly over the week, and a run can also be started by hand. The import shows how many calls the settings give per month, which is what drives the cost.
 
 > [!WARNING]
@@ -293,7 +296,7 @@ It prints:
 - how many answers in the window await analysis, if any do;
 - that the window begins before the measurement start, if it does.
 
-A rate is a percentage with one decimal, followed by its margin of error as a range and by its basis; then by the rate a year earlier with its basis; and last by the year-on-year change in signed percentage points with its margin of error, such as `12.3% (10.6–14.3%) of 1,234 answers; a year earlier 10.1% of 1,180 answers; change +2.2 points (-0.3 to +4.8)`. A dash stands where there is no value. An unknown provider, a day that is no date and a window that is not a whole number of days are refused with an error that says so, and an unknown group with an error that lists the organisation's groups.
+A rate is a percentage with one decimal, followed by its margin of error as a range and by its basis; then by the rate a year earlier with its basis; and last by the year-on-year change in signed percentage points with its margin of error, such as `12.3% (10.6–14.3%) of 1,234 answers; a year earlier 10.1% of 1,180 answers; change +2.2 points (-0.3 to +4.8)`. A dash stands where there is no value. An unknown organisation, a day that is no date and a window that is not a whole number of days are refused with an error that says so, an unknown provider with one that lists the providers the tool can ask, and an unknown group with one that lists the organisation's groups.
 
 ### How the providers are asked
 
@@ -324,9 +327,13 @@ Otherwise it answers 503, with a line for each reason, such as `The day’s sche
 
 ### Keeping the metrics comparable
 
-Keep the model and the settings fixed for as long as you want to compare the metrics, since a new model answers differently. Every change to the settings that can affect the metrics, such as the questions, the name variants, the schedule, a model or its web search, is saved with its date in a change history, so that a report can state it. A provider that replaces its model without saying so is noticed too, since every answer stores the model that gave it.
+Keep the model and the settings fixed for as long as you want to compare the metrics, since a new model answers differently. Every change to the settings that can affect the metrics, such as the questions, the name variants, the schedule, a model or its web search, is saved with its date as a change record, so that a report can state it. A provider that replaces its model without saying so is noticed too, since every answer stores the model that gave it.
 
 When the tracked companies, their name variants, the endings, or your website's domains or their patterns change, `import` works out the hits of every stored answer again, back to the first. It does so in the same transaction as it writes the settings, so the settings and the hits never disagree, and a failure leaves both as they were. It then prints, for each tracked company, how many answers mentioned it before and after, and for your own company how many cited your website, so that you see at once what a new name variant or pattern does; a company new in the file has no number before. A change to the questions, the groupings, the schedule or the providers alone works nothing out again. A reworded question cannot be worked out again: its old answers were given to other words.
+
+A release that changes the rules for a hit has the worker work out the hits of every answer again by itself, as it starts after the upgrade, a few hundred answers at a time. Until it is done, `status` shows how many answers await analysis, and `metrics` says how many in the window do, since those count in no value.
+
+The answers collected while the settings were still being tried out can be kept out of every metric with a measurement start, as [The settings file](#the-settings-file) describes. Setting, moving or removing it is saved as a change record too.
 
 ### Roles
 
@@ -370,11 +377,11 @@ Few answers lie behind the value. A mention rate of 25% from 20 answers could as
 
 #### Does a link to my website count as a mention?
 
-No. A link to your website is a citation and is counted as such, in the citation rate. A mention is your company's name in the text of the answer, and a name that appears only inside a link does not count.
+Not the link itself, but its text can. A link to your website is a citation, and is counted in the citation rate. A mention is your company's name in the text of the answer, with or without one of the endings: a name inside a web address, a link's target or an email address does not count, but the text of a link does, unless it is itself a web address. So `[Examples tjänster](https://example.com)` is a mention of Example, and a citation if example.com is your domain, while `([example.com](https://example.com/page))` is a citation alone.
 
 #### What happens to old metrics when I add a name variant?
 
-They change. Hits are worked out from the stored answers, so a new name variant is looked for in every answer the tool has gathered, back to the first, and the change is saved in the change history.
+They change. Hits are worked out from the stored answers, so `import` looks for a new name variant in every answer the tool has gathered, back to the first, and so it does for a new ending, a new tracked company or a new domain or pattern. It prints how many answers mentioned each tracked company before and after, and saves the change as a change record, so that a report can state it.
 
 #### Why not let a language model find the mentions?
 
@@ -436,7 +443,7 @@ The tests of an adapter play back HTTP responses recorded from the provider, and
 
 `pnpm lint`, `pnpm check` and `pnpm test` lint, type-check and test the code, and GitHub Actions runs them for every pull request. The tests start a PostgreSQL of their own in Docker, and each test gets a fresh, migrated database. `pnpm test:e2e` runs the end-to-end tests in a browser. The analysis and the metrics are covered by automated tests, since they are the core of the tool.
 
-`test/smoke-test.sh` tests the Compose stack as a whole, and GitHub Actions runs it for every pull request too. It builds the image under the name that `compose.yaml` runs, with a version of its own, and starts the stack from it in a Compose project of its own, as an installation runs a release. It waits for the migrations and for `/health` through Caddy, and imports the example settings file in the worker's container. Then it backs the database up with `bin/backup`, restores the dump with `bin/restore` into a fresh database, and checks that it holds the same data. It sets no API key, so no provider is asked, and it removes the stack, its volumes and its image when it is done. Locally, Caddy takes the ports 18080 and 18443 on 127.0.0.1, or those in `SMOKE_TEST_HTTP_PORT` and `SMOKE_TEST_HTTPS_PORT`.
+`test/smoke-test.sh` tests the Compose stack as a whole, and GitHub Actions runs it for every pull request too. It builds the image under the name that `compose.yaml` runs, with a version of its own, and starts the stack from it in a Compose project of its own, as an installation runs a release. It waits for the migrations and for `/health` through Caddy, imports the example settings file in the worker's container, and prints the example organisation's metrics there with `metrics`. Then it backs the database up with `bin/backup`, restores the dump with `bin/restore` into a fresh database, and checks that it holds the same data. It sets no API key, so no provider is asked, and it removes the stack, its volumes and its image when it is done. Locally, Caddy takes the ports 18080 and 18443 on 127.0.0.1, or those in `SMOKE_TEST_HTTP_PORT` and `SMOKE_TEST_HTTPS_PORT`.
 
 To run the code you have checked out with Compose, build the image under a version of your own, such as `docker build --tag ghcr.io/kntnt/kntnt-ai-visibility:dev .`, and set `AI_VISIBILITY_VERSION="dev"` in `.env`. Compose uses an image it already has rather than fetch one.
 
@@ -457,7 +464,7 @@ Each release gets a tag, `vX.Y.Z`, once `package.json` holds its version and `CH
 - `Dockerfile` builds the one image that `migrate`, `app` and `worker` run, and `compose.yaml` runs them with PostgreSQL and Caddy, which `Caddyfile` sets up.
 - `bin/` holds `backup` and `restore`, which back up and restore the database from the host.
 - `.github/workflows/` holds what GitHub Actions runs: `ci.yml` checks every pull request and every push to `main`, and `release.yml` publishes the image of each release.
-- `test/` holds what the tests share, such as the throwaway database, and the smoke test of the Compose stack. The tests themselves sit beside the code, as `*.test.ts`. Tests of the collection as a whole start it with `test/collection.ts`, with a clock they set and fake providers from `test/fake-provider.ts` that give the answers and failures the test scripts. Tests of an adapter give it a fetch from `test/playback.ts`, which plays back a recording from `test/recordings/`.
+- `test/` holds what the tests share, such as the throwaway database, and the smoke test of the Compose stack. The tests themselves sit beside the code, as `*.test.ts`. Tests of the collection as a whole start it with `test/collection.ts`, with a clock they set and fake providers from `test/fake-provider.ts` that give the answers and failures the test scripts. Tests of an adapter give it a fetch from `test/playback.ts`, which plays back a recording from `test/recordings/`. Tests of the metrics store answers on the days, from the providers and to the questions they choose with `test/metrics.ts`, and analyse them with the real analysis. The tests of the analysis need no database: they give it answers made up in the forms the providers write.
 
 The worker and the commands run with Node straight from the TypeScript sources, with no build step of their own.
 
