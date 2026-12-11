@@ -7,7 +7,8 @@ import {
 	analyseAnswers,
 	analysisBatchSize,
 	awaitingAnalysis,
-	readAnalysisSettings
+	readAnalysisSettings,
+	storedAnswer
 } from '#lib/server/hits.ts';
 import { analysisQueue } from './queue.ts';
 import type { Services } from './services.ts';
@@ -78,7 +79,7 @@ async function analyseBatch({ db }: Services, organisationId: string): Promise<n
 			.where(eq(organisation.id, organisationId))
 			.for('no key update');
 		const answers = await tx
-			.select({ id: answer.id, text: answer.text, sourceReferences: answer.sourceReferences })
+			.select(storedAnswer)
 			.from(answer)
 			.innerJoin(call, eq(call.id, answer.callId))
 			.innerJoin(run, eq(run.id, call.runId))

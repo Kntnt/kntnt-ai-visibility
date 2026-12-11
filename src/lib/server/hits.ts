@@ -31,6 +31,13 @@ export interface StoredAnswer extends AnalysedAnswer {
 	id: string;
 }
 
+/** The columns of the table `answer` that make a `StoredAnswer`, to select. */
+export const storedAnswer = {
+	id: answer.id,
+	text: answer.text,
+	sourceReferences: answer.sourceReferences
+};
+
 /**
  * Whether an answer's hits were worked out with the current version of the
  * rules: a condition on the table `answer` in a query.
@@ -148,10 +155,7 @@ export async function recalculateHits(tx: Executor, organisationId: string): Pro
 	const settings = await readAnalysisSettings(tx, organisationId);
 	for (let i = 0; i < ids.length; i += analysisBatchSize) {
 		const batch = ids.slice(i, i + analysisBatchSize).map((a) => a.id);
-		const answers = await tx
-			.select({ id: answer.id, text: answer.text, sourceReferences: answer.sourceReferences })
-			.from(answer)
-			.where(inArray(answer.id, batch));
+		const answers = await tx.select(storedAnswer).from(answer).where(inArray(answer.id, batch));
 		await analyseAnswers(tx, answers, settings);
 	}
 	await tx.delete(analysisFailure).where(eq(analysisFailure.organisationId, organisationId));
