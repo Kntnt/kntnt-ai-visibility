@@ -107,6 +107,7 @@ The other commands run the same way, and [Usage](#usage) describes each:
 ```bash
 docker compose exec worker node src/worker/cli.ts run <slug>      # start a run by hand
 docker compose exec worker node src/worker/cli.ts status <slug>   # show the latest runs, the failed calls and the month's use
+docker compose exec worker node src/worker/cli.ts metrics <slug>  # print the metrics for the 28 days up to yesterday
 docker compose exec worker node src/worker/cli.ts check <slug>    # make one short call to each provider switched on
 ```
 
@@ -261,6 +262,29 @@ The worker starts each organisation's scheduled run once a day, when the time of
 - how many of the organisation's answers await analysis, and while the analysis keeps failing, its latest error and when it came;
 - the month's use per provider, the month being the organisation's: the calls of the month's runs, and the input tokens, output tokens and searches they used in all their attempts, also those that failed, as the providers charge for them.
 
+### Printing the metrics
+
+`metrics <slug>` prints the organisation's metrics for a window, worked out from the hits when it is asked, and stores nothing. Options choose the window and narrow the answers:
+
+```bash
+docker compose exec worker node src/worker/cli.ts metrics acme --day 2027-03-31 --window 28 --provider claude --provider gemini
+```
+
+- **The day:** the window ends with the day that `--day` gives, as `YYYY-MM-DD`; by default yesterday in the organisation's time zone, so that a run still going never counts.
+- **The window:** it holds the number of days that `--window` gives, 28 by default.
+- **The providers:** `--provider`, given once or more, narrows every value to the answers of those providers.
+- **The answers counted:** an answer belongs to the day of its run, in the organisation's time zone, even when it came after midnight. Every answer counts, however it ended, cut off and refusals included, and so do the answers of runs started by hand, of questions since paused or deleted, and of providers since switched off. A failed call gives no answer, so it counts in no value. An answer that awaits analysis counts in none until it has been analysed.
+- **A value** is the share of all the answers in the window that hold the hit, pooled over the window's days, with its 95% margin of error by Wilson's method. A window with answers on only some of its days gives a value with its basis, and an empty window gives none.
+
+It prints:
+
+- the organisation, the day, the window's first and last days, the basis and the providers asked for;
+- the own company's mention rate, in all and by provider, for each provider with answers in the window;
+- the mention rates of all the tracked companies, from highest to lowest;
+- how many answers in the window await analysis, if any do.
+
+A rate is a percentage with one decimal, followed by its margin of error as a range and by its basis, such as `12.3% (10.5–14.2%) of 1,234 answers`. A dash stands where there is no value. An unknown provider, a day that is no date and a window that is not a whole number of days are refused with an error that says so.
+
 ### How the providers are asked
 
 Each provider is asked through its API, with its own web search, and the settings decide the model, the effort, whether web search is on, the location and the longest answer.
@@ -394,6 +418,7 @@ pnpm worker                  # start the worker, which starts the scheduled runs
 pnpm cli import <file>       # import an organisation's settings file, such as settings.example.toml
 pnpm cli run <slug>          # start a run by hand, whose calls the worker makes
 pnpm cli status <slug>       # show the latest runs, the failed calls and the month's use
+pnpm cli metrics <slug>      # print the metrics for the 28 days up to yesterday
 pnpm cli check <slug>        # make one short call to each provider switched on
 ```
 
@@ -416,6 +441,7 @@ Each release gets a tag, `vX.Y.Z`, once `package.json` holds its version and `CH
 - `src/worker/settings/` reads a settings file, compares it with the settings in the database and writes them there, for `import`.
 - `src/worker/planner.ts` starts the scheduled runs that are due, `src/worker/runs.ts` starts a run with its calls, and `src/worker/calls.ts` makes a call and stores its answer. `src/worker/settings/days.ts` works out the days of the week each question is asked on.
 - `src/lib/analysis/` is the analysis, which finds the hits in an answer by the rules for a hit. It is pure, with no database and no clock, so that the worker and the app can share it, and `rulesVersion` names the version of the rules. `src/lib/server/hits.ts` writes the hits it finds, and `src/worker/analysis.ts` is the worker's job that analyses the answers awaiting analysis.
+- `src/lib/server/metrics.ts` works out the metrics from the hits in the database, for `metrics` now and for the interface, the report and the exports later, with the margins of error from `src/lib/server/intervals.ts`.
 - `src/worker/providers.ts` holds the interface that every provider's adapter implements, and names the providers the tool can ask. The adapters are in `src/worker/providers/`, one file each, such as `claude.ts`, with what they share in `http.ts`: the fetch through which they reach their provider, the saving of exchanges for `check`, the sorting of failures, and the check of the effort.
 - `drizzle/` holds the migrations, which `pnpm db:generate` writes from the schema. A migration of SQL written by hand, such as the triggers that refuse to change or remove answers, is made with `pnpm db:generate --custom --name <name>`.
 - `Dockerfile` builds the one image that `migrate`, `app` and `worker` run, and `compose.yaml` runs them with PostgreSQL and Caddy, which `Caddyfile` sets up.
