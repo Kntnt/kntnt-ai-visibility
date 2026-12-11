@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startMetricsTest, type MetricsTest } from '#test/metrics.ts';
-import { company, provider, question, settingsFile } from '#test/settings-file.ts';
-import type { Values } from './metrics.ts';
+import { company, groupings, provider, question, settingsFile } from '#test/settings-file.ts';
+import { UnknownGroupError, type Metrics, type Values } from './metrics.ts';
 
 const settings = settingsFile(
 	{},
@@ -226,4 +226,144 @@ function mentionsIn(values: Values): Record<string, string> {
 	return Object.fromEntries(
 		values.mentionRates.map((c) => [c.name, `${c.answersWithHit} of ${c.basis}`])
 	);
+}
+
+describe('the metrics by group', () => {
+	const settings = settingsFile(
+		{},
+		provider('claude'),
+		provider('chatgpt'),
+		groupings({ Area: ['Accounting', 'Payroll'], Place: ['Leeds', 'York', 'Hull'] }),
+		question('Who does the books in Leeds?', 'groups = ["Accounting", "Leeds"]'),
+		question('Who runs payroll in York?', 'groups = ["Payroll", "York"]'),
+		question('Who runs payroll?', 'groups = ["Payroll"]'),
+		question('Which firm is best?')
+	);
+
+	let test: MetricsTest;
+
+	beforeEach(async () => (test = await startMetricsTest(settings)));
+	afterEach(() => test.drop());
+
+	it('break the values down by each group of each grouping, with a row for the answers in no group of it, and the rows add up to the total', async () => {
+		await test.store(
+			{ day: '2027-01-10', text: 'Example Ltd.', question: 'Who does the books in Leeds?' },
+			{ day: '2027-01-10', text: 'Nobody.', question: 'Who does the books in Leeds?' },
+			{ day: '2027-01-10', text: 'Example Ltd.', question: 'Who runs payroll in York?' },
+			{ day: '2027-01-10', text: 'Nobody.', question: 'Who runs payroll?' },
+			{ day: '2027-01-10', text: 'Example Ltd.', question: 'Which firm is best?' }
+		);
+
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		expect(byGroup(metrics)).toEqual([
+			[
+				'Area',
+				[
+					['Accounting', '1 of 2'],
+					['Payroll', '1 of 2'],
+					[null, '1 of 1']
+				]
+			],
+			[
+				'Place',
+				[
+					['Hull', '0 of 0'],
+					['Leeds', '1 of 2'],
+					['York', '1 of 1'],
+					[null, '1 of 2']
+				]
+			]
+		]);
+		for (const { groups } of metrics.byGroup) {
+			expect(groups.reduce((sum, g) => sum + g.basis, 0)).toBe(metrics.total.basis);
+		}
+	});
+
+	it('count a question’s answers in its current groups, so that a question moved to another group takes its old answers with it', async () => {
+		await test.store(
+			{ day: '2027-01-10', text: 'Example Ltd.', question: 'Who runs payroll?' },
+			{ day: '2027-01-11', text: 'Nobody.', question: 'Who runs payroll?' }
+		);
+		await test.importSettings(
+			settings.replace(
+				`text = "Who runs payroll?"\ngroups = ["Payroll"]`,
+				`text = "Who runs payroll?"\ngroups = ["Accounting", "Hull"]`
+			),
+			'2027-01-20T09:30:00Z'
+		);
+
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		expect(byGroup(metrics)).toEqual([
+			[
+				'Area',
+				[
+					['Accounting', '1 of 2'],
+					['Payroll', '0 of 0'],
+					[null, '0 of 0']
+				]
+			],
+			[
+				'Place',
+				[
+					['Hull', '1 of 2'],
+					['Leeds', '0 of 0'],
+					['York', '0 of 0'],
+					[null, '0 of 0']
+				]
+			]
+		]);
+	});
+
+	it('narrow every value to the answers in any of the groups asked for of one grouping, and in all those of different groupings', async () => {
+		await test.store(
+			{ day: '2027-01-10', text: 'Example Ltd.', question: 'Who does the books in Leeds?' },
+			{ day: '2027-01-10', text: 'Example Ltd.', question: 'Who runs payroll in York?' },
+			{ day: '2027-01-10', text: 'Nobody.', question: 'Who runs payroll in York?' },
+			{ day: '2027-01-10', text: 'Nobody.', question: 'Who runs payroll?' },
+			{ day: '2027-01-10', text: 'Example Ltd.', question: 'Which firm is best?' },
+			{ day: '2027-01-10', question: 'Who runs payroll?', analysis: 'none' },
+			{ day: '2027-01-10', question: 'Who runs payroll in York?', analysis: 'none' }
+		);
+
+		const either = await test.metrics({ day: '2027-01-31', groups: ['Accounting', 'Payroll'] });
+		const both = await test.metrics({ day: '2027-01-31', groups: ['Payroll', 'York'] });
+		const eitherAndBoth = await test.metrics({
+			day: '2027-01-31',
+			groups: ['Accounting', 'Payroll', 'Leeds']
+		});
+
+		expect(mentionsIn(either.total)['Example Ltd']).toBe('2 of 4');
+		expect(either.awaitingAnalysis).toBe(2);
+		expect(mentionsIn(both.total)['Example Ltd']).toBe('1 of 2');
+		expect(both.byProvider.map((p) => [p.provider, p.basis])).toEqual([['claude', 2]]);
+		expect(both.awaitingAnalysis).toBe(1);
+		expect(mentionsIn(eitherAndBoth.total)['Example Ltd']).toBe('1 of 1');
+		expect(byGroup(eitherAndBoth)[1]).toEqual([
+			'Place',
+			[
+				['Hull', '0 of 0'],
+				['Leeds', '1 of 1'],
+				['York', '0 of 0'],
+				[null, '0 of 0']
+			]
+		]);
+	});
+
+	it('refuse a group the organisation does not have, listing those it has', async () => {
+		await expect(test.metrics({ day: '2027-01-31', groups: ['Leeds', 'Hul'] })).rejects.toThrow(
+			new UnknownGroupError(
+				'There is no group "Hul". The groups are: Accounting, Hull, Leeds, Payroll, York.'
+			)
+		);
+	});
+});
+
+/** How many of the answers in each group mention the own company, grouping by grouping, in their order, with null for no group. */
+function byGroup(metrics: Metrics) {
+	return metrics.byGroup.map(({ grouping, groups }) => [
+		grouping,
+		groups.map((g) => [g.group, mentionsIn(g)['Example Ltd']])
+	]);
 }

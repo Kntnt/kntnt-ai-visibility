@@ -268,19 +268,21 @@ The worker starts each organisation's scheduled run once a day, when the time of
 `metrics <slug>` prints the organisation's metrics for a window, worked out from the hits when it is asked, and stores nothing. Options choose the window and narrow the answers:
 
 ```bash
-docker compose exec worker node src/worker/cli.ts metrics acme --day 2027-03-31 --window 28 --provider claude --provider gemini
+docker compose exec worker node src/worker/cli.ts metrics acme --day 2027-03-31 --window 28 --provider claude --provider gemini --group Leeds
 ```
 
 - **The day:** the window ends with the day that `--day` gives, as `YYYY-MM-DD`; by default yesterday in the organisation's time zone, so that a run still going never counts.
 - **The window:** it holds the number of days that `--window` gives, 28 by default.
 - **The providers:** `--provider`, given once or more, narrows every value to the answers of those providers.
-- **The answers counted:** an answer belongs to the day of its run, in the organisation's time zone, even when it came after midnight. Every answer counts, however it ended, cut off and refusals included, and so do the answers of runs started by hand, of questions since paused or deleted, and of providers since switched off. A failed call gives no answer, so it counts in no value. An answer that awaits analysis counts in none until it has been analysed.
+- **The groups:** `--group`, given once or more, narrows every value to the answers to the questions in those groups, named by their names. Groups of the same grouping are taken together, so `--group Accounting --group Payroll` gives the answers in either; groups of different groupings narrow each other, so `--group Payroll --group Leeds` gives the answers in both.
+- **The answers counted:** an answer belongs to the day of its run, in the organisation's time zone, even when it came after midnight, and to its question's groups as they are now, so a question moved to another group takes its old answers with it. Every answer counts, however it ended, cut off and refusals included, and so do the answers of runs started by hand, of questions since paused or deleted, and of providers since switched off. A failed call gives no answer, so it counts in no value. An answer that awaits analysis counts in none until it has been analysed.
 - **A value** is the share of all the answers in the window that hold the hit, pooled over the window's days, with its 95% margin of error by Wilson's method. A window with answers on only some of its days gives a value with its basis, and an empty window gives none.
 
 It prints:
 
-- the organisation, the day, the window's first and last days, the basis and the providers asked for;
+- the organisation, the day, the window's first and last days, the basis, and the providers and groups asked for;
 - the own company's mention rate, in all and by provider, for each provider with answers in the window;
+- the own company's mention rate by group, a section for each grouping with a row for each of its groups and one for the answers to questions in no group of it, so that the rows add up to the basis;
 - the mention rates of all the tracked companies, from highest to lowest;
 - how many answers in the window await analysis, if any do.
 
