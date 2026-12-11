@@ -7,7 +7,7 @@ import {
 	type Value,
 	type Values
 } from '#lib/server/metrics.ts';
-import { count, list, percent, percentRange } from '#lib/server/words.ts';
+import { count, list, percent, percentRange, signed } from '#lib/server/words.ts';
 import { CommandError, findOrganisation, type Command } from '../command.ts';
 
 const usage =
@@ -20,9 +20,11 @@ const usage =
  * by default 28, narrowed to the providers and the groups given, if any. It
  * prints the window and its basis; the own company's mention rate and
  * citation rate, in all, by provider and by the groups of each grouping; the
- * mention rates of all the tracked companies, from highest to lowest; how
- * many answers in the window await analysis, if any do; and whether the
- * window begins before the measurement start.
+ * mention rates of all the tracked companies, from highest to lowest, each
+ * value with the value a year earlier and the year-on-year change; the change
+ * records of the window and of the window a year earlier; how many answers in
+ * the window await analysis, if any do; and whether the window begins before
+ * the measurement start.
  */
 export const metrics: Command = async ({ db, clock, providers, print }, args) => {
 	const options = parseOptions(args);
@@ -87,6 +89,13 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 		print(`  ${c.name}: ${describe(c)}`);
 	}
 
+	const { window, windowAYearEarlier, changeRecords } = worked;
+	const records =
+		`Change records from ${windowAYearEarlier.first} to ${windowAYearEarlier.last} ` +
+		`and from ${window.first} to ${window.last}`;
+	print(changeRecords.length === 0 ? `${records}: none` : `${records}:`);
+	for (const r of changeRecords) print(`  ${r.day} ${r.kind}: ${r.description}`);
+
 	const awaiting = worked.awaitingAnalysis;
 	if (awaiting > 0) {
 		print(
@@ -146,9 +155,23 @@ function mentionRateIn(values: Values, trackedCompanyId: string): Value {
 	return values.mentionRates.find((c) => c.trackedCompanyId === trackedCompanyId)!;
 }
 
-/** A value as the command prints it, such as `12.3% (10.5–14.2%) of 1,234 answers`. */
+/**
+ * A value as the command prints it, with the value a year earlier and the
+ * year-on-year change, such as `12.3% (10.6–14.3%) of 1,234 answers; a year
+ * earlier 10.1% of 1,180 answers; change +2.2 points (-0.3 to +4.8)`.
+ */
 function describe(value: Value): string {
-	return `${percent(value.rate)} (${percentRange(value.marginOfError)}) of ${count(value.basis, 'answer')}`;
+	const { yearEarlier, yearOnYearChange: change } = value;
+	return (
+		`${percent(value.rate)} (${percentRange(value.marginOfError)}) of ${count(value.basis, 'answer')}; ` +
+		`a year earlier ${percent(yearEarlier.rate)} of ${count(yearEarlier.basis, 'answer')}; ` +
+		`change ${
+			change === null
+				? '–'
+				: `${signed(change.points)} points ` +
+					`(${signed(change.marginOfError.low)} to ${signed(change.marginOfError.high)})`
+		}`
+	);
 }
 
 /** Orders the tracked companies from the highest rate to the lowest, and those with none last, each by name. */

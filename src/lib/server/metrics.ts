@@ -2,11 +2,12 @@
 // in the database from the hits, calls and runs whenever they are asked for.
 // The `metrics` command, and later the interface, the report and the exports,
 // all take them from here, so that they never disagree.
-import { and, asc, between, count, eq, gte, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, between, count, eq, gte, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { Database, Executor } from './db/index.ts';
 import {
 	answer,
 	call,
+	changeRecord,
 	group,
 	grouping,
 	hit,
@@ -14,10 +15,11 @@ import {
 	organisation,
 	questionGroup,
 	run,
-	trackedCompany
+	trackedCompany,
+	type ChangeKind
 } from './db/schema.ts';
 import { analysisIsCurrent, awaitingAnalysis } from './hits.ts';
-import { wilson, type Interval } from './intervals.ts';
+import { newcombe, wilson, type Interval } from './intervals.ts';
 
 /** How many days a window holds unless another length is asked for. */
 export const defaultWindowLength = 28;
@@ -43,9 +45,13 @@ export interface MetricsRequest {
 export interface Metrics {
 	/** The window's first and last days, as `YYYY-MM-DD`. */
 	window: { first: string; last: string };
+	/** The first and last days of the window of the same length that ended 365 days before the window. */
+	windowAYearEarlier: { first: string; last: string };
+	/** The change records whose day lies in the window or in the window a year earlier, oldest first. */
+	changeRecords: ChangeRecord[];
 	/** The values of all the answers counted in the window. */
 	total: Values;
-	/** The values of each provider's answers, for each provider with answers counted in the window, in the order of their names. */
+	/** The values of each provider's answers, for each provider with answers counted in the window or in the window a year earlier, in the order of their names. */
 	byProvider: ProviderValues[];
 	/** The values of each group's answers, grouping by grouping, in the order of their names. */
 	byGroup: GroupingValues[];
@@ -55,6 +61,14 @@ export interface Metrics {
 	measurementStart: string | null;
 	/** Whether the window begins before the measurement start, so that its first days count in no value. */
 	beginsBeforeMeasurementStart: boolean;
+}
+
+/** A change record, on its day in the organisation's time zone. */
+export interface ChangeRecord {
+	/** As `YYYY-MM-DD`. */
+	day: string;
+	kind: ChangeKind;
+	description: string;
 }
 
 /** The values of some answers: all those counted in the window, or one row of a breakdown of them. */
@@ -98,8 +112,28 @@ export interface CompanyValue extends Value {
 	own: boolean;
 }
 
-/** A metric value: the share of some answers that hold a hit. */
-export interface Value {
+/**
+ * A metric value: the share of some answers in the window that hold a hit,
+ * with the value for the same answers in the window a year earlier, and the
+ * year-on-year change between them.
+ */
+export interface Value extends Share {
+	/** The value for the answers in the window a year earlier with the same filters. */
+	yearEarlier: Share;
+	/** The year-on-year change; null when either window has no answers. */
+	yearOnYearChange: YearOnYearChange | null;
+}
+
+/** The difference between a value and the value a year earlier. */
+export interface YearOnYearChange {
+	/** The difference in percentage points, such as 2 for a rate that rose from 2% to 4%. */
+	points: number;
+	/** The 95% interval of the difference by Newcombe's hybrid score method, in percentage points. */
+	marginOfError: Interval;
+}
+
+/** The share of some answers that hold a hit. */
+export interface Share {
 	/** The number of the answers that hold the hit. */
 	answersWithHit: number;
 	/** The number of answers it rests on. */
@@ -111,14 +145,16 @@ export interface Value {
 }
 
 /**
- * Works out the organisation's metrics for the window that ends with the day.
- * An answer belongs to the day of its call's run, in the organisation's time
- * zone. The answers counted are those whose day lies in the window, on or
- * after the organisation's measurement start, if it has one, and whose
- * analysis is current.
+ * Works out the organisation's metrics for the window that ends with the day,
+ * each with the value for the window of the same length that ended 365 days
+ * earlier. An answer belongs to the day of its call's run, in the
+ * organisation's time zone. The answers counted are those whose day lies in
+ * the window, or in the window a year earlier, on or after the organisation's
+ * measurement start, if it has one, and whose analysis is current.
  */
 export async function workOutMetrics(db: Database, request: MetricsRequest): Promise<Metrics> {
 	const window = windowEnding(request.day, request.windowLength ?? defaultWindowLength);
+	const windowAYearEarlier = aYearEarlier(window);
 
 	// In one snapshot, so that the values add up even while the analysis writes.
 	return db.transaction(
@@ -134,7 +170,7 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 			const companies = await trackedCompaniesOf(tx, scope.organisationId);
 			const own = companies.find((c) => c.own);
 			const valuesOf = (counts: Counts): Values => ({
-				basis: counts.basis,
+				basis: counts.window.basis,
 				mentionRates: companies.map((company) => ({
 					...company,
 					...valueOf(counts, (c) => c.withHit('mention', company.trackedCompanyId))
@@ -171,6 +207,11 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 				.where(and(inScope(scope), awaitingAnalysis()));
 			return {
 				window,
+				windowAYearEarlier,
+				changeRecords: await changeRecordsIn(tx, scope.organisationId, [
+					window,
+					windowAYearEarlier
+				]),
 				total: valuesOf(total.get('') ?? noCounts),
 				byProvider: [...byProvider]
 					.sort(([a], [b]) => a.localeCompare(b))
@@ -215,11 +256,25 @@ interface Scope {
  * before the year 1, which no day as `YYYY-MM-DD` can name, begins then.
  */
 function windowEnding(day: string, length: number): Scope['window'] {
-	const first = Math.max(
-		Date.parse(`${day}T00:00:00Z`) - (length - 1) * 24 * 60 * 60_000,
+	return { first: daysBefore(day, length - 1), last: day };
+}
+
+/**
+ * The window of the same length that ended 365 days before the window. One
+ * that would reach back before the year 1 begins then, as the window does, and
+ * one that would end before it holds that day alone, from which no answer is.
+ */
+function aYearEarlier(window: Scope['window']): Scope['window'] {
+	return { first: daysBefore(window.first, 365), last: daysBefore(window.last, 365) };
+}
+
+/** The day that many days before the day, both as `YYYY-MM-DD`; at the earliest the first day of the year 1. */
+function daysBefore(day: string, days: number): string {
+	const time = Math.max(
+		Date.parse(`${day}T00:00:00Z`) - days * 24 * 60 * 60_000,
 		Date.parse('0001-01-01T00:00:00Z')
 	);
-	return { first: new Date(first).toISOString().slice(0, 10), last: day };
+	return new Date(time).toISOString().slice(0, 10);
 }
 
 /** The condition on `answer`, `call` and `run` in a query for the answers in the scope. */
@@ -234,6 +289,26 @@ function inScope({ organisationId, window, providers, groups, measurementStart }
 				sql`${call.questionId} in (select ${questionGroup.questionId} from ${questionGroup} where ${inArray(questionGroup.groupId, ids)})`
 		)
 	)!;
+}
+
+/** The organisation's change records whose day, in its time zone, lies in one of the windows, oldest first. */
+function changeRecordsIn(tx: Executor, organisationId: string, windows: Scope['window'][]) {
+	const day = sql`(${changeRecord.recordedAt} at time zone ${organisation.timeZone})::date`;
+	return tx
+		.select({
+			day: sql<string>`to_char(${day}, 'YYYY-MM-DD')`,
+			kind: changeRecord.kind,
+			description: changeRecord.description
+		})
+		.from(changeRecord)
+		.innerJoin(organisation, eq(organisation.id, changeRecord.organisationId))
+		.where(
+			and(
+				eq(changeRecord.organisationId, organisationId),
+				or(...windows.map((w) => between(day, w.first, w.last)))
+			)
+		)
+		.orderBy(asc(changeRecord.recordedAt), asc(changeRecord.kind), asc(changeRecord.description));
 }
 
 /** The organisation's measurement start, or null if it has none. */
@@ -313,8 +388,14 @@ function groupsAskedFor(groupings: Grouping[], names: string[]): string[][] {
 		.filter((ids) => ids.length > 0);
 }
 
-/** What is counted of some answers. */
+/** What is counted of some answers in the window, and of the same answers in the window a year earlier. */
 interface Counts {
+	window: WindowCounts;
+	yearEarlier: WindowCounts;
+}
+
+/** What is counted of some answers in one window. */
+interface WindowCounts {
 	/** The number of answers. */
 	basis: number;
 	/** The number of the answers that hold a hit of the kind for the tracked company. */
@@ -323,16 +404,39 @@ interface Counts {
 
 type HitKind = (typeof hitKind.enumValues)[number];
 
-const noCounts: Counts = { basis: 0, withHit: () => 0 };
+const noAnswers: WindowCounts = { basis: 0, withHit: () => 0 };
+const noCounts: Counts = { window: noAnswers, yearEarlier: noAnswers };
 
 /**
- * Counts the answers in the scope whose analysis is current, broken down into
- * rows. The breakdown is a query over `counted`, the answers counted, with the
- * columns `answer_id`, `provider` and `question_id`, that gives the key of the
- * row, or rows, that each answer is in, as `answer_id` and `key`. A row that
- * holds no answer is left out.
+ * Counts the answers in the scope whose analysis is current, in the window and
+ * in the window a year earlier, broken down into rows. The breakdown is a
+ * query over `counted`, the answers counted, with the columns `answer_id`,
+ * `provider` and `question_id`, that gives the key of the row, or rows, that
+ * each answer is in, as `answer_id` and `key`. A row that holds no answer in
+ * either window is left out.
  */
 async function countBy(tx: Executor, scope: Scope, breakdown: SQL): Promise<Map<string, Counts>> {
+	const inWindow = await countIn(tx, scope, breakdown);
+	const yearEarlier = await countIn(
+		tx,
+		{ ...scope, window: aYearEarlier(scope.window) },
+		breakdown
+	);
+	const keys = new Set([...inWindow.keys(), ...yearEarlier.keys()]);
+	return new Map(
+		[...keys].map((key) => [
+			key,
+			{ window: inWindow.get(key) ?? noAnswers, yearEarlier: yearEarlier.get(key) ?? noAnswers }
+		])
+	);
+}
+
+/** Counts the answers in the scope's window, broken down as `countBy` does. */
+async function countIn(
+	tx: Executor,
+	scope: Scope,
+	breakdown: SQL
+): Promise<Map<string, WindowCounts>> {
 	const rows = await tx.execute<{
 		key: string;
 		kind: HitKind | null;
@@ -357,7 +461,7 @@ async function countBy(tx: Executor, scope: Scope, breakdown: SQL): Promise<Map<
 		group by keyed.key, ${hit.kind}, ${hit.trackedCompanyId}
 	`);
 
-	const counts = new Map<string, Counts>();
+	const counts = new Map<string, WindowCounts>();
 	for (const row of rows.filter((r) => r.kind === null)) {
 		const withHit = new Map(
 			rows
@@ -372,8 +476,18 @@ async function countBy(tx: Executor, scope: Scope, breakdown: SQL): Promise<Map<
 	return counts;
 }
 
-/** The value of the counts for the answers that `withHit` picks out of them. */
-function valueOf(counts: Counts, withHit: (counts: Counts) => number): Value {
+/**
+ * The value of the counts for the answers that `withHit` picks out of them,
+ * in the window and a year earlier.
+ */
+function valueOf(counts: Counts, withHit: (counts: WindowCounts) => number): Value {
+	const value = shareOf(counts.window, withHit);
+	const yearEarlier = shareOf(counts.yearEarlier, withHit);
+	return { ...value, yearEarlier, yearOnYearChange: changeBetween(yearEarlier, value) };
+}
+
+/** The share of the counted answers that `withHit` picks out of them. */
+function shareOf(counts: WindowCounts, withHit: (counts: WindowCounts) => number): Share {
 	const answersWithHit = withHit(counts);
 	const { basis } = counts;
 	return basis === 0
@@ -384,4 +498,19 @@ function valueOf(counts: Counts, withHit: (counts: Counts) => number): Value {
 				rate: answersWithHit / basis,
 				marginOfError: wilson(answersWithHit, basis)
 			};
+}
+
+/** The year-on-year change from the value a year earlier to the value; none when either rests on no answers. */
+function changeBetween(yearEarlier: Share, value: Share): YearOnYearChange | null {
+	if (value.rate === null || yearEarlier.rate === null) return null;
+	const { low, high } = newcombe(
+		value.answersWithHit,
+		value.basis,
+		yearEarlier.answersWithHit,
+		yearEarlier.basis
+	);
+	return {
+		points: 100 * (value.rate - yearEarlier.rate),
+		marginOfError: { low: 100 * low, high: 100 * high }
+	};
 }

@@ -194,7 +194,7 @@ From the hits it works out two metrics, each a share of the answers in a window:
 | Citation rate | cite your own website at least once |
 
 - **Window:** a value covers the days that end on a given day, 28 by default. That gives one value per day, as a moving average.
-- **Year-on-year change:** a value is compared with the value for the window that ended 365 days earlier, and the difference is given in percentage points. A mention rate that goes from 2% to 4% has risen by 2 percentage points.
+- **Year-on-year change:** a value is compared with the value for the window that ended 365 days earlier, and the difference is given in percentage points. A mention rate that goes from 2% to 4% has risen by 2 percentage points. The change comes with its own 95% confidence interval by Newcombe's hybrid score method, so that a change resting on few answers looks as uncertain as it is. Where either window has no answers, there is no change.
 - **Basis and margin of error:** every value is shown with the number of answers it rests on and with a 95% confidence interval by Wilson's method, which holds even for few answers and for shares close to zero. There is no minimum number of answers; the interval shows how far to trust the value.
 - **Failed calls:** a call that fails is tried again a few times and then logged. It gives no answer and counts in no metric.
 
@@ -280,17 +280,19 @@ docker compose exec worker node src/worker/cli.ts metrics acme --day 2027-03-31 
 - **The groups:** `--group`, given once or more, narrows every value to the answers to the questions in those groups, named by their names. Groups of the same grouping are taken together, so `--group Accounting --group Payroll` gives the answers in either; groups of different groupings narrow each other, so `--group Payroll --group Leeds` gives the answers in both.
 - **The answers counted:** an answer belongs to the day of its run, in the organisation's time zone, even when it came after midnight, and to its question's groups as they are now, so a question moved to another group takes its old answers with it. Every answer counts, however it ended, cut off and refusals included, and so do the answers of runs started by hand, of questions since paused or deleted, and of providers since switched off. A failed call gives no answer, so it counts in no value. An answer that awaits analysis counts in none until it has been analysed, and an answer from before the organisation's measurement start counts in none at all.
 - **A value** is the share of all the answers in the window that hold the hit, pooled over the window's days, with its 95% margin of error by Wilson's method. A window with answers on only some of its days gives a value with its basis, and an empty window gives none.
+- **A year earlier:** every value is compared with the value for the window of the same length, with the same providers and groups, that ended 365 days earlier. The difference between them is the year-on-year change, in percentage points, with its 95% margin of error by Newcombe's hybrid score method. Where either window has no answers, there is no change.
 
 It prints:
 
 - the organisation, the day, the window's first and last days, the basis, and the providers and groups asked for;
-- the own company's mention rate and citation rate, in all and by provider, for each provider with answers in the window;
+- the own company's mention rate and citation rate, in all and by provider, for each provider with answers in the window or a year earlier;
 - the own company's mention rate and citation rate by group, a section for each grouping with a row for each of its groups and one for the answers to questions in no group of it, so that the rows add up to the basis;
 - the mention rates of all the tracked companies, from highest to lowest;
+- the change records whose day lies in the window or in the window a year earlier, each with its date, kind and description, so that you see what may have moved the values;
 - how many answers in the window await analysis, if any do;
 - that the window begins before the measurement start, if it does.
 
-A rate is a percentage with one decimal, followed by its margin of error as a range and by its basis, such as `12.3% (10.5–14.2%) of 1,234 answers`. A dash stands where there is no value. An unknown provider, a day that is no date and a window that is not a whole number of days are refused with an error that says so, and an unknown group with an error that lists the organisation's groups.
+A rate is a percentage with one decimal, followed by its margin of error as a range and by its basis; then by the rate a year earlier with its basis; and last by the year-on-year change in signed percentage points with its margin of error, such as `12.3% (10.6–14.3%) of 1,234 answers; a year earlier 10.1% of 1,180 answers; change +2.2 points (-0.3 to +4.8)`. A dash stands where there is no value. An unknown provider, a day that is no date and a window that is not a whole number of days are refused with an error that says so, and an unknown group with an error that lists the organisation's groups.
 
 ### How the providers are asked
 
