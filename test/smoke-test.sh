@@ -2,10 +2,11 @@
 # The smoke test of the Compose stack, which GitHub Actions runs: it builds the
 # image from this folder, under the name and version that compose.yaml runs,
 # starts the stack as `docker compose up` does with a published version, waits
-# for the migrations and for /health, and imports the example settings file in
-# the worker's container. Then it backs the database up with bin/backup, restores
-# the dump with bin/restore into a fresh database, and checks that it holds the
-# same data. It sets no API key, so no provider is asked.
+# for the migrations and for /health, imports the example settings file in the
+# worker's container, and prints the example organisation's metrics there. Then
+# it backs the database up with bin/backup, restores the dump with bin/restore
+# into a fresh database, and checks that it holds the same data. It sets no API
+# key, so no provider is asked.
 #
 # Run it locally with `test/smoke-test.sh`. The stack gets a Compose project of
 # its own, published on 127.0.0.1 at the ports in SMOKE_TEST_HTTP_PORT and
@@ -137,6 +138,13 @@ imported="$(cli import /settings/settings.example.toml 2>&1)" || fail "import fa
 	fail "import printed: $imported"
 status="$(cli status example 2>&1)" || fail "status failed: $status"
 [[ $status == 'Organisation: Example Ltd (example)'* ]] || fail "status printed: $status"
+
+step 'The worker prints the metrics of the example organisation, which has no answers'
+metrics="$(cli metrics example 2>&1)" || fail "metrics failed: $metrics"
+[[ $metrics == $'Organisation: Example Ltd (example)\nDay: '* ]] || fail "metrics printed: $metrics"
+[[ $metrics == *$'\nBasis: 0 answers\n'* ]] || fail "metrics printed: $metrics"
+[[ $metrics == *$'\nMention rate of Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –\n'* ]] ||
+	fail "metrics printed: $metrics"
 
 step 'bin/backup writes a dump in custom format to standard output, and nothing else'
 bin/backup >"$work/backup.dump" 2>"$work/backup.err" || fail "bin/backup failed: $(<"$work/backup.err")"
