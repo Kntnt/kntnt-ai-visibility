@@ -7,7 +7,7 @@ Kntnt AI Visibility puts questions to AI services on a schedule and measures how
 ### Asking
 
 **Settings**:
-Everything an administrator sets up: the providers with their keys, models, web search and locations, the questions and groupings, the tracked companies with their name variants and domains, the schedule, the destinations and the users.
+Everything an administrator sets up: the providers with their keys, models, web search and locations, the questions and groupings, the tracked companies with their name variants and domains, the endings, the measurement start, the schedule, the destinations and the users.
 _Avoid_: configuration, config, setup
 
 **Provider**:
@@ -54,6 +54,10 @@ _Avoid_: reply, result, output, completion
 A link that a provider gives with an answer as one of its sources.
 _Avoid_: source, annotation, reference
 
+**Web address**:
+The address of a web page or site written in an answer's text, such as `https://example.com/page` or `example.com`, whether as a link's target or on its own. An email address is not one.
+_Avoid_: URL, link
+
 ### Tracking
 
 **Tracked company**:
@@ -72,6 +76,10 @@ _Avoid_: rival
 A form of a tracked company's name that counts as a mention, such as another spelling or the name written as two words.
 _Avoid_: alias, synonym, keyword, search term
 
+**Ending**:
+Letters that the language adds to a name, such as the genitive s, after which a name variant still counts as a mention.
+_Avoid_: suffix, inflection
+
 **Domain**:
 A web domain of the own company's, with the rule that decides which links to it count as citations.
 _Avoid_: web address, URL
@@ -87,15 +95,19 @@ A mention or a citation found in an answer.
 _Avoid_: match, occurrence, finding
 
 **Mention**:
-A tracked company named in the text of an answer, in one of its name variants, outside any link.
+A tracked company named in the text of an answer, in one of its name variants, with or without an ending, outside any web address or email address. A link's text counts, unless it is itself a web address.
 _Avoid_: reference, appearance
 
 **Citation**:
-A link or source reference in an answer that points to one of the own company's domains.
+A web address or source reference in an answer that points to one of the own company's domains.
 _Avoid_: backlink, reference
 
+**Measurement start**:
+The first day whose answers count in the metrics. Answers from before it are kept, but count in none.
+_Avoid_: start date, cut-off
+
 **Window**:
-The days that a metric value is worked out over, ending on a given day: 28 by default.
+The days that a metric value is worked out over, ending with a given day: 28 by default.
 _Avoid_: period, rolling period
 
 **Metric**:
@@ -115,7 +127,7 @@ The number of answers that a metric value rests on.
 _Avoid_: sample size, n
 
 **Margin of error**:
-The range within which a metric value's true share lies, at 95% confidence.
+The range within which the true value of a metric value, or of a year-on-year change, lies at 95% confidence.
 _Avoid_: uncertainty, error
 
 **Year-on-year change**:
