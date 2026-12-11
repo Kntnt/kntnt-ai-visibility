@@ -232,6 +232,7 @@ describe('the analysis', () => {
 			['[example.com](https://example.com)'],
 			['[www.example.com](https://www.example.com)'],
 			['**[example.co.uk](https://example.co.uk/)**'],
+			['[![Logo](/img/example.png)](https://sample.test)'],
 			['Läs på example.com/kontakt.'],
 			['Exempel finns på example-appen.se.'],
 			['Gå till example.com.Där finns mer.']
@@ -274,6 +275,7 @@ describe('the analysis', () => {
 				['https://example.com', 'sample.test']
 			],
 			['[Läs mer](<https://example.com/a b> "Om oss")', ['https://example.com/a b']],
+			['[![Logo](/img/logo.png)](https://example.com)', ['/img/logo.png', 'https://example.com']],
 			['Se <https://example.com>.', ['https://example.com']],
 			[
 				'Se https://example.com/om-oss, eller (https://sample.test/a_(b)).',

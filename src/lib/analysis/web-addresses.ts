@@ -38,11 +38,11 @@ const addressCharacter = String.raw`[^\s${mask}<>"'\x60|\[\]{}\p{Pi}\p{Pf}]`;
 
 /**
  * A Markdown link or image: its text in brackets, one level of brackets
- * inside, then its target in parentheses, in angle brackets or with one level
- * of parentheses inside, and an optional title.
+ * inside, such as an image's, then its target in parentheses, in angle
+ * brackets or with one level of parentheses inside, and an optional title.
  */
 const markdownLink = new RegExp(
-	String.raw`\[(?:[^\[\]]|\[[^\[\]]*\])*\]` +
+	String.raw`\[(?<text>(?:[^\[\]]|\[[^\[\]]*\])*)\]` +
 		String.raw`\(\s*(?<target><[^<>\n]*>|(?:[^\s()]|\([^\s()]*\))*)` +
 		String.raw`(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)`,
 	'dgu'
@@ -103,14 +103,24 @@ export function findWebAddresses(text: string): WebAddresses {
 		if (isWebAddress) found.push({ address: text.slice(start, end), start, end });
 	}
 
+	/**
+	 * Takes the targets of the Markdown links in the stretch of the text that
+	 * begins at the offset, and those of the links in their texts, such as an
+	 * image in a link.
+	 */
+	function takeLinks(stretch: string, offset: number) {
+		for (const m of stretch.matchAll(markdownLink)) {
+			const [start, end] = m.indices!.groups!.target.map((i) => offset + i);
+			const angled = m.groups!.target.startsWith('<');
+			const target = angled ? [start + 1, end - 1] : [start, end];
+			take(target[0], target[1], !isMailto(text.slice(target[0], target[1])));
+			takeLinks(m.groups!.text, offset + m.indices!.groups!.text[0]);
+		}
+	}
+
 	// Each kind in turn, on the text with the kinds before it masked, so that
 	// an address inside one already found is not found again.
-	for (const m of masked.matchAll(markdownLink)) {
-		const [start, end] = m.indices!.groups!.target;
-		const angled = m.groups!.target.startsWith('<');
-		const target = angled ? [start + 1, end - 1] : [start, end];
-		take(target[0], target[1], !isMailto(text.slice(target[0], target[1])));
-	}
+	takeLinks(masked, 0);
 	for (const m of masked.matchAll(angleBracketLink)) {
 		const [start, end] = m.indices!.groups!.target;
 		take(start, end, !isMailto(m.groups!.target));

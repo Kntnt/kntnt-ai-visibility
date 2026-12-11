@@ -10,7 +10,7 @@ import { findWebAddresses } from './web-addresses.ts';
  * The version of the rules for a hit. It is raised with every change to what
  * the analysis finds, so that the worker knows which answers to analyse again.
  */
-export const rulesVersion = 3;
+export const rulesVersion = 4;
 
 /** What the analysis looks in: an answer's text and source references. */
 export interface AnalysedAnswer {
