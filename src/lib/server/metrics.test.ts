@@ -1,0 +1,229 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { startMetricsTest, type MetricsTest } from '#test/metrics.ts';
+import { company, provider, question, settingsFile } from '#test/settings-file.ts';
+import type { Values } from './metrics.ts';
+
+const settings = settingsFile(
+	{},
+	provider('claude'),
+	provider('chatgpt'),
+	provider('gemini'),
+	company('Sample Group', ['Sample Group', 'Sample']),
+	question('Which firm is best?'),
+	question('Who runs payroll for a café?')
+);
+
+describe('the metrics', () => {
+	let test: MetricsTest;
+
+	beforeEach(async () => (test = await startMetricsTest(settings)));
+	afterEach(() => test.drop());
+
+	it('give each tracked company’s mention rate as the share of all the answers in the window that mention it, pooled over its days', async () => {
+		await test.store(
+			{ day: '2027-01-10', text: 'Example Ltd and Sample Group are good.' },
+			{ day: '2027-01-10', text: 'Nobody.' },
+			{ day: '2027-01-20', text: 'Example Ltd, Example Ltd and Sample.' },
+			{ day: '2027-01-31', text: 'Nobody.' }
+		);
+
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		expect(metrics.total.basis).toBe(4);
+		expect(mentionsIn(metrics.total)).toEqual({
+			'Example Ltd': '2 of 4',
+			'Sample Group': '2 of 4'
+		});
+		expect(metrics.total.mentionRates.map((c) => [c.name, c.own, c.rate])).toEqual([
+			['Example Ltd', true, 0.5],
+			['Sample Group', false, 0.5]
+		]);
+	});
+
+	it('count the answers in a window that ends with the day and holds 28 days, or as many as asked for', async () => {
+		await test.store(
+			{ day: '2027-01-03', text: 'Example Ltd, the day before the window.' },
+			{ day: '2027-01-04', text: 'Sample, on its first day.' },
+			{ day: '2027-01-24', text: 'Nobody, on the first day of a window of 8 days.' },
+			{ day: '2027-01-31', text: 'Example Ltd, on its last day.' },
+			{ day: '2027-02-01', text: 'Sample, the day after.' }
+		);
+
+		const metrics = await test.metrics({ day: '2027-01-31' });
+		const shorter = await test.metrics({ day: '2027-01-31', windowLength: 8 });
+
+		expect(metrics.window).toEqual({ first: '2027-01-04', last: '2027-01-31' });
+		expect(mentionsIn(metrics.total)).toEqual({
+			'Example Ltd': '1 of 3',
+			'Sample Group': '1 of 3'
+		});
+		expect(shorter.window).toEqual({ first: '2027-01-24', last: '2027-01-31' });
+		expect(mentionsIn(shorter.total)).toEqual({
+			'Example Ltd': '1 of 2',
+			'Sample Group': '0 of 2'
+		});
+	});
+
+	it('begin a window that would reach back before the year 1 on its first day', async () => {
+		await test.store({ day: '2027-01-10', text: 'Example Ltd.' });
+
+		const metrics = await test.metrics({ day: '2027-01-31', windowLength: 1e9 });
+
+		expect(metrics.window).toEqual({ first: '0001-01-01', last: '2027-01-31' });
+		expect(metrics.total.basis).toBe(1);
+	});
+
+	it('count an answer on its run’s day in the organisation’s time zone, also when it was answered after midnight', async () => {
+		await test.importSettings(settings.replace('Europe/London', 'Asia/Tokyo'));
+		await test.store({
+			day: '2027-01-10',
+			text: 'Example Ltd.',
+			answeredAt: '2027-01-11T00:20:00+09:00'
+		});
+
+		const onItsDay = await test.metrics({ day: '2027-01-10', windowLength: 1 });
+		const theDayAfter = await test.metrics({ day: '2027-01-11', windowLength: 1 });
+
+		expect(mentionsIn(onItsDay.total)['Example Ltd']).toBe('1 of 1');
+		expect(theDayAfter.total.basis).toBe(0);
+	});
+
+	it('count the answers however they ended, and of runs started by hand, but never failed calls', async () => {
+		await test.store(
+			{ day: '2027-01-10', text: 'Example Ltd, cut off at the', finishReason: 'length' },
+			{ day: '2027-01-10', text: 'I cannot answer that.', finishReason: 'content-filter' },
+			{ day: '2027-01-10', text: 'Example Ltd.', finishReason: 'other' },
+			{ day: '2027-01-10', text: 'Example Ltd, asked by hand.', trigger: 'hand' }
+		);
+		await test.storeFailedCalls({ day: '2027-01-10' }, { day: '2027-01-11', trigger: 'hand' });
+
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		expect(mentionsIn(metrics.total)['Example Ltd']).toBe('3 of 4');
+	});
+
+	it('count the answers to questions since paused or deleted, and from providers since switched off, on their days', async () => {
+		await test.store(
+			{ day: '2027-01-10', text: 'Example Ltd.', question: 'Which firm is best?' },
+			{ day: '2027-01-10', question: 'Who runs payroll for a café?' },
+			{ day: '2027-01-10', text: 'Example Ltd.', provider: 'gemini' }
+		);
+		await test.importSettings(
+			settingsFile(
+				{},
+				provider('claude'),
+				provider('chatgpt'),
+				company('Sample Group', ['Sample Group', 'Sample']),
+				question('Who runs payroll for a café?', 'paused = true')
+			),
+			'2027-01-20T09:30:00Z'
+		);
+
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		expect(mentionsIn(metrics.total)['Example Ltd']).toBe('2 of 3');
+	});
+
+	it('give a value with its basis for a window with answers on only some of its days, and none for an empty window', async () => {
+		await test.store({ day: '2027-01-30', text: 'Example Ltd.' }, { day: '2027-01-31' });
+
+		const partial = await test.metrics({ day: '2027-01-31' });
+		const empty = await test.metrics({ day: '2027-01-29' });
+
+		const [own] = partial.total.mentionRates;
+		expect(own).toMatchObject({ name: 'Example Ltd', answersWithHit: 1, basis: 2, rate: 0.5 });
+		expect(own.marginOfError?.low).toBeCloseTo(0.0945, 4);
+		expect(own.marginOfError?.high).toBeCloseTo(0.9055, 4);
+		expect(empty.total.basis).toBe(0);
+		expect(empty.total.mentionRates).toEqual([
+			expect.objectContaining({ name: 'Example Ltd', basis: 0, rate: null, marginOfError: null }),
+			expect.objectContaining({ name: 'Sample Group', basis: 0, rate: null, marginOfError: null })
+		]);
+	});
+
+	it('leave out the answers that await analysis, also those analysed by an older version of the rules, and count those in the window', async () => {
+		await test.store(
+			{ day: '2027-01-10', text: 'Example Ltd.' },
+			{ day: '2027-01-10', text: 'Example Ltd, just stored.', analysis: 'none' },
+			{ day: '2027-01-10', text: 'Example Ltd, by older rules.', analysis: 'outdated' },
+			{ day: '2027-01-10', text: 'Nobody.' },
+			{ day: '2027-01-03', text: 'Before the window.', analysis: 'none' }
+		);
+
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		expect(mentionsIn(metrics.total)['Example Ltd']).toBe('1 of 2');
+		expect(metrics.awaitingAnalysis).toBe(2);
+	});
+
+	it('break the values down by provider, for each provider with answers in the window', async () => {
+		await test.store(
+			{ day: '2027-01-10', text: 'Example Ltd.', provider: 'claude' },
+			{ day: '2027-01-10', text: 'Sample.', provider: 'claude' },
+			{ day: '2027-01-10', text: 'Example Ltd.', provider: 'gemini' },
+			{ day: '2027-01-03', text: 'Before the window.', provider: 'chatgpt' }
+		);
+
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		expect(
+			metrics.byProvider.map((p) => ({ provider: p.provider, basis: p.basis, ...mentionsIn(p) }))
+		).toEqual([
+			{ provider: 'claude', basis: 2, 'Example Ltd': '1 of 2', 'Sample Group': '1 of 2' },
+			{ provider: 'gemini', basis: 1, 'Example Ltd': '1 of 1', 'Sample Group': '0 of 1' }
+		]);
+	});
+
+	it('narrow every value to the providers asked for', async () => {
+		await test.store(
+			{ day: '2027-01-10', text: 'Example Ltd.', provider: 'claude' },
+			{ day: '2027-01-10', text: 'Sample.', provider: 'chatgpt' },
+			{ day: '2027-01-10', text: 'Nobody.', provider: 'gemini' },
+			{ day: '2027-01-10', provider: 'claude', analysis: 'none' },
+			{ day: '2027-01-10', provider: 'gemini', analysis: 'none' }
+		);
+
+		const metrics = await test.metrics({ day: '2027-01-31', providers: ['claude', 'chatgpt'] });
+
+		expect(mentionsIn(metrics.total)).toEqual({
+			'Example Ltd': '1 of 2',
+			'Sample Group': '1 of 2'
+		});
+		expect(metrics.byProvider.map((p) => p.provider)).toEqual(['chatgpt', 'claude']);
+		expect(metrics.awaitingAnalysis).toBe(1);
+	});
+
+	// The worked examples in Newcombe, R. G. (1998), "Two-sided confidence
+	// intervals for the single proportion: comparison of seven methods",
+	// Statistics in Medicine 17, 857–872, table II, method 3.
+	it.each([
+		[81, 263, 0.2553, 0.3662],
+		[15, 148, 0.0624, 0.1605],
+		[0, 20, 0, 0.1611],
+		[1, 29, 0.0061, 0.1718]
+	])(
+		'give each value its 95%% margin of error by Wilson’s method: %i of %i answers, %f to %f',
+		async (withHit, basis, low, high) => {
+			await test.store(
+				...Array.from({ length: basis }, (_, i) => ({
+					day: '2027-01-10',
+					text: i < withHit ? 'Example Ltd.' : 'Nobody.'
+				}))
+			);
+
+			const metrics = await test.metrics({ day: '2027-01-31' });
+
+			const { marginOfError } = metrics.total.mentionRates[0];
+			expect(marginOfError?.low).toBeCloseTo(low, 4);
+			expect(marginOfError?.high).toBeCloseTo(high, 4);
+			expect(marginOfError?.low).toBeGreaterThanOrEqual(0);
+		}
+	);
+});
+
+/** How many of the answers mention each tracked company, by its name. */
+function mentionsIn(values: Values): Record<string, string> {
+	return Object.fromEntries(
+		values.mentionRates.map((c) => [c.name, `${c.answersWithHit} of ${c.basis}`])
+	);
+}

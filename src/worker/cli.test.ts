@@ -49,7 +49,7 @@ describe('the command line', () => {
 		const result = run('nonsense');
 
 		expect(result.stderr).toBe(
-			'There is no command "nonsense". The commands are: check, import, run, status.\n'
+			'There is no command "nonsense". The commands are: check, import, metrics, run, status.\n'
 		);
 		expect(result.status).toBe(1);
 	});
@@ -86,6 +86,18 @@ describe('the command line', () => {
 		expect(run('status', 'example').stdout).toMatch(
 			/\n {2}\d{4}-\d\d-\d\d \d\d:\d\d, by hand, running: 0 succeeded, 0 failed, 6 still waiting\.\n/
 		);
+	});
+
+	it('prints the metrics of the example organisation, which has no answers yet', () => {
+		run('import', exampleSettings);
+
+		const printed = run('metrics', 'example', '--day', '2027-01-31');
+
+		expect(printed.stderr).toBe('');
+		expect(printed.stdout).toMatch(
+			/^Organisation: Example Ltd \(example\)\nDay: 2027-01-31\nWindow: 2027-01-04 to 2027-01-31\nBasis: 0 answers\n/
+		);
+		expect(printed.status).toBe(0);
 	});
 
 	it('checks the providers with the real adapters, and says which key is missing', () => {

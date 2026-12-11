@@ -12,6 +12,22 @@ export function list(items: string[]): string {
 		: `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 }
 
+/** A share, from 0 to 1, as a percentage with one decimal, such as "12.3%"; a dash for none. */
+export function percent(share: number | null): string {
+	return share === null ? '–' : percentFormat.format(share);
+}
+
+/** A range of shares as percentages with one decimal, such as "10.5–14.2%"; a dash for none. */
+export function percentRange(range: { low: number; high: number } | null): string {
+	return range === null ? '–' : `${percent(range.low).replace('%', '')}–${percent(range.high)}`;
+}
+
+const percentFormat = new Intl.NumberFormat('en-GB', {
+	style: 'percent',
+	minimumFractionDigits: 1,
+	maximumFractionDigits: 1
+});
+
 /**
  * What went wrong, in one line: where the database refused a query, its own
  * reason, which Drizzle wraps in an error that holds the whole query.
