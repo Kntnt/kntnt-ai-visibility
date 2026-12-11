@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startMetricsTest, type MetricsTest } from '#test/metrics.ts';
 import {
@@ -322,6 +323,20 @@ describe('the metrics', () => {
 			expect(citationRate.yearOnYearChange?.marginOfError.high).toBeCloseTo(80.9, 2);
 		}
 		expect(metrics.byProvider.map((p) => p.provider)).toEqual(['claude']);
+	});
+
+	it('count a citation of an address of any length, so that no answer can stop the analysis', async () => {
+		// Random, so that the database cannot compress it to fit an index.
+		const long = `https://example.com/${randomBytes(8_000).toString('hex')}`;
+		await test.store(
+			{ day: '2027-01-10', text: `See ${long}.`, sourceReferences: [{ title: null, url: long }] },
+			{ day: '2027-01-10', sourceReferences: [{ title: null, url: `${long}2` }] }
+		);
+
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		expect(metrics.total.citationRate).toMatchObject({ answersWithHit: 2, basis: 2 });
+		expect(metrics.awaitingAnalysis).toBe(0);
 	});
 
 	it('give no citation rate for an empty window', async () => {
