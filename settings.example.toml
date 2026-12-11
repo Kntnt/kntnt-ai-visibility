@@ -14,6 +14,11 @@ time_zone = "Europe/London"
 # the s of the Swedish genitive in "Examples tjänster". Each is one or more
 # letters. Leave the key out for ["s"], or give [] for none.
 endings = ["s"]
+# The measurement start: the first day whose answers count in the metrics, as
+# "YYYY-MM-DD" in the time zone above. The answers from before it, such as
+# those collected while the settings were being tried out, are kept, but count
+# in no metric. Leave the key out to count every answer.
+measurement_start = "2027-01-01"
 
 # How many times a week every question is put to every provider, from 1 to 7,
 # and the time of day the runs start. Each question is asked on days of the

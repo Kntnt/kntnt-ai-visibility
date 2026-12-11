@@ -2,6 +2,7 @@
 import { parse } from 'smol-toml';
 import { z } from 'zod';
 import type { Provider } from '../providers.ts';
+import { isDay } from '#lib/server/clock.ts';
 import { list } from '#lib/server/words.ts';
 import { sorted, type ProviderSettings, type Settings } from './settings.ts';
 
@@ -72,7 +73,11 @@ const sections = {
 		// Letters as the analysis takes them: letters with their combining marks, of any alphabet.
 		endings: z
 			.array(z.string().regex(/^[\p{L}\p{M}]+$/u, 'Give letters only, such as "s".'))
-			.default(['s'])
+			.default(['s']),
+		measurement_start: z
+			.string()
+			.refine(isDay, 'Give a date as YYYY-MM-DD, such as "2027-01-01".')
+			.optional()
 	}),
 	schedule: z.strictObject({
 		times_a_week: z.int().min(1).max(7),
@@ -274,7 +279,8 @@ function toSettings(file: File): Settings {
 			slug: file.organisation.slug,
 			name: file.organisation.name,
 			timeZone: file.organisation.time_zone,
-			endings: file.organisation.endings
+			endings: file.organisation.endings,
+			measurementStart: file.organisation.measurement_start ?? null
 		},
 		schedule: {
 			timesAWeek: file.schedule.times_a_week,

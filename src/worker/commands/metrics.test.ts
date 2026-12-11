@@ -206,6 +206,22 @@ describe('metrics', () => {
 		);
 	});
 
+	it('says when the window begins before the measurement start', async () => {
+		await collection.importSettings(
+			settings.replace(/^time_zone = .*$/m, (line) => `${line}\nmeasurement_start = "2027-01-01"`)
+		);
+
+		await collection.command(metrics, 'example', '--day', '2027-01-05');
+		const before = collection.output.splice(0);
+		await collection.command(metrics, 'example', '--day', '2027-01-28');
+		const after = collection.output.splice(0);
+
+		expect(before.at(-1)).toBe(
+			'The window begins before the measurement start, 2027-01-01, and its answers from before then count in no value.'
+		);
+		expect(after.filter((line) => line.includes('measurement start'))).toEqual([]);
+	});
+
 	it.each([
 		[['nobody'], 'There is no organisation with the slug "nobody".'],
 		[[], 'Name the organisation, by the slug in its settings file.'],

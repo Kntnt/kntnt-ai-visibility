@@ -2,7 +2,7 @@
 // in the database from the hits, calls and runs whenever they are asked for.
 // The `metrics` command, and later the interface, the report and the exports,
 // all take them from here, so that they never disagree.
-import { and, asc, between, count, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, between, count, eq, gte, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Database, Executor } from './db/index.ts';
 import {
 	answer,
@@ -11,6 +11,7 @@ import {
 	grouping,
 	hit,
 	hitKind,
+	organisation,
 	questionGroup,
 	run,
 	trackedCompany
@@ -50,6 +51,10 @@ export interface Metrics {
 	byGroup: GroupingValues[];
 	/** How many answers in the window await analysis, and so count in no value yet. */
 	awaitingAnalysis: number;
+	/** The organisation's measurement start, as `YYYY-MM-DD`, or null for none. */
+	measurementStart: string | null;
+	/** Whether the window begins before the measurement start, so that its first days count in no value. */
+	beginsBeforeMeasurementStart: boolean;
 }
 
 /** The values of some answers: all those counted in the window, or one row of a breakdown of them. */
@@ -106,7 +111,8 @@ export interface Value {
 /**
  * Works out the organisation's metrics for the window that ends with the day.
  * An answer belongs to the day of its call's run, in the organisation's time
- * zone. The answers counted are those whose day lies in the window and whose
+ * zone. The answers counted are those whose day lies in the window, on or
+ * after the organisation's measurement start, if it has one, and whose
  * analysis is current.
  */
 export async function workOutMetrics(db: Database, request: MetricsRequest): Promise<Metrics> {
@@ -120,7 +126,8 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 				organisationId: request.organisationId,
 				window,
 				providers: request.providers ?? [],
-				groups: groupsAskedFor(groupings, request.groups ?? [])
+				groups: groupsAskedFor(groupings, request.groups ?? []),
+				measurementStart: await measurementStartOf(tx, request.organisationId)
 			};
 			const companies = await trackedCompaniesOf(tx, scope.organisationId);
 			const valuesOf = (counts: Counts): Values => ({
@@ -172,14 +179,20 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 						{ group: null, ...valuesOf(byGroup.get(`${g.id} `) ?? noCounts) }
 					]
 				})),
-				awaitingAnalysis: awaiting
+				awaitingAnalysis: awaiting,
+				measurementStart: scope.measurementStart,
+				beginsBeforeMeasurementStart:
+					scope.measurementStart !== null && window.first < scope.measurementStart
 			};
 		},
 		{ isolationLevel: 'repeatable read', accessMode: 'read only' }
 	);
 }
 
-/** Which answers count: those of the organisation whose day lies in the window, and that pass the filters. */
+/**
+ * Which answers count: those of the organisation whose day lies in the window,
+ * on or after the measurement start, and that pass the filters.
+ */
 interface Scope {
 	organisationId: string;
 	window: { first: string; last: string };
@@ -187,6 +200,8 @@ interface Scope {
 	providers: string[];
 	/** The ids of the groups asked for, grouping by grouping: an answer counts if its question is in one group of each. None for all. */
 	groups: string[][];
+	/** The organisation's measurement start, as `YYYY-MM-DD`, or null for none. */
+	measurementStart: string | null;
 }
 
 /**
@@ -202,16 +217,26 @@ function windowEnding(day: string, length: number): Scope['window'] {
 }
 
 /** The condition on `answer`, `call` and `run` in a query for the answers in the scope. */
-function inScope({ organisationId, window, providers, groups }: Scope): SQL {
+function inScope({ organisationId, window, providers, groups, measurementStart }: Scope): SQL {
 	return and(
 		eq(run.organisationId, organisationId),
 		between(run.day, window.first, window.last),
+		measurementStart === null ? undefined : gte(run.day, measurementStart),
 		providers.length > 0 ? inArray(call.provider, providers) : undefined,
 		...groups.map(
 			(ids) =>
 				sql`${call.questionId} in (select ${questionGroup.questionId} from ${questionGroup} where ${inArray(questionGroup.groupId, ids)})`
 		)
 	)!;
+}
+
+/** The organisation's measurement start, or null if it has none. */
+async function measurementStartOf(tx: Executor, organisationId: string): Promise<string | null> {
+	const [{ measurementStart }] = await tx
+		.select({ measurementStart: organisation.measurementStart })
+		.from(organisation)
+		.where(eq(organisation.id, organisationId));
+	return measurementStart;
 }
 
 /** The organisation's tracked companies, in the order of their names. */
