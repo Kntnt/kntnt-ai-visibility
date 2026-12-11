@@ -252,11 +252,13 @@ The worker starts each organisation's scheduled run once a day, when the time of
 - **Complete:** a run is complete when none of its calls is still waiting, whether for its first attempt or for a retry.
 - **A new model:** when a provider reports another model than it did before, the worker saves the change with its date, as a change record.
 - **Times:** every time is stored in UTC. A run belongs to the day it starts on in the organisation's time zone.
+- **Analysis:** soon after a call stores its answer, the worker finds the hits in it, in a step of its own that the call never waits for. An analysis that fails leaves the call done and the answer stored, is logged, and is tried again within a minute. When the worker starts, it analyses every answer that has no analysis, such as those stored before the analysis existed, and every answer analysed by an older version of the rules, a few hundred at a time, while the calls go on.
 
 `status <slug>` prints:
 
 - the organisation's ten latest runs, newest first: when each started, in the organisation's time zone; whether it was started by hand or by the schedule; whether it is running or complete; and how many of its calls succeeded, failed or are still waiting;
 - the calls that failed in those runs, each with its question, its provider, its number of attempts and its last error. A call waiting for a retry has not failed;
+- how many of the organisation's answers await analysis, and while the analysis keeps failing, its latest error and when it came;
 - the month's use per provider, the month being the organisation's: the calls of the month's runs, and the input tokens, output tokens and searches they used in all their attempts, also those that failed, as the providers charge for them.
 
 ### How the providers are asked
@@ -413,6 +415,7 @@ Each release gets a tag, `vX.Y.Z`, once `package.json` holds its version and `CH
 - `src/worker/cli.ts` runs the commands, each in a file of its own in `src/worker/commands/`.
 - `src/worker/settings/` reads a settings file, compares it with the settings in the database and writes them there, for `import`.
 - `src/worker/planner.ts` starts the scheduled runs that are due, `src/worker/runs.ts` starts a run with its calls, and `src/worker/calls.ts` makes a call and stores its answer. `src/worker/settings/days.ts` works out the days of the week each question is asked on.
+- `src/lib/analysis/` is the analysis, which finds the hits in an answer by the rules for a hit. It is pure, with no database and no clock, so that the worker and the app can share it, and `rulesVersion` names the version of the rules. `src/lib/server/hits.ts` writes the hits it finds, and `src/worker/analysis.ts` is the worker's job that analyses the answers awaiting analysis.
 - `src/worker/providers.ts` holds the interface that every provider's adapter implements, and names the providers the tool can ask. The adapters are in `src/worker/providers/`, one file each, such as `claude.ts`, with what they share in `http.ts`: the fetch through which they reach their provider, the saving of exchanges for `check`, the sorting of failures, and the check of the effort.
 - `drizzle/` holds the migrations, which `pnpm db:generate` writes from the schema. A migration of SQL written by hand, such as the triggers that refuse to change or remove answers, is made with `pnpm db:generate --custom --name <name>`.
 - `Dockerfile` builds the one image that `migrate`, `app` and `worker` run, and `compose.yaml` runs them with PostgreSQL and Caddy, which `Caddyfile` sets up.

@@ -13,3 +13,6 @@ export function connect(url: string) {
 }
 
 export type Database = ReturnType<typeof connect>;
+
+/** The database, or a transaction in it. */
+export type Executor = Database | Parameters<Parameters<Database['transaction']>[0]>[0];

@@ -161,6 +161,44 @@ describe('status', () => {
 		return end === -1 ? lines : lines.slice(0, end);
 	}
 
+	it('says when no answers await analysis', async () => {
+		await collection.command(run, 'example');
+		await collection.work();
+		collection.output.length = 0;
+
+		await collection.command(status, 'example');
+
+		expect(collection.output).toContain('No answers await analysis.');
+		expect(collection.output.join('\n')).not.toContain('The analysis keeps failing');
+	});
+
+	it('shows how many answers await analysis, and the analysis’s latest error while it keeps failing', async () => {
+		await collection.breakAnalysis();
+		await collection.command(run, 'example');
+		await collection.work();
+		collection.output.length = 0;
+
+		await collection.command(status, 'example');
+
+		const analysis = collection.output.indexOf('4 answers await analysis.');
+		expect(collection.output.slice(analysis, analysis + 2)).toEqual([
+			'4 answers await analysis.',
+			'The analysis keeps failing, most recently at 2027-01-05 18:30: refused by the test'
+		]);
+		expect(analysis).toBeLessThan(collection.output.indexOf('Use in January 2027, per provider:'));
+
+		await collection.mendAnalysis();
+		await collection.clock.setTime('2027-01-05T09:31:00Z');
+		await collection.plan();
+		await collection.work();
+		collection.output.length = 0;
+
+		await collection.command(status, 'example');
+
+		expect(collection.output).toContain('No answers await analysis.');
+		expect(collection.output.join('\n')).not.toContain('The analysis keeps failing');
+	});
+
 	it('says when there are no runs yet', async () => {
 		await collection.command(status, 'example');
 

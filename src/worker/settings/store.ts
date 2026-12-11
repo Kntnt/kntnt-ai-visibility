@@ -1,6 +1,6 @@
 // Reads and writes an organisation's settings in the database.
 import { and, asc, eq, inArray, isNotNull, ne, notInArray } from 'drizzle-orm';
-import type { Database } from '#lib/server/db/index.ts';
+import type { Executor } from '#lib/server/db/index.ts';
 import {
 	domain,
 	group,
@@ -15,8 +15,7 @@ import {
 import { placeQuestions } from './days.ts';
 import { sorted, type Settings } from './settings.ts';
 
-/** The database, or a transaction in it. */
-export type Executor = Database | Parameters<Parameters<Database['transaction']>[0]>[0];
+export type { Executor };
 
 /**
  * The settings of the organisation with the slug, as the database holds them,

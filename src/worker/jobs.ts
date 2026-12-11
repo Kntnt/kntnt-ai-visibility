@@ -1,7 +1,8 @@
 import { setTimeout } from 'node:timers/promises';
+import { analyseAwaitingAnswers, startAnalysis } from './analysis.ts';
 import { endAttemptsLeftRunning, makeCall } from './calls.ts';
 import { planRuns } from './planner.ts';
-import { callQueue, plannerQueue, type CallJob } from './queue.ts';
+import { analysisQueue, callQueue, plannerQueue, type CallJob } from './queue.ts';
 import type { Services } from './services.ts';
 
 /** The worker's jobs, once started. */
@@ -20,7 +21,10 @@ export interface Worker {
  * minute, so that a run due in the day's last minute starts that day, and at
  * once when it starts after missing a time to plan, so that a run missed while
  * the worker was down starts as soon as it is back. When it plans, it also
- * ends the attempts that were left running.
+ * ends the attempts that were left running, and starts the analysis, which a
+ * call also starts once it has stored its answer. It starts the analysis at
+ * once as well, for the answers stored while it was down, or analysed by
+ * older rules.
  */
 export async function startWorker(services: Services): Promise<Worker> {
 	const { boss } = services;
@@ -32,13 +36,18 @@ export async function startWorker(services: Services): Promise<Worker> {
 			async ([job]) => makeCall(services, job.data, AbortSignal.any([job.signal, stopping.signal]))
 		);
 	}
+	await boss.work(analysisQueue, async ([job]) =>
+		analyseAwaitingAnswers(services, AbortSignal.any([job.signal, stopping.signal]))
+	);
 	await boss.work(plannerQueue, async () => {
+		await startAnalysis(services);
 		await planRuns(services);
 		await endAttemptsLeftRunning(services);
 	});
 	await boss.schedule(plannerQueue, '* * * * *', null, { missed: 'once' });
+	await startAnalysis(services);
 
-	const queues = [...Object.keys(services.providers).map(callQueue), plannerQueue];
+	const queues = [...Object.keys(services.providers).map(callQueue), plannerQueue, analysisQueue];
 	return {
 		async stop(timeout) {
 			// The worker takes no more jobs, and waits for those it is working.

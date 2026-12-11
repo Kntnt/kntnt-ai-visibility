@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, sql, type AnyColumn } from 'drizzle-orm';
 import { dayIn, timeIn } from '#lib/server/clock.ts';
-import { call, question, run } from '#lib/server/db/schema.ts';
+import { analysisFailure, answer, call, question, run } from '#lib/server/db/schema.ts';
+import { awaitingAnalysis } from '#lib/server/hits.ts';
 import { count } from '#lib/server/words.ts';
 import { findOrganisation, type Command } from '../command.ts';
 
@@ -10,8 +11,10 @@ const latestRuns = 10;
 /**
  * `status <organisation>`: shows how the organisation's collection is going:
  * its latest runs, when and how each started, its status, and how its calls
- * went; the calls that failed in them, and why; and the month's calls, tokens
- * and searches per provider, which is what the providers charge for.
+ * went; the calls that failed in them, and why; how many of its answers await
+ * analysis, and while the analysis keeps failing, its latest error; and the
+ * month's calls, tokens and searches per provider, which is what the providers
+ * charge for.
  */
 export const status: Command = async ({ db, clock, print }, [slug]) => {
 	const organisation = await findOrganisation(db, slug);
@@ -79,6 +82,29 @@ export const status: Command = async ({ db, clock, print }, [slug]) => {
 			print(
 				`  ${timeIn(organisation.timeZone, f.startedAt)}, ${f.provider}, "${f.question}", ` +
 					`failed after ${count(f.attempts, 'attempt')}: ${f.lastError}`
+			);
+		}
+	}
+
+	const [{ awaiting }] = await db
+		.select({ awaiting: sql<number>`count(*)`.mapWith(Number) })
+		.from(answer)
+		.innerJoin(call, eq(call.id, answer.callId))
+		.innerJoin(run, eq(run.id, call.runId))
+		.where(and(eq(run.organisationId, organisation.id), awaitingAnalysis()));
+	if (awaiting === 0) {
+		print('No answers await analysis.');
+	} else {
+		print(`${count(awaiting, 'answer')} ${awaiting === 1 ? 'awaits' : 'await'} analysis.`);
+		// The analysis keeps failing while answers await it and its latest attempt failed.
+		const [failure] = await db
+			.select()
+			.from(analysisFailure)
+			.where(eq(analysisFailure.organisationId, organisation.id));
+		if (failure) {
+			print(
+				`The analysis keeps failing, most recently at ` +
+					`${timeIn(organisation.timeZone, failure.failedAt)}: ${failure.error}`
 			);
 		}
 	}
