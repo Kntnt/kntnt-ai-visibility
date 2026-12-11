@@ -70,7 +70,8 @@ describe('import', () => {
 				slug: 'example',
 				name: 'Example Ltd',
 				timeZone: 'Europe/London',
-				endings: ['s']
+				endings: ['s'],
+				measurementStart: null
 			},
 			schedule: { timesAWeek: 2, timeOfDay: '06:00' },
 			providers: [],
@@ -169,6 +170,63 @@ describe('import', () => {
 
 			expect(output[0]).toBe('The settings of Example Ltd (example) are unchanged.');
 			expect((await changeRecords()).filter((r) => r.kind === 'endings')).toHaveLength(2);
+		});
+	});
+
+	describe('takes the measurement start of the organisation', () => {
+		const measurementStart = async () =>
+			(await readSettings(database.db, 'example'))?.organisation.measurementStart;
+
+		it('as a day', async () => {
+			await importFile(
+				organisationSettings({ measurementStart: '2027-01-01' }),
+				schedule,
+				ownCompany
+			);
+			expect(await measurementStart()).toBe('2027-01-01');
+		});
+
+		it('as none when the file gives none', async () => {
+			await importFile(organisation, schedule, ownCompany);
+			expect(await measurementStart()).toBeNull();
+		});
+
+		it('and prints setting, moving and removing it', async () => {
+			const printed = async (measurementStart?: string) => {
+				output = [];
+				await importFile(organisationSettings({ measurementStart }), schedule, ownCompany);
+				return output.slice(1, -2);
+			};
+			await importFile(organisation, schedule, ownCompany);
+
+			expect(await printed('2027-01-01')).toEqual(['  Measurement start set: 2027-01-01.']);
+			expect(await printed('2027-02-01')).toEqual([
+				'  Measurement start moved from 2027-01-01 to 2027-02-01.'
+			]);
+			expect(await printed()).toEqual(['  Measurement start removed: 2027-02-01.']);
+			expect(await printed()).toEqual([]);
+		});
+
+		it.each([
+			['"2027-02-30"', 'Give a date as YYYY-MM-DD, such as "2027-01-01".'],
+			['"2027-1-1"', 'Give a date as YYYY-MM-DD, such as "2027-01-01".'],
+			['"1 January 2027"', 'Give a date as YYYY-MM-DD, such as "2027-01-01".'],
+			['2027-01-01', 'Expected a string in quotes.']
+		])('and refuses %s, which is no date as YYYY-MM-DD in quotes', async (value, message) => {
+			const broken = importFile(
+				organisation + `measurement_start = ${value}`,
+				schedule,
+				ownCompany
+			);
+
+			await expect(broken).rejects.toThrow(
+				new CommandError(
+					[
+						'The settings file has an error, and nothing was changed:',
+						`  organisation.measurement_start: ${message}`
+					].join('\n')
+				)
+			);
 		});
 	});
 
@@ -579,6 +637,43 @@ describe('import', () => {
 				expect(await recordsOfChange(withEndings(['s', 'es']), withEndings([]))).toEqual([
 					'endings: Endings changed from "es" and "s" to none.'
 				]);
+			});
+		});
+
+		describe('for the measurement start', () => {
+			const withStart = (measurementStart?: string) => [
+				organisationSettings({ measurementStart }),
+				schedule,
+				ownCompany
+			];
+
+			it('set', async () => {
+				expect(await recordsOfChange(withStart(), withStart('2027-01-01'))).toEqual([
+					'measurement-start: Measurement start set: 2027-01-01.'
+				]);
+			});
+
+			it('moved', async () => {
+				expect(await recordsOfChange(withStart('2027-01-01'), withStart('2027-02-01'))).toEqual([
+					'measurement-start: Measurement start moved from 2027-01-01 to 2027-02-01.'
+				]);
+			});
+
+			it('removed', async () => {
+				expect(await recordsOfChange(withStart('2027-01-01'), withStart())).toEqual([
+					'measurement-start: Measurement start removed: 2027-01-01.'
+				]);
+			});
+
+			it('given to a new organisation, and none when it is given none', async () => {
+				await importFile(...withStart('2027-01-01'));
+				await importFile(organisationSettings({ slug: 'other' }), schedule, ownCompany);
+
+				expect(
+					(await changeRecords())
+						.filter((r) => r.kind === 'measurement-start')
+						.map((r) => r.description)
+				).toEqual(['Measurement start set: 2027-01-01.']);
 			});
 		});
 
