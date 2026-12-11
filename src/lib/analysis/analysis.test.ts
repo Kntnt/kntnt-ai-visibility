@@ -163,7 +163,9 @@ describe('the analysis', () => {
 			['Sample \n Group'],
 			['Sample Group'],
 			['Sample Group'],
-			['Sample\tGroup']
+			['Sample\tGroup'],
+			// Next line, which Unicode counts as whitespace.
+			['Sample\u0085Group']
 		])('as in %j', (text) => {
 			expect(mentionsIn(text, company('Sample Group'))).toEqual(['Sample Group: Sample Group']);
 		});

@@ -33,8 +33,8 @@ export function findMentions(
  * The regular expression that finds a name variant as a whole word, ignoring
  * case: with no word character directly before it, and after it either no
  * word character, or the ending and then no word character. Each space in it
- * matches one or more whitespace characters of any kind, and every other
- * character matches itself. Undefined for a name variant of nothing but
+ * matches one or more whitespace characters of any kind that Unicode lists,
+ * and every other character matches itself. Undefined for a name variant of nothing but
  * invisible characters, which matches nothing.
  */
 function patternOf(nameVariant: string, ending: string): RegExp | undefined {
@@ -43,7 +43,7 @@ function patternOf(nameVariant: string, ending: string): RegExp | undefined {
 	const pattern = name
 		.split(' ')
 		.map(RegExp.escape)
-		.join(String.raw`\s+`);
+		.join(String.raw`\p{White_Space}+`);
 	return new RegExp(`(?<!${wordCharacter})${pattern}${ending}(?!${wordCharacter})`, 'giu');
 }
 
