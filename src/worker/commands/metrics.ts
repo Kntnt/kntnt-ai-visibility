@@ -20,9 +20,11 @@ const usage =
  * by default 28, narrowed to the providers and the groups given, if any. It
  * prints the window and its basis; the own company's mention rate, in all,
  * by provider and by the groups of each grouping; the mention rates of all
- * the tracked companies, from highest to lowest; how many answers in the
- * window await analysis, if any do; and whether the window begins before the
- * measurement start.
+ * the tracked companies, from highest to lowest, each value with the value a
+ * year earlier and the year-on-year change; the change records of the window
+ * and of the window a year earlier; how many answers in the window await
+ * analysis, if any do; and whether the window begins before the measurement
+ * start.
  */
 export const metrics: Command = async ({ db, clock, providers, print }, args) => {
 	const options = parseOptions(args);
@@ -154,8 +156,8 @@ function mentionRateIn(values: Values, trackedCompanyId: string): Value {
 
 /**
  * A value as the command prints it, with the value a year earlier and the
- * year-on-year change, such as `12.3% (10.5–14.2%) of 1,234 answers; a year
- * earlier 10.1% of 1,180 answers; change +2.2 points (-0.6 to +5.0)`.
+ * year-on-year change, such as `12.3% (10.6–14.3%) of 1,234 answers; a year
+ * earlier 10.1% of 1,180 answers; change +2.2 points (-0.3 to +4.8)`.
  */
 function describe(value: Value): string {
 	const { yearEarlier, yearOnYearChange: change } = value;
