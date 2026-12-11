@@ -188,4 +188,11 @@ export const changeRecord = pgTable(
 
 /** What a change record is about. `model` is a change of the model a provider reports, which the worker notices. */
 export type ChangeKind =
-	'schedule' | 'provider' | 'model' | 'grouping' | 'tracked-company' | 'domain' | 'question';
+	| 'schedule'
+	| 'endings'
+	| 'provider'
+	| 'model'
+	| 'grouping'
+	| 'tracked-company'
+	| 'domain'
+	| 'question';

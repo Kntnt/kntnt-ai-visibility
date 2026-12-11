@@ -10,6 +10,10 @@ slug = "example"
 name = "Example Ltd"
 # The time zone of the time of day below, as in the IANA time zone database.
 time_zone = "Europe/London"
+# The endings that a name variant also counts with, directly after it, such as
+# the s of the Swedish genitive in "Examples tjänster". Each is one or more
+# letters. Leave the key out for ["s"], or give [] for none.
+endings = ["s"]
 
 # How many times a week every question is put to every provider, from 1 to 7,
 # and the time of day the runs start. Each question is asked on days of the

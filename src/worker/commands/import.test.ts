@@ -66,7 +66,12 @@ describe('import', () => {
 		await importFile(organisation, schedule, ownCompany);
 
 		expect(await readSettings(database.db, 'example')).toEqual({
-			organisation: { slug: 'example', name: 'Example Ltd', timeZone: 'Europe/London' },
+			organisation: {
+				slug: 'example',
+				name: 'Example Ltd',
+				timeZone: 'Europe/London',
+				endings: ['s']
+			},
 			schedule: { timesAWeek: 2, timeOfDay: '06:00' },
 			providers: [],
 			groupings: [],
@@ -74,6 +79,96 @@ describe('import', () => {
 				{ name: 'Example Ltd', own: true, nameVariants: ['Example', 'Example Ltd'], domains: [] }
 			],
 			questions: []
+		});
+	});
+
+	describe('takes the endings of the organisation', () => {
+		const endings = async () => (await readSettings(database.db, 'example'))?.organisation.endings;
+
+		it('as a list of letters', async () => {
+			await importFile(organisationSettings({ endings: ['s', 'ns', 'ö'] }), schedule, ownCompany);
+			expect(await endings()).toEqual(['ns', 's', 'ö']);
+		});
+
+		it('as none', async () => {
+			await importFile(organisationSettings({ endings: [] }), schedule, ownCompany);
+			expect(await endings()).toEqual([]);
+		});
+
+		it('as the genitive s when the file gives none', async () => {
+			await importFile(organisation, schedule, ownCompany);
+			expect(await endings()).toEqual(['s']);
+		});
+
+		it('and refuses an ending of anything but letters', async () => {
+			const broken = importFile(
+				organisationSettings({ endings: ['s', "'s", '', 'n2', 'e\u0301'] }),
+				schedule,
+				ownCompany
+			);
+
+			await expect(broken).rejects.toThrow(
+				new CommandError(
+					[
+						'The settings file has 3 errors, and nothing was changed:',
+						'  organisation.endings[2]: Give letters only, such as "s".',
+						'  organisation.endings[3]: Give letters only, such as "s".',
+						'  organisation.endings[4]: Give letters only, such as "s".'
+					].join('\n')
+				)
+			);
+		});
+
+		it('and refuses an ending given more than once, in any case or Unicode form', async () => {
+			const broken = importFile(
+				organisationSettings({ endings: ['s', 'S', 'é', 'e\u0301', 'n'] }),
+				schedule,
+				ownCompany
+			);
+
+			await expect(broken).rejects.toThrow(
+				new CommandError(
+					[
+						'The settings file has 2 errors, and nothing was changed:',
+						'  organisation.endings: The ending "s" is given more than once.',
+						'  organisation.endings: The ending "é" is given more than once.'
+					].join('\n')
+				)
+			);
+		});
+
+		it('and refuses endings that are not a list of strings', async () => {
+			await expect(
+				importFile(organisation + 'endings = "s"', schedule, ownCompany)
+			).rejects.toThrow('  organisation.endings: Expected a list.');
+			await expect(
+				importFile(organisation + 'endings = [1]', schedule, ownCompany)
+			).rejects.toThrow('  organisation.endings[1]: Expected a string in quotes.');
+		});
+
+		it('and prints a change to them', async () => {
+			await importFile(organisation, schedule, ownCompany);
+			output = [];
+
+			await importFile(organisationSettings({ endings: ['s', 'es'] }), schedule, ownCompany);
+
+			expect(output.slice(0, -1)).toEqual([
+				'Changes to the settings of Example Ltd (example):',
+				'  Endings changed from "s" to "es" and "s".',
+				'The changes are applied.'
+			]);
+		});
+
+		it('and sees no change in the same endings in another order, or in the genitive s left out', async () => {
+			await importFile(organisationSettings({ endings: ['s', 'n'] }), schedule, ownCompany);
+			await importFile(organisationSettings({ endings: ['n', 's'] }), schedule, ownCompany);
+			await importFile(organisationSettings({ endings: ['s'] }), schedule, ownCompany);
+			output = [];
+
+			await importFile(organisation, schedule, ownCompany);
+
+			expect(output[0]).toBe('The settings of Example Ltd (example) are unchanged.');
+			expect((await changeRecords()).filter((r) => r.kind === 'endings')).toHaveLength(2);
 		});
 	});
 
@@ -296,6 +391,7 @@ describe('import', () => {
 						'domain',
 						'Domain added to Example Ltd: example.com, with the pattern ^https://example\\.com/'
 					],
+					['endings', 'Endings set: "s".'],
 					['grouping', 'Grouping added: Area, with the groups Accounting and Payroll.'],
 					[
 						'provider',
@@ -466,6 +562,26 @@ describe('import', () => {
 			]);
 		});
 
+		describe('for the endings', () => {
+			const withEndings = (endings?: string[]) => [
+				organisationSettings({ endings }),
+				schedule,
+				ownCompany
+			];
+
+			it('changed', async () => {
+				expect(await recordsOfChange(withEndings(), withEndings(['s', 'es']))).toEqual([
+					'endings: Endings changed from "s" to "es" and "s".'
+				]);
+			});
+
+			it('taken away', async () => {
+				expect(await recordsOfChange(withEndings(['s', 'es']), withEndings([]))).toEqual([
+					'endings: Endings changed from "es" and "s" to none.'
+				]);
+			});
+		});
+
 		it("for a provider's model, effort, web search, location and being switched on or off", async () => {
 			const before = [
 				organisation,
@@ -575,6 +691,7 @@ describe('import', () => {
 			'Changes to the settings of Example Ltd (example):',
 			'  Organisation added.',
 			'  Schedule set: 2 times a week, at 06:00 in the time zone Europe/London.',
+			'  Endings set: "s".',
 			'  Tracked company added: Example Ltd, the own company, with the name variants "Example" and "Example Ltd".',
 			'  Question added: "Which firm is best?"'
 		]);
@@ -640,8 +757,8 @@ describe('import', () => {
 			.groupBy(organisationTable.slug)
 			.orderBy(organisationTable.slug);
 		expect(records).toEqual([
-			{ slug: 'example', count: 4 + 6 },
-			{ slug: 'other', count: 4 }
+			{ slug: 'example', count: 5 + 6 },
+			{ slug: 'other', count: 5 }
 		]);
 	});
 

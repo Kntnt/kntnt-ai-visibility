@@ -41,6 +41,7 @@ export function parseSettingsFile(text: string, providers: Record<string, Provid
 		tracked_companies: read('tracked_companies'),
 		questions: read('questions')
 	};
+	if (file.organisation) checkOrganisation(file.organisation, error);
 	if (file.providers) checkProviders(file.providers, providers, error);
 	const groupingOf = file.groupings && checkGroupings(file.groupings, error);
 	if (file.tracked_companies) checkTrackedCompanies(file.tracked_companies, error);
@@ -67,7 +68,11 @@ const sections = {
 		name,
 		time_zone: z
 			.string()
-			.refine(isTimeZone, 'There is no such time zone. Give one such as "Europe/London".')
+			.refine(isTimeZone, 'There is no such time zone. Give one such as "Europe/London".'),
+		// Letters as the analysis takes them: letters with their combining marks, of any alphabet.
+		endings: z
+			.array(z.string().regex(/^[\p{L}\p{M}]+$/u, 'Give letters only, such as "s".'))
+			.default(['s'])
 	}),
 	schedule: z.strictObject({
 		times_a_week: z.int().min(1).max(7),
@@ -126,6 +131,14 @@ const sections = {
 };
 
 type File = { [K in keyof typeof sections]: z.infer<(typeof sections)[K]> };
+
+function checkOrganisation(organisation: File['organisation'], error: Report): void {
+	// The analysis ignores case and compares letters in Unicode normal form NFC.
+	const endings = organisation.endings.map((e) => e.normalize('NFC').toLowerCase());
+	for (const ending of duplicates(endings)) {
+		error(['organisation', 'endings'], `The ending "${ending}" is given more than once.`);
+	}
+}
 
 function checkProviders(
 	list: File['providers'],
@@ -260,7 +273,8 @@ function toSettings(file: File): Settings {
 		organisation: {
 			slug: file.organisation.slug,
 			name: file.organisation.name,
-			timeZone: file.organisation.time_zone
+			timeZone: file.organisation.time_zone,
+			endings: file.organisation.endings
 		},
 		schedule: {
 			timesAWeek: file.schedule.times_a_week,
