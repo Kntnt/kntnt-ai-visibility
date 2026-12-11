@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers/promises';
 import { asc, eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rulesVersion } from '#lib/analysis/index.ts';
@@ -398,6 +399,80 @@ describe('the analysis', () => {
 			]);
 			expect(await storedRecords()).toEqual([rulesVersion]);
 			expect(collection.logged).toEqual([]);
+		});
+
+		describe('makes the collection wait for it, and then go on', () => {
+			it('so that a call that ends meanwhile stores its answer and is done, even when its attempt’s time runs out and it is due to be taken as left running', async () => {
+				collection.context.attemptTimeout = 100;
+				collection.providers.claude.gives(
+					'Which firm is best?',
+					answer({ text: 'Example is cheaper.' })
+				);
+				await collection.command(run, 'example');
+				const openGate = await holdImports();
+				const importing = collection.importSettings(withExample);
+				await vi.waitFor(async () => expect(await importsAtTheGate()).toBe(1));
+
+				const working = collection.work();
+				await vi.waitFor(async () => expect(await sessionsWaitingForARow()).toBe(1), {
+					timeout: 5000
+				});
+				// The attempt's time runs out. Then the fifteen minutes pass that pg-boss
+				// gives the call's job, which it fails and retries, and after which the
+				// planner takes the attempt to have been left running.
+				await setTimeout(300);
+				await collection.clock.setTime(start + minutes(16));
+				await collection.clock.tick(1);
+				const planning = collection.plan();
+				await vi.waitFor(async () => expect(await sessionsWaitingForARow()).toBe(2), {
+					timeout: 5000
+				});
+				await openGate();
+				await Promise.all([importing, working, planning]);
+				await collection.work();
+
+				const { db } = collection.database;
+				const { answer: stored, call, run: storedRun } = tables;
+				expect(
+					await db
+						.select({ status: call.status, attempts: call.attempts, lastError: call.lastError })
+						.from(call)
+				).toEqual([{ status: 'done', attempts: 1, lastError: null }]);
+				expect(await db.select({ status: storedRun.status }).from(storedRun)).toEqual([
+					{ status: 'complete' }
+				]);
+				expect(await db.select({ text: stored.text }).from(stored)).toEqual([
+					{ text: 'Example is cheaper.' }
+				]);
+				expect(await storedHits()).toEqual([
+					{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example' }
+				]);
+				expect(collection.logged).toEqual([]);
+			});
+
+			it('so that the scheduled run that falls due meanwhile starts', async () => {
+				const openGate = await holdImports();
+				const importing = collection.importSettings(withExample);
+				await vi.waitFor(async () => expect(await importsAtTheGate()).toBe(1));
+
+				await collection.clock.setTime(Date.parse('2027-01-05T06:00:00Z'));
+				const planning = collection.plan();
+				await vi.waitFor(async () => expect(await sessionsWaitingForARow()).toBe(1), {
+					timeout: 5000
+				});
+				await openGate();
+				await Promise.all([importing, planning]);
+				await collection.work();
+
+				const { db } = collection.database;
+				const { call, run: storedRun } = tables;
+				expect(
+					await db
+						.select({ day: storedRun.day, trigger: storedRun.trigger, status: storedRun.status })
+						.from(storedRun)
+				).toEqual([{ day: '2027-01-05', trigger: 'schedule', status: 'complete' }]);
+				expect(await db.select({ status: call.status }).from(call)).toEqual([{ status: 'done' }]);
+			});
 		});
 
 		/** The key of the advisory lock that the gate is. */
