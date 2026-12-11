@@ -89,25 +89,40 @@ The tool measures what the APIs answer. That is not identical to what a person s
 
 ## Questions, tracked companies and schedule
 
-The user sets three things: which questions are asked, what counts as a hit and how often the questions are asked.
+The user sets four things: which questions are asked, what counts as a hit, how often the questions are asked and from which day the answers count.
 
 - **Questions:** free text, asked word for word. The user can create, pause and delete questions. A question that is reworded is treated as a new question, since the old answers were given to the old wording and cannot be worked out again. The questions should be phrased as buyers would ask them and should name no tracked company, since a name in the question steers the answer.
 - **Groupings:** every question can be placed in one or more groupings, such as area and place, in at most one group in each. The metrics are reported by group.
 - **Tracked companies:** the own company and any number of competitors. Every company has one or more name variants, such as different spellings, common misspellings and the name written as two words. The name variants should give no false hits: a company whose name is also an everyday word, or is used about a whole trade, is tracked by a longer form of the name only.
+- **Endings:** letters that the language adds to a name, such as the Swedish genitive s in "Examples tjänster", after which a name variant still counts as a mention. They are a setting of the organisation and go with every tracked company alike. They are the genitive s unless the user gives others, or none. A form that no ending gives, such as an irregular one, is given as a name variant of its own.
 - **Domains:** one or more domains of the own company's. For every domain there is a pattern, a regular expression, that decides which links count as citations. The tool proposes a pattern that covers the domain and all its subdomains, and the administrator can change it.
 - **Schedule:** the user states how many times a week every question is asked of every provider. The calls are spread evenly over the days of the week. It should also be possible to start a run by hand.
-- **Change records:** changes to the settings that can affect the metrics, such as questions, name variants, schedule and the providers' models and web search, are saved with their dates, since they affect comparability over time.
+- **Measurement start:** the user can give the organisation a measurement start, the first day whose answers count in the metrics, so that the answers collected while the settings were still being tried out count in none. The answers from before it are kept, so that the start can be moved. Without one, every answer counts.
+- **Change records:** changes to the settings that can affect the metrics, such as questions, name variants, endings, domains, the measurement start, the schedule and the providers' models and web search, are saved with their dates, since they affect comparability over time.
 
 The answers vary from one time to the next, so every metric rests on many answers. The number of questions and calls drives the cost with the providers directly, and the interface should show how many calls a setting gives per month.
 
 ## Measurement and metrics
 
-The metrics are worked out from the stored answers, never the other way round. They can then be worked out again when the name variants or the rules for hits change.
+The metrics are worked out from the stored answers, never the other way round. They can then be worked out again when the settings for hits or the rules for hits change.
 
 The analysis looks for two kinds of hit in every answer:
 
-- **Mention:** a tracked company, in one of its name variants, appears in the text of the answer. A name variant that appears inside a link does not count.
-- **Citation:** a link or source reference in the answer matches the pattern for one of the own company's domains.
+- **Mention:** a tracked company, in one of its name variants, with or without one of the endings, appears in the text of the answer, outside any web address or email address.
+- **Citation:** a web address or source reference in the answer matches the pattern for one of the own company's domains.
+
+The rules for a hit:
+
+- **Method:** hits are found by text matching, not by a language model. That makes the result repeatable and cheap.
+- **Beside the collection:** the hits of an answer are found after it is stored, in a step of its own, so that an error in the analysis can never cost an answer.
+- **Whole words:** a name variant counts only as a whole word, ignoring upper and lower case. Letters, combining marks and digits of any alphabet, å, ä and ö among them, make up words. Spaces, hyphens, apostrophes, colons, punctuation and Markdown's marks for emphasis and tables separate them. So "Example-appen", "**Example**", "Example:s", "Example's" and a name in a table cell count, but "Exampleappen" does not.
+- **Endings:** a name variant also counts with one of the endings directly after it, as in "Examples tjänster", but only together with it as a whole word, so "Examplesjour" does not count. In a name variant of several words, the ending follows the last word.
+- **Spaces and invisible characters:** a space in a name variant matches any run of whitespace, such as a line break or a no-break space. Invisible characters inside a word, such as a soft hyphen, are ignored, and the text and the name variants are compared in the same Unicode normal form.
+- **Web addresses:** a web address is the target of a link, an address that begins with `http://`, `https://` or `www.`, or a domain name whose last part is a top-level domain in the public list of them, such as `example.com`. An abbreviation such as "t.ex." is not one, and nor is a name followed by a full stop and a word that is no top-level domain. The list comes from an established, maintained package, not from one of the project's own.
+- **What is not a mention:** a name inside a web address, a link's target or an email address. A link's text counts as text, unless it is itself a web address, so `[Example](https://example.com)` is a mention and `([example.com](https://example.com/page))` is not. The titles of source references are not searched.
+- **Where citations are found:** in every source reference, by the address it led to where it was a provider's redirect that was followed; in every link's target; and in every web address in the text, with `https://` put before one that has no scheme. The patterns are tested ignoring upper and lower case. An email address is never a citation.
+- **Once per answer:** an answer has one mention per tracked company and name variant, and one citation per domain and address, however often each occurs.
+- **Overlapping names:** each tracked company is looked for on its own, so where one company's name lies inside another's, both are mentioned. The name variants should avoid that.
 
 The metrics are shares of the answers in a window:
 
@@ -118,12 +133,12 @@ The metrics are shares of the answers in a window:
 
 - **Two metrics:** mention rate and citation rate are reported separately. There is no combined value.
 - **Window:** a value covers the days ending on a given day, 28 days by default. That gives one value per day, as a moving average. A window of 28 days holds four of each day of the week, so the rhythm of the week does not move the value.
-- **Year-on-year change:** a value is compared with the value for the window that ended 365 days earlier. The difference is given in percentage points.
-- **Breakdown:** by provider, by tracked company and by group, but not by question, since a single question gets too few answers for its value to be relied on.
+- **The answers counted:** an answer belongs to the day of its run, in the organisation's time zone. Every answer counts, however it ended, and so do the answers of runs started by hand, of questions since paused or deleted and of providers since switched off. Failed calls never count, nor do the answers from before the measurement start. An answer whose hits have not yet been found by the current rules counts in no value, and the user is told how many such answers there are.
+- **Year-on-year change:** a value is compared with the value for the window of the same length that ended 365 days earlier. The difference is given in percentage points, with its own margin of error at 95% confidence. Where either window has no answers, there is no change.
+- **Breakdown:** by provider, by tracked company and by group, but not by question, since a single question gets too few answers for its value to be relied on. A breakdown by a grouping has a row for the answers to questions in no group of it, so that its rows add up to the total. A question counts in the groups it is in now.
+- **Filters:** the values can be narrowed to some providers and some groups. Groups of the same grouping are taken together, and groups of different groupings narrow each other.
 - **Basis and margin of error:** every value is shown with its basis, the number of answers it rests on, and with its margin of error at 95% confidence. The margin of error must hold even with few answers and with shares close to zero. There is no fixed limit for how few answers will do; the margin of error shows how certain the value is.
-- **Method:** hits are found by text matching, not by a language model. That makes the result repeatable and cheap.
-- **Matching:** ignores upper and lower case and counts whole words only, including words with å, ä and ö.
-- **Changed lists:** when the name variants or a domain's pattern change, the hits are worked out again from the stored answers. A reworded question cannot be worked out again backwards.
+- **Changed settings:** when the tracked companies, the name variants, the endings, the domains or their patterns change, the hits of every stored answer are worked out again at once, and the user sees how many answers had a hit before and after. When a release changes the rules for a hit, the stored answers are analysed again by themselves. A reworded question cannot be worked out again backwards.
 
 ## Interface
 
