@@ -181,25 +181,37 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 				)
 			});
 
-			const total = await countBy(tx, scope, sql`select answer_id, '' as key from counted`);
-			const byProvider = await countBy(
+			const total = await countBy<string>(tx, scope, sql`select answer_id, '' as key from counted`);
+			const byProvider = await countBy<string>(
 				tx,
 				scope,
 				sql`select answer_id, provider as key from counted`
 			);
-			const byGroup = await countBy(
-				tx,
-				scope,
-				sql`
-					select counted.answer_id,
-						${grouping.id}::text || ' ' || coalesce(${questionGroup.groupId}::text, '') as key
-					from counted
-					join ${grouping} on ${eq(grouping.organisationId, scope.organisationId)}
-					left join ${questionGroup}
-						on ${questionGroup.questionId} = counted.question_id
-						and ${questionGroup.groupingId} = ${grouping.id}
-				`
-			);
+			// Each grouping by its group, the key null for the answers to questions in none of them.
+			const byGroup: GroupingValues[] = [];
+			for (const g of groupings) {
+				const counts = await countBy<string | null>(
+					tx,
+					scope,
+					sql`
+						select counted.answer_id, ${questionGroup.groupId} as key
+						from counted
+						left join ${questionGroup}
+							on ${questionGroup.questionId} = counted.question_id
+							and ${eq(questionGroup.groupingId, g.id)}
+					`
+				);
+				byGroup.push({
+					grouping: g.name,
+					groups: [
+						...g.groups.map(({ id, name }) => ({
+							group: name,
+							...valuesOf(counts.get(id) ?? noCounts)
+						})),
+						{ group: null, ...valuesOf(counts.get(null) ?? noCounts) }
+					]
+				});
+			}
 			const [{ awaiting }] = await tx
 				.select({ awaiting: count() })
 				.from(answer)
@@ -217,16 +229,7 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 				byProvider: [...byProvider]
 					.sort(([a], [b]) => a.localeCompare(b))
 					.map(([provider, counts]) => ({ provider, ...valuesOf(counts) })),
-				byGroup: groupings.map((g) => ({
-					grouping: g.name,
-					groups: [
-						...g.groups.map((r) => ({
-							group: r.name,
-							...valuesOf(byGroup.get(`${g.id} ${r.id}`) ?? noCounts)
-						})),
-						{ group: null, ...valuesOf(byGroup.get(`${g.id} `) ?? noCounts) }
-					]
-				})),
+				byGroup,
 				awaitingAnalysis: awaiting,
 				measurementStart: scope.measurementStart,
 				beginsBeforeMeasurementStart:
@@ -404,12 +407,16 @@ const noCounts: Counts = { window: noAnswers, yearEarlier: noAnswers };
  * in the window a year earlier, broken down into rows. The breakdown is a
  * query over `counted`, the answers counted, with the columns `answer_id`,
  * `provider` and `question_id`, that gives the key of the row, or rows, that
- * each answer is in, as `answer_id` and `key`. A row that holds no answer in
- * either window is left out.
+ * each answer is in, as `answer_id` and `key`, of the type `Key`. A row that
+ * holds no answer in either window is left out.
  */
-async function countBy(tx: Executor, scope: Scope, breakdown: SQL): Promise<Map<string, Counts>> {
-	const inWindow = await countIn(tx, scope, breakdown);
-	const yearEarlier = await countIn(
+async function countBy<Key extends string | null>(
+	tx: Executor,
+	scope: Scope,
+	breakdown: SQL
+): Promise<Map<Key, Counts>> {
+	const inWindow = await countIn<Key>(tx, scope, breakdown);
+	const yearEarlier = await countIn<Key>(
 		tx,
 		{ ...scope, window: aYearEarlier(scope.window) },
 		breakdown
@@ -424,13 +431,13 @@ async function countBy(tx: Executor, scope: Scope, breakdown: SQL): Promise<Map<
 }
 
 /** Counts the answers in the scope's window, broken down as `countBy` does. */
-async function countIn(
+async function countIn<Key extends string | null>(
 	tx: Executor,
 	scope: Scope,
 	breakdown: SQL
-): Promise<Map<string, WindowCounts>> {
+): Promise<Map<Key, WindowCounts>> {
 	const rows = await tx.execute<{
-		key: string;
+		key: Key;
 		kind: HitKind | null;
 		tracked_company_id: string | null;
 		answers: number;
@@ -453,16 +460,13 @@ async function countIn(
 		group by keyed.key, ${hit.kind}, ${hit.trackedCompanyId}
 	`);
 
-	const counts = new Map<string, WindowCounts>();
+	const counts = new Map<Key, WindowCounts>();
 	for (const row of rows.filter((r) => r.kind === null)) {
-		const withHit = new Map(
-			rows
-				.filter((r) => r.key === row.key && r.kind !== null)
-				.map((r) => [`${r.kind} ${r.tracked_company_id}`, r.answers])
-		);
+		const hits = rows.filter((r) => r.key === row.key && r.kind !== null);
 		counts.set(row.key, {
 			basis: row.answers,
-			withHit: (kind, trackedCompanyId) => withHit.get(`${kind} ${trackedCompanyId}`) ?? 0
+			withHit: (kind, trackedCompanyId) =>
+				hits.find((r) => r.kind === kind && r.tracked_company_id === trackedCompanyId)?.answers ?? 0
 		});
 	}
 	return counts;
