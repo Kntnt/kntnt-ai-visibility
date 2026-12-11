@@ -36,7 +36,7 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 	}
 	const day = options.day ?? dayBefore(dayIn(organisation.timeZone, new Date(clock.now())));
 
-	const worked = await workOutMetrics(db, {
+	const workedOut = await workOutMetrics(db, {
 		organisationId: organisation.id,
 		day,
 		windowLength: options.windowLength,
@@ -48,29 +48,29 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 
 	print(`Organisation: ${organisation.name} (${organisation.slug})`);
 	print(`Day: ${day}`);
-	print(`Window: ${worked.window.first} to ${worked.window.last}`);
-	print(`Basis: ${count(worked.total.basis, 'answer')}`);
+	print(`Window: ${workedOut.window.first} to ${workedOut.window.last}`);
+	print(`Basis: ${count(workedOut.total.basis, 'answer')}`);
 	print(`Providers: ${options.providers.length === 0 ? 'all' : list(options.providers)}`);
 	print(`Groups: ${options.groups.length === 0 ? 'all' : list(options.groups)}`);
 
 	// The own company's metrics, each in all, and then by each breakdown of the
 	// answers, so that a metric or a breakdown added to its list is printed in
 	// every place it belongs.
-	const own = worked.total.mentionRates.find((c) => c.own);
+	const own = workedOut.total.mentionRates.find((c) => c.own);
 	if (own) {
 		const ownMetrics: [string, (values: Values) => Value][] = [
 			[`Mention rate of ${own.name}`, (values) => mentionRateIn(values, own.trackedCompanyId)],
 			[`Citation rate of ${own.name}`, (values) => values.citationRate]
 		];
 		const breakdowns: [string, [string, Values][]][] = [
-			['provider', worked.byProvider.map((p) => [p.provider, p])],
-			...worked.byGroup.map(({ grouping, groups }): [string, [string, Values][]] => [
+			['provider', workedOut.byProvider.map((p) => [p.provider, p])],
+			...workedOut.byGroup.map(({ grouping, groups }): [string, [string, Values][]] => [
 				grouping,
 				groups.map((g) => [g.group ?? 'no group', g])
 			])
 		];
 		for (const [metric, valueIn] of ownMetrics) {
-			print(`${metric}: ${describe(valueIn(worked.total))}`);
+			print(`${metric}: ${describe(valueIn(workedOut.total))}`);
 		}
 		for (const [by, rows] of breakdowns) {
 			for (const [metric, valueIn] of ownMetrics) {
@@ -85,27 +85,27 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 	}
 
 	print('Mention rates of the tracked companies, from highest to lowest:');
-	for (const c of [...worked.total.mentionRates].sort(highestFirst)) {
+	for (const c of [...workedOut.total.mentionRates].sort(highestFirst)) {
 		print(`  ${c.name}: ${describe(c)}`);
 	}
 
-	const { window, windowAYearEarlier, changeRecords } = worked;
+	const { window, windowAYearEarlier, changeRecords } = workedOut;
 	const records =
 		`Change records from ${windowAYearEarlier.first} to ${windowAYearEarlier.last} ` +
 		`and from ${window.first} to ${window.last}`;
 	print(changeRecords.length === 0 ? `${records}: none` : `${records}:`);
 	for (const r of changeRecords) print(`  ${r.day} ${r.kind}: ${r.description}`);
 
-	const awaiting = worked.awaitingAnalysis;
+	const awaiting = workedOut.awaitingAnalysis;
 	if (awaiting > 0) {
 		print(
 			`${count(awaiting, 'answer')} in the window ${agreeing(awaiting, 'await')} analysis, ` +
 				`and ${agreeing(awaiting, 'count')} in no value yet.`
 		);
 	}
-	if (worked.beginsBeforeMeasurementStart) {
+	if (workedOut.beginsBeforeMeasurementStart) {
 		print(
-			`The window begins before the measurement start, ${worked.measurementStart}, ` +
+			`The window begins before the measurement start, ${workedOut.measurementStart}, ` +
 				'and its answers from before then count in no value.'
 		);
 	}

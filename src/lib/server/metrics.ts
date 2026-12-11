@@ -372,7 +372,7 @@ async function groupingsOf(tx: Executor, organisationId: string): Promise<Groupi
  */
 function groupsAskedFor(groupings: Grouping[], names: string[]): string[][] {
 	const known = groupings
-		.flatMap((g) => g.groups.map((r) => r.name))
+		.flatMap((g) => g.groups.map(({ name }) => name))
 		.sort((a, b) => a.localeCompare(b));
 	const unknown = names.find((name) => !known.includes(name));
 	if (unknown !== undefined) {
@@ -384,7 +384,7 @@ function groupsAskedFor(groupings: Grouping[], names: string[]): string[][] {
 		);
 	}
 	return groupings
-		.map((g) => g.groups.filter((r) => names.includes(r.name)).map((r) => r.id))
+		.map((g) => g.groups.filter(({ name }) => names.includes(name)).map(({ id }) => id))
 		.filter((ids) => ids.length > 0);
 }
 
