@@ -52,13 +52,74 @@ describe('metrics', () => {
 			'Window: 2026-12-09 to 2027-01-05',
 			'Basis: 4 answers',
 			'Providers: all',
-			'Mention rate of Example Ltd: 50.0% (15.0–85.0%) of 4 answers',
+			'Mention rate of Example Ltd: 50.0% (15.0–85.0%) of 4 answers; a year earlier – of 0 answers; change –',
 			'Mention rate of Example Ltd by provider:',
-			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers',
-			'  claude: 50.0% (9.5–90.5%) of 2 answers',
+			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
+			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
 			'Mention rates of the tracked companies, from highest to lowest:',
-			'  Sample Group: 75.0% (30.1–95.4%) of 4 answers',
-			'  Example Ltd: 50.0% (15.0–85.0%) of 4 answers'
+			'  Sample Group: 75.0% (30.1–95.4%) of 4 answers; a year earlier – of 0 answers; change –',
+			'  Example Ltd: 50.0% (15.0–85.0%) of 4 answers; a year earlier – of 0 answers; change –',
+			'Change records from 2025-12-09 to 2026-01-05 and from 2026-12-09 to 2027-01-05:',
+			'  2027-01-05 endings: Endings set: "s".',
+			'  2027-01-05 provider: Provider added: chatgpt, switched on, model chatgpt-model, ' +
+				'effort medium, web search on, location GB, longest answer 16,000 tokens.',
+			'  2027-01-05 provider: Provider added: claude, switched on, model claude-model, ' +
+				'effort medium, web search on, location GB, longest answer 16,000 tokens.',
+			'  2027-01-05 question: Question added: "Which firm is best?"',
+			'  2027-01-05 question: Question added: "Who runs payroll for a café?"',
+			'  2027-01-05 schedule: Schedule set: 7 times a week, at 06:00 in the time zone Europe/London.',
+			'  2027-01-05 tracked-company: Tracked company added: Example Ltd, the own company, ' +
+				'with the name variants "Example Ltd".',
+			'  2027-01-05 tracked-company: Tracked company added: Sample Group, ' +
+				'with the name variants "Sample" and "Sample Group".'
+		]);
+	});
+
+	it('prints the value a year earlier and the year-on-year change beside each value, and the change records of both windows', async () => {
+		await answers();
+		await collection.clock.setTime('2028-01-05T09:30:00Z');
+		await collection.importSettings(settings + question('Is it asked?', 'paused = true'));
+		const { claude, chatgpt } = collection.providers;
+		claude.gives('Which firm is best?', answer({ text: 'Example Ltd.' }));
+		claude.gives('Who runs payroll for a café?', answer({ text: 'Example Ltd.' }));
+		chatgpt.gives('Which firm is best?', answer({ text: 'Example Ltd.' }));
+		chatgpt.gives('Who runs payroll for a café?', answer({ text: 'Nobody.' }));
+		await collection.command(run, 'example');
+		await collection.work();
+		collection.output.length = 0;
+
+		await collection.command(metrics, 'example', '--day', '2028-01-05');
+
+		expect(collection.output.slice(2)).toEqual([
+			'Window: 2027-12-09 to 2028-01-05',
+			'Basis: 4 answers',
+			'Providers: all',
+			'Mention rate of Example Ltd: 75.0% (30.1–95.4%) of 4 answers; ' +
+				'a year earlier 50.0% of 4 answers; change +25.0 points (-32.0 to +65.5)',
+			'Mention rate of Example Ltd by provider:',
+			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers; ' +
+				'a year earlier 50.0% of 2 answers; change 0.0 points (-57.3 to +57.3)',
+			'  claude: 100.0% (34.2–100.0%) of 2 answers; ' +
+				'a year earlier 50.0% of 2 answers; change +50.0 points (-27.3 to +90.5)',
+			'Mention rates of the tracked companies, from highest to lowest:',
+			'  Example Ltd: 75.0% (30.1–95.4%) of 4 answers; ' +
+				'a year earlier 50.0% of 4 answers; change +25.0 points (-32.0 to +65.5)',
+			'  Sample Group: 0.0% (0.0–49.0%) of 4 answers; ' +
+				'a year earlier 75.0% of 4 answers; change -75.0 points (-95.4 to -8.5)',
+			'Change records from 2026-12-09 to 2027-01-05 and from 2027-12-09 to 2028-01-05:',
+			'  2027-01-05 endings: Endings set: "s".',
+			'  2027-01-05 provider: Provider added: chatgpt, switched on, model chatgpt-model, ' +
+				'effort medium, web search on, location GB, longest answer 16,000 tokens.',
+			'  2027-01-05 provider: Provider added: claude, switched on, model claude-model, ' +
+				'effort medium, web search on, location GB, longest answer 16,000 tokens.',
+			'  2027-01-05 question: Question added: "Which firm is best?"',
+			'  2027-01-05 question: Question added: "Who runs payroll for a café?"',
+			'  2027-01-05 schedule: Schedule set: 7 times a week, at 06:00 in the time zone Europe/London.',
+			'  2027-01-05 tracked-company: Tracked company added: Example Ltd, the own company, ' +
+				'with the name variants "Example Ltd".',
+			'  2027-01-05 tracked-company: Tracked company added: Sample Group, ' +
+				'with the name variants "Sample" and "Sample Group".',
+			'  2028-01-05 question: Question added, paused: "Is it asked?"'
 		]);
 	});
 
@@ -95,9 +156,9 @@ describe('metrics', () => {
 			'Window: 2026-12-30 to 2027-01-05',
 			'Basis: 2 answers',
 			'Providers: claude',
-			'Mention rate of Example Ltd: 50.0% (9.5–90.5%) of 2 answers',
+			'Mention rate of Example Ltd: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
 			'Mention rate of Example Ltd by provider:',
-			'  claude: 50.0% (9.5–90.5%) of 2 answers',
+			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
 			'Mention rates of the tracked companies, from highest to lowest:'
 		]);
 
@@ -123,11 +184,12 @@ describe('metrics', () => {
 		expect(collection.output.slice(3)).toEqual([
 			'Basis: 0 answers',
 			'Providers: all',
-			'Mention rate of Example Ltd: – (–) of 0 answers',
+			'Mention rate of Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –',
 			'Mention rate of Example Ltd by provider: –',
 			'Mention rates of the tracked companies, from highest to lowest:',
-			'  Example Ltd: – (–) of 0 answers',
-			'  Sample Group: – (–) of 0 answers'
+			'  Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –',
+			'  Sample Group: – (–) of 0 answers; a year earlier – of 0 answers; change –',
+			'Change records from 2025-12-08 to 2026-01-04 and from 2026-12-08 to 2027-01-04: none'
 		]);
 	});
 

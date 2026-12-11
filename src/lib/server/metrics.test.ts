@@ -71,6 +71,14 @@ describe('the metrics', () => {
 
 		expect(metrics.window).toEqual({ first: '0001-01-01', last: '2027-01-31' });
 		expect(metrics.total.basis).toBe(1);
+		expect(metrics.windowAYearEarlier).toEqual({ first: '0001-01-01', last: '2026-01-31' });
+	});
+
+	it('give a window in the year 1 a window a year earlier that holds no answers', async () => {
+		const metrics = await test.metrics({ day: '0001-06-30' });
+
+		expect(metrics.window).toEqual({ first: '0001-06-03', last: '0001-06-30' });
+		expect(metrics.total.mentionRates[0].yearEarlier).toMatchObject({ basis: 0, rate: null });
 	});
 
 	it('count an answer on its run’s day in the organisation’s time zone, also when it was answered after midnight', async () => {
@@ -193,6 +201,36 @@ describe('the metrics', () => {
 		expect(metrics.awaitingAnalysis).toBe(1);
 	});
 
+	it('give each value the value for the window that ended 365 days earlier, with the same length and filters', async () => {
+		await test.store(
+			{ day: '2027-03-24', text: 'Example Ltd, the day before the window a year earlier.' },
+			{ day: '2027-03-25', text: 'Example Ltd, on its first day.' },
+			{ day: '2027-04-01', text: 'Nobody, on its last day.' },
+			{ day: '2027-04-01', text: 'Example Ltd, from another provider.', provider: 'gemini' },
+			{ day: '2027-04-02', text: 'Sample, the day after.' },
+			{ day: '2028-03-31', text: 'Sample, in the window.' }
+		);
+
+		const metrics = await test.metrics({
+			day: '2028-03-31',
+			windowLength: 8,
+			providers: ['claude']
+		});
+
+		expect(metrics.window).toEqual({ first: '2028-03-24', last: '2028-03-31' });
+		expect(metrics.windowAYearEarlier).toEqual({ first: '2027-03-25', last: '2027-04-01' });
+		expect(mentionsIn(metrics.total)).toEqual({
+			'Example Ltd': '0 of 1',
+			'Sample Group': '1 of 1'
+		});
+		expect(mentionsAYearEarlierIn(metrics.total)).toEqual({
+			'Example Ltd': '1 of 2',
+			'Sample Group': '0 of 2'
+		});
+		expect(metrics.total.mentionRates[0].yearEarlier).toMatchObject({ rate: 0.5 });
+		expect(metrics.total.mentionRates[0].yearEarlier.marginOfError?.low).toBeCloseTo(0.0945, 4);
+	});
+
 	// The worked examples in Newcombe, R. G. (1998), "Two-sided confidence
 	// intervals for the single proportion: comparison of seven methods",
 	// Statistics in Medicine 17, 857–872, table II, method 3.
@@ -219,11 +257,125 @@ describe('the metrics', () => {
 			expect(marginOfError?.low).toBeGreaterThanOrEqual(0);
 		}
 	);
+
+	it('give no year-on-year change where either window has no answers', async () => {
+		await test.store(
+			{ day: '2027-01-10', text: 'Example Ltd.', provider: 'claude' },
+			{ day: '2026-01-10', text: 'Example Ltd.', provider: 'claude' },
+			{ day: '2027-01-10', text: 'Example Ltd.', provider: 'chatgpt' },
+			{ day: '2026-01-10', text: 'Example Ltd.', provider: 'gemini' }
+		);
+
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		expect(
+			metrics.byProvider.map(({ provider, mentionRates: [own] }) => [
+				provider,
+				own.rate,
+				own.yearEarlier.rate,
+				own.yearOnYearChange?.points ?? null
+			])
+		).toEqual([
+			['chatgpt', 1, null, null],
+			['claude', 1, 1, 0],
+			['gemini', null, 1, null]
+		]);
+		expect(metrics.total.mentionRates[0].yearOnYearChange?.points).toBe(0);
+	});
+
+	it('give the change records whose day, in the organisation’s time zone, lies in the window or in the window a year earlier', async () => {
+		// The import at the start, on 5 January 2027, lies in neither window.
+		let tokyo = settings.replace('Europe/London', 'Asia/Tokyo');
+		await test.importSettings(tokyo, '2026-03-03T14:30:00Z');
+		for (const [text, at] of [
+			['On the first day a year earlier, in Tokyo?', '2026-03-03T15:30:00Z'],
+			['On the last day a year earlier?', '2026-03-31T14:30:00Z'],
+			['On the day after it, in Tokyo?', '2026-03-31T15:30:00Z'],
+			['On the first day of the window, in Tokyo?', '2027-03-03T15:30:00Z'],
+			['On the last day of the window?', '2027-03-31T14:30:00Z'],
+			['On the day after it, in Tokyo, too?', '2027-03-31T15:30:00Z']
+		]) {
+			tokyo += question(text);
+			await test.importSettings(tokyo, at);
+		}
+
+		const metrics = await test.metrics({ day: '2027-03-31' });
+
+		expect(metrics.windowAYearEarlier).toEqual({ first: '2026-03-04', last: '2026-03-31' });
+		expect(metrics.changeRecords).toEqual([
+			{
+				day: '2026-03-04',
+				kind: 'question',
+				description: 'Question added: "On the first day a year earlier, in Tokyo?"'
+			},
+			{
+				day: '2026-03-31',
+				kind: 'question',
+				description: 'Question added: "On the last day a year earlier?"'
+			},
+			{
+				day: '2027-03-04',
+				kind: 'question',
+				description: 'Question added: "On the first day of the window, in Tokyo?"'
+			},
+			{
+				day: '2027-03-31',
+				kind: 'question',
+				description: 'Question added: "On the last day of the window?"'
+			}
+		]);
+	});
+
+	// The worked examples in Newcombe, R. G. (1998), "Interval estimation for
+	// the difference between independent proportions: comparison of eleven
+	// methods", Statistics in Medicine 17, 873–890, table II, method 10.
+	it.each([
+		[56, 70, 48, 80, 20, 5.24, 33.39],
+		[9, 10, 3, 10, 60, 17.05, 80.9],
+		[6, 7, 2, 7, 57.14, 5.82, 80.62],
+		[5, 56, 0, 29, 8.93, -3.81, 19.26],
+		[0, 10, 0, 20, 0, -16.11, 27.75],
+		[0, 10, 0, 10, 0, -27.75, 27.75],
+		[10, 10, 0, 20, 100, 67.91, 100],
+		[10, 10, 0, 10, 100, 60.75, 100]
+	])(
+		'give each value its year-on-year change in percentage points, with its 95% interval by Newcombe’s hybrid score method: %i of %i answers against %i of %i a year earlier, %f points, %f to %f',
+		async (withHit, basis, withHitAYearEarlier, basisAYearEarlier, points, low, high) => {
+			await test.store(
+				...Array.from({ length: basis }, (_, i) => ({
+					day: '2027-01-10',
+					text: i < withHit ? 'Example Ltd.' : 'Nobody.'
+				})),
+				...Array.from({ length: basisAYearEarlier }, (_, i) => ({
+					day: '2026-01-10',
+					text: i < withHitAYearEarlier ? 'Example Ltd.' : 'Nobody.'
+				}))
+			);
+
+			const metrics = await test.metrics({ day: '2027-01-31' });
+
+			const { yearOnYearChange } = metrics.total.mentionRates[0];
+			expect(yearOnYearChange?.points).toBeCloseTo(points, 2);
+			expect(yearOnYearChange?.marginOfError.low).toBeCloseTo(low, 2);
+			expect(yearOnYearChange?.marginOfError.high).toBeCloseTo(high, 2);
+			expect(yearOnYearChange?.marginOfError.high).toBeLessThanOrEqual(100);
+		}
+	);
 });
 
 /** How many of the answers mention each tracked company, by its name. */
 function mentionsIn(values: Values): Record<string, string> {
 	return Object.fromEntries(
 		values.mentionRates.map((c) => [c.name, `${c.answersWithHit} of ${c.basis}`])
+	);
+}
+
+/** How many of the answers in the window a year earlier mention each tracked company, by its name. */
+function mentionsAYearEarlierIn(values: Values): Record<string, string> {
+	return Object.fromEntries(
+		values.mentionRates.map((c) => [
+			c.name,
+			`${c.yearEarlier.answersWithHit} of ${c.yearEarlier.basis}`
+		])
 	);
 }
