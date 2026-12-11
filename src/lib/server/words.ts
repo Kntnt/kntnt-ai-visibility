@@ -38,12 +38,3 @@ const signedFormat = new Intl.NumberFormat('en-GB', {
 	maximumFractionDigits: 1,
 	signDisplay: 'exceptZero'
 });
-
-/**
- * What went wrong, in one line: where the database refused a query, its own
- * reason, which Drizzle wraps in an error that holds the whole query.
- */
-export function reasonOf(error: unknown): string {
-	const reason = error instanceof Error && error.cause instanceof Error ? error.cause : error;
-	return (reason instanceof Error ? reason.message : String(reason)).replaceAll(/\s*\n\s*/g, ' ');
-}

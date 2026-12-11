@@ -1,6 +1,7 @@
 // The worker's analysis: finds the hits in the answers awaiting analysis, in a
 // job of its own that the calls never wait for.
 import { and, asc, eq } from 'drizzle-orm';
+import { reasonOf } from '#lib/server/db/index.ts';
 import { analysisFailure, answer, call, organisation, run } from '#lib/server/db/schema.ts';
 import {
 	analyseAnswers,
@@ -8,7 +9,6 @@ import {
 	awaitingAnalysis,
 	readAnalysisSettings
 } from '#lib/server/hits.ts';
-import { reasonOf } from '#lib/server/words.ts';
 import { analysisQueue } from './queue.ts';
 import type { Services } from './services.ts';
 
