@@ -3,6 +3,7 @@
 // The `metrics` command, and later the interface, the report and the exports,
 // all take them from here, so that they never disagree.
 import { and, asc, between, count, eq, gte, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { daysBefore } from './clock.ts';
 import type { Database, Executor } from './db/index.ts';
 import {
 	answer,
@@ -266,15 +267,6 @@ function windowEnding(day: string, length: number): Scope['window'] {
  */
 function aYearEarlier(window: Scope['window']): Scope['window'] {
 	return { first: daysBefore(window.first, 365), last: daysBefore(window.last, 365) };
-}
-
-/** The day that many days before the day, both as `YYYY-MM-DD`; at the earliest the first day of the year 1. */
-function daysBefore(day: string, days: number): string {
-	const time = Math.max(
-		Date.parse(`${day}T00:00:00Z`) - days * 24 * 60 * 60_000,
-		Date.parse('0001-01-01T00:00:00Z')
-	);
-	return new Date(time).toISOString().slice(0, 10);
 }
 
 /** The condition on `answer`, `call` and `run` in a query for the answers in the scope. */

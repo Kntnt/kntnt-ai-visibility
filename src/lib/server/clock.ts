@@ -22,7 +22,19 @@ export function isDay(text: string): boolean {
 
 /** The day before a day, both as `YYYY-MM-DD`. */
 export function dayBefore(day: string): string {
-	return new Date(Date.parse(`${day}T00:00:00Z`) - 24 * 60 * 60_000).toISOString().slice(0, 10);
+	return daysBefore(day, 1);
+}
+
+/**
+ * The day that many days before a day, both as `YYYY-MM-DD`; at the earliest
+ * the first day of the year 1, the first that a day as `YYYY-MM-DD` can name.
+ */
+export function daysBefore(day: string, days: number): string {
+	const time = Math.max(
+		Date.parse(`${day}T00:00:00Z`) - days * 24 * 60 * 60_000,
+		Date.parse('0001-01-01T00:00:00Z')
+	);
+	return new Date(time).toISOString().slice(0, 10);
 }
 
 /** The day and time, as `YYYY-MM-DD HH:MM`, of an instant in a time zone. */
