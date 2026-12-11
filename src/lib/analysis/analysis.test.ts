@@ -291,7 +291,16 @@ describe('the analysis', () => {
 			['Gå till Example.se: där finns mer.', ['Example.se']],
 			['Gå till example.com.Där finns mer.', ['example.com']],
 			['Se exempel.рф och example.com:8080.', ['exempel.рф', 'example.com:8080']],
-			['[1]: https://example.com/källa', ['https://example.com/källa']]
+			['[1]: https://example.com/källa', ['https://example.com/källa']],
+			[
+				'देखें https://example.com। और www.sample.test/पृष्ठ।',
+				['https://example.com', 'www.sample.test/पृष्ठ']
+			],
+			['زر https://example.com، أو example.com/صفحة؟', ['https://example.com', 'example.com/صفحة']],
+			[
+				'見る（https://example.com/a）\nhttps://example.com/b（c）。',
+				['https://example.com/a', 'https://example.com/b（c）']
+			]
 		])('in %j', (text, addresses) => {
 			expect(webAddressesIn(text)).toEqual(addresses);
 		});
@@ -375,6 +384,12 @@ describe('the analysis', () => {
 				'example.com: https://www.example.com/kontakt',
 				'example.com: http://example.com/a',
 				'example.com: https://shop.example.com'
+			]);
+		});
+
+		it('in a web address followed by punctuation of any script, which is not part of it', () => {
+			expect(citationsIn({ text: '詳しくは https://example.com。' }, own('example.com'))).toEqual([
+				'example.com: https://example.com'
 			]);
 		});
 

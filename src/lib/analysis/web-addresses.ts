@@ -164,22 +164,28 @@ function longestDomainName(host: string): string | undefined {
 }
 
 /**
+ * The punctuation that may end a sentence or the emphasis around an address,
+ * but not the address itself, at the end of a text: some of the ASCII marks,
+ * and any other mark of punctuation, of any script, such as "。" or "।".
+ */
+const trailingPunctuation = /(?:[.,:;!?*_~]|(?=\P{ASCII})\p{P})$/u;
+
+/**
  * An address written on its own, without the punctuation that ends the
- * sentence or the emphasis around it, and without a closing parenthesis that
- * it does not open, as in `(https://example.com)`.
+ * sentence or the emphasis around it, and without a closing bracket that it
+ * does not open, as in `(https://example.com)`, but with one that it does, as
+ * in `https://example.com/a_(b)`.
  */
 function trimmed(address: string): string {
-	let end = address.length;
-	while (end > 0) {
-		const last = address[end - 1];
-		const unopened =
-			last === ')' && count(address.slice(0, end), ')') > count(address.slice(0, end), '(');
-		if (!'.,:;!?*_~…'.includes(last) && !unopened) break;
-		end--;
+	let rest = address;
+	for (;;) {
+		const closing = /\p{Pe}$/u.test(rest);
+		const unopened = closing && count(rest, /\p{Pe}/gu) > count(rest, /\p{Ps}/gu);
+		if (closing ? !unopened : !trailingPunctuation.test(rest)) return rest;
+		rest = rest.replace(/.$/u, '');
 	}
-	return address.slice(0, end);
 }
 
-function count(text: string, character: string): number {
-	return text.split(character).length - 1;
+function count(text: string, characters: RegExp): number {
+	return text.match(characters)?.length ?? 0;
 }
