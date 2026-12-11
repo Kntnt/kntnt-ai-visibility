@@ -44,10 +44,9 @@ export interface MetricsRequest {
 
 /** The metrics of an organisation's answers in a window. */
 export interface Metrics {
-	/** The window's first and last days, as `YYYY-MM-DD`. */
-	window: { first: string; last: string };
-	/** The first and last days of the window of the same length that ended 365 days before the window. */
-	windowAYearEarlier: { first: string; last: string };
+	window: Window;
+	/** The window of the same length that ended 365 days before the window. */
+	windowAYearEarlier: Window;
 	/** The change records whose day lies in the window or in the window a year earlier, oldest first. */
 	changeRecords: ChangeRecord[];
 	/** The values of all the answers counted in the window. */
@@ -62,6 +61,12 @@ export interface Metrics {
 	measurementStart: string | null;
 	/** Whether the window begins before the measurement start, so that its first days count in no value. */
 	beginsBeforeMeasurementStart: boolean;
+}
+
+/** A window, by its first and last days, as `YYYY-MM-DD`. */
+export interface Window {
+	first: string;
+	last: string;
 }
 
 /** A change record, on its day in the organisation's time zone. */
@@ -246,7 +251,7 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
  */
 interface Scope {
 	organisationId: string;
-	window: { first: string; last: string };
+	window: Window;
 	/** None for all. */
 	providers: string[];
 	/** The ids of the groups asked for, grouping by grouping: an answer counts if its question is in one group of each. None for all. */
@@ -259,7 +264,7 @@ interface Scope {
  * The window of the length that ends with the day. One that would reach back
  * before the year 1, which no day as `YYYY-MM-DD` can name, begins then.
  */
-function windowEnding(day: string, length: number): Scope['window'] {
+function windowEnding(day: string, length: number): Window {
 	return { first: daysBefore(day, length - 1), last: day };
 }
 
@@ -268,7 +273,7 @@ function windowEnding(day: string, length: number): Scope['window'] {
  * that would reach back before the year 1 begins then, as the window does, and
  * one that would end before it holds that day alone, from which no answer is.
  */
-function aYearEarlier(window: Scope['window']): Scope['window'] {
+function aYearEarlier(window: Window): Window {
 	return { first: daysBefore(window.first, 365), last: daysBefore(window.last, 365) };
 }
 
@@ -287,7 +292,7 @@ function inScope({ organisationId, window, providers, groups, measurementStart }
 }
 
 /** The organisation's change records whose day, in its time zone, lies in one of the windows, oldest first. */
-function changeRecordsIn(tx: Executor, organisationId: string, windows: Scope['window'][]) {
+function changeRecordsIn(tx: Executor, organisationId: string, windows: Window[]) {
 	const day = sql`(${changeRecord.recordedAt} at time zone ${organisation.timeZone})::date`;
 	return tx
 		.select({

@@ -1,4 +1,5 @@
 // How the tool puts numbers and lists into the sentences it prints and logs.
+import type { Interval } from './intervals.ts';
 
 /** A number of things, such as "1 call" or "1,234 calls". */
 export function count(n: number, noun: string, plural = `${noun}s`): string {
@@ -31,7 +32,7 @@ export function percent(share: number | null): string {
 }
 
 /** A range of shares as percentages with one decimal, such as "10.5–14.2%"; a dash for none. */
-export function percentRange(range: { low: number; high: number } | null): string {
+export function percentRange(range: Interval | null): string {
 	return range === null ? '–' : `${percent(range.low).replace('%', '')}–${percent(range.high)}`;
 }
 
