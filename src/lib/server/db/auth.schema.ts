@@ -82,7 +82,8 @@ export const organisation = pgTable('organisation', {
 	createdAt: timestamp('created_at').notNull(),
 	metadata: text('metadata'),
 	timeZone: text('time_zone').default('UTC').notNull(),
-	endings: text('endings').array().default(['s']).notNull()
+	endings: text('endings').array().default(['s']).notNull(),
+	measurementStart: text('measurement_start')
 });
 
 export const member = pgTable(

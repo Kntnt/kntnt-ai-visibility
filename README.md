@@ -218,7 +218,7 @@ Until the interface comes, an administrator writes the settings of each organisa
 
 | Part | Holds |
 | --- | --- |
-| `[organisation]` | The slug, which names the organisation in the commands; the name; the time zone, such as `"Europe/London"`; and the endings, such as `["s"]`, which can be left out |
+| `[organisation]` | The slug, which names the organisation in the commands; the name; the time zone, such as `"Europe/London"`; the endings, such as `["s"]`, which can be left out; and the measurement start, such as `"2027-01-01"`, which can be left out |
 | `[schedule]` | How many times a week every question is put to every provider, from 1 to 7, and the time of day the runs start, such as `"06:00"` |
 | `[[providers]]` | One for each provider, `claude`, `chatgpt` or `gemini`: whether it is switched on, the model, the effort, whether web search is on, the location as a country code of two capital letters, which can be left out, and the longest answer in tokens |
 | `[[groupings]]` | One for each grouping, with its name and its groups |
@@ -229,6 +229,7 @@ Until the interface comes, an administrator writes the settings of each organisa
 - **Groups are declared.** A question names its groups, at most one of each grouping, and a group that no grouping declares is an error, not a new group. A group's name is therefore unique across all the groupings.
 - **One own company.** Exactly one tracked company is the own company, and it alone has domains. A domain given without a pattern gets one that covers the domain and all its subdomains. The import checks that a pattern compiles, and the analysis matches it against the addresses in each answer, ignoring upper and lower case, as [What it measures](#what-it-measures) describes.
 - **The endings are letters.** Each ending is one or more letters, given once, whatever its case, and they go with every name variant of every tracked company. Left out, they are the genitive s, `["s"]`; `[]` gives none. An irregular form of a name goes in as a name variant of its own.
+- **The measurement start is a day.** It is the first day whose answers count in the metrics, written as `"YYYY-MM-DD"` and meaning that day in the organisation's time zone. The answers from before it, such as those collected while the settings were being tried out, are kept but count in no metric, so the start can be moved, or removed to count every answer again. Left out, every answer counts.
 - **A provider left out is switched off.** It keeps its settings and its answers, as one switched off in the file does.
 - **Each question has days of the week of its own.** The import gives each question as many days as the times a week, spaced as evenly as seven days allow, and the question keeps them, so that every 28-day window holds the same number of answers for every question and provider. A new question goes where the busiest day gets as few questions as possible, on the days with the fewest. A paused question keeps its days; a deleted one that comes back gets new ones. When the times a week change, every question's days are worked out again.
 
@@ -236,7 +237,7 @@ Until the interface comes, an administrator writes the settings of each organisa
 
 1. It checks the whole file. A file with errors is refused with every error and where it is, such as `questions[3].groups` for the groups of the third question, and nothing is changed.
 2. It prints what it is about to change, and then applies every change at once, in one transaction.
-3. It saves each change that can affect the metrics with its date, as a change record: questions added, paused, resumed, deleted or moved between groups; groupings and groups; tracked companies and name variants; domains and patterns; the endings; the schedule and the time zone; and a provider's model, effort, web search, location, longest answer and being switched on or off. A file with no changes changes nothing.
+3. It saves each change that can affect the metrics with its date, as a change record: questions added, paused, resumed, deleted or moved between groups; groupings and groups; tracked companies and name variants; domains and patterns; the endings; the measurement start; the schedule and the time zone; and a provider's model, effort, web search, location, longest answer and being switched on or off. A file with no changes changes nothing.
 4. It prints how many calls a month the settings give: the active questions, times the providers switched on, times the times a week, over an average month.
 
 The runs read the settings from the database alone, so a broken file, or one not yet imported, never stops the collection.
@@ -270,23 +271,26 @@ The worker starts each organisation's scheduled run once a day, when the time of
 `metrics <slug>` prints the organisation's metrics for a window, worked out from the hits when it is asked, and stores nothing. Options choose the window and narrow the answers:
 
 ```bash
-docker compose exec worker node src/worker/cli.ts metrics acme --day 2027-03-31 --window 28 --provider claude --provider gemini
+docker compose exec worker node src/worker/cli.ts metrics acme --day 2027-03-31 --window 28 --provider claude --provider gemini --group Leeds
 ```
 
 - **The day:** the window ends with the day that `--day` gives, as `YYYY-MM-DD`; by default yesterday in the organisation's time zone, so that a run still going never counts.
 - **The window:** it holds the number of days that `--window` gives, 28 by default.
 - **The providers:** `--provider`, given once or more, narrows every value to the answers of those providers.
-- **The answers counted:** an answer belongs to the day of its run, in the organisation's time zone, even when it came after midnight. Every answer counts, however it ended, cut off and refusals included, and so do the answers of runs started by hand, of questions since paused or deleted, and of providers since switched off. A failed call gives no answer, so it counts in no value. An answer that awaits analysis counts in none until it has been analysed.
+- **The groups:** `--group`, given once or more, narrows every value to the answers to the questions in those groups, named by their names. Groups of the same grouping are taken together, so `--group Accounting --group Payroll` gives the answers in either; groups of different groupings narrow each other, so `--group Payroll --group Leeds` gives the answers in both.
+- **The answers counted:** an answer belongs to the day of its run, in the organisation's time zone, even when it came after midnight, and to its question's groups as they are now, so a question moved to another group takes its old answers with it. Every answer counts, however it ended, cut off and refusals included, and so do the answers of runs started by hand, of questions since paused or deleted, and of providers since switched off. A failed call gives no answer, so it counts in no value. An answer that awaits analysis counts in none until it has been analysed, and an answer from before the organisation's measurement start counts in none at all.
 - **A value** is the share of all the answers in the window that hold the hit, pooled over the window's days, with its 95% margin of error by Wilson's method. A window with answers on only some of its days gives a value with its basis, and an empty window gives none.
 
 It prints:
 
-- the organisation, the day, the window's first and last days, the basis and the providers asked for;
+- the organisation, the day, the window's first and last days, the basis, and the providers and groups asked for;
 - the own company's mention rate and citation rate, in all and by provider, for each provider with answers in the window;
+- the own company's mention rate and citation rate by group, a section for each grouping with a row for each of its groups and one for the answers to questions in no group of it, so that the rows add up to the basis;
 - the mention rates of all the tracked companies, from highest to lowest;
-- how many answers in the window await analysis, if any do.
+- how many answers in the window await analysis, if any do;
+- that the window begins before the measurement start, if it does.
 
-A rate is a percentage with one decimal, followed by its margin of error as a range and by its basis, such as `12.3% (10.5–14.2%) of 1,234 answers`. A dash stands where there is no value. An unknown provider, a day that is no date and a window that is not a whole number of days are refused with an error that says so.
+A rate is a percentage with one decimal, followed by its margin of error as a range and by its basis, such as `12.3% (10.5–14.2%) of 1,234 answers`. A dash stands where there is no value. An unknown provider, a day that is no date and a window that is not a whole number of days are refused with an error that says so, and an unknown group with an error that lists the organisation's groups.
 
 ### How the providers are asked
 

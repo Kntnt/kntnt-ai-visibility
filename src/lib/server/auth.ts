@@ -24,7 +24,10 @@ export const auth = betterAuth({
 						timeZone: { type: 'string', required: true, defaultValue: 'UTC' },
 						// The endings that may follow a name variant in a mention, the genitive s by default,
 						// as in a settings file that gives none.
-						endings: { type: 'string[]', required: true, defaultValue: ['s'] }
+						endings: { type: 'string[]', required: true, defaultValue: ['s'] },
+						// The first day, as `YYYY-MM-DD` in its time zone, whose answers count in the metrics,
+						// or null for none. Text, since Better Auth's dates are timestamps, not days.
+						measurementStart: { type: 'string', required: false }
 					}
 				}
 			}

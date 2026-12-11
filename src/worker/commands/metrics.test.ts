@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { answer } from '#test/fake-provider.ts';
-import { company, domain, provider, question, settingsFile } from '#test/settings-file.ts';
+import {
+	company,
+	domain,
+	groupings,
+	provider,
+	question,
+	settingsFile
+} from '#test/settings-file.ts';
 import { CommandError } from '../command.ts';
 import { metrics } from './metrics.ts';
 import { run } from './run.ts';
@@ -18,7 +25,7 @@ const settings = settingsFile(
 
 /** The error for options that are not written as the command takes them. */
 const usage =
-	'Write the command as metrics <organisation> [--day YYYY-MM-DD] [--window <days>] [--provider <name>]…';
+	'Write the command as metrics <organisation> [--day YYYY-MM-DD] [--window <days>] [--provider <name>]… [--group <name>]…';
 
 describe('metrics', () => {
 	let collection: Collection;
@@ -59,6 +66,7 @@ describe('metrics', () => {
 			'Window: 2026-12-09 to 2027-01-05',
 			'Basis: 4 answers',
 			'Providers: all',
+			'Groups: all',
 			'Mention rate of Example Ltd: 50.0% (15.0–85.0%) of 4 answers',
 			'Citation rate of Example Ltd: 25.0% (4.6–69.9%) of 4 answers',
 			'Mention rate of Example Ltd by provider:',
@@ -100,12 +108,13 @@ describe('metrics', () => {
 			'claude'
 		);
 
-		expect(collection.output.slice(0, 12)).toEqual([
+		expect(collection.output.slice(0, 13)).toEqual([
 			'Organisation: Example Ltd (example)',
 			'Day: 2027-01-05',
 			'Window: 2026-12-30 to 2027-01-05',
 			'Basis: 2 answers',
 			'Providers: claude',
+			'Groups: all',
 			'Mention rate of Example Ltd: 50.0% (9.5–90.5%) of 2 answers',
 			'Citation rate of Example Ltd: 50.0% (9.5–90.5%) of 2 answers',
 			'Mention rate of Example Ltd by provider:',
@@ -131,12 +140,83 @@ describe('metrics', () => {
 		]);
 	});
 
+	it('prints the own company’s mention rate and citation rate by group, grouping by grouping, with a row for the answers in no group, and takes the groups', async () => {
+		await collection.importSettings(
+			settingsFile(
+				{},
+				domain('example.com'),
+				provider('claude'),
+				provider('chatgpt'),
+				company('Sample Group', ['Sample Group', 'Sample']),
+				groupings({ Area: ['Accounting', 'Payroll'], Place: ['Leeds', 'York'] }),
+				question('Which firm is best?', 'groups = ["Accounting", "Leeds"]'),
+				question('Who runs payroll for a café?', 'groups = ["Payroll"]')
+			)
+		);
+		await answers();
+
+		await collection.command(metrics, 'example', '--day', '2027-01-05');
+
+		expect(collection.output.slice(5, 30)).toEqual([
+			'Groups: all',
+			'Mention rate of Example Ltd: 50.0% (15.0–85.0%) of 4 answers',
+			'Citation rate of Example Ltd: 25.0% (4.6–69.9%) of 4 answers',
+			'Mention rate of Example Ltd by provider:',
+			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers',
+			'  claude: 50.0% (9.5–90.5%) of 2 answers',
+			'Citation rate of Example Ltd by provider:',
+			'  chatgpt: 0.0% (0.0–65.8%) of 2 answers',
+			'  claude: 50.0% (9.5–90.5%) of 2 answers',
+			'Mention rate of Example Ltd by Area:',
+			'  Accounting: 100.0% (34.2–100.0%) of 2 answers',
+			'  Payroll: 0.0% (0.0–65.8%) of 2 answers',
+			'  no group: – (–) of 0 answers',
+			'Citation rate of Example Ltd by Area:',
+			'  Accounting: 50.0% (9.5–90.5%) of 2 answers',
+			'  Payroll: 0.0% (0.0–65.8%) of 2 answers',
+			'  no group: – (–) of 0 answers',
+			'Mention rate of Example Ltd by Place:',
+			'  Leeds: 100.0% (34.2–100.0%) of 2 answers',
+			'  York: – (–) of 0 answers',
+			'  no group: 0.0% (0.0–65.8%) of 2 answers',
+			'Citation rate of Example Ltd by Place:',
+			'  Leeds: 50.0% (9.5–90.5%) of 2 answers',
+			'  York: – (–) of 0 answers',
+			'  no group: 0.0% (0.0–65.8%) of 2 answers'
+		]);
+
+		collection.output.length = 0;
+		await collection.command(
+			metrics,
+			'example',
+			'--day=2027-01-05',
+			'--group',
+			'Payroll',
+			'--group',
+			'Accounting',
+			'--group=Leeds'
+		);
+
+		expect(collection.output.slice(3, 7)).toEqual([
+			'Basis: 2 answers',
+			'Providers: all',
+			'Groups: Accounting, Leeds and Payroll',
+			'Mention rate of Example Ltd: 100.0% (34.2–100.0%) of 2 answers'
+		]);
+		await expect(collection.command(metrics, 'example', '--group', 'Hull')).rejects.toThrow(
+			new CommandError(
+				'There is no group "Hull". The groups are: Accounting, Leeds, Payroll, York.'
+			)
+		);
+	});
+
 	it('prints a dash for each value of an empty window', async () => {
 		await collection.command(metrics, 'example');
 
 		expect(collection.output.slice(3)).toEqual([
 			'Basis: 0 answers',
 			'Providers: all',
+			'Groups: all',
 			'Mention rate of Example Ltd: – (–) of 0 answers',
 			'Citation rate of Example Ltd: – (–) of 0 answers',
 			'Mention rate of Example Ltd by provider: –',
@@ -162,6 +242,22 @@ describe('metrics', () => {
 		);
 	});
 
+	it('says when the window begins before the measurement start', async () => {
+		await collection.importSettings(
+			settings.replace(/^time_zone = .*$/m, (line) => `${line}\nmeasurement_start = "2027-01-01"`)
+		);
+
+		await collection.command(metrics, 'example', '--day', '2027-01-05');
+		const before = collection.output.splice(0);
+		await collection.command(metrics, 'example', '--day', '2027-01-28');
+		const after = collection.output.splice(0);
+
+		expect(before.at(-1)).toBe(
+			'The window begins before the measurement start, 2027-01-01, and its answers from before then count in no value.'
+		);
+		expect(after.filter((line) => line.includes('measurement start'))).toEqual([]);
+	});
+
 	it.each([
 		[['nobody'], 'There is no organisation with the slug "nobody".'],
 		[[], 'Name the organisation, by the slug in its settings file.'],
@@ -169,6 +265,7 @@ describe('metrics', () => {
 			['example', '--provider', 'claud'],
 			'There is no provider "claud". The providers are: claude, chatgpt, gemini.'
 		],
+		[['example', '--group', 'Leeds'], 'There is no group "Leeds". The organisation has no groups.'],
 		[
 			['example', '--day', '2027-02-30'],
 			'The day must be a date as YYYY-MM-DD, such as 2027-01-31, not "2027-02-30".'

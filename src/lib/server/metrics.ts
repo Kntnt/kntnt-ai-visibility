@@ -2,9 +2,20 @@
 // in the database from the hits, calls and runs whenever they are asked for.
 // The `metrics` command, and later the interface, the report and the exports,
 // all take them from here, so that they never disagree.
-import { and, asc, between, count, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, between, count, eq, gte, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Database, Executor } from './db/index.ts';
-import { answer, call, hit, hitKind, run, trackedCompany } from './db/schema.ts';
+import {
+	answer,
+	call,
+	group,
+	grouping,
+	hit,
+	hitKind,
+	organisation,
+	questionGroup,
+	run,
+	trackedCompany
+} from './db/schema.ts';
 import { analysisIsCurrent, awaitingAnalysis } from './hits.ts';
 import { wilson, type Interval } from './intervals.ts';
 
@@ -20,6 +31,12 @@ export interface MetricsRequest {
 	windowLength?: number;
 	/** The providers whose answers count, by name; all when none are given. */
 	providers?: string[];
+	/**
+	 * The groups whose questions' answers count, by name, which is unique across
+	 * the organisation's groupings; all when none are given. Groups of the same
+	 * grouping are joined with or, and groups of different groupings with and.
+	 */
+	groups?: string[];
 }
 
 /** The metrics of an organisation's answers in a window. */
@@ -30,8 +47,14 @@ export interface Metrics {
 	total: Values;
 	/** The values of each provider's answers, for each provider with answers counted in the window, in the order of their names. */
 	byProvider: ProviderValues[];
+	/** The values of each group's answers, grouping by grouping, in the order of their names. */
+	byGroup: GroupingValues[];
 	/** How many answers in the window await analysis, and so count in no value yet. */
 	awaitingAnalysis: number;
+	/** The organisation's measurement start, as `YYYY-MM-DD`, or null for none. */
+	measurementStart: string | null;
+	/** Whether the window begins before the measurement start, so that its first days count in no value. */
+	beginsBeforeMeasurementStart: boolean;
 }
 
 /** The values of some answers: all those counted in the window, or one row of a breakdown of them. */
@@ -48,6 +71,25 @@ export interface Values {
 export interface ProviderValues extends Values {
 	provider: string;
 }
+
+/**
+ * The values of the answers broken down by the groups of a grouping: a row for
+ * each of its groups, in the order of their names, and last a row for the
+ * answers to questions in no group of it, so that the rows add up to the total.
+ * A question counts in its current groups.
+ */
+export interface GroupingValues {
+	grouping: string;
+	groups: GroupValues[];
+}
+
+/** The values of the answers to the questions in one group, or with `group` null, in no group of the grouping. */
+export interface GroupValues extends Values {
+	group: string | null;
+}
+
+/** A group asked for that the organisation does not have. Its message lists the groups it has. */
+export class UnknownGroupError extends Error {}
 
 /** A value for one tracked company. */
 export interface CompanyValue extends Value {
@@ -71,20 +113,24 @@ export interface Value {
 /**
  * Works out the organisation's metrics for the window that ends with the day.
  * An answer belongs to the day of its call's run, in the organisation's time
- * zone. The answers counted are those whose day lies in the window and whose
+ * zone. The answers counted are those whose day lies in the window, on or
+ * after the organisation's measurement start, if it has one, and whose
  * analysis is current.
  */
 export async function workOutMetrics(db: Database, request: MetricsRequest): Promise<Metrics> {
 	const window = windowEnding(request.day, request.windowLength ?? defaultWindowLength);
-	const scope: Scope = {
-		organisationId: request.organisationId,
-		window,
-		providers: request.providers ?? []
-	};
 
 	// In one snapshot, so that the values add up even while the analysis writes.
 	return db.transaction(
 		async (tx) => {
+			const groupings = await groupingsOf(tx, request.organisationId);
+			const scope: Scope = {
+				organisationId: request.organisationId,
+				window,
+				providers: request.providers ?? [],
+				groups: groupsAskedFor(groupings, request.groups ?? []),
+				measurementStart: await measurementStartOf(tx, request.organisationId)
+			};
 			const companies = await trackedCompaniesOf(tx, scope.organisationId);
 			const own = companies.find((c) => c.own);
 			const valuesOf = (counts: Counts): Values => ({
@@ -104,6 +150,19 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 				scope,
 				sql`select answer_id, provider as key from counted`
 			);
+			const byGroup = await countBy(
+				tx,
+				scope,
+				sql`
+					select counted.answer_id,
+						${grouping.id}::text || ' ' || coalesce(${questionGroup.groupId}::text, '') as key
+					from counted
+					join ${grouping} on ${eq(grouping.organisationId, scope.organisationId)}
+					left join ${questionGroup}
+						on ${questionGroup.questionId} = counted.question_id
+						and ${questionGroup.groupingId} = ${grouping.id}
+				`
+			);
 			const [{ awaiting }] = await tx
 				.select({ awaiting: count() })
 				.from(answer)
@@ -116,19 +175,39 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 				byProvider: [...byProvider]
 					.sort(([a], [b]) => a.localeCompare(b))
 					.map(([provider, counts]) => ({ provider, ...valuesOf(counts) })),
-				awaitingAnalysis: awaiting
+				byGroup: groupings.map((g) => ({
+					grouping: g.name,
+					groups: [
+						...g.groups.map((r) => ({
+							group: r.name,
+							...valuesOf(byGroup.get(`${g.id} ${r.id}`) ?? noCounts)
+						})),
+						{ group: null, ...valuesOf(byGroup.get(`${g.id} `) ?? noCounts) }
+					]
+				})),
+				awaitingAnalysis: awaiting,
+				measurementStart: scope.measurementStart,
+				beginsBeforeMeasurementStart:
+					scope.measurementStart !== null && window.first < scope.measurementStart
 			};
 		},
 		{ isolationLevel: 'repeatable read', accessMode: 'read only' }
 	);
 }
 
-/** Which answers count: those of the organisation whose day lies in the window, and that pass the filters. */
+/**
+ * Which answers count: those of the organisation whose day lies in the window,
+ * on or after the measurement start, and that pass the filters.
+ */
 interface Scope {
 	organisationId: string;
 	window: { first: string; last: string };
 	/** None for all. */
 	providers: string[];
+	/** The ids of the groups asked for, grouping by grouping: an answer counts if its question is in one group of each. None for all. */
+	groups: string[][];
+	/** The organisation's measurement start, as `YYYY-MM-DD`, or null for none. */
+	measurementStart: string | null;
 }
 
 /**
@@ -144,12 +223,26 @@ function windowEnding(day: string, length: number): Scope['window'] {
 }
 
 /** The condition on `answer`, `call` and `run` in a query for the answers in the scope. */
-function inScope({ organisationId, window, providers }: Scope): SQL {
+function inScope({ organisationId, window, providers, groups, measurementStart }: Scope): SQL {
 	return and(
 		eq(run.organisationId, organisationId),
 		between(run.day, window.first, window.last),
-		providers.length > 0 ? inArray(call.provider, providers) : undefined
+		measurementStart === null ? undefined : gte(run.day, measurementStart),
+		providers.length > 0 ? inArray(call.provider, providers) : undefined,
+		...groups.map(
+			(ids) =>
+				sql`${call.questionId} in (select ${questionGroup.questionId} from ${questionGroup} where ${inArray(questionGroup.groupId, ids)})`
+		)
 	)!;
+}
+
+/** The organisation's measurement start, or null if it has none. */
+async function measurementStartOf(tx: Executor, organisationId: string): Promise<string | null> {
+	const [{ measurementStart }] = await tx
+		.select({ measurementStart: organisation.measurementStart })
+		.from(organisation)
+		.where(eq(organisation.id, organisationId));
+	return measurementStart;
 }
 
 /** The organisation's tracked companies, in the order of their names. */
@@ -163,6 +256,61 @@ function trackedCompaniesOf(tx: Executor, organisationId: string) {
 		.from(trackedCompany)
 		.where(eq(trackedCompany.organisationId, organisationId))
 		.orderBy(asc(trackedCompany.name));
+}
+
+/** A grouping with its groups. */
+interface Grouping {
+	id: string;
+	name: string;
+	groups: { id: string; name: string }[];
+}
+
+/** The organisation's groupings, each with its groups, all in the order of their names. */
+async function groupingsOf(tx: Executor, organisationId: string): Promise<Grouping[]> {
+	const rows = await tx
+		.select({
+			groupingId: grouping.id,
+			grouping: grouping.name,
+			groupId: group.id,
+			group: group.name
+		})
+		.from(group)
+		.innerJoin(grouping, eq(grouping.id, group.groupingId))
+		.where(eq(grouping.organisationId, organisationId));
+	const groupings = new Map<string, Grouping>();
+	for (const row of rows) {
+		const g = groupings.get(row.groupingId) ?? {
+			id: row.groupingId,
+			name: row.grouping,
+			groups: []
+		};
+		groupings.set(g.id, g);
+		g.groups.push({ id: row.groupId, name: row.group });
+	}
+	const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+	return [...groupings.values()].sort(byName).map((g) => ({ ...g, groups: g.groups.sort(byName) }));
+}
+
+/**
+ * The ids of the groups with these names, grouping by grouping, leaving out the
+ * groupings with none of them. A name that is no group's is an error.
+ */
+function groupsAskedFor(groupings: Grouping[], names: string[]): string[][] {
+	const known = groupings
+		.flatMap((g) => g.groups.map((r) => r.name))
+		.sort((a, b) => a.localeCompare(b));
+	const unknown = names.find((name) => !known.includes(name));
+	if (unknown !== undefined) {
+		throw new UnknownGroupError(
+			`There is no group "${unknown}". ` +
+				(known.length === 0
+					? 'The organisation has no groups.'
+					: `The groups are: ${known.join(', ')}.`)
+		);
+	}
+	return groupings
+		.map((g) => g.groups.filter((r) => names.includes(r.name)).map((r) => r.id))
+		.filter((ids) => ids.length > 0);
 }
 
 /** What is counted of some answers. */

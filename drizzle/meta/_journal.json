@@ -57,6 +57,13 @@
       "when": 1797004481418,
       "tag": "0007_endings",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797005709828,
+      "tag": "0008_measurement_start",
+      "breakpoints": true
     }
   ]
 }

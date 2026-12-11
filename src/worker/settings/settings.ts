@@ -9,6 +9,11 @@ export interface Settings {
 		timeZone: string;
 		/** The letters that may follow a name variant in a mention, such as the genitive s. */
 		endings: string[];
+		/**
+		 * The first day whose answers count in the metrics, as `YYYY-MM-DD` in the
+		 * time zone, or null for none, when every answer counts.
+		 */
+		measurementStart: string | null;
 	};
 	schedule: {
 		timesAWeek: number;
