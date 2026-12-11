@@ -1,4 +1,4 @@
-// The hits stored for the answers: how the analysis's findings are written,
+// The hits stored for the answers: how the hits the analysis finds are written,
 // with the settings they are found by, and which answers' hits are current.
 import { asc, countDistinct, eq, inArray, not, sql, type SQL } from 'drizzle-orm';
 import {

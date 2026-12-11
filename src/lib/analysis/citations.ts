@@ -26,8 +26,8 @@ export function findCitations(
 		const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(address) ? address : `https://${address}`;
 		addresses.set(withScheme, [...(addresses.get(withScheme) ?? []), position]);
 	}
-	for (const reference of sourceReferences) {
-		const address = reference.redirect?.followed ? reference.redirect.finalUrl : reference.url;
+	for (const { url, redirect } of sourceReferences) {
+		const address = redirect?.followed ? redirect.finalUrl : url;
 		if (!addresses.has(address)) addresses.set(address, []);
 	}
 
