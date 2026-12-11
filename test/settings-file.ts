@@ -5,6 +5,8 @@ export interface OrganisationOptions {
 	slug?: string;
 	name?: string;
 	timeZone?: string;
+	/** Left out of the file when not given. */
+	endings?: string[];
 }
 
 export interface ScheduleOptions {
@@ -32,14 +34,15 @@ export function settingsFile(
 export function organisationSettings({
 	slug = 'example',
 	name = 'Example Ltd',
-	timeZone = 'Europe/London'
+	timeZone = 'Europe/London',
+	endings
 }: OrganisationOptions = {}): string {
 	return `
 [organisation]
 slug = "${slug}"
 name = "${name}"
 time_zone = "${timeZone}"
-`;
+${endings ? `endings = ${JSON.stringify(endings)}\n` : ''}`;
 }
 
 export function scheduleSettings({ timesAWeek = 7, timeOfDay = '06:00' }: ScheduleOptions = {}) {

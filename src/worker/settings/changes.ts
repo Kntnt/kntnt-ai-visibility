@@ -81,6 +81,16 @@ export function changesBetween(before: Settings | undefined, after: Settings): C
 		}
 	}
 
+	const endings = after.organisation.endings;
+	if (!before) {
+		add(`Endings set: ${describeEndings(endings)}.`, 'endings');
+	} else if (!sameItems(before.organisation.endings, endings)) {
+		add(
+			`Endings changed from ${describeEndings(before.organisation.endings)} to ${describeEndings(endings)}.`,
+			'endings'
+		);
+	}
+
 	for (const p of after.providers) {
 		const b = before?.providers.find((x) => x.provider === p.provider);
 		const changed = (what: string) => add(`Provider ${p.provider}: ${what}.`, 'provider');
@@ -214,6 +224,15 @@ function describeProvider(p: ProviderSettings): string {
 		p.location ? `location ${p.location}` : 'no location',
 		`longest answer ${tokens(p.longestAnswer)}`
 	].join(', ');
+}
+
+function describeEndings(endings: string[]): string {
+	return endings.length > 0 ? list(quoted(endings)) : 'none';
+}
+
+/** Whether two sorted lists hold the same items. */
+function sameItems(a: string[], b: string[]): boolean {
+	return a.length === b.length && a.every((item, i) => item === b[i]);
 }
 
 /** The grouping of each group, by the group's name, which is unique in an organisation. */

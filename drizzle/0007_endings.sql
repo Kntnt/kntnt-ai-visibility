@@ -1,0 +1,1 @@
+ALTER TABLE "organisation" ADD COLUMN "endings" text[] DEFAULT '{"s"}' NOT NULL;

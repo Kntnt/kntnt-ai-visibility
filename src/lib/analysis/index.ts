@@ -8,7 +8,7 @@ import { prepare } from './prepared-text.ts';
  * The version of the rules for a hit. It is raised with every change to what
  * the analysis finds, so that the worker knows which answers to analyse again.
  */
-export const rulesVersion = 1;
+export const rulesVersion = 2;
 
 /** What the analysis looks in: an answer's text and source references. */
 export interface AnalysedAnswer {
@@ -61,5 +61,7 @@ export interface Position {
 
 /** Finds the hits in an answer, by the rules of `rulesVersion`. */
 export function analyse(answer: AnalysedAnswer, settings: AnalysisSettings): Analysis {
-	return { mentions: findMentions(prepare(answer.text), settings.trackedCompanies) };
+	return {
+		mentions: findMentions(prepare(answer.text), settings.trackedCompanies, settings.endings)
+	};
 }
