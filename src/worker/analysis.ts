@@ -2,13 +2,15 @@
 // job of its own that the calls never wait for.
 import { and, asc, eq } from 'drizzle-orm';
 import { analysisFailure, answer, call, organisation, run } from '#lib/server/db/schema.ts';
-import { analyseAnswers, awaitingAnalysis, readAnalysisSettings } from '#lib/server/hits.ts';
+import {
+	analyseAnswers,
+	analysisBatchSize,
+	awaitingAnalysis,
+	readAnalysisSettings
+} from '#lib/server/hits.ts';
 import { reasonOf } from '#lib/server/words.ts';
 import { analysisQueue } from './queue.ts';
 import type { Services } from './services.ts';
-
-/** How many answers a batch of the analysis holds, each batch in a transaction of its own. */
-const batchSize = 200;
 
 /**
  * Starts the analysis by sending its job, unless one is waiting to start
@@ -51,7 +53,7 @@ export async function analyseAwaitingAnswers(
 
 	for (const org of organisations) {
 		try {
-			while (!signal.aborted && (await analyseBatch(services, org.id)) === batchSize);
+			while (!signal.aborted && (await analyseBatch(services, org.id)) === analysisBatchSize);
 		} catch (error) {
 			const reason = reasonOf(error);
 			log(`The analysis of the answers for ${org.slug} failed: ${reason}`);
@@ -82,7 +84,7 @@ async function analyseBatch({ db }: Services, organisationId: string): Promise<n
 			.innerJoin(run, eq(run.id, call.runId))
 			.where(and(eq(run.organisationId, organisationId), awaitingAnalysis()))
 			.orderBy(asc(answer.answeredAt), asc(answer.id))
-			.limit(batchSize);
+			.limit(analysisBatchSize);
 		await analyseAnswers(tx, answers, await readAnalysisSettings(tx, organisationId));
 		// The analysis no longer fails.
 		await tx.delete(analysisFailure).where(eq(analysisFailure.organisationId, organisationId));
