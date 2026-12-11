@@ -7,6 +7,8 @@ export interface OrganisationOptions {
 	timeZone?: string;
 	/** Left out of the file when not given. */
 	endings?: string[];
+	/** As `YYYY-MM-DD`; left out of the file when not given. */
+	measurementStart?: string;
 }
 
 export interface ScheduleOptions {
@@ -35,14 +37,17 @@ export function organisationSettings({
 	slug = 'example',
 	name = 'Example Ltd',
 	timeZone = 'Europe/London',
-	endings
+	endings,
+	measurementStart
 }: OrganisationOptions = {}): string {
 	return `
 [organisation]
 slug = "${slug}"
 name = "${name}"
 time_zone = "${timeZone}"
-${endings ? `endings = ${JSON.stringify(endings)}\n` : ''}`;
+${endings ? `endings = ${JSON.stringify(endings)}\n` : ''}${
+		measurementStart ? `measurement_start = "${measurementStart}"\n` : ''
+	}`;
 }
 
 export function scheduleSettings({ timesAWeek = 7, timeOfDay = '06:00' }: ScheduleOptions = {}) {
