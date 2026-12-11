@@ -7,7 +7,7 @@ import {
 	type Value,
 	type Values
 } from '#lib/server/metrics.ts';
-import { count, list, percent, percentRange, signed } from '#lib/server/words.ts';
+import { agreeing, count, list, percent, percentRange, signed } from '#lib/server/words.ts';
 import { CommandError, findOrganisation, type Command } from '../command.ts';
 
 const usage =
@@ -99,8 +99,8 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 	const awaiting = worked.awaitingAnalysis;
 	if (awaiting > 0) {
 		print(
-			`${count(awaiting, 'answer')} in the window ${awaiting === 1 ? 'awaits' : 'await'} analysis, ` +
-				`and ${awaiting === 1 ? 'counts' : 'count'} in no value yet.`
+			`${count(awaiting, 'answer')} in the window ${agreeing(awaiting, 'await')} analysis, ` +
+				`and ${agreeing(awaiting, 'count')} in no value yet.`
 		);
 	}
 	if (worked.beginsBeforeMeasurementStart) {

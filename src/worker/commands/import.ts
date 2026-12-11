@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import type { Executor } from '#lib/server/db/index.ts';
 import { changeRecord, organisation } from '#lib/server/db/schema.ts';
 import { answersWithHits, recalculateHits, type AnswersWithHits } from '#lib/server/hits.ts';
-import { count } from '#lib/server/words.ts';
+import { count, number } from '#lib/server/words.ts';
 import { CommandError, type Command } from '../command.ts';
 import { afterImport, changesBetween, type Change } from '../settings/changes.ts';
 import { parseSettingsFile } from '../settings/file.ts';
@@ -132,8 +132,6 @@ async function startRecalculation(
 	};
 }
 
-const number = (n: number) => n.toLocaleString('en-GB');
-
 /** An average month: a year of 365.25 days, over 12 months of weeks. */
 const weeksAMonth = 365.25 / 12 / 7;
 
@@ -143,7 +141,7 @@ function callsAMonth(settings: Settings): string {
 	const { timesAWeek } = settings.schedule;
 	const calls = Math.round(questions * providers * timesAWeek * weeksAMonth);
 	return (
-		`The settings give about ${calls.toLocaleString('en-GB')} calls a month: ` +
+		`The settings give about ${number(calls)} calls a month: ` +
 		`${count(questions, 'active question')}, ${count(providers, 'provider')} switched on, ` +
 		`${count(timesAWeek, 'time')} a week.`
 	);

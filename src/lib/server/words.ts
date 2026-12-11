@@ -2,7 +2,20 @@
 
 /** A number of things, such as "1 call" or "1,234 calls". */
 export function count(n: number, noun: string, plural = `${noun}s`): string {
-	return `${n.toLocaleString('en-GB')} ${n === 1 ? noun : plural}`;
+	return `${number(n)} ${n === 1 ? noun : plural}`;
+}
+
+/** A number with its thousands separated, such as "1,234". */
+export function number(n: number): string {
+	return n.toLocaleString('en-GB');
+}
+
+/**
+ * A verb in the present tense as it agrees with a number of things as its
+ * subject, such as "awaits" for 1 and "await" for 0 or 2.
+ */
+export function agreeing(n: number, verb: string): string {
+	return n === 1 ? `${verb}s` : verb;
 }
 
 /** Joins the items as in a sentence: "a, b and c". */
