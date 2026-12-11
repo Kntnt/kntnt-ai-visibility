@@ -1,8 +1,9 @@
+import { wordCharacters } from './characters.ts';
 import type { Mention, TrackedCompany } from './index.ts';
 import { prepared, type PreparedText } from './prepared-text.ts';
 
-/** A word character: a letter, a combining mark or a digit, of any alphabet. */
-const wordCharacter = String.raw`[\p{L}\p{M}\p{Nd}]`;
+/** A word character. */
+const wordCharacter = `[${wordCharacters}]`;
 
 /**
  * Finds the mentions of the tracked companies in the text, each name variant

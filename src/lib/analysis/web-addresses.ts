@@ -1,4 +1,6 @@
 import { parse } from 'tldts';
+// The word characters, by a short name for the regular expressions.
+import { wordCharacters as word } from './characters.ts';
 
 /** A web address found in a text, with where it is in that text. */
 export interface FoundWebAddress {
@@ -23,11 +25,14 @@ export interface WebAddresses {
 /** What a masked code unit is replaced by: the object replacement character. */
 const mask = '\uFFFC';
 
-/** A word character: a letter, a combining mark or a digit, of any alphabet. */
-const word = String.raw`\p{L}\p{M}\p{Nd}`;
-
 /** A label of a domain name: word characters, joined by hyphens. */
 const label = String.raw`[${word}]+(?:-+[${word}]+)*`;
+
+/**
+ * The end of a domain name: what follows is no more of it, neither a word
+ * character nor one after hyphens or a full stop.
+ */
+const endOfDomainName = String.raw`(?![${word}]|-+[${word}]|\.[${word}])`;
 
 /**
  * A character that a web address written on its own may hold: anything but
@@ -62,7 +67,7 @@ const addressWithScheme = new RegExp(
 
 /** An email address. */
 const emailAddress = new RegExp(
-	String.raw`(?<![${word}._%+-])[${word}._%+-]+@${label}(?:\.${label})+(?![${word}]|-+[${word}]|\.[${word}])`,
+	String.raw`(?<![${word}._%+-])[${word}._%+-]+@${label}(?:\.${label})+${endOfDomainName}`,
 	'giu'
 );
 
@@ -77,7 +82,7 @@ const addressWithWww = new RegExp(
  * and path, if any.
  */
 const domainName = new RegExp(
-	String.raw`(?<![${word}]|[${word}]\.)(?<host>${label}(?:\.${label})+)(?![${word}]|-+[${word}]|\.[${word}])` +
+	String.raw`(?<![${word}]|[${word}]\.)(?<host>${label}(?:\.${label})+)${endOfDomainName}` +
 		String.raw`(?<rest>(?::[0-9]+)?(?:[/?#]${addressCharacter}*)?)`,
 	'gu'
 );
