@@ -13,7 +13,8 @@ const usage = 'metrics <organisation> [--day YYYY-MM-DD] [--window <days>] [--pr
  * by default 28, narrowed to the providers given, if any. It prints the
  * window and its basis; the own company's mention rate, in all and by
  * provider; the mention rates of all the tracked companies, from highest to
- * lowest; and how many answers in the window await analysis, if any do.
+ * lowest; how many answers in the window await analysis, if any do; and
+ * whether the window begins before the measurement start.
  */
 export const metrics: Command = async ({ db, clock, providers, print }, args) => {
 	const options = parseOptions(args);
@@ -74,6 +75,12 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 		print(
 			`${count(awaiting, 'answer')} in the window ${awaiting === 1 ? 'awaits' : 'await'} analysis, ` +
 				`and ${awaiting === 1 ? 'counts' : 'count'} in no value yet.`
+		);
+	}
+	if (worked.beginsBeforeMeasurementStart) {
+		print(
+			`The window begins before the measurement start, ${worked.measurementStart}, ` +
+				'and its answers from before then count in no value.'
 		);
 	}
 };

@@ -190,6 +190,7 @@ export const changeRecord = pgTable(
 export type ChangeKind =
 	| 'schedule'
 	| 'endings'
+	| 'measurement-start'
 	| 'provider'
 	| 'model'
 	| 'grouping'

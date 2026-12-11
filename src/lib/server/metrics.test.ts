@@ -156,6 +156,53 @@ describe('the metrics', () => {
 		expect(metrics.awaitingAnalysis).toBe(2);
 	});
 
+	it('count only the answers from the measurement start on, and keep those from before it', async () => {
+		await test.importSettings(startingOn('2027-01-10'));
+		await test.store(
+			{ day: '2027-01-09', text: 'Example Ltd, the day before the measurement start.' },
+			{ day: '2027-01-09', text: 'Sample, by Gemini.', provider: 'gemini' },
+			{ day: '2027-01-09', text: 'Example Ltd, just stored.', analysis: 'none' },
+			{ day: '2027-01-10', text: 'Sample, on the measurement start.' },
+			{ day: '2027-01-20', text: 'Nobody.' }
+		);
+
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		expect(metrics.total.basis).toBe(2);
+		expect(mentionsIn(metrics.total)).toEqual({
+			'Example Ltd': '0 of 2',
+			'Sample Group': '1 of 2'
+		});
+		expect(metrics.byProvider.map((p) => [p.provider, p.basis])).toEqual([['claude', 2]]);
+		expect(metrics.awaitingAnalysis).toBe(0);
+
+		await test.importSettings(settings);
+		const withNoStart = await test.metrics({ day: '2027-01-31' });
+
+		expect(mentionsIn(withNoStart.total)).toEqual({
+			'Example Ltd': '1 of 4',
+			'Sample Group': '2 of 4'
+		});
+		expect(withNoStart.awaitingAnalysis).toBe(1);
+	});
+
+	it('say whether the window begins before the measurement start', async () => {
+		await test.importSettings(startingOn('2027-01-10'));
+		const beginsBefore = async (day: string, windowLength?: number) => {
+			const metrics = await test.metrics({ day, windowLength });
+			return [metrics.measurementStart, metrics.beginsBeforeMeasurementStart];
+		};
+
+		expect(await beginsBefore('2027-02-06')).toEqual(['2027-01-10', false]);
+		expect(await beginsBefore('2027-02-05')).toEqual(['2027-01-10', true]);
+		expect(await beginsBefore('2027-01-10', 1)).toEqual(['2027-01-10', false]);
+		expect(await beginsBefore('2027-01-09', 1)).toEqual(['2027-01-10', true]);
+
+		await test.importSettings(settings);
+
+		expect(await beginsBefore('2027-02-05')).toEqual([null, false]);
+	});
+
 	it('break the values down by provider, for each provider with answers in the window', async () => {
 		await test.store(
 			{ day: '2027-01-10', text: 'Example Ltd.', provider: 'claude' },
@@ -220,6 +267,11 @@ describe('the metrics', () => {
 		}
 	);
 });
+
+/** The settings with a measurement start on the day. */
+function startingOn(day: string): string {
+	return settings.replace(/^time_zone = .*$/m, (line) => `${line}\nmeasurement_start = "${day}"`);
+}
 
 /** How many of the answers mention each tracked company, by its name. */
 function mentionsIn(values: Values): Record<string, string> {

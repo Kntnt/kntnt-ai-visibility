@@ -91,6 +91,14 @@ export function changesBetween(before: Settings | undefined, after: Settings): C
 		);
 	}
 
+	const start = after.organisation.measurementStart;
+	const startBefore = before?.organisation.measurementStart ?? null;
+	if (start !== startBefore) {
+		if (startBefore === null) add(`Measurement start set: ${start}.`, 'measurement-start');
+		else if (start === null) add(`Measurement start removed: ${startBefore}.`, 'measurement-start');
+		else add(`Measurement start moved from ${startBefore} to ${start}.`, 'measurement-start');
+	}
+
 	for (const p of after.providers) {
 		const b = before?.providers.find((x) => x.provider === p.provider);
 		const changed = (what: string) => add(`Provider ${p.provider}: ${what}.`, 'provider');
