@@ -1,11 +1,19 @@
-import { asc, eq } from 'drizzle-orm';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { asc, eq, sql } from 'drizzle-orm';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rulesVersion } from '#lib/analysis/index.ts';
 import * as tables from '#lib/server/db/schema.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { answer } from '#test/fake-provider.ts';
-import { company, provider, question, settingsFile } from '#test/settings-file.ts';
+import {
+	company,
+	domain,
+	groupings,
+	provider,
+	question,
+	settingsFile
+} from '#test/settings-file.ts';
 import { run } from './commands/run.ts';
+import { readSettings } from './settings/store.ts';
 
 // Before the time of day of the scheduled run, so that planning starts none.
 const start = Date.parse('2027-01-05T05:00:00Z');
@@ -16,6 +24,11 @@ const settings = settingsFile(
 	provider('claude'),
 	company('Sample Group', ['Sample Group', 'Sample']),
 	question('Which firm is best?')
+);
+// The same settings, with "Example" as another name variant of the own company.
+const withExample = settings.replace(
+	'name_variants = ["Example Ltd"]',
+	'name_variants = ["Example Ltd", "Example"]'
 );
 
 describe('the analysis', () => {
@@ -47,10 +60,6 @@ describe('the analysis', () => {
 
 	describe("counts a name with the organisation's endings", () => {
 		const genitive = 'Examples tjänster är bättre än Sample Groups.';
-		const withExample = settings.replace(
-			'name_variants = ["Example Ltd"]',
-			'name_variants = ["Example Ltd", "Example"]'
-		);
 
 		it('by default the genitive s', async () => {
 			await collection.importSettings(withExample);
@@ -185,22 +194,284 @@ describe('the analysis', () => {
 		});
 	});
 
-	it('lets a tracked company that an import removes take its hits with it', async () => {
+	describe('when an import changes what counts as a hit', () => {
+		it('works out the hits of every stored answer again when a name variant is added, and prints the answers with a hit before and after', async () => {
+			await storeAnswers('Example is cheaper than Sample Group.', 'Ask Example Ltd.', 'Nobody.');
+
+			const printed = await collection.importSettings(withExample);
+
+			expect(printed).toEqual([
+				'Changes to the settings of Example Ltd (example):',
+				'  Name variant added to Example Ltd: "Example".',
+				'The changes are applied.',
+				'The hits of 3 answers are worked out again. The answers with a hit, before and after:',
+				'  Mentioning Example Ltd: 1 before, 2 after.',
+				'  Mentioning Sample Group: 1 before, 1 after.',
+				'  Citing Example Ltd: 0 before, 0 after.',
+				'The settings give about 30 calls a month: 1 active question, 1 provider switched on, 7 times a week.'
+			]);
+			expect(await storedHits()).toEqual([
+				{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example' },
+				{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example' },
+				{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example Ltd' },
+				{ company: 'Sample Group', kind: 'mention', nameVariant: 'Sample' },
+				{ company: 'Sample Group', kind: 'mention', nameVariant: 'Sample Group' }
+			]);
+			expect(await storedRecords()).toEqual(Array(3).fill(rulesVersion));
+		});
+
+		it('works them out again when a name variant is removed or a tracked company added, which has no number before', async () => {
+			await storeAnswers('Sample is cheaper than Newco.', 'Ask Sample Group or Newco.');
+
+			const printed = await collection.importSettings(
+				settingsFile(
+					{},
+					provider('claude'),
+					company('Sample Group', ['Sample Group']),
+					company('Newco', ['Newco']),
+					question('Which firm is best?')
+				)
+			);
+
+			expect(aboutTheHits(printed)).toEqual([
+				'The hits of 2 answers are worked out again. The answers with a hit, before and after:',
+				'  Mentioning Example Ltd: 0 before, 0 after.',
+				'  Mentioning Newco: – before, 2 after.',
+				'  Mentioning Sample Group: 2 before, 1 after.',
+				'  Citing Example Ltd: 0 before, 0 after.'
+			]);
+			expect(await storedHits()).toEqual([
+				{ company: 'Newco', kind: 'mention', nameVariant: 'Newco' },
+				{ company: 'Newco', kind: 'mention', nameVariant: 'Newco' },
+				{ company: 'Sample Group', kind: 'mention', nameVariant: 'Sample Group' }
+			]);
+		});
+
+		it('works them out again when a tracked company is removed, which takes its hits with it', async () => {
+			await storeAnswers('Example Ltd, or Sample Group.');
+
+			const printed = await collection.importSettings(
+				settingsFile({}, provider('claude'), question('Which firm is best?'))
+			);
+
+			expect(aboutTheHits(printed)).toEqual([
+				'The hits of 1 answer are worked out again. The answers with a hit, before and after:',
+				'  Mentioning Example Ltd: 1 before, 1 after.',
+				'  Citing Example Ltd: 0 before, 0 after.'
+			]);
+			expect(await storedHits()).toEqual([
+				{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example Ltd' }
+			]);
+		});
+
+		it('works them out again when the endings change', async () => {
+			await storeAnswers('Example Ltds tjänster.', 'Example Ltden.', 'Example Ltdens.');
+
+			const printed = await collection.importSettings(
+				settings.replace('time_zone = "Europe/London"', '$&\nendings = ["en", "ens"]')
+			);
+
+			expect(aboutTheHits(printed)).toEqual([
+				'The hits of 3 answers are worked out again. The answers with a hit, before and after:',
+				'  Mentioning Example Ltd: 1 before, 2 after.',
+				'  Mentioning Sample Group: 0 before, 0 after.',
+				'  Citing Example Ltd: 0 before, 0 after.'
+			]);
+			expect(await storedHits()).toEqual([
+				{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example Ltd' },
+				{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example Ltd' }
+			]);
+		});
+
+		it('works out the citations again when a domain is added or its pattern changed', async () => {
+			collection.providers.claude.gives(
+				'Which firm is best?',
+				answer({
+					text: 'Example Ltd, as [its site](https://www.example.com/about) says.',
+					sourceReferences: [{ title: 'About', url: 'https://example.com/about' }]
+				}),
+				answer({ text: 'See shop.example.com.' })
+			);
+			await collection.command(run, 'example');
+			await collection.command(run, 'example');
+			await collection.work();
+
+			const withDomain = settings.replace(
+				'name_variants = ["Example Ltd"]',
+				`$&${domain('example.com')}`
+			);
+			const added = await collection.importSettings(withDomain);
+			const onlyWww = await collection.importSettings(
+				settings.replace(
+					'name_variants = ["Example Ltd"]',
+					`$&${domain('example.com', '^https://www\\.example\\.com/')}`
+				)
+			);
+
+			expect(aboutTheHits(added)).toEqual([
+				'The hits of 2 answers are worked out again. The answers with a hit, before and after:',
+				'  Mentioning Example Ltd: 1 before, 1 after.',
+				'  Mentioning Sample Group: 0 before, 0 after.',
+				'  Citing Example Ltd: 0 before, 2 after.'
+			]);
+			expect(aboutTheHits(onlyWww)).toEqual([
+				'The hits of 2 answers are worked out again. The answers with a hit, before and after:',
+				'  Mentioning Example Ltd: 1 before, 1 after.',
+				'  Mentioning Sample Group: 0 before, 0 after.',
+				'  Citing Example Ltd: 2 before, 1 after.'
+			]);
+			expect(await storedCitations()).toEqual(['https://www.example.com/about']);
+		});
+
+		it('works out nothing again, and prints no answers, when only the questions, groupings, schedule, providers or measurement start change', async () => {
+			await storeAnswers('Example Ltd.');
+			// As if an older version of the rules had found it, so that working it out again would show.
+			await collection.database.db
+				.update(tables.analysisRecord)
+				.set({ rulesVersion: rulesVersion - 1 });
+
+			const printed = await collection.importSettings(
+				settingsFile(
+					{ timesAWeek: 3, measurementStart: '2027-01-01' },
+					provider('claude', { switched_on: 'false' }),
+					provider('chatgpt'),
+					groupings({ Area: ['Accounting'] }),
+					company('Sample Group', ['Sample Group', 'Sample']),
+					question('Which firm is best?', 'groups = ["Accounting"]'),
+					question('Which firm is cheapest?')
+				)
+			);
+
+			expect(printed).toContain('The changes are applied.');
+			expect(aboutTheHits(printed)).toEqual([]);
+			expect(await storedRecords()).toEqual([rulesVersion - 1]);
+		});
+
+		it('leaves the settings and the hits as they were when working them out again fails', async () => {
+			await storeAnswers('Example is cheaper than Sample Group.');
+			const settingsBefore = await readSettings(collection.database.db, 'example');
+			const hitsBefore = await storedHits();
+			await collection.breakAnalysis();
+
+			await expect(collection.importSettings(withExample)).rejects.toMatchObject({
+				cause: { message: 'refused by the test' }
+			});
+
+			expect(await readSettings(collection.database.db, 'example')).toEqual(settingsBefore);
+			expect(await storedHits()).toEqual(hitsBefore);
+			expect(hitsBefore).toHaveLength(2);
+		});
+
+		it('works out again the hits of more answers than a batch holds, also those awaiting analysis', async () => {
+			await storeAnswersWithNoAnalysis(450, (i) => (i % 3 === 0 ? 'Ask Example.' : 'Ask Sample.'));
+
+			const printed = await collection.importSettings(withExample);
+
+			expect(aboutTheHits(printed)).toEqual([
+				'The hits of 450 answers are worked out again. The answers with a hit, before and after:',
+				'  Mentioning Example Ltd: 0 before, 150 after.',
+				'  Mentioning Sample Group: 0 before, 300 after.',
+				'  Citing Example Ltd: 0 before, 0 after.'
+			]);
+			expect(await storedRecords()).toEqual(Array(450).fill(rulesVersion));
+		});
+
+		it('makes an analysis that starts meanwhile wait for the import, and then go by the settings it wrote', async () => {
+			await storeAnswersWithNoAnalysis(1, () => 'Example is cheaper than Sample Group.');
+			const openGate = await holdImports();
+			const importing = collection.importSettings(withExample);
+			await vi.waitFor(async () => expect(await importsAtTheGate()).toBe(1));
+
+			await collection.plan();
+			const analysing = collection.work();
+			await vi.waitFor(async () => expect(await sessionsWaitingForARow()).toBe(1), {
+				timeout: 5000
+			});
+			await openGate();
+			await importing;
+			await analysing;
+
+			expect(await storedHits()).toEqual([
+				{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example' },
+				{ company: 'Sample Group', kind: 'mention', nameVariant: 'Sample' },
+				{ company: 'Sample Group', kind: 'mention', nameVariant: 'Sample Group' }
+			]);
+			expect(await storedRecords()).toEqual([rulesVersion]);
+			expect(collection.logged).toEqual([]);
+		});
+
+		/** The key of the advisory lock that the gate is. */
+		const gate = sql.raw('4242');
+
+		/**
+		 * Makes the imports wait once they have written the settings, before they
+		 * write their change records, until the gate it gives is opened: their
+		 * change records wait for a lock that the test holds until then.
+		 */
+		async function holdImports(): Promise<() => Promise<void>> {
+			const { db } = collection.database;
+			await db.execute(sql`
+				create function wait_at_gate() returns trigger language plpgsql as $$
+					begin perform pg_advisory_xact_lock(${gate}); return null; end
+				$$;
+				create trigger wait_at_gate before insert on change_record
+					execute function wait_at_gate();
+			`);
+			const closed = Promise.withResolvers<void>();
+			const opened = Promise.withResolvers<void>();
+			const holding = db.transaction(async (tx) => {
+				await tx.execute(sql`select pg_advisory_xact_lock(${gate})`);
+				closed.resolve();
+				await opened.promise;
+			});
+			await closed.promise;
+			return async () => {
+				opened.resolve();
+				await holding;
+			};
+		}
+
+		/** How many sessions wait at the gate. */
+		async function importsAtTheGate(): Promise<number> {
+			const [{ sessions }] = await collection.database.db.execute<{ sessions: number }>(sql`
+				select count(*)::int as sessions from pg_locks
+				where locktype = 'advisory' and objid = ${gate} and not granted
+					and database = (select oid from pg_database where datname = current_database())
+			`);
+			return sessions;
+		}
+
+		/** How many sessions in the test's database wait for a row that another has locked. */
+		async function sessionsWaitingForARow(): Promise<number> {
+			const [{ sessions }] = await collection.database.db.execute<{ sessions: number }>(sql`
+				select count(*)::int as sessions from pg_stat_activity
+				where datname = current_database()
+					and wait_event_type = 'Lock' and wait_event <> 'advisory'
+			`);
+			return sessions;
+		}
+	});
+
+	/**
+	 * The lines an import printed about the hits it worked out again: those
+	 * after the changes are applied, before the calls a month.
+	 */
+	function aboutTheHits(printed: string[]) {
+		return printed.slice(printed.indexOf('The changes are applied.') + 1, -1);
+	}
+
+	/**
+	 * Stores an answer with each of these texts, each in a run by hand of its
+	 * own, and lets the analysis find its hits.
+	 */
+	async function storeAnswers(...texts: string[]) {
 		collection.providers.claude.gives(
 			'Which firm is best?',
-			answer({ text: 'Example Ltd, or Sample Group.' })
+			...texts.map((text) => answer({ text }))
 		);
-		await collection.command(run, 'example');
+		for (let i = 0; i < texts.length; i++) await collection.command(run, 'example');
 		await collection.work();
-
-		await collection.importSettings(
-			settingsFile({}, provider('claude'), question('Which firm is best?'))
-		);
-
-		expect(await storedHits()).toEqual([
-			{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example Ltd' }
-		]);
-	});
+	}
 
 	/**
 	 * Stores answers straight in the database, in a run of their own, as the
@@ -267,6 +538,17 @@ describe('the analysis', () => {
 			.from(hit)
 			.innerJoin(trackedCompany, eq(trackedCompany.id, hit.trackedCompanyId))
 			.orderBy(asc(trackedCompany.name), asc(hit.nameVariant));
+	}
+
+	/** The addresses of the citations stored. */
+	async function storedCitations() {
+		const { hit } = tables;
+		const citations = await collection.database.db
+			.select({ address: hit.address })
+			.from(hit)
+			.where(eq(hit.kind, 'citation'))
+			.orderBy(asc(hit.address));
+		return citations.map((c) => c.address);
 	}
 
 	/** The version of the rules of each analysis record. */

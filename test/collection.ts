@@ -29,8 +29,11 @@ export interface Collection {
 	context: Context;
 	/** Runs a command, as the CLI would. */
 	command(command: Command, ...args: string[]): Promise<void>;
-	/** Imports a settings file with this text, printing nothing. */
-	importSettings(toml: string): Promise<void>;
+	/**
+	 * Imports a settings file with this text, and gives the lines the import
+	 * printed, which go to no output.
+	 */
+	importSettings(toml: string): Promise<string[]>;
 	/**
 	 * Lets the worker plan the scheduled runs at the clock's time, as it does
 	 * every minute, and leaves their calls waiting for `work()`.
@@ -116,7 +119,9 @@ export async function startCollection({
 		async importSettings(toml) {
 			const file = join(folder, 'settings.toml');
 			await writeFile(file, toml);
-			await importSettings({ ...context, print: () => {} }, [file]);
+			const printed: string[] = [];
+			await importSettings({ ...context, print: (line) => printed.push(line) }, [file]);
+			return printed;
 		},
 		async plan() {
 			await context.boss.send(plannerQueue);

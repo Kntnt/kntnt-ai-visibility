@@ -156,7 +156,10 @@ describe('import', () => {
 			expect(output.slice(0, -1)).toEqual([
 				'Changes to the settings of Example Ltd (example):',
 				'  Endings changed from "s" to "es" and "s".',
-				'The changes are applied.'
+				'The changes are applied.',
+				'The hits of 0 answers are worked out again. The answers with a hit, before and after:',
+				'  Mentioning Example Ltd: 0 before, 0 after.',
+				'  Citing Example Ltd: 0 before, 0 after.'
 			]);
 		});
 

@@ -1,6 +1,6 @@
 // The hits stored for the answers: how the analysis's findings are written,
 // with the settings they are found by, and which answers' hits are current.
-import { asc, eq, inArray, not, sql, type SQL } from 'drizzle-orm';
+import { asc, countDistinct, eq, inArray, not, sql, type SQL } from 'drizzle-orm';
 import {
 	analyse,
 	rulesVersion,
@@ -8,7 +8,22 @@ import {
 	type AnalysisSettings
 } from '#lib/analysis/index.ts';
 import type { Executor } from './db/index.ts';
-import { analysisRecord, answer, domain, hit, organisation, trackedCompany } from './db/schema.ts';
+import {
+	analysisRecord,
+	answer,
+	call,
+	domain,
+	hit,
+	organisation,
+	run,
+	trackedCompany
+} from './db/schema.ts';
+
+/**
+ * How many answers are analysed together: loaded, analysed and written at
+ * once. A few hundred keep each step short without one statement per answer.
+ */
+export const analysisBatchSize = 200;
 
 /** An answer as the analysis needs it. */
 export interface StoredAnswer extends AnalysedAnswer {
@@ -112,4 +127,61 @@ export async function analyseAnswers(
 		.insert(analysisRecord)
 		.values(answerIds.map((answerId) => ({ answerId, rulesVersion })))
 		.onConflictDoUpdate({ target: analysisRecord.answerId, set: { rulesVersion } });
+}
+
+/**
+ * Works out the hits of every answer of the organisation again, by its
+ * settings as the database now holds them, a batch at a time, and gives how
+ * many answers there are. Call it in a transaction that holds the
+ * organisation's lock, as `analyseAnswers` says.
+ */
+export async function recalculateHits(tx: Executor, organisationId: string): Promise<number> {
+	const ids = await tx
+		.select({ id: answer.id })
+		.from(answer)
+		.innerJoin(call, eq(call.id, answer.callId))
+		.innerJoin(run, eq(run.id, call.runId))
+		.where(eq(run.organisationId, organisationId))
+		.orderBy(asc(answer.id));
+	const settings = await readAnalysisSettings(tx, organisationId);
+	for (let i = 0; i < ids.length; i += analysisBatchSize) {
+		const batch = ids.slice(i, i + analysisBatchSize).map((a) => a.id);
+		const answers = await tx
+			.select({ id: answer.id, text: answer.text, sourceReferences: answer.sourceReferences })
+			.from(answer)
+			.where(inArray(answer.id, batch));
+		await analyseAnswers(tx, answers, settings);
+	}
+	return ids.length;
+}
+
+/** How many answers hold a mention of a tracked company, and how many a citation. */
+export interface AnswersWithHits {
+	mentioning: number;
+	citing: number;
+}
+
+/**
+ * How many of the organisation's answers hold a hit of each of its tracked
+ * companies, as the hits stand, by the company's name. A company with no hits
+ * is left out.
+ */
+export async function answersWithHits(
+	db: Executor,
+	organisationId: string
+): Promise<Map<string, AnswersWithHits>> {
+	const counted = await db
+		.select({ name: trackedCompany.name, kind: hit.kind, answers: countDistinct(hit.answerId) })
+		.from(hit)
+		.innerJoin(trackedCompany, eq(trackedCompany.id, hit.trackedCompanyId))
+		.where(eq(trackedCompany.organisationId, organisationId))
+		.groupBy(trackedCompany.name, hit.kind);
+	const byCompany = new Map<string, AnswersWithHits>();
+	for (const { name, kind, answers } of counted) {
+		const counts = byCompany.get(name) ?? { mentioning: 0, citing: 0 };
+		if (kind === 'mention') counts.mentioning = answers;
+		else counts.citing = answers;
+		byCompany.set(name, counts);
+	}
+	return byCompany;
 }

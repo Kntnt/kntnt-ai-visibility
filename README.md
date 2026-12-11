@@ -238,7 +238,8 @@ Until the interface comes, an administrator writes the settings of each organisa
 1. It checks the whole file. A file with errors is refused with every error and where it is, such as `questions[3].groups` for the groups of the third question, and nothing is changed.
 2. It prints what it is about to change, and then applies every change at once, in one transaction.
 3. It saves each change that can affect the metrics with its date, as a change record: questions added, paused, resumed, deleted or moved between groups; groupings and groups; tracked companies and name variants; domains and patterns; the endings; the measurement start; the schedule and the time zone; and a provider's model, effort, web search, location, longest answer and being switched on or off. A file with no changes changes nothing.
-4. It prints how many calls a month the settings give: the active questions, times the providers switched on, times the times a week, over an average month.
+4. When the changes affect what counts as a hit, it works out the hits of every stored answer again in the same transaction, and prints how many answers held a hit before and after, as [Keeping the metrics comparable](#keeping-the-metrics-comparable) describes.
+5. It prints how many calls a month the settings give: the active questions, times the providers switched on, times the times a week, over an average month.
 
 The runs read the settings from the database alone, so a broken file, or one not yet imported, never stops the collection.
 
@@ -325,7 +326,7 @@ Otherwise it answers 503, with a line for each reason, such as `The day’s sche
 
 Keep the model and the settings fixed for as long as you want to compare the metrics, since a new model answers differently. Every change to the settings that can affect the metrics, such as the questions, the name variants, the schedule, a model or its web search, is saved with its date in a change history, so that a report can state it. A provider that replaces its model without saying so is noticed too, since every answer stores the model that gave it.
 
-When the name variants or the pattern for your website change, the hits are worked out again from the stored answers, back to the first. A reworded question cannot be: its old answers were given to other words.
+When the tracked companies, their name variants, the endings, or your website's domains or their patterns change, `import` works out the hits of every stored answer again, back to the first. It does so in the same transaction as it writes the settings, so the settings and the hits never disagree, and a failure leaves both as they were. It then prints, for each tracked company, how many answers mentioned it before and after, and for your own company how many cited your website, so that you see at once what a new name variant or pattern does; a company new in the file has no number before. A change to the questions, the groupings, the schedule or the providers alone works nothing out again. A reworded question cannot be worked out again: its old answers were given to other words.
 
 ### Roles
 
