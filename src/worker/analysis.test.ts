@@ -45,6 +45,46 @@ describe('the analysis', () => {
 		expect(collection.logged).toEqual([]);
 	});
 
+	describe("counts a name with the organisation's endings", () => {
+		const genitive = 'Examples tjänster är bättre än Sample Groups.';
+		const withExample = settings.replace(
+			'name_variants = ["Example Ltd"]',
+			'name_variants = ["Example Ltd", "Example"]'
+		);
+
+		it('by default the genitive s', async () => {
+			await collection.importSettings(withExample);
+			collection.providers.claude.gives('Which firm is best?', answer({ text: genitive }));
+
+			await collection.command(run, 'example');
+			await collection.work();
+
+			expect(await storedHits()).toEqual([
+				{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example' },
+				{ company: 'Sample Group', kind: 'mention', nameVariant: 'Sample' },
+				{ company: 'Sample Group', kind: 'mention', nameVariant: 'Sample Group' }
+			]);
+		});
+
+		it('or those its settings give', async () => {
+			await collection.importSettings(
+				withExample.replace('time_zone = "Europe/London"', '$&\nendings = ["n"]')
+			);
+			collection.providers.claude.gives(
+				'Which firm is best?',
+				answer({ text: `${genitive} Examplen är störst.` })
+			);
+
+			await collection.command(run, 'example');
+			await collection.work();
+
+			expect(await storedHits()).toEqual([
+				{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example' },
+				{ company: 'Sample Group', kind: 'mention', nameVariant: 'Sample' }
+			]);
+		});
+	});
+
 	it('records the version of the rules also for an answer with no hits', async () => {
 		collection.providers.claude.gives('Which firm is best?', answer({ text: 'Nobody.' }));
 

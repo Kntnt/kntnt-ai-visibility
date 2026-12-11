@@ -14,9 +14,17 @@ const settings = (...trackedCompanies: TrackedCompany[]): AnalysisSettings => ({
 	endings: []
 });
 
-/** The name variants mentioned in the text, by the company they belong to. */
+/** The name variants mentioned in the text, by the company they belong to, with no endings. */
 function mentionsIn(text: string, ...companies: TrackedCompany[]): string[] {
-	const { mentions } = analyse({ text, sourceReferences: [] }, settings(...companies));
+	return mentionsWith([], text, ...companies);
+}
+
+/** The name variants mentioned in the text, by the company they belong to, with these endings. */
+function mentionsWith(endings: string[], text: string, ...companies: TrackedCompany[]): string[] {
+	const { mentions } = analyse(
+		{ text, sourceReferences: [] },
+		{ ...settings(...companies), endings }
+	);
 	return mentions.map((m) => `${m.trackedCompanyId}: ${m.nameVariant}`);
 }
 
@@ -51,6 +59,65 @@ describe('the analysis', () => {
 			['Examplé']
 		])('and not inside a longer word, as in %j', (text) => {
 			expect(mentionsIn(text, company('Example'))).toEqual([]);
+		});
+	});
+
+	describe('finds a name variant with one of the endings directly after it', () => {
+		it.each([
+			['Examples tjänster är bra.'],
+			['Det är **Examples** kunder som är nöjda.'],
+			['| 1 | Examples kontor | Stockholm |'],
+			['EXAMPLES KUNDER'],
+			['Exam\u00ADples kunder']
+		])('as in %j', (text) => {
+			expect(mentionsWith(['s'], text, company('Example'))).toEqual(['Example: Example']);
+		});
+
+		it.each([['Examplesjour'], ['Examplesson'], ['Examples2'], ['Examplessa'], ['Exampless']])(
+			'but only as a whole word with it, not in %j',
+			(text) => {
+				expect(mentionsWith(['s'], text, company('Example'))).toEqual([]);
+			}
+		);
+
+		it('after the last word of a name variant of several words', () => {
+			const sampleGroup = company('Sample Group');
+			expect(mentionsWith(['s'], 'Sample Groups ägare', sampleGroup)).toEqual([
+				'Sample Group: Sample Group'
+			]);
+			expect(mentionsWith(['s'], 'Sample\nGroups ägare', sampleGroup)).toEqual([
+				'Sample Group: Sample Group'
+			]);
+			expect(mentionsWith(['s'], 'Samples Group', sampleGroup)).toEqual([]);
+		});
+
+		it('with no other ending than those given', () => {
+			expect(mentionsWith([], 'Examples tjänster', company('Example'))).toEqual([]);
+			expect(mentionsWith(['n', 'ns'], 'Examplen', company('Example'))).toEqual([
+				'Example: Example'
+			]);
+			expect(mentionsWith(['n', 'ns'], 'Examplens kontor', company('Example'))).toEqual([
+				'Example: Example'
+			]);
+			expect(mentionsWith(['n', 'ns'], 'Examples kontor', company('Example'))).toEqual([]);
+		});
+
+		it('ignoring upper and lower case, and the Unicode form the ending is written in', () => {
+			expect(mentionsWith(['S'], 'Examples kunder', company('Example'))).toEqual([
+				'Example: Example'
+			]);
+			// The ending ö written as an o and a combining diaeresis.
+			expect(mentionsWith(['o\u0308'], 'Exampleö', company('Example'))).toEqual([
+				'Example: Example'
+			]);
+		});
+
+		it('and gives the mention to the name variant, not to the name with its ending', () => {
+			const text = 'Example Ltds kunder, och Examples.';
+			expect(mentionsWith(['s'], text, company('Example Ltd', 'Example'))).toEqual([
+				'Example Ltd: Example Ltd',
+				'Example Ltd: Example'
+			]);
 		});
 	});
 
@@ -187,6 +254,23 @@ describe('the analysis', () => {
 		it('with the invisible characters inside a name, but not those around it', () => {
 			expect(positionsIn('­Exam­ple​ is here.', company('Example'))).toEqual([
 				{ nameVariant: 'Example', positions: [[1, 9, 'Exam­ple']] }
+			]);
+		});
+
+		it('with the ending a name variant was found with', () => {
+			const { mentions } = analyse(
+				{ text: 'Example och Examples kunder', sourceReferences: [] },
+				{ trackedCompanies: [company('Example')], endings: ['s'] }
+			);
+			expect(mentions).toEqual([
+				{
+					trackedCompanyId: 'Example',
+					nameVariant: 'Example',
+					positions: [
+						{ start: 0, end: 7 },
+						{ start: 12, end: 20 }
+					]
+				}
 			]);
 		});
 

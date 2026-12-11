@@ -81,7 +81,12 @@ export async function readSettings(db: Executor, slug: string): Promise<Settings
 					);
 
 	return sorted({
-		organisation: { slug: org.slug, name: org.name, timeZone: org.timeZone },
+		organisation: {
+			slug: org.slug,
+			name: org.name,
+			timeZone: org.timeZone,
+			endings: org.endings
+		},
 		schedule: { timesAWeek: scheduled.timesAWeek, timeOfDay: scheduled.timeOfDay.slice(0, 5) },
 		providers: providers.map((p) => ({
 			provider: p.provider,
@@ -122,9 +127,10 @@ export async function writeSettings(
 	organisationId: string,
 	settings: Settings
 ): Promise<void> {
+	const { name, timeZone, endings } = settings.organisation;
 	await tx
 		.update(organisation)
-		.set({ name: settings.organisation.name, timeZone: settings.organisation.timeZone })
+		.set({ name, timeZone, endings })
 		.where(eq(organisation.id, organisationId));
 
 	await tx

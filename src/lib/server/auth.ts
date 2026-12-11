@@ -19,9 +19,12 @@ export const auth = betterAuth({
 			schema: {
 				organization: {
 					modelName: 'organisation',
-					// The organisation's time zone decides when its runs start and which day they belong to.
 					additionalFields: {
-						timeZone: { type: 'string', required: true, defaultValue: 'UTC' }
+						// The organisation's time zone decides when its runs start and which day they belong to.
+						timeZone: { type: 'string', required: true, defaultValue: 'UTC' },
+						// The endings that may follow a name variant in a mention, the genitive s by default,
+						// as in a settings file that gives none.
+						endings: { type: 'string[]', required: true, defaultValue: ['s'] }
 					}
 				}
 			}

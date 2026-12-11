@@ -181,7 +181,7 @@ To go back, check out the old release's files, set its version in `.env` again, 
 
 At each run the tool puts questions to the providers and stores every answer: its text, its source references, the model and the settings it was asked with, and the provider's raw response. In each answer the tool looks for two kinds of hit:
 
-- **Mention:** a tracked company appears in the text of the answer, in one of its name variants. The match is on whole words, ignores upper and lower case, and treats letters such as å, ä and ö as letters. A name inside a link does not count.
+- **Mention:** a tracked company appears in the text of the answer, in one of its name variants, with or without one of the organisation's endings. The match is on whole words, ignores upper and lower case, and treats letters such as å, ä and ö as letters. An ending, such as the genitive s in "Examples tjänster", counts only directly after the name variant and together with it as a whole word, so "Examplesjour" does not count. In a name variant of several words the ending follows the last word, as in "Sample Groups". A name inside a link does not count.
 - **Citation:** a link or source reference in the answer matches the pattern for one of your own domains.
 
 From the hits it works out two metrics, each a share of the answers in a window:
@@ -216,7 +216,7 @@ Until the interface comes, an administrator writes the settings of each organisa
 
 | Part | Holds |
 | --- | --- |
-| `[organisation]` | The slug, which names the organisation in the commands; the name; and the time zone, such as `"Europe/London"` |
+| `[organisation]` | The slug, which names the organisation in the commands; the name; the time zone, such as `"Europe/London"`; and the endings, such as `["s"]`, which can be left out |
 | `[schedule]` | How many times a week every question is put to every provider, from 1 to 7, and the time of day the runs start, such as `"06:00"` |
 | `[[providers]]` | One for each provider, `claude`, `chatgpt` or `gemini`: whether it is switched on, the model, the effort, whether web search is on, the location as a country code of two capital letters, which can be left out, and the longest answer in tokens |
 | `[[groupings]]` | One for each grouping, with its name and its groups |
@@ -226,6 +226,7 @@ Until the interface comes, an administrator writes the settings of each organisa
 - **A question is known by its text.** Spaces at either end do not count, but any other change makes it a new question. A question left out of the file is deleted, but stays in the database with its answers, and if it comes back word for word it is the same question again.
 - **Groups are declared.** A question names its groups, at most one of each grouping, and a group that no grouping declares is an error, not a new group. A group's name is therefore unique across all the groupings.
 - **One own company.** Exactly one tracked company is the own company, and it alone has domains. A domain given without a pattern gets one that covers the domain and all its subdomains. For now the tool stores the pattern and checks that it compiles; what it is matched against comes with the measurement.
+- **The endings are letters.** Each ending is one or more letters, given once, whatever its case, and they go with every name variant of every tracked company. Left out, they are the genitive s, `["s"]`; `[]` gives none. An irregular form of a name goes in as a name variant of its own.
 - **A provider left out is switched off.** It keeps its settings and its answers, as one switched off in the file does.
 - **Each question has days of the week of its own.** The import gives each question as many days as the times a week, spaced as evenly as seven days allow, and the question keeps them, so that every 28-day window holds the same number of answers for every question and provider. A new question goes where the busiest day gets as few questions as possible, on the days with the fewest. A paused question keeps its days; a deleted one that comes back gets new ones. When the times a week change, every question's days are worked out again.
 
@@ -233,7 +234,7 @@ Until the interface comes, an administrator writes the settings of each organisa
 
 1. It checks the whole file. A file with errors is refused with every error and where it is, such as `questions[3].groups` for the groups of the third question, and nothing is changed.
 2. It prints what it is about to change, and then applies every change at once, in one transaction.
-3. It saves each change that can affect the metrics with its date, as a change record: questions added, paused, resumed, deleted or moved between groups; groupings and groups; tracked companies and name variants; domains and patterns; the schedule and the time zone; and a provider's model, effort, web search, location, longest answer and being switched on or off. A file with no changes changes nothing.
+3. It saves each change that can affect the metrics with its date, as a change record: questions added, paused, resumed, deleted or moved between groups; groupings and groups; tracked companies and name variants; domains and patterns; the endings; the schedule and the time zone; and a provider's model, effort, web search, location, longest answer and being switched on or off. A file with no changes changes nothing.
 4. It prints how many calls a month the settings give: the active questions, times the providers switched on, times the times a week, over an average month.
 
 The runs read the settings from the database alone, so a broken file, or one not yet imported, never stops the collection.

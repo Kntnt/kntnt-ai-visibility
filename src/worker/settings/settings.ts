@@ -3,7 +3,13 @@
  * holds them. Every list is sorted, so that two sets of settings can be compared.
  */
 export interface Settings {
-	organisation: { slug: string; name: string; timeZone: string };
+	organisation: {
+		slug: string;
+		name: string;
+		timeZone: string;
+		/** The letters that may follow a name variant in a mention, such as the genitive s. */
+		endings: string[];
+	};
 	schedule: {
 		timesAWeek: number;
 		/** `HH:MM`, in the organisation's time zone. */
@@ -60,7 +66,7 @@ export interface Question {
 /** Sorts every list in the settings, so that equal settings compare equal. */
 export function sorted(settings: Settings): Settings {
 	return {
-		organisation: settings.organisation,
+		organisation: { ...settings.organisation, endings: [...settings.organisation.endings].sort() },
 		schedule: settings.schedule,
 		providers: sortBy(settings.providers, (p) => p.provider),
 		groupings: sortBy(

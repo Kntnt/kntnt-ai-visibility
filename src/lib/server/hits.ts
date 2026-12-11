@@ -8,7 +8,7 @@ import {
 	type AnalysisSettings
 } from '#lib/analysis/index.ts';
 import type { Executor } from './db/index.ts';
-import { analysisRecord, answer, domain, hit, trackedCompany } from './db/schema.ts';
+import { analysisRecord, answer, domain, hit, organisation, trackedCompany } from './db/schema.ts';
 
 /** An answer as the analysis needs it. */
 export interface StoredAnswer extends AnalysedAnswer {
@@ -36,6 +36,10 @@ export async function readAnalysisSettings(
 	db: Executor,
 	organisationId: string
 ): Promise<AnalysisSettings> {
+	const [{ endings }] = await db
+		.select({ endings: organisation.endings })
+		.from(organisation)
+		.where(eq(organisation.id, organisationId));
 	const companies = await db
 		.select({ id: trackedCompany.id, nameVariants: trackedCompany.nameVariants })
 		.from(trackedCompany)
@@ -65,8 +69,7 @@ export async function readAnalysisSettings(
 				.filter((d) => d.trackedCompanyId === c.id)
 				.map((d) => ({ id: d.id, pattern: d.pattern }))
 		})),
-		// The organisation's endings come with their setting.
-		endings: []
+		endings
 	};
 }
 
