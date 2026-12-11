@@ -181,8 +181,10 @@ To go back, check out the old release's files, set its version in `.env` again, 
 
 At each run the tool puts questions to the providers and stores every answer: its text, its source references, the model and the settings it was asked with, and the provider's raw response. In each answer the tool looks for two kinds of hit:
 
-- **Mention:** a tracked company appears in the text of the answer, in one of its name variants, with or without one of the organisation's endings. The match is on whole words, ignores upper and lower case, and treats letters such as å, ä and ö as letters. An ending, such as the genitive s in "Examples tjänster", counts only directly after the name variant and together with it as a whole word, so "Examplesjour" does not count. In a name variant of several words the ending follows the last word, as in "Sample Groups". A name inside a link does not count.
-- **Citation:** a link or source reference in the answer matches the pattern for one of your own domains.
+- **Mention:** a tracked company appears in the text of the answer, in one of its name variants, with or without one of the organisation's endings. The match is on whole words, ignores upper and lower case, and treats letters such as å, ä and ö as letters. An ending, such as the genitive s in "Examples tjänster", counts only directly after the name variant and together with it as a whole word, so "Examplesjour" does not count. In a name variant of several words the ending follows the last word, as in "Sample Groups". A name inside a web address, a link's target or an email address does not count, but a link's text does, unless it is itself a web address: `[Example](https://example.com)` mentions Example, while `example.com`, `info@example.com` and `([example.com](https://example.com/page))` do not. The titles of source references are not searched.
+- **Citation:** an address in the answer points to one of your own domains, by matching the domain's pattern, ignoring upper and lower case. The addresses tested are each source reference, by the address it led to if it was a provider's redirect; each link's target; and each other web address in the text, a bare domain or a `www.` address as if `https://` came before it. An email address is not a citation. An answer gives one citation per domain and address, however often the address occurs.
+
+A web address is the target of a link, an address that begins with `http://`, `https://` or `www.`, or a domain name whose last part is a top-level domain in the [Public Suffix List](https://publicsuffix.org), such as `example.com`. An abbreviation such as "t.ex." is therefore not one, and nor is a name followed by a full stop and another word with no space between them, unless that word is a top-level domain.
 
 From the hits it works out two metrics, each a share of the answers in a window:
 
@@ -225,7 +227,7 @@ Until the interface comes, an administrator writes the settings of each organisa
 
 - **A question is known by its text.** Spaces at either end do not count, but any other change makes it a new question. A question left out of the file is deleted, but stays in the database with its answers, and if it comes back word for word it is the same question again.
 - **Groups are declared.** A question names its groups, at most one of each grouping, and a group that no grouping declares is an error, not a new group. A group's name is therefore unique across all the groupings.
-- **One own company.** Exactly one tracked company is the own company, and it alone has domains. A domain given without a pattern gets one that covers the domain and all its subdomains. For now the tool stores the pattern and checks that it compiles; what it is matched against comes with the measurement.
+- **One own company.** Exactly one tracked company is the own company, and it alone has domains. A domain given without a pattern gets one that covers the domain and all its subdomains. The import checks that a pattern compiles, and the analysis matches it against the addresses in each answer, ignoring upper and lower case, as [What it measures](#what-it-measures) describes.
 - **The endings are letters.** Each ending is one or more letters, given once, whatever its case, and they go with every name variant of every tracked company. Left out, they are the genitive s, `["s"]`; `[]` gives none. An irregular form of a name goes in as a name variant of its own.
 - **The measurement start is a day.** It is the first day whose answers count in the metrics, written as `"YYYY-MM-DD"` and meaning that day in the organisation's time zone. The answers from before it, such as those collected while the settings were being tried out, are kept but count in no metric, so the start can be moved, or removed to count every answer again. Left out, every answer counts.
 - **A provider left out is switched off.** It keeps its settings and its answers, as one switched off in the file does.
@@ -283,8 +285,8 @@ docker compose exec worker node src/worker/cli.ts metrics acme --day 2027-03-31 
 It prints:
 
 - the organisation, the day, the window's first and last days, the basis, and the providers and groups asked for;
-- the own company's mention rate, in all and by provider, for each provider with answers in the window or a year earlier;
-- the own company's mention rate by group, a section for each grouping with a row for each of its groups and one for the answers to questions in no group of it, so that the rows add up to the basis;
+- the own company's mention rate and citation rate, in all and by provider, for each provider with answers in the window or a year earlier;
+- the own company's mention rate and citation rate by group, a section for each grouping with a row for each of its groups and one for the answers to questions in no group of it, so that the rows add up to the basis;
 - the mention rates of all the tracked companies, from highest to lowest;
 - the change records whose day lies in the window or in the window a year earlier, each with its date, kind and description, so that you see what may have moved the values;
 - how many answers in the window await analysis, if any do;

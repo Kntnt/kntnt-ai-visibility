@@ -23,6 +23,7 @@ Without these there would be no Kntnt AI Visibility.
 | [AI SDK](https://ai-sdk.dev) (`ai`, `@ai-sdk/anthropic`, `@ai-sdk/google`, `@ai-sdk/openai`) | Puts the questions to Claude, Gemini and ChatGPT, with their web search | Apache-2.0 |
 | [Zod](https://zod.dev) (`zod`) | Checks data where it enters the tool | MIT |
 | [smol-toml](https://github.com/squirrelchat/smol-toml) (`smol-toml`) | Reads the settings files | BSD-3-Clause |
+| [tldts](https://github.com/remusao/tldts) (`tldts`) | Tells a domain name in an answer from other words with a full stop in them, by the top-level domains in the [Public Suffix List](https://publicsuffix.org) | MIT, with the Public Suffix List under MPL-2.0 |
 | [Node.js](https://nodejs.org) | Runs the tool | MIT, with parts under licences of their own |
 
 ## What runs beside it

@@ -18,13 +18,13 @@ const usage =
  * prints the organisation's metrics for the window that ends with the day,
  * by default yesterday in its time zone, and holds the number of days given,
  * by default 28, narrowed to the providers and the groups given, if any. It
- * prints the window and its basis; the own company's mention rate, in all,
- * by provider and by the groups of each grouping; the mention rates of all
- * the tracked companies, from highest to lowest, each value with the value a
- * year earlier and the year-on-year change; the change records of the window
- * and of the window a year earlier; how many answers in the window await
- * analysis, if any do; and whether the window begins before the measurement
- * start.
+ * prints the window and its basis; the own company's mention rate and
+ * citation rate, in all, by provider and by the groups of each grouping; the
+ * mention rates of all the tracked companies, from highest to lowest, each
+ * value with the value a year earlier and the year-on-year change; the change
+ * records of the window and of the window a year earlier; how many answers in
+ * the window await analysis, if any do; and whether the window begins before
+ * the measurement start.
  */
 export const metrics: Command = async ({ db, clock, providers, print }, args) => {
 	const options = parseOptions(args);
@@ -59,7 +59,8 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 	const own = worked.total.mentionRates.find((c) => c.own);
 	if (own) {
 		const ownMetrics: [string, (values: Values) => Value][] = [
-			[`Mention rate of ${own.name}`, (values) => mentionRateIn(values, own.trackedCompanyId)]
+			[`Mention rate of ${own.name}`, (values) => mentionRateIn(values, own.trackedCompanyId)],
+			[`Citation rate of ${own.name}`, (values) => values.citationRate]
 		];
 		const breakdowns: [string, [string, Values][]][] = [
 			['provider', worked.byProvider.map((p) => [p.provider, p])],

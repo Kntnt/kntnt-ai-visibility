@@ -1,13 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { answer } from '#test/fake-provider.ts';
-import { company, groupings, provider, question, settingsFile } from '#test/settings-file.ts';
+import {
+	company,
+	domain,
+	groupings,
+	provider,
+	question,
+	settingsFile
+} from '#test/settings-file.ts';
 import { CommandError } from '../command.ts';
 import { metrics } from './metrics.ts';
 import { run } from './run.ts';
 
 const settings = settingsFile(
 	{},
+	domain('example.com'),
 	provider('claude'),
 	provider('chatgpt'),
 	company('Sample Group', ['Sample Group', 'Sample']),
@@ -31,7 +39,13 @@ describe('metrics', () => {
 	/** Lets the providers answer the questions in a run by hand, and the worker analyse the answers. */
 	async function answers() {
 		const { claude, chatgpt } = collection.providers;
-		claude.gives('Which firm is best?', answer({ text: 'Example Ltd and Sample Group.' }));
+		claude.gives(
+			'Which firm is best?',
+			answer({
+				text: 'Example Ltd and Sample Group.',
+				sourceReferences: [{ title: 'Example Ltd', url: 'https://example.com/' }]
+			})
+		);
 		claude.gives('Who runs payroll for a café?', answer({ text: 'Sample Group.' }));
 		chatgpt.gives('Which firm is best?', answer({ text: 'Example Ltd.' }));
 		chatgpt.gives('Who runs payroll for a café?', answer({ text: 'Sample.' }));
@@ -40,7 +54,7 @@ describe('metrics', () => {
 		collection.output.length = 0;
 	}
 
-	it('prints the own company’s mention rate, in all and by provider, and the mention rates of all the tracked companies, from highest to lowest', async () => {
+	it('prints the own company’s mention rate and citation rate, in all and by provider, and the mention rates of all the tracked companies, from highest to lowest', async () => {
 		await answers();
 		await collection.clock.setTime('2027-01-06T09:30:00Z');
 
@@ -54,13 +68,19 @@ describe('metrics', () => {
 			'Providers: all',
 			'Groups: all',
 			'Mention rate of Example Ltd: 50.0% (15.0–85.0%) of 4 answers; a year earlier – of 0 answers; change –',
+			'Citation rate of Example Ltd: 25.0% (4.6–69.9%) of 4 answers; a year earlier – of 0 answers; change –',
 			'Mention rate of Example Ltd by provider:',
 			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
+			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
+			'Citation rate of Example Ltd by provider:',
+			'  chatgpt: 0.0% (0.0–65.8%) of 2 answers; a year earlier – of 0 answers; change –',
 			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
 			'Mention rates of the tracked companies, from highest to lowest:',
 			'  Sample Group: 75.0% (30.1–95.4%) of 4 answers; a year earlier – of 0 answers; change –',
 			'  Example Ltd: 50.0% (15.0–85.0%) of 4 answers; a year earlier – of 0 answers; change –',
 			'Change records from 2025-12-09 to 2026-01-05 and from 2026-12-09 to 2027-01-05:',
+			'  2027-01-05 domain: Domain added to Example Ltd: example.com, ' +
+				'with the pattern ^https?://([a-z0-9-]+\\.)*example\\.com(:[0-9]+)?([/?#]|$)',
 			'  2027-01-05 endings: Endings set: "s".',
 			'  2027-01-05 provider: Provider added: chatgpt, switched on, model chatgpt-model, ' +
 				'effort medium, web search on, location GB, longest answer 16,000 tokens.',
@@ -98,17 +118,26 @@ describe('metrics', () => {
 			'Groups: all',
 			'Mention rate of Example Ltd: 75.0% (30.1–95.4%) of 4 answers; ' +
 				'a year earlier 50.0% of 4 answers; change +25.0 points (-32.0 to +65.5)',
+			'Citation rate of Example Ltd: 0.0% (0.0–49.0%) of 4 answers; ' +
+				'a year earlier 25.0% of 4 answers; change -25.0 points (-69.9 to +28.1)',
 			'Mention rate of Example Ltd by provider:',
 			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers; ' +
 				'a year earlier 50.0% of 2 answers; change 0.0 points (-57.3 to +57.3)',
 			'  claude: 100.0% (34.2–100.0%) of 2 answers; ' +
 				'a year earlier 50.0% of 2 answers; change +50.0 points (-27.3 to +90.5)',
+			'Citation rate of Example Ltd by provider:',
+			'  chatgpt: 0.0% (0.0–65.8%) of 2 answers; ' +
+				'a year earlier 0.0% of 2 answers; change 0.0 points (-65.8 to +65.8)',
+			'  claude: 0.0% (0.0–65.8%) of 2 answers; ' +
+				'a year earlier 50.0% of 2 answers; change -50.0 points (-90.5 to +27.3)',
 			'Mention rates of the tracked companies, from highest to lowest:',
 			'  Example Ltd: 75.0% (30.1–95.4%) of 4 answers; ' +
 				'a year earlier 50.0% of 4 answers; change +25.0 points (-32.0 to +65.5)',
 			'  Sample Group: 0.0% (0.0–49.0%) of 4 answers; ' +
 				'a year earlier 75.0% of 4 answers; change -75.0 points (-95.4 to -8.5)',
 			'Change records from 2026-12-09 to 2027-01-05 and from 2027-12-09 to 2028-01-05:',
+			'  2027-01-05 domain: Domain added to Example Ltd: example.com, ' +
+				'with the pattern ^https?://([a-z0-9-]+\\.)*example\\.com(:[0-9]+)?([/?#]|$)',
 			'  2027-01-05 endings: Endings set: "s".',
 			'  2027-01-05 provider: Provider added: chatgpt, switched on, model chatgpt-model, ' +
 				'effort medium, web search on, location GB, longest answer 16,000 tokens.',
@@ -152,7 +181,7 @@ describe('metrics', () => {
 			'claude'
 		);
 
-		expect(collection.output.slice(0, 10)).toEqual([
+		expect(collection.output.slice(0, 13)).toEqual([
 			'Organisation: Example Ltd (example)',
 			'Day: 2027-01-05',
 			'Window: 2026-12-30 to 2027-01-05',
@@ -160,7 +189,10 @@ describe('metrics', () => {
 			'Providers: claude',
 			'Groups: all',
 			'Mention rate of Example Ltd: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
+			'Citation rate of Example Ltd: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
 			'Mention rate of Example Ltd by provider:',
+			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
+			'Citation rate of Example Ltd by provider:',
 			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
 			'Mention rates of the tracked companies, from highest to lowest:'
 		]);
@@ -181,10 +213,11 @@ describe('metrics', () => {
 		]);
 	});
 
-	it('prints the own company’s mention rate by group, grouping by grouping, with a row for the answers in no group, and takes the groups', async () => {
+	it('prints the own company’s mention rate and citation rate by group, grouping by grouping, with a row for the answers in no group, and takes the groups', async () => {
 		await collection.importSettings(
 			settingsFile(
 				{},
+				domain('example.com'),
 				provider('claude'),
 				provider('chatgpt'),
 				company('Sample Group', ['Sample Group', 'Sample']),
@@ -197,18 +230,30 @@ describe('metrics', () => {
 
 		await collection.command(metrics, 'example', '--day', '2027-01-05');
 
-		expect(collection.output.slice(5, 18)).toEqual([
+		expect(collection.output.slice(5, 30)).toEqual([
 			'Groups: all',
 			'Mention rate of Example Ltd: 50.0% (15.0–85.0%) of 4 answers; a year earlier – of 0 answers; change –',
+			'Citation rate of Example Ltd: 25.0% (4.6–69.9%) of 4 answers; a year earlier – of 0 answers; change –',
 			'Mention rate of Example Ltd by provider:',
 			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
+			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
+			'Citation rate of Example Ltd by provider:',
+			'  chatgpt: 0.0% (0.0–65.8%) of 2 answers; a year earlier – of 0 answers; change –',
 			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
 			'Mention rate of Example Ltd by Area:',
 			'  Accounting: 100.0% (34.2–100.0%) of 2 answers; a year earlier – of 0 answers; change –',
 			'  Payroll: 0.0% (0.0–65.8%) of 2 answers; a year earlier – of 0 answers; change –',
 			'  no group: – (–) of 0 answers; a year earlier – of 0 answers; change –',
+			'Citation rate of Example Ltd by Area:',
+			'  Accounting: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
+			'  Payroll: 0.0% (0.0–65.8%) of 2 answers; a year earlier – of 0 answers; change –',
+			'  no group: – (–) of 0 answers; a year earlier – of 0 answers; change –',
 			'Mention rate of Example Ltd by Place:',
 			'  Leeds: 100.0% (34.2–100.0%) of 2 answers; a year earlier – of 0 answers; change –',
+			'  York: – (–) of 0 answers; a year earlier – of 0 answers; change –',
+			'  no group: 0.0% (0.0–65.8%) of 2 answers; a year earlier – of 0 answers; change –',
+			'Citation rate of Example Ltd by Place:',
+			'  Leeds: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
 			'  York: – (–) of 0 answers; a year earlier – of 0 answers; change –',
 			'  no group: 0.0% (0.0–65.8%) of 2 answers; a year earlier – of 0 answers; change –'
 		]);
@@ -246,7 +291,9 @@ describe('metrics', () => {
 			'Providers: all',
 			'Groups: all',
 			'Mention rate of Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –',
+			'Citation rate of Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –',
 			'Mention rate of Example Ltd by provider: –',
+			'Citation rate of Example Ltd by provider: –',
 			'Mention rates of the tracked companies, from highest to lowest:',
 			'  Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –',
 			'  Sample Group: – (–) of 0 answers; a year earlier – of 0 answers; change –',

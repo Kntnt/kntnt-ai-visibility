@@ -77,6 +77,8 @@ export interface Values {
 	basis: number;
 	/** The mention rate of every tracked company, the own company among them, in the order of their names. */
 	mentionRates: CompanyValue[];
+	/** The own company's citation rate. */
+	citationRate: Value;
 }
 
 /** The values of one provider's answers. */
@@ -166,12 +168,16 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 				measurementStart: await measurementStartOf(tx, request.organisationId)
 			};
 			const companies = await trackedCompaniesOf(tx, scope.organisationId);
+			const own = companies.find((c) => c.own);
 			const valuesOf = (counts: Counts): Values => ({
 				basis: counts.window.basis,
 				mentionRates: companies.map((company) => ({
 					...company,
 					...valueOf(counts, (c) => c.withHit('mention', company.trackedCompanyId))
-				}))
+				})),
+				citationRate: valueOf(counts, (c) =>
+					own ? c.withHit('citation', own.trackedCompanyId) : 0
+				)
 			});
 
 			const total = await countBy(tx, scope, sql`select answer_id, '' as key from counted`);

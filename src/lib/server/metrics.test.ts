@@ -1,10 +1,19 @@
+import { randomBytes } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startMetricsTest, type MetricsTest } from '#test/metrics.ts';
-import { company, groupings, provider, question, settingsFile } from '#test/settings-file.ts';
+import {
+	company,
+	domain,
+	groupings,
+	provider,
+	question,
+	settingsFile
+} from '#test/settings-file.ts';
 import { UnknownGroupError, type Metrics, type Values } from './metrics.ts';
 
 const settings = settingsFile(
 	{},
+	domain('example.com'),
 	provider('claude'),
 	provider('chatgpt'),
 	provider('gemini'),
@@ -248,6 +257,100 @@ describe('the metrics', () => {
 		expect(metrics.awaitingAnalysis).toBe(1);
 	});
 
+	it('give the own company’s citation rate as the share of the answers in the window that cite one of its domains', async () => {
+		await test.store(
+			{ day: '2027-01-10', text: 'Ask [Example Ltd](https://example.com/about).' },
+			{
+				day: '2027-01-10',
+				sourceReferences: [{ title: 'About us', url: 'https://www.example.com/about' }]
+			},
+			{
+				day: '2027-01-11',
+				text: 'See `example.com`, https://example.com/ and https://shop.example.com/.',
+				sourceReferences: [{ title: 'Shop', url: 'https://shop.example.com/' }]
+			},
+			{ day: '2027-01-12', text: 'Write to info@example.com.' },
+			{ day: '2027-01-12', text: 'See https://sample.test/example.com.' },
+			{ day: '2027-01-03', text: 'Before the window: https://example.com/.' }
+		);
+
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		expect(metrics.total.citationRate).toMatchObject({ answersWithHit: 3, basis: 5, rate: 0.6 });
+		expect(mentionsIn(metrics.total)['Example Ltd']).toBe('1 of 5');
+	});
+
+	it('give the citation rate by provider, and its margin of error by Wilson’s method', async () => {
+		await test.store(
+			{ day: '2027-01-10', text: 'See https://example.com/.', provider: 'gemini' },
+			...Array.from({ length: 28 }, () => ({ day: '2027-01-10', provider: 'claude' }))
+		);
+
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		// Newcombe (1998), table II, method 3: 1 of 29, 0.0061 to 0.1718.
+		const { citationRate } = metrics.total;
+		expect(citationRate).toMatchObject({ answersWithHit: 1, basis: 29 });
+		expect(citationRate.marginOfError?.low).toBeCloseTo(0.0061, 4);
+		expect(citationRate.marginOfError?.high).toBeCloseTo(0.1718, 4);
+		expect(
+			metrics.byProvider.map((p) => [p.provider, p.citationRate.answersWithHit, p.basis])
+		).toEqual([
+			['claude', 0, 28],
+			['gemini', 1, 1]
+		]);
+	});
+
+	it('give the citation rate its value a year earlier and its year-on-year change, in all and by provider', async () => {
+		// Newcombe (1998), table II, method 10: 9 of 10 against 3 of 10, +60 points, +17.05 to +80.9.
+		await test.store(
+			...Array.from({ length: 10 }, (_, i) => ({
+				day: '2027-01-10',
+				text: i < 9 ? 'See https://example.com/.' : 'Nobody.'
+			})),
+			...Array.from({ length: 10 }, (_, i) => ({
+				day: '2026-01-10',
+				text: i < 3 ? 'See example.com.' : 'Nobody.'
+			}))
+		);
+
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		for (const { citationRate } of [metrics.total, ...metrics.byProvider]) {
+			expect(citationRate.yearEarlier).toMatchObject({ answersWithHit: 3, basis: 10, rate: 0.3 });
+			expect(citationRate.yearOnYearChange?.points).toBeCloseTo(60, 2);
+			expect(citationRate.yearOnYearChange?.marginOfError.low).toBeCloseTo(17.05, 2);
+			expect(citationRate.yearOnYearChange?.marginOfError.high).toBeCloseTo(80.9, 2);
+		}
+		expect(metrics.byProvider.map((p) => p.provider)).toEqual(['claude']);
+	});
+
+	it('count a citation of an address of any length, so that no answer can stop the analysis', async () => {
+		// Random, so that the database cannot compress it to fit an index.
+		const long = `https://example.com/${randomBytes(8_000).toString('hex')}`;
+		await test.store(
+			{ day: '2027-01-10', text: `See ${long}.`, sourceReferences: [{ title: null, url: long }] },
+			{ day: '2027-01-10', sourceReferences: [{ title: null, url: `${long}2` }] }
+		);
+
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		expect(metrics.total.citationRate).toMatchObject({ answersWithHit: 2, basis: 2 });
+		expect(metrics.awaitingAnalysis).toBe(0);
+	});
+
+	it('give no citation rate for an empty window', async () => {
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		expect(metrics.total.citationRate).toMatchObject({
+			answersWithHit: 0,
+			basis: 0,
+			rate: null,
+			marginOfError: null,
+			yearOnYearChange: null
+		});
+	});
+
 	it('give each value the value for the window that ended 365 days earlier, with the same length and filters', async () => {
 		await test.store(
 			{ day: '2027-03-24', text: 'Example Ltd, the day before the window a year earlier.' },
@@ -451,6 +554,7 @@ function mentionsAYearEarlierIn(values: Values): Record<string, string> {
 describe('the metrics by group', () => {
 	const settings = settingsFile(
 		{},
+		domain('example.com'),
 		provider('claude'),
 		provider('chatgpt'),
 		groupings({ Area: ['Accounting', 'Payroll'], Place: ['Leeds', 'York', 'Hull'] }),
@@ -498,6 +602,41 @@ describe('the metrics by group', () => {
 		for (const { groups } of metrics.byGroup) {
 			expect(groups.reduce((sum, g) => sum + g.basis, 0)).toBe(metrics.total.basis);
 		}
+	});
+
+	it('give the own company’s citation rate in each row of the breakdown', async () => {
+		await test.store(
+			{ day: '2027-01-10', text: 'See example.com.', question: 'Who does the books in Leeds?' },
+			{ day: '2027-01-10', text: 'Nobody.', question: 'Who does the books in Leeds?' },
+			{ day: '2027-01-10', text: 'See https://example.com/.', question: 'Which firm is best?' }
+		);
+
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		expect(
+			metrics.byGroup.map(({ grouping, groups }) => [
+				grouping,
+				groups.map((g) => [g.group, `${g.citationRate.answersWithHit} of ${g.citationRate.basis}`])
+			])
+		).toEqual([
+			[
+				'Area',
+				[
+					['Accounting', '1 of 2'],
+					['Payroll', '0 of 0'],
+					[null, '1 of 1']
+				]
+			],
+			[
+				'Place',
+				[
+					['Hull', '0 of 0'],
+					['Leeds', '1 of 2'],
+					['York', '0 of 0'],
+					[null, '1 of 1']
+				]
+			]
+		]);
 	});
 
 	it('count a question’s answers in its current groups, so that a question moved to another group takes its old answers with it', async () => {

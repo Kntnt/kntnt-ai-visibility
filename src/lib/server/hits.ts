@@ -87,14 +87,24 @@ export async function analyseAnswers(
 ): Promise<void> {
 	if (answers.length === 0) return;
 	const answerIds = answers.map((a) => a.id);
-	const hits = answers.flatMap((a) =>
-		analyse(a, settings).mentions.map((m) => ({
-			answerId: a.id,
-			kind: 'mention' as const,
-			trackedCompanyId: m.trackedCompanyId,
-			nameVariant: m.nameVariant
-		}))
-	);
+	const hits = answers.flatMap((a) => {
+		const { mentions, citations } = analyse(a, settings);
+		return [
+			...mentions.map((m) => ({
+				answerId: a.id,
+				kind: 'mention' as const,
+				trackedCompanyId: m.trackedCompanyId,
+				nameVariant: m.nameVariant
+			})),
+			...citations.map((c) => ({
+				answerId: a.id,
+				kind: 'citation' as const,
+				trackedCompanyId: c.trackedCompanyId,
+				domainId: c.domainId,
+				address: c.address
+			}))
+		];
+	});
 
 	await tx.delete(hit).where(inArray(hit.answerId, answerIds));
 	if (hits.length > 0) await tx.insert(hit).values(hits);
