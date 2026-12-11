@@ -120,10 +120,8 @@ export async function startCollection({
 		context,
 		command: (command, ...args) => command(context, args),
 		async importSettings(toml) {
-			const file = join(folder, 'settings.toml');
-			await writeFile(file, toml);
 			const printed: string[] = [];
-			await importSettings({ ...context, print: (line) => printed.push(line) }, [file]);
+			await importSettingsText({ ...context, print: (line) => printed.push(line) }, folder, toml);
 			return printed;
 		},
 		async plan() {
@@ -163,4 +161,14 @@ export async function startCollection({
 			await rm(folder, { recursive: true });
 		}
 	};
+}
+
+/**
+ * Imports a settings file with this text, as `import <file>` does: from a file
+ * that it writes in the folder, and replaces there the next time.
+ */
+export async function importSettingsText(context: Context, folder: string, toml: string) {
+	const file = join(folder, 'settings.toml');
+	await writeFile(file, toml);
+	await importSettings(context, [file]);
 }
