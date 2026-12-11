@@ -1,11 +1,11 @@
 import { and, arrayContains, eq, inArray, notExists, sql } from 'drizzle-orm';
 import { fromDrizzle } from 'pg-boss';
 import { dayIn } from '#lib/server/clock.ts';
+import type { Executor } from '#lib/server/db/index.ts';
 import { call, providerSetting, question, run } from '#lib/server/db/schema.ts';
 import { callQueue, type CallJob } from './queue.ts';
 import type { Services } from './services.ts';
 import { weekdayOf } from './settings/days.ts';
-import type { Executor } from './settings/store.ts';
 
 export type RunTrigger = (typeof run.trigger.enumValues)[number];
 
