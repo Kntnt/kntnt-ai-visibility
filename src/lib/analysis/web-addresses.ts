@@ -1,0 +1,175 @@
+import { parse } from 'tldts';
+
+/** A web address found in a text, with where it is in that text. */
+export interface FoundWebAddress {
+	/** The address as the text writes it. */
+	address: string;
+	start: number;
+	end: number;
+}
+
+/** What the search for web addresses finds in a text. */
+export interface WebAddresses {
+	/**
+	 * The text with every web address, link target and email address masked,
+	 * code unit by code unit, by a character that is neither a word character
+	 * nor whitespace, so that positions in it are those in the text.
+	 */
+	masked: string;
+	/** The web addresses, in the order of the text. */
+	webAddresses: FoundWebAddress[];
+}
+
+/** What a masked code unit is replaced by: the object replacement character. */
+const mask = '\uFFFC';
+
+/** A word character: a letter, a combining mark or a digit, of any alphabet. */
+const word = String.raw`\p{L}\p{M}\p{Nd}`;
+
+/** A label of a domain name: word characters, joined by hyphens. */
+const label = String.raw`[${word}]+(?:-+[${word}]+)*`;
+
+/**
+ * A character that a web address written on its own may hold: anything but
+ * whitespace, a masked character, quotes, and the marks that Markdown and
+ * prose put around an address.
+ */
+const addressCharacter = String.raw`[^\s${mask}<>"'\x60|\[\]{}\p{Pi}\p{Pf}]`;
+
+/**
+ * A Markdown link or image: its text in brackets, one level of brackets
+ * inside, then its target in parentheses, in angle brackets or with one level
+ * of parentheses inside, and an optional title.
+ */
+const markdownLink = new RegExp(
+	String.raw`\[(?:[^\[\]]|\[[^\[\]]*\])*\]` +
+		String.raw`\(\s*(?<target><[^<>\n]*>|(?:[^\s()]|\([^\s()]*\))*)` +
+		String.raw`(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)`,
+	'dgu'
+);
+
+/** An angle-bracket link: an address with a scheme in angle brackets. */
+const angleBracketLink = new RegExp(
+	String.raw`<(?<target>[a-z][a-z0-9+.-]{1,31}:[^\s<>${mask}]*)>`,
+	'dgiu'
+);
+
+/** An address written on its own that begins with `http://` or `https://`. */
+const addressWithScheme = new RegExp(
+	String.raw`(?<![${word}])https?://[${word}]${addressCharacter}*`,
+	'giu'
+);
+
+/** An email address. */
+const emailAddress = new RegExp(
+	String.raw`(?<![${word}._%+-])[${word}._%+-]+@${label}(?:\.${label})+(?![${word}]|-+[${word}]|\.[${word}])`,
+	'giu'
+);
+
+/** An address written on its own that begins with `www.`. */
+const addressWithWww = new RegExp(
+	String.raw`(?<![${word}])www\.[${word}]${addressCharacter}*`,
+	'giu'
+);
+
+/**
+ * A domain name written on its own, as long as its labels go, with its port
+ * and path, if any.
+ */
+const domainName = new RegExp(
+	String.raw`(?<![${word}]|[${word}]\.)(?<host>${label}(?:\.${label})+)(?![${word}]|-+[${word}]|\.[${word}])` +
+		String.raw`(?<rest>(?::[0-9]+)?(?:[/?#]${addressCharacter}*)?)`,
+	'gu'
+);
+
+/**
+ * Finds the web addresses in a text, and masks them, the link targets and
+ * the email addresses, so that the search for mentions does not look in them.
+ * A link's text is left as it is, unless it is itself a web address.
+ *
+ * The web addresses are the targets of Markdown links and of angle-bracket
+ * links, other than email addresses; addresses written on their own that
+ * begin with `http://`, `https://` or `www.`; and domain names written on
+ * their own whose last label is a top-level domain in the Public Suffix List.
+ */
+export function findWebAddresses(text: string): WebAddresses {
+	const found: FoundWebAddress[] = [];
+	let masked = text;
+
+	/** Masks the stretch, and keeps it as a web address unless it is an email address. */
+	function take(start: number, end: number, isWebAddress = true) {
+		if (start >= end) return;
+		masked = masked.slice(0, start) + mask.repeat(end - start) + masked.slice(end);
+		if (isWebAddress) found.push({ address: text.slice(start, end), start, end });
+	}
+
+	// Each kind in turn, on the text with the kinds before it masked, so that
+	// an address inside one already found is not found again.
+	for (const m of masked.matchAll(markdownLink)) {
+		const [start, end] = m.indices!.groups!.target;
+		const angled = m.groups!.target.startsWith('<');
+		const target = angled ? [start + 1, end - 1] : [start, end];
+		take(target[0], target[1], !isMailto(text.slice(target[0], target[1])));
+	}
+	for (const m of masked.matchAll(angleBracketLink)) {
+		const [start, end] = m.indices!.groups!.target;
+		take(start, end, !isMailto(m.groups!.target));
+	}
+	for (const m of masked.matchAll(addressWithScheme)) {
+		take(m.index, m.index + trimmed(m[0]).length);
+	}
+	for (const m of masked.matchAll(emailAddress)) {
+		take(m.index, m.index + m[0].length, false);
+	}
+	for (const m of masked.matchAll(addressWithWww)) {
+		take(m.index, m.index + trimmed(m[0]).length);
+	}
+	for (const m of masked.matchAll(domainName)) {
+		const host = longestDomainName(m.groups!.host);
+		if (host === undefined) continue;
+		const rest = host === m.groups!.host && m.groups!.rest ? trimmed(m.groups!.rest) : '';
+		take(m.index, m.index + host.length + rest.length);
+	}
+
+	found.sort((a, b) => a.start - b.start);
+	return { masked, webAddresses: found };
+}
+
+function isMailto(target: string): boolean {
+	return /^mailto:/i.test(target);
+}
+
+/**
+ * The longest domain name that the host begins with, of two labels or more,
+ * whose last label is a top-level domain in the Public Suffix List, or
+ * undefined if there is none: `example.com` in `example.com.Där`, and none in
+ * `t.ex`.
+ */
+function longestDomainName(host: string): string | undefined {
+	for (let name = host; name.includes('.'); name = name.slice(0, name.lastIndexOf('.'))) {
+		// No domain name is longer than 253 characters.
+		if (name.length <= 253 && parse(name.toLowerCase()).isIcann) return name;
+	}
+	return undefined;
+}
+
+/**
+ * An address written on its own, without the punctuation that ends the
+ * sentence or the emphasis around it, and without a closing parenthesis that
+ * it does not open, as in `(https://example.com)`.
+ */
+function trimmed(address: string): string {
+	let end = address.length;
+	while (end > 0) {
+		const last = address[end - 1];
+		const unopened =
+			last === ')' && count(address.slice(0, end), ')') > count(address.slice(0, end), '(');
+		if (!'.,:;!?*_~…'.includes(last) && !unopened) break;
+		end--;
+	}
+	return address.slice(0, end);
+}
+
+function count(text: string, character: string): number {
+	return text.split(character).length - 1;
+}

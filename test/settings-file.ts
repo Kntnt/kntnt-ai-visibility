@@ -101,3 +101,14 @@ own = ${own}
 name_variants = ${JSON.stringify(nameVariants)}
 `;
 }
+
+/**
+ * A domain of the tracked company before it in the file, with the pattern
+ * the import proposes unless one is given.
+ */
+export function domain(name: string, pattern?: string): string {
+	return `
+[[tracked_companies.domains]]
+domain = "${name}"
+${pattern === undefined ? '' : `pattern = ${JSON.stringify(pattern)}\n`}`;
+}

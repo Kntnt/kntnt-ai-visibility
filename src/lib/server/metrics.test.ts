@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startMetricsTest, type MetricsTest } from '#test/metrics.ts';
-import { company, provider, question, settingsFile } from '#test/settings-file.ts';
+import { company, domain, provider, question, settingsFile } from '#test/settings-file.ts';
 import type { Values } from './metrics.ts';
 
 const settings = settingsFile(
 	{},
+	domain('example.com'),
 	provider('claude'),
 	provider('chatgpt'),
 	provider('gemini'),
@@ -191,6 +192,61 @@ describe('the metrics', () => {
 		});
 		expect(metrics.byProvider.map((p) => p.provider)).toEqual(['chatgpt', 'claude']);
 		expect(metrics.awaitingAnalysis).toBe(1);
+	});
+
+	it('give the own company’s citation rate as the share of the answers in the window that cite one of its domains', async () => {
+		await test.store(
+			{ day: '2027-01-10', text: 'Ask [Example Ltd](https://example.com/about).' },
+			{
+				day: '2027-01-10',
+				sourceReferences: [{ title: 'About us', url: 'https://www.example.com/about' }]
+			},
+			{
+				day: '2027-01-11',
+				text: 'See `example.com`, https://example.com/ and https://shop.example.com/.',
+				sourceReferences: [{ title: 'Shop', url: 'https://shop.example.com/' }]
+			},
+			{ day: '2027-01-12', text: 'Write to info@example.com.' },
+			{ day: '2027-01-12', text: 'See https://sample.test/example.com.' },
+			{ day: '2027-01-03', text: 'Before the window: https://example.com/.' }
+		);
+
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		expect(metrics.total.citationRate).toMatchObject({ answersWithHit: 3, basis: 5, rate: 0.6 });
+		expect(mentionsIn(metrics.total)['Example Ltd']).toBe('1 of 5');
+	});
+
+	it('give the citation rate by provider, and its margin of error by Wilson’s method', async () => {
+		await test.store(
+			{ day: '2027-01-10', text: 'See https://example.com/.', provider: 'gemini' },
+			...Array.from({ length: 28 }, () => ({ day: '2027-01-10', provider: 'claude' }))
+		);
+
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		// Newcombe (1998), table II, method 3: 1 of 29, 0.0061 to 0.1718.
+		const { citationRate } = metrics.total;
+		expect(citationRate).toMatchObject({ answersWithHit: 1, basis: 29 });
+		expect(citationRate.marginOfError?.low).toBeCloseTo(0.0061, 4);
+		expect(citationRate.marginOfError?.high).toBeCloseTo(0.1718, 4);
+		expect(
+			metrics.byProvider.map((p) => [p.provider, p.citationRate.answersWithHit, p.basis])
+		).toEqual([
+			['claude', 0, 28],
+			['gemini', 1, 1]
+		]);
+	});
+
+	it('give no citation rate for an empty window', async () => {
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		expect(metrics.total.citationRate).toEqual({
+			answersWithHit: 0,
+			basis: 0,
+			rate: null,
+			marginOfError: null
+		});
 	});
 
 	// The worked examples in Newcombe, R. G. (1998), "Two-sided confidence

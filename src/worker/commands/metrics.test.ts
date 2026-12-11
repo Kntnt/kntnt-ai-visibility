@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { answer } from '#test/fake-provider.ts';
-import { company, provider, question, settingsFile } from '#test/settings-file.ts';
+import { company, domain, provider, question, settingsFile } from '#test/settings-file.ts';
 import { CommandError } from '../command.ts';
 import { metrics } from './metrics.ts';
 import { run } from './run.ts';
 
 const settings = settingsFile(
 	{},
+	domain('example.com'),
 	provider('claude'),
 	provider('chatgpt'),
 	company('Sample Group', ['Sample Group', 'Sample']),
@@ -31,7 +32,13 @@ describe('metrics', () => {
 	/** Lets the providers answer the questions in a run by hand, and the worker analyse the answers. */
 	async function answers() {
 		const { claude, chatgpt } = collection.providers;
-		claude.gives('Which firm is best?', answer({ text: 'Example Ltd and Sample Group.' }));
+		claude.gives(
+			'Which firm is best?',
+			answer({
+				text: 'Example Ltd and Sample Group.',
+				sourceReferences: [{ title: 'Example Ltd', url: 'https://example.com/' }]
+			})
+		);
 		claude.gives('Who runs payroll for a café?', answer({ text: 'Sample Group.' }));
 		chatgpt.gives('Which firm is best?', answer({ text: 'Example Ltd.' }));
 		chatgpt.gives('Who runs payroll for a café?', answer({ text: 'Sample.' }));
@@ -40,7 +47,7 @@ describe('metrics', () => {
 		collection.output.length = 0;
 	}
 
-	it('prints the own company’s mention rate, in all and by provider, and the mention rates of all the tracked companies, from highest to lowest', async () => {
+	it('prints the own company’s mention rate and citation rate, in all and by provider, and the mention rates of all the tracked companies, from highest to lowest', async () => {
 		await answers();
 		await collection.clock.setTime('2027-01-06T09:30:00Z');
 
@@ -53,8 +60,12 @@ describe('metrics', () => {
 			'Basis: 4 answers',
 			'Providers: all',
 			'Mention rate of Example Ltd: 50.0% (15.0–85.0%) of 4 answers',
+			'Citation rate of Example Ltd: 25.0% (4.6–69.9%) of 4 answers',
 			'Mention rate of Example Ltd by provider:',
 			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers',
+			'  claude: 50.0% (9.5–90.5%) of 2 answers',
+			'Citation rate of Example Ltd by provider:',
+			'  chatgpt: 0.0% (0.0–65.8%) of 2 answers',
 			'  claude: 50.0% (9.5–90.5%) of 2 answers',
 			'Mention rates of the tracked companies, from highest to lowest:',
 			'  Sample Group: 75.0% (30.1–95.4%) of 4 answers',
@@ -89,14 +100,17 @@ describe('metrics', () => {
 			'claude'
 		);
 
-		expect(collection.output.slice(0, 9)).toEqual([
+		expect(collection.output.slice(0, 12)).toEqual([
 			'Organisation: Example Ltd (example)',
 			'Day: 2027-01-05',
 			'Window: 2026-12-30 to 2027-01-05',
 			'Basis: 2 answers',
 			'Providers: claude',
 			'Mention rate of Example Ltd: 50.0% (9.5–90.5%) of 2 answers',
+			'Citation rate of Example Ltd: 50.0% (9.5–90.5%) of 2 answers',
 			'Mention rate of Example Ltd by provider:',
+			'  claude: 50.0% (9.5–90.5%) of 2 answers',
+			'Citation rate of Example Ltd by provider:',
 			'  claude: 50.0% (9.5–90.5%) of 2 answers',
 			'Mention rates of the tracked companies, from highest to lowest:'
 		]);
@@ -124,7 +138,9 @@ describe('metrics', () => {
 			'Basis: 0 answers',
 			'Providers: all',
 			'Mention rate of Example Ltd: – (–) of 0 answers',
+			'Citation rate of Example Ltd: – (–) of 0 answers',
 			'Mention rate of Example Ltd by provider: –',
+			'Citation rate of Example Ltd by provider: –',
 			'Mention rates of the tracked companies, from highest to lowest:',
 			'  Example Ltd: – (–) of 0 answers',
 			'  Sample Group: – (–) of 0 answers'

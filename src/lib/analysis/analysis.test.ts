@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { analyse, type AnalysisSettings, type TrackedCompany } from './index.ts';
+import { proposedPattern } from '../../worker/settings/file.ts';
+import {
+	analyse,
+	type AnalysedAnswer,
+	type AnalysisSettings,
+	type TrackedCompany
+} from './index.ts';
 
 /** A tracked company with these name variants, known by its first. */
 const company = (...nameVariants: string[]): TrackedCompany => ({
@@ -204,6 +210,243 @@ describe('the analysis', () => {
 		expect(
 			mentionsIn('Sample Group is large.', company('Sample'), company('Sample Group'))
 		).toEqual(['Sample: Sample', 'Sample Group: Sample Group']);
+	});
+
+	describe('leaves web addresses, link targets and email addresses out of the search for mentions', () => {
+		it.each([
+			['([example.com](https://example.com/page?utm_source=openai))'],
+			['Läs mer på example.com.'],
+			['Läs mer på Example.se.'],
+			['Besök www.example.com idag.'],
+			['Besök WWW.EXAMPLE.COM idag.'],
+			['Kör `example.com` i webbläsaren.'],
+			['Se <https://example.com>.'],
+			['Mejla info@example.com.'],
+			['Mejla example@sample.test.'],
+			['| Sample | Göteborg | info@example.com |'],
+			['Se https://example.com/om-oss, eller http://sample.test/example.'],
+			['Se https://sample.test/?ref=example.'],
+			['[Läs mer](https://example.com)'],
+			['[Läs mer](<https://example.com/a b>)'],
+			['[Mejla oss](mailto:info@example.com)'],
+			['[example.com](https://example.com)'],
+			['[www.example.com](https://www.example.com)'],
+			['**[example.co.uk](https://example.co.uk/)**'],
+			['Läs på example.com/kontakt.'],
+			['Exempel finns på example-appen.se.'],
+			['Gå till example.com.Där finns mer.']
+		])('as in %j', (text) => {
+			expect(mentionsIn(text, company('Example'))).toEqual([]);
+		});
+
+		it.each([
+			['[Example](https://example.com)'],
+			['[**Example**](https://sample.test/)'],
+			['- [Example](https://example.com) – bäst i test'],
+			['Example ([example.com](https://example.com/page?utm_source=openai))'],
+			['Det finns t.ex. Example.'],
+			['Example.Kunderna är nöjda.'],
+			['Example.'],
+			['Ring Example: info@sample.test.']
+		])('but keeps the text of a link and the text around them, as in %j', (text) => {
+			expect(mentionsIn(text, company('Example'))).toEqual(['Example: Example']);
+		});
+
+		it('so that a name variant of several words does not match across one', () => {
+			expect(mentionsIn('Sample https://example.com Group', company('Sample Group'))).toEqual([]);
+		});
+	});
+
+	describe('finds the web addresses in the text', () => {
+		/** The web addresses in the text, as the text writes them where the analysis says they are. */
+		function webAddressesIn(text: string): string[] {
+			const { webAddresses } = analyse({ text, sourceReferences: [] }, settings());
+			return webAddresses.map((p) => text.slice(p.start, p.end));
+		}
+
+		it.each([
+			[
+				'([example.com](https://example.com/page?utm_source=openai))',
+				['example.com', 'https://example.com/page?utm_source=openai']
+			],
+			[
+				'[Example](https://example.com) och [Sample](sample.test)',
+				['https://example.com', 'sample.test']
+			],
+			['[Läs mer](<https://example.com/a b> "Om oss")', ['https://example.com/a b']],
+			['Se <https://example.com>.', ['https://example.com']],
+			[
+				'Se https://example.com/om-oss, eller (https://sample.test/a_(b)).',
+				['https://example.com/om-oss', 'https://sample.test/a_(b)']
+			],
+			['Besök **www.example.com**!', ['www.example.com']],
+			[
+				'Kör `example.com` och `sample.co.uk/sida?x=1#y`.',
+				['example.com', 'sample.co.uk/sida?x=1#y']
+			],
+			['Gå till Example.se: där finns mer.', ['Example.se']],
+			['Gå till example.com.Där finns mer.', ['example.com']],
+			['Se exempel.рф och example.com:8080.', ['exempel.рф', 'example.com:8080']],
+			['[1]: https://example.com/källa', ['https://example.com/källa']]
+		])('in %j', (text, addresses) => {
+			expect(webAddressesIn(text)).toEqual(addresses);
+		});
+
+		it.each([
+			['Det finns t.ex. Example.'],
+			['Example.Kunderna är nöjda.'],
+			['Version 1.2.3 kom kl. 10.30.'],
+			['e.g. and i.e. and bl.a.'],
+			['Mejla info@example.com.'],
+			['[Mejla oss](mailto:info@example.com)']
+		])(
+			'but takes no other words with full stops, nor an email address, for one, as in %j',
+			(text) => {
+				expect(webAddressesIn(text)).toEqual([]);
+			}
+		);
+
+		it('and gives where each is in the text as stored', () => {
+			// An Å written as an A and a combining ring above, and an emoji of two code units.
+			const text = 'A\u030Are 👍 www.exam\u00ADple.com, och www.example.com.';
+			const { webAddresses } = analyse({ text, sourceReferences: [] }, settings());
+			expect(webAddresses.map((p) => [p.start, p.end, text.slice(p.start, p.end)])).toEqual([
+				[8, 24, 'www.exam\u00ADple.com'],
+				[30, 45, 'www.example.com']
+			]);
+		});
+	});
+
+	describe('finds the citations of the own company’s domains', () => {
+		/** The own company, Example, with these domains, each with the pattern the import proposes for it. */
+		const own = (...domains: string[]): TrackedCompany => ({
+			id: 'Example',
+			nameVariants: ['Example'],
+			domains: domains.map((d) => ({ id: d, pattern: proposedPattern(d) }))
+		});
+
+		/** The citations in the answer, each as its domain and address. */
+		function citationsIn(answer: Partial<AnalysedAnswer>, ...companies: TrackedCompany[]) {
+			const { citations } = analyse(
+				{ text: '', sourceReferences: [], ...answer },
+				settings(...companies)
+			);
+			return citations.map((c) => `${c.domainId}: ${c.address}`);
+		}
+
+		it('in ChatGPT’s links, which are also among the source references, once per domain and address', () => {
+			const page = 'https://example.com/tjanster?utm_source=openai';
+			const other = 'https://sample.test/?utm_source=openai';
+			const answer = {
+				text: `Example är bäst ([example.com](${page})). Sample också ([sample.test](${other})).`,
+				sourceReferences: [
+					{ title: 'Tjänster', url: page },
+					{ title: 'Sample', url: other }
+				]
+			};
+			expect(citationsIn(answer, own('example.com'), company('Sample'))).toEqual([
+				'example.com: https://example.com',
+				`example.com: ${page}`
+			]);
+		});
+
+		it('in Claude’s source references, when the text has no links', () => {
+			const answer = {
+				text: 'Example är bäst, enligt flera källor.',
+				sourceReferences: [
+					{ title: 'Om oss', url: 'https://www.example.com/om-oss' },
+					{ title: 'Nyheter', url: 'https://news.test/example' }
+				]
+			};
+			expect(citationsIn(answer, own('example.com'))).toEqual([
+				'example.com: https://www.example.com/om-oss'
+			]);
+		});
+
+		it('in the web addresses in the text, with https:// put before one with no scheme', () => {
+			const text =
+				'Se `example.com`, www.example.com/kontakt, <http://example.com/a> och [här](shop.example.com).';
+			expect(citationsIn({ text }, own('example.com'))).toEqual([
+				'example.com: https://example.com',
+				'example.com: https://www.example.com/kontakt',
+				'example.com: http://example.com/a',
+				'example.com: https://shop.example.com'
+			]);
+		});
+
+		it('not in email addresses, also in table rows', () => {
+			const text = '| Example | info@example.com |\n| Sample | [Mejla](mailto:info@example.com) |';
+			expect(citationsIn({ text }, own('example.com'))).toEqual([]);
+		});
+
+		it('in a source reference that was a redirect, by the address it led to if it was followed', () => {
+			const redirect = 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/';
+			const answer = {
+				sourceReferences: [
+					{
+						title: 'example.com',
+						url: `${redirect}AbC`,
+						redirect: { followed: true as const, finalUrl: 'https://example.com/sida' }
+					},
+					{ title: 'example.com', url: `${redirect}DeF`, redirect: { followed: false as const } }
+				]
+			};
+			expect(citationsIn(answer, own('example.com'))).toEqual([
+				'example.com: https://example.com/sida'
+			]);
+			expect(citationsIn(answer, own('vertexaisearch.cloud.google.com'))).toEqual([
+				`vertexaisearch.cloud.google.com: ${redirect}DeF`
+			]);
+		});
+
+		it('ignoring upper and lower case, in the address and in the pattern', () => {
+			expect(citationsIn({ text: 'Se https://WWW.Example.com/.' }, own('example.com'))).toEqual([
+				'example.com: https://WWW.Example.com/'
+			]);
+			const upper: TrackedCompany = {
+				...own(),
+				domains: [{ id: 'example.com', pattern: String.raw`^HTTPS://EXAMPLE\.COM/` }]
+			};
+			expect(citationsIn({ text: 'Se https://example.com/.' }, upper)).toEqual([
+				'example.com: https://example.com/'
+			]);
+		});
+
+		it('once per domain and address, however often it occurs, and once for each domain it points to', () => {
+			const answer = {
+				text: 'Se https://shop.example.com/ och [butiken](https://shop.example.com/).',
+				sourceReferences: [{ title: 'Butiken', url: 'https://shop.example.com/' }]
+			};
+			expect(citationsIn(answer, own('example.com', 'shop.example.com'))).toEqual([
+				'example.com: https://shop.example.com/',
+				'shop.example.com: https://shop.example.com/'
+			]);
+		});
+
+		it('and gives where each cited address is written in the text, as the own company’s', () => {
+			const text = 'Se example.com och [här](https://example.com).';
+			const { citations } = analyse(
+				{ text, sourceReferences: [{ title: null, url: 'https://example.com/om-oss' }] },
+				settings(own('example.com'))
+			);
+			expect(citations).toEqual([
+				{
+					trackedCompanyId: 'Example',
+					domainId: 'example.com',
+					address: 'https://example.com',
+					positions: [
+						{ start: 3, end: 14 },
+						{ start: 25, end: 44 }
+					]
+				},
+				{
+					trackedCompanyId: 'Example',
+					domainId: 'example.com',
+					address: 'https://example.com/om-oss',
+					positions: []
+				}
+			]);
+		});
 	});
 
 	it('does not search the titles of source references', () => {

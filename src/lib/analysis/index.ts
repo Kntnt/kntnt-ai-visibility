@@ -1,14 +1,16 @@
 // The analysis: finds the hits in an answer by text matching. It is pure, with
 // no database and no clock, so that the worker and the app use the same rules.
 import type { SourceReference } from '#lib/server/db/collection.schema.ts';
+import { findCitations } from './citations.ts';
 import { findMentions } from './mentions.ts';
 import { prepare } from './prepared-text.ts';
+import { findWebAddresses } from './web-addresses.ts';
 
 /**
  * The version of the rules for a hit. It is raised with every change to what
  * the analysis finds, so that the worker knows which answers to analyse again.
  */
-export const rulesVersion = 2;
+export const rulesVersion = 3;
 
 /** What the analysis looks in: an answer's text and source references. */
 export interface AnalysedAnswer {
@@ -40,6 +42,13 @@ export interface Domain {
 export interface Analysis {
 	/** One per tracked company and name variant found, in the order the settings give them. */
 	mentions: Mention[];
+	/**
+	 * One per domain and address cited, in the order the settings give the
+	 * domains, and then in the order of the text and of the source references.
+	 */
+	citations: Citation[];
+	/** Where each web address in the text is, in the order of the text. */
+	webAddresses: Position[];
 }
 
 /** A tracked company named in an answer's text in one of its name variants. */
@@ -47,6 +56,21 @@ export interface Mention {
 	trackedCompanyId: string;
 	nameVariant: string;
 	/** Where it occurs, each time it does, in the order of the text. */
+	positions: Position[];
+}
+
+/** An address in an answer that points to one of the own company's domains. */
+export interface Citation {
+	/** The own company. */
+	trackedCompanyId: string;
+	domainId: string;
+	/**
+	 * The address: a web address in the text, with `https://` put before one
+	 * written with no scheme, or a source reference's, a followed redirect's
+	 * being the address it led to.
+	 */
+	address: string;
+	/** Where the address is written in the text, each time it is; none if it is only a source reference. */
 	positions: Position[];
 }
 
@@ -61,7 +85,15 @@ export interface Position {
 
 /** Finds the hits in an answer, by the rules of `rulesVersion`. */
 export function analyse(answer: AnalysedAnswer, settings: AnalysisSettings): Analysis {
+	const text = prepare(answer.text);
+	const { masked, webAddresses } = findWebAddresses(text.text);
+	const inText = webAddresses.map((w) => ({
+		address: w.address,
+		position: { start: text.starts[w.start], end: text.ends[w.end - 1] }
+	}));
 	return {
-		mentions: findMentions(prepare(answer.text), settings.trackedCompanies, settings.endings)
+		mentions: findMentions({ ...text, text: masked }, settings.trackedCompanies, settings.endings),
+		citations: findCitations(inText, answer.sourceReferences, settings.trackedCompanies),
+		webAddresses: inText.map((w) => w.position)
 	};
 }

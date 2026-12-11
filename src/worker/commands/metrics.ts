@@ -11,9 +11,10 @@ const usage = 'metrics <organisation> [--day YYYY-MM-DD] [--window <days>] [--pr
  * prints the organisation's metrics for the window that ends with the day,
  * by default yesterday in its time zone, and holds the number of days given,
  * by default 28, narrowed to the providers given, if any. It prints the
- * window and its basis; the own company's mention rate, in all and by
- * provider; the mention rates of all the tracked companies, from highest to
- * lowest; and how many answers in the window await analysis, if any do.
+ * window and its basis; the own company's mention rate and citation rate,
+ * in all and by provider; the mention rates of all the tracked companies,
+ * from highest to lowest; and how many answers in the window await
+ * analysis, if any do.
  */
 export const metrics: Command = async ({ db, clock, providers, print }, args) => {
 	const options = parseOptions(args);
@@ -44,7 +45,8 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 	const own = worked.total.mentionRates.find((c) => c.own);
 	if (own) {
 		const ownMetrics: [string, (values: Values) => Value][] = [
-			[`Mention rate of ${own.name}`, (values) => mentionRateIn(values, own.trackedCompanyId)]
+			[`Mention rate of ${own.name}`, (values) => mentionRateIn(values, own.trackedCompanyId)],
+			[`Citation rate of ${own.name}`, (values) => values.citationRate]
 		];
 		const breakdowns: [string, [string, Values][]][] = [
 			['provider', worked.byProvider.map((p) => [p.provider, p])]
