@@ -43,6 +43,13 @@
       "when": 1796918571670,
       "tag": "0005_answers_never_removed",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797004044218,
+      "tag": "0006_analysis",
+      "breakpoints": true
     }
   ]
 }

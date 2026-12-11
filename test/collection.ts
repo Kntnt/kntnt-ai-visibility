@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { sql } from 'drizzle-orm';
 import { TestClock, type PgBoss } from 'pg-boss';
 import { health } from '#lib/server/health.ts';
 import { attemptTimeout as defaultAttemptTimeout } from '../src/worker/calls.ts';
@@ -47,6 +48,13 @@ export interface Collection {
 	 * it again, as a deploy or a restart of the server would.
 	 */
 	restartWorker(): Promise<void>;
+	/**
+	 * Makes every analysis fail, as when the database refuses what it writes,
+	 * with the error `refused by the test`, until `mendAnalysis()`.
+	 */
+	breakAnalysis(): Promise<void>;
+	/** Lets the analysis succeed again after `breakAnalysis()`. */
+	mendAnalysis(): Promise<void>;
 	/** Stops the job queue and drops the database. */
 	stop(): Promise<void>;
 }
@@ -125,6 +133,21 @@ export async function startCollection({
 			await worker.stop(1000);
 			context.boss = await startWorkerBoss();
 			worker = await startWorker(context);
+		},
+		async breakAnalysis() {
+			await database.db.execute(sql`
+				create function refuse_analysis() returns trigger language plpgsql as $$
+					begin raise exception 'refused by the test'; end
+				$$;
+				create trigger refuse_analysis before insert on analysis_record
+					execute function refuse_analysis();
+			`);
+		},
+		async mendAnalysis() {
+			await database.db.execute(sql`
+				drop trigger refuse_analysis on analysis_record;
+				drop function refuse_analysis();
+			`);
 		},
 		async stop() {
 			await worker.stop(2000);

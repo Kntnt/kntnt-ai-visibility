@@ -9,7 +9,8 @@ import {
 	question,
 	run
 } from '#lib/server/db/schema.ts';
-import { count } from '#lib/server/words.ts';
+import { count, reasonOf } from '#lib/server/words.ts';
+import { startAnalysis } from './analysis.ts';
 import type { Answer, Failure, Outcome, Provider, Usage } from './providers.ts';
 import { callQueue, type CallJob } from './queue.ts';
 import { completeIfDone, lockRun } from './runs.ts';
@@ -136,7 +137,9 @@ async function makeAttempt(services: Services, claimed: Call, signal: AbortSigna
 	const endedAt = new Date(clock.now());
 
 	if (outcome.ok) {
-		await storeAnswer(services, claimed, asked, outcome.answer, askedAt, endedAt);
+		const stored = await storeAnswer(services, claimed, asked, outcome.answer, askedAt, endedAt);
+		// Only once the answer is committed. The call is done whatever the analysis does.
+		if (stored) await startAnalysis(services);
 	} else {
 		await afterFailure(services, claimed, outcome.failure, endedAt);
 	}
@@ -211,6 +214,7 @@ async function ask(
  * Stores the answer and marks the call done, in one transaction. Notes a
  * change of the model the provider reports with a change record. An answer
  * that comes after its attempt was ended, as left running, is not stored.
+ * Returns whether the answer was stored.
  */
 async function storeAnswer(
 	{ db }: Services,
@@ -219,15 +223,15 @@ async function storeAnswer(
 	given: Answer,
 	askedAt: Date,
 	answeredAt: Date
-) {
-	await db.transaction(async (tx) => {
+): Promise<boolean> {
+	return db.transaction(async (tx) => {
 		await lockRun(tx, made.runId);
 		const [done] = await tx
 			.update(call)
 			.set({ status: 'done', endedAt: answeredAt, ...usedAlso(given.usage) })
 			.where(stillRunning(made))
 			.returning({ id: call.id });
-		if (!done) return;
+		if (!done) return false;
 		await tx.insert(answer).values({
 			callId: made.id,
 			modelAskedFor: given.modelAskedFor,
@@ -247,6 +251,7 @@ async function storeAnswer(
 		});
 		await noteReportedModel(tx, organisationId, made.provider, given.modelThatAnswered, answeredAt);
 		await completeIfDone(tx, made.runId);
+		return true;
 	});
 }
 
@@ -316,15 +321,6 @@ function usedAlso(usage: Usage | undefined) {
 /** The call, as long as the attempt it was claimed for is still running. */
 const stillRunning = (made: Call) =>
 	and(eq(call.id, made.id), eq(call.status, 'running'), eq(call.attempts, made.attempts));
-
-/**
- * What went wrong, in one line: where the database refused a query, its own
- * reason, which Drizzle wraps in an error that holds the whole query.
- */
-function reasonOf(error: unknown): string {
-	const reason = error instanceof Error && error.cause instanceof Error ? error.cause : error;
-	return (reason instanceof Error ? reason.message : String(reason)).replaceAll(/\s*\n\s*/g, ' ');
-}
 
 /**
  * Keeps the model the provider reported, and writes a change record when it
