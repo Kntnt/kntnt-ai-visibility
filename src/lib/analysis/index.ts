@@ -1,7 +1,7 @@
 // The analysis: finds the hits in an answer by text matching. It is pure, with
 // no database and no clock, so that the worker and the app use the same rules.
 import { findCitations } from './citations.ts';
-import { findMentions } from './mentions.ts';
+import { findMentions, nameVariantMatcher } from './mentions.ts';
 import { prepare } from './prepared-text.ts';
 import { findWebAddresses } from './web-addresses.ts';
 
@@ -9,7 +9,7 @@ import { findWebAddresses } from './web-addresses.ts';
  * The version of the rules for a hit. It is raised with every change to what
  * the analysis finds, so that the worker knows which answers to analyse again.
  */
-export const rulesVersion = 4;
+export const rulesVersion = 5;
 
 /** What the analysis looks in: an answer's text and source references. */
 export interface AnalysedAnswer {
@@ -98,14 +98,18 @@ export interface Position {
 /** Finds the hits in an answer, by the rules of `rulesVersion`. */
 export function analyse(answer: AnalysedAnswer, settings: AnalysisSettings): Analysis {
 	const text = prepare(answer.text);
-	const { masked, webAddresses } = findWebAddresses(text.text);
+	const { trackedCompanies, endings } = settings;
+	// A domain name written on its own that is a name variant, such as Booking.com,
+	// is left to the search for mentions, also in a link's text.
+	const isName = nameVariantMatcher(trackedCompanies, endings);
+	const { masked, webAddresses } = findWebAddresses(text.text, isName);
 	const inText = webAddresses.map((w) => ({
 		address: w.address,
 		position: { start: text.starts[w.start], end: text.ends[w.end - 1] }
 	}));
 	return {
-		mentions: findMentions({ ...text, text: masked }, settings.trackedCompanies, settings.endings),
-		citations: findCitations(inText, answer.sourceReferences, settings.trackedCompanies),
+		mentions: findMentions({ ...text, text: masked }, trackedCompanies, endings),
+		citations: findCitations(inText, answer.sourceReferences, trackedCompanies),
 		webAddresses: inText.map((w) => w.position)
 	};
 }

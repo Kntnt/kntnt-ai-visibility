@@ -55,7 +55,7 @@ A link that a provider gives with an answer as one of its sources.
 _Avoid_: source, annotation, reference
 
 **Web address**:
-The address of a web page or site written in an answer's text, such as `https://example.com/page` or `example.com`, whether as a link's target or on its own. An email address is not one.
+The address of a web page or site written in an answer's text, such as `https://example.com/page` or `example.com`, whether as a link's target or on its own. An email address is not one, nor is a domain name that is a name variant, with or without an ending, such as Example.com, written on its own.
 _Avoid_: URL, link
 
 ### Tracking

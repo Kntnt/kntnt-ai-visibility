@@ -260,6 +260,131 @@ describe('the analysis', () => {
 		});
 	});
 
+	describe('finds a tracked company whose name is a domain name where the answer writes that name', () => {
+		it.each([
+			['Boka hotellet via Booking.com.'],
+			['Det är **Booking.com** som leder.'],
+			['| 1 | Booking.com | Amsterdam |'],
+			// Gemini writes a bare domain name in backticks.
+			['Boka via `booking.com` eller direkt hos hotellet.'],
+			['- BOOKING.COM\n- Hotels'],
+			['Gå till Booking.com.Där finns fler hotell.'],
+			['Störst är Booking.com: flest hotell.'],
+			// A soft hyphen inside the name.
+			['Boka på Book\u00ADing.com.'],
+			// A link's text is searched as the rest of the text is.
+			['[Läs om Booking.com](https://www.booking.com/om-oss)'],
+			['[**Booking.com**](https://www.booking.com)']
+		])('as in %j', (text) => {
+			expect(mentionsIn(text, company('Booking.com'))).toEqual(['Booking.com: Booking.com']);
+		});
+
+		it.each([['Booking.coms hotell'], ['Booking.com:s hotell'], ["Booking.com's hotels"]])(
+			'with one of the endings after it, as in %j',
+			(text) => {
+				expect(mentionsWith(['s'], text, company('Booking.com'))).toEqual([
+					'Booking.com: Booking.com'
+				]);
+			}
+		);
+
+		it('in the same Unicode form, ignoring upper and lower case, as any name variant', () => {
+			// The ö and å written as letters with combining marks in the text, but not in the name variant.
+			expect(mentionsIn('Beställ på smo\u0308rga\u030As.se.', company('Smörgås.se'))).toEqual([
+				'Smörgås.se: Smörgås.se'
+			]);
+			expect(mentionsIn('Beställ på SMÖRGÅS.SE.', company('Smörgås.se'))).toEqual([
+				'Smörgås.se: Smörgås.se'
+			]);
+		});
+
+		it('and where the domain name is a name variant with one of the endings', () => {
+			expect(mentionsWith(['s'], 'Läs på Sample.news.', company('Sample.new'))).toEqual([
+				'Sample.new: Sample.new'
+			]);
+			expect(mentionsWith([], 'Läs på Sample.news.', company('Sample.new'))).toEqual([]);
+		});
+
+		/** The own company, Booking.com, with its domain and the pattern the import proposes for it. */
+		const booking: TrackedCompany = {
+			id: 'Booking.com',
+			nameVariants: ['Booking.com'],
+			domains: [{ id: 'booking.com', pattern: proposedPattern('booking.com') }]
+		};
+
+		/**
+		 * The hits and web addresses in the text: each place a name variant is
+		 * found, each web address as the text writes it, and each citation as
+		 * its domain and address.
+		 */
+		function hitsIn(text: string, ...companies: TrackedCompany[]) {
+			const analysis = analyse({ text, sourceReferences: [] }, settings(...companies));
+			return {
+				mentions: analysis.mentions.flatMap((m) =>
+					m.positions.map((p) => [m.nameVariant, p.start, p.end])
+				),
+				webAddresses: analysis.webAddresses.map((p) => text.slice(p.start, p.end)),
+				citations: analysis.citations.map((c) => `${c.domainId}: ${c.address}`)
+			};
+		}
+
+		it('also in a link’s text, as in ChatGPT’s source links, whose target is still a citation', () => {
+			const page = 'https://www.booking.com/hotel/se/sample.sv.html?utm_source=openai';
+			const text = `Booking.com har flest hotell ([booking.com](${page})).`;
+			expect(hitsIn(text, booking)).toEqual({
+				mentions: [
+					['Booking.com', 0, 11],
+					['Booking.com', 31, 42]
+				],
+				webAddresses: [page],
+				citations: [`booking.com: ${page}`]
+			});
+		});
+
+		it.each([
+			['Besök www.booking.com idag.'],
+			['[Läs mer](https://www.booking.com)'],
+			['Se https://booking.com, eller http://Booking.com.'],
+			['Läs på booking.com/hotell.'],
+			['Kör `booking.com:8080` lokalt.'],
+			['Boka på sv.booking.com eller booking.com.au.'],
+			['Mejla info@booking.com.']
+		])('nor where it is written as another web address or an email address, as in %j', (text) => {
+			expect(mentionsIn(text, company('Booking.com'))).toEqual([]);
+		});
+
+		it('and takes it for no web address, so that it is no citation, also of the own company', () => {
+			const text = 'Boka via Booking.com, eller på https://www.booking.com/hotell.';
+			expect(hitsIn(text, booking)).toEqual({
+				mentions: [['Booking.com', 9, 20]],
+				webAddresses: ['https://www.booking.com/hotell'],
+				citations: ['booking.com: https://www.booking.com/hotell']
+			});
+		});
+
+		it('whether the tracked company is the own company or a competitor', () => {
+			const text = 'Sample.se och Booking.com är störst, men example.org finns också.';
+			expect(hitsIn(text, booking, company('Sample.se'))).toEqual({
+				mentions: [
+					['Booking.com', 14, 25],
+					['Sample.se', 0, 9]
+				],
+				webAddresses: ['example.org'],
+				citations: []
+			});
+		});
+
+		it('but leaves a domain name that is no name variant a web address, which may be a citation, also in a link’s text', () => {
+			const own: TrackedCompany = { ...booking, id: 'Booking', nameVariants: ['Booking'] };
+			const text = 'Boka via booking.com ([booking.com](https://www.booking.com/)).';
+			expect(hitsIn(text, own)).toEqual({
+				mentions: [],
+				webAddresses: ['booking.com', 'booking.com', 'https://www.booking.com/'],
+				citations: ['booking.com: https://booking.com', 'booking.com: https://www.booking.com/']
+			});
+		});
+	});
+
 	describe('finds the web addresses in the text', () => {
 		/** The web addresses in the text, as the text writes them where the analysis says they are. */
 		function webAddressesIn(text: string): string[] {

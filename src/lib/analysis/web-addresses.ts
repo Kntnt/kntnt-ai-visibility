@@ -96,8 +96,13 @@ const domainName = new RegExp(
  * links, other than email addresses; addresses written on their own that
  * begin with `http://`, `https://` or `www.`; and domain names written on
  * their own whose last label is a top-level domain in the Public Suffix List.
+ * A domain name written on its own, with no port or path, that `isName` takes
+ * for a name is left as it is, also in a link's text.
  */
-export function findWebAddresses(text: string): WebAddresses {
+export function findWebAddresses(
+	text: string,
+	isName: (domainName: string) => boolean = () => false
+): WebAddresses {
 	const found: FoundWebAddress[] = [];
 	let masked = text;
 
@@ -143,6 +148,7 @@ export function findWebAddresses(text: string): WebAddresses {
 		const host = longestDomainName(m.groups!.host);
 		if (host === undefined) continue;
 		const rest = host === m.groups!.host && m.groups!.rest ? trimmed(m.groups!.rest) : '';
+		if (rest === '' && isName(host)) continue;
 		take(m.index, m.index + host.length + rest.length);
 	}
 
