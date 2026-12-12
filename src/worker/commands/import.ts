@@ -45,12 +45,15 @@ export const importSettings: Command = async ({ db, print, clock, providers }, [
 	const now = new Date(clock.now());
 
 	await db.transaction(async (tx) => {
-		// Another import of the same organisation waits until this one is done.
+		// Another import of the same organisation, and the worker's analysis of
+		// its answers, wait until this one is done. A run that starts and a call
+		// that stores its answer do not: the mode leaves the organisation's key to
+		// the rows that refer to it.
 		let [org] = await tx
 			.select({ id: organisation.id })
 			.from(organisation)
 			.where(eq(organisation.slug, slug))
-			.for('update');
+			.for('no key update');
 		const before = org ? await readSettings(tx, slug) : undefined;
 		const after = afterImport(before, file);
 		const changes = changesBetween(before, after);

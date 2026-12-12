@@ -69,10 +69,10 @@ export async function analyseAwaitingAnswers(
  */
 async function analyseBatch({ db }: Services, organisationId: string): Promise<number> {
 	return db.transaction(async (tx) => {
-		// The organisation's lock, the one the import takes, so that no answer
-		// is analysed with settings that an import is replacing. It is taken in
-		// a mode that still lets a run start and a call store its answer, which
-		// both refer to the organisation.
+		// The organisation's lock, the one the import takes, in the same mode, so
+		// that no answer is analysed with settings that an import is replacing.
+		// The mode still lets the rows that refer to the organisation be written,
+		// such as a run that starts.
 		await tx
 			.select({ id: organisation.id })
 			.from(organisation)

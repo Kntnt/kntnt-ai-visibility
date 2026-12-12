@@ -1,6 +1,6 @@
 import { and, eq, lte, sql } from 'drizzle-orm';
 import { fromDrizzle } from 'pg-boss';
-import { reasonOf, type Executor } from '#lib/server/db/index.ts';
+import { reasonOf } from '#lib/server/db/index.ts';
 import {
 	answer,
 	call,
@@ -104,6 +104,7 @@ async function makeAttempt(services: Services, claimed: Call, signal: AbortSigna
 		.select({
 			question: question.text,
 			organisationId: run.organisationId,
+			organisation: organisation.slug,
 			settings: {
 				provider: providerSetting.provider,
 				switchedOn: providerSetting.switchedOn,
@@ -117,6 +118,7 @@ async function makeAttempt(services: Services, claimed: Call, signal: AbortSigna
 		.from(call)
 		.innerJoin(question, eq(question.id, call.questionId))
 		.innerJoin(run, eq(run.id, call.runId))
+		.innerJoin(organisation, eq(organisation.id, run.organisationId))
 		.innerJoin(
 			providerSetting,
 			and(
@@ -138,8 +140,10 @@ async function makeAttempt(services: Services, claimed: Call, signal: AbortSigna
 
 	if (outcome.ok) {
 		const stored = await storeAnswer(services, claimed, asked, outcome.answer, askedAt, endedAt);
+		if (!stored) return;
 		// Only once the answer is committed. The call is done whatever the analysis does.
-		if (stored) await startAnalysis(services);
+		await startAnalysis(services);
+		await noteReportedModel(services, asked, claimed.provider, outcome.answer, endedAt);
 	} else {
 		await afterFailure(services, claimed, outcome.failure, endedAt);
 	}
@@ -211,15 +215,14 @@ async function ask(
 }
 
 /**
- * Stores the answer and marks the call done, in one transaction. Notes a
- * change of the model the provider reports with a change record. An answer
+ * Stores the answer and marks the call done, in one transaction. An answer
  * that comes after its attempt was ended, as left running, is not stored.
  * Returns whether the answer was stored.
  */
 async function storeAnswer(
 	{ db }: Services,
 	made: Call,
-	{ organisationId, settings }: { organisationId: string; settings: ProviderSettings },
+	{ settings }: { settings: ProviderSettings },
 	given: Answer,
 	askedAt: Date,
 	answeredAt: Date
@@ -249,7 +252,6 @@ async function storeAnswer(
 			...given.usage,
 			rawResponses: given.rawResponses
 		});
-		await noteReportedModel(tx, organisationId, made.provider, given.modelThatAnswered, answeredAt);
 		await completeIfDone(tx, made.runId);
 		return true;
 	});
@@ -323,35 +325,47 @@ const stillRunning = (made: Call) =>
 	and(eq(call.id, made.id), eq(call.status, 'running'), eq(call.attempts, made.attempts));
 
 /**
- * Keeps the model the provider reported, and writes a change record when it
- * differs from the one the provider reported before, so that a provider that
- * quietly replaces a model is noticed.
+ * Keeps the model the provider reported for an answer, and writes a change
+ * record, dated when the answer came, when it differs from the one the
+ * provider reported before, so that a provider that quietly replaces a model
+ * is noticed. It comes after the answer is stored and its call done, in a
+ * transaction of its own, since the model is kept with the provider settings,
+ * and it waits for an import that is replacing them. A note that cannot be
+ * made is logged; the provider's next answer makes it.
  */
 async function noteReportedModel(
-	tx: Executor,
-	organisationId: string,
+	{ db, log }: Services,
+	{ organisationId, organisation }: { organisationId: string; organisation: string },
 	provider: string,
-	model: string,
+	{ modelThatAnswered: model }: Answer,
 	at: Date
 ) {
 	const which = and(
 		eq(providerSetting.organisationId, organisationId),
 		eq(providerSetting.provider, provider)
 	);
-	const [setting] = await tx
-		.select({ reportedModel: providerSetting.reportedModel })
-		.from(providerSetting)
-		.where(which)
-		.for('update');
-	if (setting.reportedModel === model) return;
+	try {
+		await db.transaction(async (tx) => {
+			const [setting] = await tx
+				.select({ reportedModel: providerSetting.reportedModel })
+				.from(providerSetting)
+				.where(which)
+				.for('update');
+			if (setting.reportedModel === model) return;
 
-	await tx.update(providerSetting).set({ reportedModel: model }).where(which);
-	if (setting.reportedModel !== null) {
-		await tx.insert(changeRecord).values({
-			organisationId,
-			recordedAt: at,
-			kind: 'model',
-			description: `Provider ${provider}: the model that answers changed from ${setting.reportedModel} to ${model}.`
+			await tx.update(providerSetting).set({ reportedModel: model }).where(which);
+			if (setting.reportedModel !== null) {
+				await tx.insert(changeRecord).values({
+					organisationId,
+					recordedAt: at,
+					kind: 'model',
+					description: `Provider ${provider}: the model that answers changed from ${setting.reportedModel} to ${model}.`
+				});
+			}
 		});
+	} catch (error) {
+		log(
+			`The model that ${provider} reported for ${organisation} could not be noted: ${reasonOf(error)}`
+		);
 	}
 }

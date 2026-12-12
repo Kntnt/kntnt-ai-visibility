@@ -1,4 +1,3 @@
-import { setTimeout } from 'node:timers/promises';
 import { asc, eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rulesVersion } from '#lib/analysis/index.ts';
@@ -401,12 +400,32 @@ describe('the analysis', () => {
 			expect(collection.logged).toEqual([]);
 		});
 
-		describe('makes the collection wait for it, and then go on', () => {
-			it('so that a call that ends meanwhile stores its answer and is done, even when its attempt’s time runs out and it is due to be taken as left running', async () => {
-				collection.context.attemptTimeout = 100;
+		it('makes another import of the organisation wait for it, and then start from the settings it wrote', async () => {
+			const openGate = await holdImports();
+			const importing = collection.importSettings(withExample);
+			await vi.waitFor(async () => expect(await importsAtTheGate()).toBe(1));
+
+			const importingAgain = collection.importSettings(settings);
+			await vi.waitFor(async () => expect(await sessionsWaitingForARow()).toBe(1), {
+				timeout: 5000
+			});
+			await openGate();
+			await importing;
+			const printed = await importingAgain;
+
+			expect(printed.slice(0, 3)).toEqual([
+				'Changes to the settings of Example Ltd (example):',
+				'  Name variant removed from Example Ltd: "Example".',
+				'The changes are applied.'
+			]);
+		});
+
+		describe('lets the collection go on meanwhile', () => {
+			it('so that a call that ends stores its answer and is done at once, and notes the model its provider reported once the import is done', async () => {
+				await storeAnswers('Nobody.');
 				collection.providers.claude.gives(
 					'Which firm is best?',
-					answer({ text: 'Example is cheaper.' })
+					answer({ text: 'Example is cheaper.', modelThatAnswered: 'claude-model-2' })
 				);
 				await collection.command(run, 'example');
 				const openGate = await holdImports();
@@ -414,35 +433,29 @@ describe('the analysis', () => {
 				await vi.waitFor(async () => expect(await importsAtTheGate()).toBe(1));
 
 				const working = collection.work();
-				await vi.waitFor(async () => expect(await sessionsWaitingForARow()).toBe(1), {
-					timeout: 5000
-				});
-				// The attempt's time runs out. Then the fifteen minutes pass that pg-boss
-				// gives the call's job, which it fails and retries, and after which the
-				// planner takes the attempt to have been left running.
-				await setTimeout(300);
-				await collection.clock.setTime(start + minutes(16));
-				await collection.clock.tick(1);
-				const planning = collection.plan();
-				await vi.waitFor(async () => expect(await sessionsWaitingForARow()).toBe(2), {
-					timeout: 5000
-				});
-				await openGate();
-				await Promise.all([importing, working, planning]);
-				await collection.work();
-
+				await vi.waitFor(
+					async () => expect(await storedTexts()).toEqual(['Example is cheaper.', 'Nobody.']),
+					{ timeout: 5000 }
+				);
 				const { db } = collection.database;
-				const { answer: stored, call, run: storedRun } = tables;
+				const { call, run: storedRun } = tables;
 				expect(
-					await db
-						.select({ status: call.status, attempts: call.attempts, lastError: call.lastError })
-						.from(call)
-				).toEqual([{ status: 'done', attempts: 1, lastError: null }]);
+					await db.select({ status: call.status, lastError: call.lastError }).from(call)
+				).toEqual([
+					{ status: 'done', lastError: null },
+					{ status: 'done', lastError: null }
+				]);
 				expect(await db.select({ status: storedRun.status }).from(storedRun)).toEqual([
+					{ status: 'complete' },
 					{ status: 'complete' }
 				]);
-				expect(await db.select({ text: stored.text }).from(stored)).toEqual([
-					{ text: 'Example is cheaper.' }
+				expect(await modelChanges()).toEqual([]);
+				await openGate();
+				await Promise.all([importing, working]);
+				await collection.work();
+
+				expect(await modelChanges()).toEqual([
+					'Provider claude: the model that answers changed from claude-model to claude-model-2.'
 				]);
 				expect(await storedHits()).toEqual([
 					{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example' }
@@ -450,28 +463,38 @@ describe('the analysis', () => {
 				expect(collection.logged).toEqual([]);
 			});
 
-			it('so that the scheduled run that falls due meanwhile starts', async () => {
+			it('so that a scheduled run that falls due starts at once, with the settings from before the import', async () => {
 				const openGate = await holdImports();
-				const importing = collection.importSettings(withExample);
+				const importing = collection.importSettings(
+					withExample + question('Which firm is cheapest?')
+				);
 				await vi.waitFor(async () => expect(await importsAtTheGate()).toBe(1));
 
 				await collection.clock.setTime(Date.parse('2027-01-05T06:00:00Z'));
-				const planning = collection.plan();
-				await vi.waitFor(async () => expect(await sessionsWaitingForARow()).toBe(1), {
-					timeout: 5000
-				});
+				await collection.plan();
+				const { db } = collection.database;
+				const { call, question: storedQuestion, run: storedRun } = tables;
+				const runs = () =>
+					db
+						.select({ day: storedRun.day, trigger: storedRun.trigger, status: storedRun.status })
+						.from(storedRun);
+				const calls = () =>
+					db
+						.select({ question: storedQuestion.text, status: call.status })
+						.from(call)
+						.innerJoin(storedQuestion, eq(storedQuestion.id, call.questionId));
+				expect(await runs()).toEqual([
+					{ day: '2027-01-05', trigger: 'schedule', status: 'running' }
+				]);
+				expect(await calls()).toEqual([{ question: 'Which firm is best?', status: 'waiting' }]);
 				await openGate();
-				await Promise.all([importing, planning]);
+				await importing;
 				await collection.work();
 
-				const { db } = collection.database;
-				const { call, run: storedRun } = tables;
-				expect(
-					await db
-						.select({ day: storedRun.day, trigger: storedRun.trigger, status: storedRun.status })
-						.from(storedRun)
-				).toEqual([{ day: '2027-01-05', trigger: 'schedule', status: 'complete' }]);
-				expect(await db.select({ status: call.status }).from(call)).toEqual([{ status: 'done' }]);
+				expect(await runs()).toEqual([
+					{ day: '2027-01-05', trigger: 'schedule', status: 'complete' }
+				]);
+				expect(await calls()).toEqual([{ question: 'Which firm is best?', status: 'done' }]);
 			});
 		});
 
@@ -603,6 +626,26 @@ describe('the analysis', () => {
 				rawResponses: []
 			}))
 		);
+	}
+
+	/** The texts of the answers stored, in alphabetical order. */
+	async function storedTexts() {
+		const { answer: stored } = tables;
+		const answers = await collection.database.db
+			.select({ text: stored.text })
+			.from(stored)
+			.orderBy(asc(stored.text));
+		return answers.map((a) => a.text);
+	}
+
+	/** The descriptions of the change records of the model a provider reports. */
+	async function modelChanges() {
+		const { changeRecord } = tables;
+		const records = await collection.database.db
+			.select({ description: changeRecord.description })
+			.from(changeRecord)
+			.where(eq(changeRecord.kind, 'model'));
+		return records.map((r) => r.description);
 	}
 
 	/** The hits stored, with the name of their tracked company. */

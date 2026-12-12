@@ -371,6 +371,31 @@ describe('run', () => {
 				})
 			]);
 		});
+
+		it('once the answer is stored, which stays stored, with its call done, when the note cannot be made, which is logged', async () => {
+			await collection.importSettings(
+				settingsFile({}, provider('claude'), question('Which firm is best?'))
+			);
+			await collection.database.db.execute(sql`
+				create function refuse_note() returns trigger language plpgsql as $$
+					begin raise exception 'refused by the test'; end
+				$$;
+				create trigger refuse_note before update on provider_setting
+					execute function refuse_note();
+			`);
+
+			await collection.command(run, 'example');
+			await collection.work();
+
+			expect(await storedAnswers()).toHaveLength(1);
+			expect(await storedCalls()).toEqual([
+				expect.objectContaining({ status: 'done', attempts: 1, lastError: null })
+			]);
+			expect(await storedRuns()).toEqual([expect.objectContaining({ status: 'complete' })]);
+			expect(collection.logged).toEqual([
+				'The model that claude reported for example could not be noted: refused by the test'
+			]);
+		});
 	});
 
 	/** The change records of the model a provider reports. */
