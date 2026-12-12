@@ -1,8 +1,15 @@
 import { setTimeout } from 'node:timers/promises';
 import { analyseAwaitingAnswers, startAnalysis } from './analysis.ts';
-import { endAttemptsLeftRunning, makeCall } from './calls.ts';
+import { endAttemptsLeftRunning, makeCall, noteReportedModel } from './calls.ts';
 import { planRuns } from './planner.ts';
-import { analysisQueue, callQueue, plannerQueue, type CallJob } from './queue.ts';
+import {
+	analysisQueue,
+	callQueue,
+	noteQueue,
+	plannerQueue,
+	type CallJob,
+	type NoteJob
+} from './queue.ts';
 import type { Services } from './services.ts';
 
 /** The worker's jobs, once started. */
@@ -24,7 +31,8 @@ export interface Worker {
  * ends the attempts that were left running, and starts the analysis, which a
  * call also starts once it has stored its answer. It starts the analysis at
  * once as well, for the answers stored while it was down, or analysed by
- * older rules.
+ * older rules. It makes the notes of the model a provider reported, which
+ * the calls send, one at a time.
  */
 export async function startWorker(services: Services): Promise<Worker> {
 	const { boss } = services;
@@ -39,6 +47,7 @@ export async function startWorker(services: Services): Promise<Worker> {
 	await boss.work(analysisQueue, async ([job]) =>
 		analyseAwaitingAnswers(services, AbortSignal.any([job.signal, stopping.signal]))
 	);
+	await boss.work<NoteJob>(noteQueue, async ([job]) => noteReportedModel(services, job.data));
 	await boss.work(plannerQueue, async () => {
 		await startAnalysis(services);
 		await planRuns(services);
@@ -47,7 +56,12 @@ export async function startWorker(services: Services): Promise<Worker> {
 	await boss.schedule(plannerQueue, '* * * * *', null, { missed: 'once' });
 	await startAnalysis(services);
 
-	const queues = [...Object.keys(services.providers).map(callQueue), plannerQueue, analysisQueue];
+	const queues = [
+		...Object.keys(services.providers).map(callQueue),
+		plannerQueue,
+		analysisQueue,
+		noteQueue
+	];
 	return {
 		async stop(timeout) {
 			// The worker takes no more jobs, and waits for those it is working.

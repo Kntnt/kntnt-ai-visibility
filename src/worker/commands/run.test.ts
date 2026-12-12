@@ -372,7 +372,7 @@ describe('run', () => {
 			]);
 		});
 
-		it('once the answer is stored, which stays stored, with its call done, when the note cannot be made, which is logged', async () => {
+		it('in a job of its own, which is logged when it fails, and leaves the answer stored and the call done', async () => {
 			await collection.importSettings(
 				settingsFile({}, provider('claude'), question('Which firm is best?'))
 			);

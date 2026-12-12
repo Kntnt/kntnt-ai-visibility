@@ -421,34 +421,33 @@ describe('the analysis', () => {
 		});
 
 		describe('lets the collection go on meanwhile', () => {
-			it('so that a call that ends stores its answer and is done at once, and notes the model its provider reported once the import is done', async () => {
+			it('so that more calls to a provider than it takes at once all store their answers and are done, and the notes of the model it reported are made once the import is done', async () => {
 				await storeAnswers('Nobody.');
-				collection.providers.claude.gives(
+				const claude = collection.providers.claude;
+				const calls = claude.concurrency + 1;
+				claude.gives(
 					'Which firm is best?',
-					answer({ text: 'Example is cheaper.', modelThatAnswered: 'claude-model-2' })
+					...Array.from({ length: calls }, () =>
+						answer({ text: 'Example is cheaper.', modelThatAnswered: 'claude-model-2' })
+					)
 				);
-				await collection.command(run, 'example');
+				for (let i = 0; i < calls; i++) await collection.command(run, 'example');
 				const openGate = await holdImports();
 				const importing = collection.importSettings(withExample);
 				await vi.waitFor(async () => expect(await importsAtTheGate()).toBe(1));
 
 				const working = collection.work();
-				await vi.waitFor(
-					async () => expect(await storedTexts()).toEqual(['Example is cheaper.', 'Nobody.']),
-					{ timeout: 5000 }
-				);
+				await vi.waitFor(async () => expect(await storedTexts()).toHaveLength(1 + calls), {
+					timeout: 5000
+				});
 				const { db } = collection.database;
 				const { call, run: storedRun } = tables;
 				expect(
 					await db.select({ status: call.status, lastError: call.lastError }).from(call)
-				).toEqual([
-					{ status: 'done', lastError: null },
-					{ status: 'done', lastError: null }
-				]);
-				expect(await db.select({ status: storedRun.status }).from(storedRun)).toEqual([
-					{ status: 'complete' },
-					{ status: 'complete' }
-				]);
+				).toEqual(Array(1 + calls).fill({ status: 'done', lastError: null }));
+				expect(await db.select({ status: storedRun.status }).from(storedRun)).toEqual(
+					Array(1 + calls).fill({ status: 'complete' })
+				);
 				expect(await modelChanges()).toEqual([]);
 				await openGate();
 				await Promise.all([importing, working]);
@@ -457,9 +456,9 @@ describe('the analysis', () => {
 				expect(await modelChanges()).toEqual([
 					'Provider claude: the model that answers changed from claude-model to claude-model-2.'
 				]);
-				expect(await storedHits()).toEqual([
-					{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example' }
-				]);
+				expect(await storedHits()).toEqual(
+					Array(calls).fill({ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example' })
+				);
 				expect(collection.logged).toEqual([]);
 			});
 

@@ -16,10 +16,32 @@ export const plannerQueue = 'planner';
  */
 export const analysisQueue = 'analysis';
 
+/**
+ * The queue of the notes of the model a provider reported, which a call
+ * sends with its answer, so that the call never waits for them. It runs one
+ * at a time. A note may wait for an import, which holds the provider settings
+ * that the model is kept with.
+ */
+export const noteQueue = 'note';
+
 /** What the jobs in a call queue carry: the call, and which of its attempts the job makes, from 1. */
 export interface CallJob {
 	callId: string;
 	attempt: number;
+}
+
+/**
+ * What a job of the note queue carries: the model a provider reported for an
+ * answer of the organisation, and when the answer came.
+ */
+export interface NoteJob {
+	organisationId: string;
+	/** The organisation's slug, for the log. */
+	organisation: string;
+	provider: string;
+	model: string;
+	/** As an ISO 8601 timestamp. */
+	answeredAt: string;
 }
 
 /**
@@ -44,8 +66,16 @@ const callQueueOptions = {
 const analysisQueueOptions = { policy: 'stately', retryLimit: 0 } satisfies Omit<Queue, 'name'>;
 
 /**
+ * A note's job that was cut short, as when the worker stops, is run again,
+ * so that no note is lost. A note made already changes nothing when it is
+ * made again. A note that cannot be made is logged, and its job ends.
+ */
+const noteQueueOptions = { retryLimit: 2 } satisfies Omit<Queue, 'name'>;
+
+/**
  * Starts pg-boss, the job queue kept in the database, with a queue for the
- * calls to each provider, one for the planner and one for the analysis.
+ * calls to each provider, one for the planner, one for the analysis and one
+ * for the notes of the model a provider reported.
  * pg-boss installs its own tables, in the schema `pgboss`, if they are not
  * there yet. The worker's instance also looks after the queue; the commands'
  * instance only sends to it.
@@ -66,5 +96,6 @@ export async function startBoss(
 	}
 	await boss.createQueue(plannerQueue);
 	await boss.createQueue(analysisQueue, analysisQueueOptions);
+	await boss.createQueue(noteQueue, noteQueueOptions);
 	return boss;
 }

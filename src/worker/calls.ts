@@ -13,7 +13,7 @@ import {
 import { count } from '#lib/server/words.ts';
 import { startAnalysis } from './analysis.ts';
 import type { Answer, Failure, Outcome, Provider, Usage } from './providers.ts';
-import { callQueue, type CallJob } from './queue.ts';
+import { callQueue, noteQueue, type CallJob, type NoteJob } from './queue.ts';
 import { completeIfDone, lockRun } from './runs.ts';
 import type { Services } from './services.ts';
 import type { ProviderSettings } from './settings/settings.ts';
@@ -140,10 +140,8 @@ async function makeAttempt(services: Services, claimed: Call, signal: AbortSigna
 
 	if (outcome.ok) {
 		const stored = await storeAnswer(services, claimed, asked, outcome.answer, askedAt, endedAt);
-		if (!stored) return;
 		// Only once the answer is committed. The call is done whatever the analysis does.
-		await startAnalysis(services);
-		await noteReportedModel(services, asked, claimed.provider, outcome.answer, endedAt);
+		if (stored) await startAnalysis(services);
 	} else {
 		await afterFailure(services, claimed, outcome.failure, endedAt);
 	}
@@ -215,14 +213,19 @@ async function ask(
 }
 
 /**
- * Stores the answer and marks the call done, in one transaction. An answer
- * that comes after its attempt was ended, as left running, is not stored.
- * Returns whether the answer was stored.
+ * Stores the answer and marks the call done, in one transaction, with the
+ * job that notes the model the provider reported. An answer that comes after
+ * its attempt was ended, as left running, is not stored. Returns whether the
+ * answer was stored.
  */
 async function storeAnswer(
-	{ db }: Services,
+	{ db, boss }: Services,
 	made: Call,
-	{ settings }: { settings: ProviderSettings },
+	{
+		organisationId,
+		organisation,
+		settings
+	}: { organisationId: string; organisation: string; settings: ProviderSettings },
 	given: Answer,
 	askedAt: Date,
 	answeredAt: Date
@@ -252,6 +255,14 @@ async function storeAnswer(
 			...given.usage,
 			rawResponses: given.rawResponses
 		});
+		const note: NoteJob = {
+			organisationId,
+			organisation,
+			provider: made.provider,
+			model: given.modelThatAnswered,
+			answeredAt: answeredAt.toISOString()
+		};
+		await boss.send(noteQueue, note, { db: fromDrizzle(tx, sql) });
 		await completeIfDone(tx, made.runId);
 		return true;
 	});
@@ -328,17 +339,14 @@ const stillRunning = (made: Call) =>
  * Keeps the model the provider reported for an answer, and writes a change
  * record, dated when the answer came, when it differs from the one the
  * provider reported before, so that a provider that quietly replaces a model
- * is noticed. It comes after the answer is stored and its call done, in a
- * transaction of its own, since the model is kept with the provider settings,
- * and it waits for an import that is replacing them. A note that cannot be
+ * is noticed: the job of the note queue that the call sent with its answer.
+ * The model is kept with the provider settings, so the note waits for an
+ * import that is replacing them; the call does not. A note that cannot be
  * made is logged; the provider's next answer makes it.
  */
-async function noteReportedModel(
+export async function noteReportedModel(
 	{ db, log }: Services,
-	{ organisationId, organisation }: { organisationId: string; organisation: string },
-	provider: string,
-	{ modelThatAnswered: model }: Answer,
-	at: Date
+	{ organisationId, organisation, provider, model, answeredAt }: NoteJob
 ) {
 	const which = and(
 		eq(providerSetting.organisationId, organisationId),
@@ -357,7 +365,7 @@ async function noteReportedModel(
 			if (setting.reportedModel !== null) {
 				await tx.insert(changeRecord).values({
 					organisationId,
-					recordedAt: at,
+					recordedAt: new Date(answeredAt),
 					kind: 'model',
 					description: `Provider ${provider}: the model that answers changed from ${setting.reportedModel} to ${model}.`
 				});
