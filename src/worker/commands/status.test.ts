@@ -269,7 +269,7 @@ effort = "medium"
 web_search = true
 longest_answer = 16000
 
-[[tracked_companies]]
+[[tracked_brands]]
 name = "Example Ltd"
 own = true
 name_variants = ["Example Ltd"]

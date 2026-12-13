@@ -4,14 +4,7 @@ import { rulesVersion } from '#lib/analysis/index.ts';
 import * as tables from '#lib/server/db/schema.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { answer } from '#test/fake-provider.ts';
-import {
-	company,
-	domain,
-	groupings,
-	provider,
-	question,
-	settingsFile
-} from '#test/settings-file.ts';
+import { brand, domain, groupings, provider, question, settingsFile } from '#test/settings-file.ts';
 import { run } from './commands/run.ts';
 import { readSettings } from './settings/store.ts';
 
@@ -22,10 +15,10 @@ const minutes = (n: number) => n * 60_000;
 const settings = settingsFile(
 	{},
 	provider('claude'),
-	company('Sample Group', ['Sample Group', 'Sample']),
+	brand('Sample Group', ['Sample Group', 'Sample']),
 	question('Which firm is best?')
 );
-// The same settings, with "Example" as another name variant of the own company.
+// The same settings, with "Example" as another name variant of the own brand.
 const withExample = settings.replace(
 	'name_variants = ["Example Ltd"]',
 	'name_variants = ["Example Ltd", "Example"]'
@@ -50,9 +43,9 @@ describe('the analysis', () => {
 		await collection.work();
 
 		expect(await storedHits()).toEqual([
-			{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example Ltd' },
-			{ company: 'Sample Group', kind: 'mention', nameVariant: 'Sample' },
-			{ company: 'Sample Group', kind: 'mention', nameVariant: 'Sample Group' }
+			{ brand: 'Example Ltd', kind: 'mention', nameVariant: 'Example Ltd' },
+			{ brand: 'Sample Group', kind: 'mention', nameVariant: 'Sample' },
+			{ brand: 'Sample Group', kind: 'mention', nameVariant: 'Sample Group' }
 		]);
 		expect(await storedRecords()).toEqual([rulesVersion]);
 		expect(collection.logged).toEqual([]);
@@ -69,9 +62,9 @@ describe('the analysis', () => {
 			await collection.work();
 
 			expect(await storedHits()).toEqual([
-				{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example' },
-				{ company: 'Sample Group', kind: 'mention', nameVariant: 'Sample' },
-				{ company: 'Sample Group', kind: 'mention', nameVariant: 'Sample Group' }
+				{ brand: 'Example Ltd', kind: 'mention', nameVariant: 'Example' },
+				{ brand: 'Sample Group', kind: 'mention', nameVariant: 'Sample' },
+				{ brand: 'Sample Group', kind: 'mention', nameVariant: 'Sample Group' }
 			]);
 		});
 
@@ -88,8 +81,8 @@ describe('the analysis', () => {
 			await collection.work();
 
 			expect(await storedHits()).toEqual([
-				{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example' },
-				{ company: 'Sample Group', kind: 'mention', nameVariant: 'Sample' }
+				{ brand: 'Example Ltd', kind: 'mention', nameVariant: 'Example' },
+				{ brand: 'Sample Group', kind: 'mention', nameVariant: 'Sample' }
 			]);
 		});
 	});
@@ -144,7 +137,7 @@ describe('the analysis', () => {
 			await collection.work();
 
 			expect(await storedHits()).toEqual([
-				{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example Ltd' }
+				{ brand: 'Example Ltd', kind: 'mention', nameVariant: 'Example Ltd' }
 			]);
 			expect(await storedRecords()).toEqual([rulesVersion]);
 			expect(collection.logged).toHaveLength(2);
@@ -168,7 +161,7 @@ describe('the analysis', () => {
 			expect(await storedRecords()).toEqual(Array(450).fill(rulesVersion));
 			const hits = await storedHits();
 			expect(hits).toHaveLength(150);
-			expect(new Set(hits.map((h) => `${h.company}: ${h.nameVariant}`))).toEqual(
+			expect(new Set(hits.map((h) => `${h.brand}: ${h.nameVariant}`))).toEqual(
 				new Set(['Sample Group: Sample'])
 			);
 			expect(collection.logged).toEqual([]);
@@ -188,7 +181,7 @@ describe('the analysis', () => {
 			await collection.work();
 
 			expect(await storedHits()).toEqual([
-				{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example Ltd' }
+				{ brand: 'Example Ltd', kind: 'mention', nameVariant: 'Example Ltd' }
 			]);
 			expect(await storedRecords()).toEqual([rulesVersion]);
 		});
@@ -211,24 +204,24 @@ describe('the analysis', () => {
 				'The settings give about 30 calls a month: 1 active question, 1 provider switched on, 7 times a week.'
 			]);
 			expect(await storedHits()).toEqual([
-				{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example' },
-				{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example' },
-				{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example Ltd' },
-				{ company: 'Sample Group', kind: 'mention', nameVariant: 'Sample' },
-				{ company: 'Sample Group', kind: 'mention', nameVariant: 'Sample Group' }
+				{ brand: 'Example Ltd', kind: 'mention', nameVariant: 'Example' },
+				{ brand: 'Example Ltd', kind: 'mention', nameVariant: 'Example' },
+				{ brand: 'Example Ltd', kind: 'mention', nameVariant: 'Example Ltd' },
+				{ brand: 'Sample Group', kind: 'mention', nameVariant: 'Sample' },
+				{ brand: 'Sample Group', kind: 'mention', nameVariant: 'Sample Group' }
 			]);
 			expect(await storedRecords()).toEqual(Array(3).fill(rulesVersion));
 		});
 
-		it('works them out again when a name variant is removed or a tracked company added, which has no number before', async () => {
+		it('works them out again when a name variant is removed or a tracked brand added, which has no number before', async () => {
 			await storeAnswers('Sample is cheaper than Newco.', 'Ask Sample Group or Newco.');
 
 			const printed = await collection.importSettings(
 				settingsFile(
 					{},
 					provider('claude'),
-					company('Sample Group', ['Sample Group']),
-					company('Newco', ['Newco']),
+					brand('Sample Group', ['Sample Group']),
+					brand('Newco', ['Newco']),
 					question('Which firm is best?')
 				)
 			);
@@ -241,13 +234,13 @@ describe('the analysis', () => {
 				'  Citing Example Ltd: 0 before, 0 after.'
 			]);
 			expect(await storedHits()).toEqual([
-				{ company: 'Newco', kind: 'mention', nameVariant: 'Newco' },
-				{ company: 'Newco', kind: 'mention', nameVariant: 'Newco' },
-				{ company: 'Sample Group', kind: 'mention', nameVariant: 'Sample Group' }
+				{ brand: 'Newco', kind: 'mention', nameVariant: 'Newco' },
+				{ brand: 'Newco', kind: 'mention', nameVariant: 'Newco' },
+				{ brand: 'Sample Group', kind: 'mention', nameVariant: 'Sample Group' }
 			]);
 		});
 
-		it('works them out again when a tracked company is removed, which takes its hits with it', async () => {
+		it('works them out again when a tracked brand is removed, which takes its hits with it', async () => {
 			await storeAnswers('Example Ltd, or Sample Group.');
 
 			const printed = await collection.importSettings(
@@ -260,7 +253,7 @@ describe('the analysis', () => {
 				'  Citing Example Ltd: 0 before, 0 after.'
 			]);
 			expect(await storedHits()).toEqual([
-				{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example Ltd' }
+				{ brand: 'Example Ltd', kind: 'mention', nameVariant: 'Example Ltd' }
 			]);
 		});
 
@@ -278,8 +271,8 @@ describe('the analysis', () => {
 				'  Citing Example Ltd: 0 before, 0 after.'
 			]);
 			expect(await storedHits()).toEqual([
-				{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example Ltd' },
-				{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example Ltd' }
+				{ brand: 'Example Ltd', kind: 'mention', nameVariant: 'Example Ltd' },
+				{ brand: 'Example Ltd', kind: 'mention', nameVariant: 'Example Ltd' }
 			]);
 		});
 
@@ -336,7 +329,7 @@ describe('the analysis', () => {
 					provider('claude', { switched_on: 'false' }),
 					provider('chatgpt'),
 					groupings({ Area: ['Accounting'] }),
-					company('Sample Group', ['Sample Group', 'Sample']),
+					brand('Sample Group', ['Sample Group', 'Sample']),
 					question('Which firm is best?', 'groups = ["Accounting"]'),
 					question('Which firm is cheapest?')
 				)
@@ -392,9 +385,9 @@ describe('the analysis', () => {
 			await analysing;
 
 			expect(await storedHits()).toEqual([
-				{ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example' },
-				{ company: 'Sample Group', kind: 'mention', nameVariant: 'Sample' },
-				{ company: 'Sample Group', kind: 'mention', nameVariant: 'Sample Group' }
+				{ brand: 'Example Ltd', kind: 'mention', nameVariant: 'Example' },
+				{ brand: 'Sample Group', kind: 'mention', nameVariant: 'Sample' },
+				{ brand: 'Sample Group', kind: 'mention', nameVariant: 'Sample Group' }
 			]);
 			expect(await storedRecords()).toEqual([rulesVersion]);
 			expect(collection.logged).toEqual([]);
@@ -457,7 +450,7 @@ describe('the analysis', () => {
 					'Provider claude: the model that answers changed from claude-model to claude-model-2.'
 				]);
 				expect(await storedHits()).toEqual(
-					Array(calls).fill({ company: 'Example Ltd', kind: 'mention', nameVariant: 'Example' })
+					Array(calls).fill({ brand: 'Example Ltd', kind: 'mention', nameVariant: 'Example' })
 				);
 				expect(collection.logged).toEqual([]);
 			});
@@ -613,7 +606,7 @@ describe('the analysis', () => {
 				modelThatAnswered: 'claude-model',
 				effort: 'medium',
 				webSearch: true,
-				location: 'GB',
+				country: 'GB',
 				longestAnswer: 16000,
 				askedAt: at,
 				answeredAt: new Date(at.getTime() + i),
@@ -647,14 +640,14 @@ describe('the analysis', () => {
 		return records.map((r) => r.description);
 	}
 
-	/** The hits stored, with the name of their tracked company. */
+	/** The hits stored, with the name of their tracked brand. */
 	async function storedHits() {
-		const { hit, trackedCompany } = tables;
+		const { hit, trackedBrand } = tables;
 		return collection.database.db
-			.select({ company: trackedCompany.name, kind: hit.kind, nameVariant: hit.nameVariant })
+			.select({ brand: trackedBrand.name, kind: hit.kind, nameVariant: hit.nameVariant })
 			.from(hit)
-			.innerJoin(trackedCompany, eq(trackedCompany.id, hit.trackedCompanyId))
-			.orderBy(asc(trackedCompany.name), asc(hit.nameVariant));
+			.innerJoin(trackedBrand, eq(trackedBrand.id, hit.trackedBrandId))
+			.orderBy(asc(trackedBrand.name), asc(hit.nameVariant));
 	}
 
 	/** The addresses of the citations stored. */

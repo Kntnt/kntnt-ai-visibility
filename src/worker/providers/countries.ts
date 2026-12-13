@@ -1,4 +1,4 @@
-// The countries a provider's web search can act from, for the adapters that take a location.
+// The countries a provider's web search can act from, for the adapters that take a country.
 
 /** The two-letter country codes of ISO 3166-1, as the providers take them. */
 const countries = new Set(
@@ -15,8 +15,8 @@ const countries = new Set(
 	).split(' ')
 );
 
-/** What is wrong with a location, or undefined if it is a country. */
-export function locationProblem(location: string | null): string | undefined {
-	if (location === null || countries.has(location)) return undefined;
-	return `There is no country "${location}". Give a two-letter country code of ISO 3166-1, such as "GB".`;
+/** What is wrong with the country given, or undefined if there is such a country. */
+export function countryProblem(country: string | null): string | undefined {
+	if (country === null || countries.has(country)) return undefined;
+	return `There is no country "${country}". Give a two-letter country code of ISO 3166-1, such as "GB".`;
 }

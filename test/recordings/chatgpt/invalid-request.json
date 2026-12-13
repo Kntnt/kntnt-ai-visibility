@@ -8,7 +8,7 @@
 		"model": "gpt-5-mini",
 		"effort": "minimal",
 		"webSearch": true,
-		"location": "GB",
+		"country": "GB",
 		"longestAnswer": 16000
 	},
 	"exchanges": [

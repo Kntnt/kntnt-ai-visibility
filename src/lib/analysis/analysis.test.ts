@@ -1,37 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { proposedPattern } from '../../worker/settings/file.ts';
-import {
-	analyse,
-	type AnalysedAnswer,
-	type AnalysisSettings,
-	type TrackedCompany
-} from './index.ts';
+import { analyse, type AnalysedAnswer, type AnalysisSettings, type TrackedBrand } from './index.ts';
 
-/** A tracked company with these name variants, known by its first. */
-const company = (...nameVariants: string[]): TrackedCompany => ({
+/** A tracked brand with these name variants, known by its first. */
+const brand = (...nameVariants: string[]): TrackedBrand => ({
 	id: nameVariants[0],
 	nameVariants,
 	domains: []
 });
 
-/** The analysis's settings with these tracked companies, and no endings or domains. */
-const settings = (...trackedCompanies: TrackedCompany[]): AnalysisSettings => ({
-	trackedCompanies,
+/** The analysis's settings with these tracked brands, and no endings or domains. */
+const settings = (...trackedBrands: TrackedBrand[]): AnalysisSettings => ({
+	trackedBrands,
 	endings: []
 });
 
-/** The name variants mentioned in the text, by the company they belong to, with no endings. */
-function mentionsIn(text: string, ...companies: TrackedCompany[]): string[] {
-	return mentionsWith([], text, ...companies);
+/** The name variants mentioned in the text, by the brand they belong to, with no endings. */
+function mentionsIn(text: string, ...brands: TrackedBrand[]): string[] {
+	return mentionsWith([], text, ...brands);
 }
 
-/** The name variants mentioned in the text, by the company they belong to, with these endings. */
-function mentionsWith(endings: string[], text: string, ...companies: TrackedCompany[]): string[] {
-	const { mentions } = analyse(
-		{ text, sourceReferences: [] },
-		{ ...settings(...companies), endings }
-	);
-	return mentions.map((m) => `${m.trackedCompanyId}: ${m.nameVariant}`);
+/** The name variants mentioned in the text, by the brand they belong to, with these endings. */
+function mentionsWith(endings: string[], text: string, ...brands: TrackedBrand[]): string[] {
+	const { mentions } = analyse({ text, sourceReferences: [] }, { ...settings(...brands), endings });
+	return mentions.map((m) => `${m.trackedBrandId}: ${m.nameVariant}`);
 }
 
 describe('the analysis', () => {
@@ -49,7 +41,7 @@ describe('the analysis', () => {
 			['"Example"'],
 			['Example¹ leads the market.']
 		])('in %j', (text) => {
-			expect(mentionsIn(text, company('Example'))).toEqual(['Example: Example']);
+			expect(mentionsIn(text, brand('Example'))).toEqual(['Example: Example']);
 		});
 
 		it.each([
@@ -64,7 +56,7 @@ describe('the analysis', () => {
 			// A combining mark is part of the word it follows.
 			['Examplé']
 		])('and not inside a longer word, as in %j', (text) => {
-			expect(mentionsIn(text, company('Example'))).toEqual([]);
+			expect(mentionsIn(text, brand('Example'))).toEqual([]);
 		});
 	});
 
@@ -76,18 +68,18 @@ describe('the analysis', () => {
 			['EXAMPLES KUNDER'],
 			['Exam\u00ADples kunder']
 		])('as in %j', (text) => {
-			expect(mentionsWith(['s'], text, company('Example'))).toEqual(['Example: Example']);
+			expect(mentionsWith(['s'], text, brand('Example'))).toEqual(['Example: Example']);
 		});
 
 		it.each([['Examplesjour'], ['Examplesson'], ['Examples2'], ['Examplessa'], ['Exampless']])(
 			'but only as a whole word with it, not in %j',
 			(text) => {
-				expect(mentionsWith(['s'], text, company('Example'))).toEqual([]);
+				expect(mentionsWith(['s'], text, brand('Example'))).toEqual([]);
 			}
 		);
 
 		it('after the last word of a name variant of several words', () => {
-			const sampleGroup = company('Sample Group');
+			const sampleGroup = brand('Sample Group');
 			expect(mentionsWith(['s'], 'Sample Groups ägare', sampleGroup)).toEqual([
 				'Sample Group: Sample Group'
 			]);
@@ -98,29 +90,25 @@ describe('the analysis', () => {
 		});
 
 		it('with no other ending than those given', () => {
-			expect(mentionsWith([], 'Examples tjänster', company('Example'))).toEqual([]);
-			expect(mentionsWith(['n', 'ns'], 'Examplen', company('Example'))).toEqual([
+			expect(mentionsWith([], 'Examples tjänster', brand('Example'))).toEqual([]);
+			expect(mentionsWith(['n', 'ns'], 'Examplen', brand('Example'))).toEqual(['Example: Example']);
+			expect(mentionsWith(['n', 'ns'], 'Examplens kontor', brand('Example'))).toEqual([
 				'Example: Example'
 			]);
-			expect(mentionsWith(['n', 'ns'], 'Examplens kontor', company('Example'))).toEqual([
-				'Example: Example'
-			]);
-			expect(mentionsWith(['n', 'ns'], 'Examples kontor', company('Example'))).toEqual([]);
+			expect(mentionsWith(['n', 'ns'], 'Examples kontor', brand('Example'))).toEqual([]);
 		});
 
 		it('ignoring upper and lower case, and the Unicode form the ending is written in', () => {
-			expect(mentionsWith(['S'], 'Examples kunder', company('Example'))).toEqual([
+			expect(mentionsWith(['S'], 'Examples kunder', brand('Example'))).toEqual([
 				'Example: Example'
 			]);
 			// The ending ö written as an o and a combining diaeresis.
-			expect(mentionsWith(['o\u0308'], 'Exampleö', company('Example'))).toEqual([
-				'Example: Example'
-			]);
+			expect(mentionsWith(['o\u0308'], 'Exampleö', brand('Example'))).toEqual(['Example: Example']);
 		});
 
 		it('and gives the mention to the name variant, not to the name with its ending', () => {
 			const text = 'Example Ltds kunder, och Examples.';
-			expect(mentionsWith(['s'], text, company('Example Ltd', 'Example'))).toEqual([
+			expect(mentionsWith(['s'], text, brand('Example Ltd', 'Example'))).toEqual([
 				'Example Ltd: Example Ltd',
 				'Example Ltd: Example'
 			]);
@@ -128,30 +116,30 @@ describe('the analysis', () => {
 	});
 
 	it('ignores upper and lower case, in any alphabet', () => {
-		expect(mentionsIn('EXAMPLE and example', company('Example'))).toEqual(['Example: Example']);
-		expect(mentionsIn('ÅHLÉNS', company('Åhléns'))).toEqual(['Åhléns: Åhléns']);
-		expect(mentionsIn('ПРИМЕР', company('Пример'))).toEqual(['Пример: Пример']);
+		expect(mentionsIn('EXAMPLE and example', brand('Example'))).toEqual(['Example: Example']);
+		expect(mentionsIn('ÅHLÉNS', brand('Åhléns'))).toEqual(['Åhléns: Åhléns']);
+		expect(mentionsIn('ПРИМЕР', brand('Пример'))).toEqual(['Пример: Пример']);
 	});
 
 	it('takes the letters of any alphabet, å, ä and ö among them, as word characters', () => {
-		expect(mentionsIn('Söderberg & Partners', company('Söderberg'))).toEqual([
+		expect(mentionsIn('Söderberg & Partners', brand('Söderberg'))).toEqual([
 			'Söderberg: Söderberg'
 		]);
-		expect(mentionsIn('Söderbergsgatan', company('Söderberg'))).toEqual([]);
-		expect(mentionsIn('Bröd-butiken', company('Bröd'))).toEqual(['Bröd: Bröd']);
-		expect(mentionsIn('Brödbutiken', company('Bröd'))).toEqual([]);
-		expect(mentionsIn('Примерка', company('Пример'))).toEqual([]);
-		expect(mentionsIn('東京ガス', company('東京'))).toEqual([]);
+		expect(mentionsIn('Söderbergsgatan', brand('Söderberg'))).toEqual([]);
+		expect(mentionsIn('Bröd-butiken', brand('Bröd'))).toEqual(['Bröd: Bröd']);
+		expect(mentionsIn('Brödbutiken', brand('Bröd'))).toEqual([]);
+		expect(mentionsIn('Примерка', brand('Пример'))).toEqual([]);
+		expect(mentionsIn('東京ガス', brand('東京'))).toEqual([]);
 	});
 
 	it('matches every other character of a name variant as itself', () => {
-		const company1 = company('A.B. Konsult (UK)');
-		expect(mentionsIn('Ask A.B. Konsult (UK).', company1)).toEqual([
+		const brand1 = brand('A.B. Konsult (UK)');
+		expect(mentionsIn('Ask A.B. Konsult (UK).', brand1)).toEqual([
 			'A.B. Konsult (UK): A.B. Konsult (UK)'
 		]);
-		expect(mentionsIn('Ask AxBx Konsult (UK).', company1)).toEqual([]);
-		expect(mentionsIn('C++ is a language.', company('C++'))).toEqual(['C++: C++']);
-		expect(mentionsIn('C+ is a grade.', company('C++'))).toEqual([]);
+		expect(mentionsIn('Ask AxBx Konsult (UK).', brand1)).toEqual([]);
+		expect(mentionsIn('C++ is a language.', brand('C++'))).toEqual(['C++: C++']);
+		expect(mentionsIn('C+ is a grade.', brand('C++'))).toEqual([]);
 	});
 
 	describe('matches a space in a name variant with any run of whitespace', () => {
@@ -167,20 +155,20 @@ describe('the analysis', () => {
 			// Next line, which Unicode counts as whitespace.
 			['Sample\u0085Group']
 		])('as in %j', (text) => {
-			expect(mentionsIn(text, company('Sample Group'))).toEqual(['Sample Group: Sample Group']);
+			expect(mentionsIn(text, brand('Sample Group'))).toEqual(['Sample Group: Sample Group']);
 		});
 
 		it('but not with none', () => {
-			expect(mentionsIn('SampleGroup', company('Sample Group'))).toEqual([]);
-			expect(mentionsIn('Sample-Group', company('Sample Group'))).toEqual([]);
+			expect(mentionsIn('SampleGroup', brand('Sample Group'))).toEqual([]);
+			expect(mentionsIn('Sample-Group', brand('Sample Group'))).toEqual([]);
 		});
 	});
 
 	it('matches text that writes the same letters in another Unicode form', () => {
 		// An å written as an a and a combining ring above, in the text and in the name variant.
-		expect(mentionsIn('Hotell Åre ligger i fjällen.', company('Åre'))).toEqual(['Åre: Åre']);
-		expect(mentionsIn('Hotell Åre ligger i fjällen.', company('Åre'))).toEqual(['Åre: Åre']);
-		expect(mentionsIn('Hotell Åregården', company('Åre'))).toEqual([]);
+		expect(mentionsIn('Hotell Åre ligger i fjällen.', brand('Åre'))).toEqual(['Åre: Åre']);
+		expect(mentionsIn('Hotell Åre ligger i fjällen.', brand('Åre'))).toEqual(['Åre: Åre']);
+		expect(mentionsIn('Hotell Åregården', brand('Åre'))).toEqual([]);
 	});
 
 	describe('ignores invisible formatting characters inside a name', () => {
@@ -192,26 +180,27 @@ describe('the analysis', () => {
 			['a zero-width space', 'Exam​ple'],
 			['a left-to-right mark', '‎Example‎']
 		])('such as %s', (_, text) => {
-			expect(mentionsIn(`Ask ${text} first.`, company('Example'))).toEqual(['Example: Example']);
+			expect(mentionsIn(`Ask ${text} first.`, brand('Example'))).toEqual(['Example: Example']);
 		});
 
 		it('and inside a word that holds one, which stays one word', () => {
-			expect(mentionsIn('Example­appen', company('Example'))).toEqual([]);
+			expect(mentionsIn('Example­appen', brand('Example'))).toEqual([]);
 		});
 	});
 
-	it('gives one mention per tracked company and name variant, however often it occurs', () => {
+	it('gives one mention per tracked brand and name variant, however often it occurs', () => {
 		const text = 'Example Ltd leads. Example is also called EXAMPLE LTD, and example.';
-		expect(mentionsIn(text, company('Example Ltd', 'Example'), company('Sample'))).toEqual([
+		expect(mentionsIn(text, brand('Example Ltd', 'Example'), brand('Sample'))).toEqual([
 			'Example Ltd: Example Ltd',
 			'Example Ltd: Example'
 		]);
 	});
 
-	it('searches each tracked company on its own, so that both count where one’s name lies in the other’s', () => {
-		expect(
-			mentionsIn('Sample Group is large.', company('Sample'), company('Sample Group'))
-		).toEqual(['Sample: Sample', 'Sample Group: Sample Group']);
+	it('searches each tracked brand on its own, so that both count where one’s name lies in the other’s', () => {
+		expect(mentionsIn('Sample Group is large.', brand('Sample'), brand('Sample Group'))).toEqual([
+			'Sample: Sample',
+			'Sample Group: Sample Group'
+		]);
 	});
 
 	describe('leaves web addresses, link targets and email addresses out of the search for mentions', () => {
@@ -239,7 +228,7 @@ describe('the analysis', () => {
 			['Exempel finns på example-appen.se.'],
 			['Gå till example.com.Där finns mer.']
 		])('as in %j', (text) => {
-			expect(mentionsIn(text, company('Example'))).toEqual([]);
+			expect(mentionsIn(text, brand('Example'))).toEqual([]);
 		});
 
 		it.each([
@@ -252,15 +241,15 @@ describe('the analysis', () => {
 			['Example.'],
 			['Ring Example: info@sample.test.']
 		])('but keeps the text of a link and the text around them, as in %j', (text) => {
-			expect(mentionsIn(text, company('Example'))).toEqual(['Example: Example']);
+			expect(mentionsIn(text, brand('Example'))).toEqual(['Example: Example']);
 		});
 
 		it('so that a name variant of several words does not match across one', () => {
-			expect(mentionsIn('Sample https://example.com Group', company('Sample Group'))).toEqual([]);
+			expect(mentionsIn('Sample https://example.com Group', brand('Sample Group'))).toEqual([]);
 		});
 	});
 
-	describe('finds a tracked company whose name is a domain name where the answer writes that name', () => {
+	describe('finds a tracked brand whose name is a domain name where the answer writes that name', () => {
 		it.each([
 			['Boka hotellet via Booking.com.'],
 			['Det är **Booking.com** som leder.'],
@@ -276,13 +265,13 @@ describe('the analysis', () => {
 			['[Läs om Booking.com](https://www.booking.com/om-oss)'],
 			['[**Booking.com**](https://www.booking.com)']
 		])('as in %j', (text) => {
-			expect(mentionsIn(text, company('Booking.com'))).toEqual(['Booking.com: Booking.com']);
+			expect(mentionsIn(text, brand('Booking.com'))).toEqual(['Booking.com: Booking.com']);
 		});
 
 		it.each([['Booking.coms hotell'], ['Booking.com:s hotell'], ["Booking.com's hotels"]])(
 			'with one of the endings after it, as in %j',
 			(text) => {
-				expect(mentionsWith(['s'], text, company('Booking.com'))).toEqual([
+				expect(mentionsWith(['s'], text, brand('Booking.com'))).toEqual([
 					'Booking.com: Booking.com'
 				]);
 			}
@@ -290,23 +279,23 @@ describe('the analysis', () => {
 
 		it('in the same Unicode form, ignoring upper and lower case, as any name variant', () => {
 			// The ö and å written as letters with combining marks in the text, but not in the name variant.
-			expect(mentionsIn('Beställ på smo\u0308rga\u030As.se.', company('Smörgås.se'))).toEqual([
+			expect(mentionsIn('Beställ på smo\u0308rga\u030As.se.', brand('Smörgås.se'))).toEqual([
 				'Smörgås.se: Smörgås.se'
 			]);
-			expect(mentionsIn('Beställ på SMÖRGÅS.SE.', company('Smörgås.se'))).toEqual([
+			expect(mentionsIn('Beställ på SMÖRGÅS.SE.', brand('Smörgås.se'))).toEqual([
 				'Smörgås.se: Smörgås.se'
 			]);
 		});
 
 		it('and where the domain name is a name variant with one of the endings', () => {
-			expect(mentionsWith(['s'], 'Läs på Sample.news.', company('Sample.new'))).toEqual([
+			expect(mentionsWith(['s'], 'Läs på Sample.news.', brand('Sample.new'))).toEqual([
 				'Sample.new: Sample.new'
 			]);
-			expect(mentionsWith([], 'Läs på Sample.news.', company('Sample.new'))).toEqual([]);
+			expect(mentionsWith([], 'Läs på Sample.news.', brand('Sample.new'))).toEqual([]);
 		});
 
-		/** The own company, Booking.com, with its domain and the pattern the import proposes for it. */
-		const booking: TrackedCompany = {
+		/** The own brand, Booking.com, with its domain and the pattern the import proposes for it. */
+		const booking: TrackedBrand = {
 			id: 'Booking.com',
 			nameVariants: ['Booking.com'],
 			domains: [{ id: 'booking.com', pattern: proposedPattern('booking.com') }]
@@ -317,8 +306,8 @@ describe('the analysis', () => {
 		 * found, each web address as the text writes it, and each citation as
 		 * its domain and address.
 		 */
-		function hitsIn(text: string, ...companies: TrackedCompany[]) {
-			const analysis = analyse({ text, sourceReferences: [] }, settings(...companies));
+		function hitsIn(text: string, ...brands: TrackedBrand[]) {
+			const analysis = analyse({ text, sourceReferences: [] }, settings(...brands));
 			return {
 				mentions: analysis.mentions.flatMap((m) =>
 					m.positions.map((p) => [m.nameVariant, p.start, p.end])
@@ -350,10 +339,10 @@ describe('the analysis', () => {
 			['Boka på sv.booking.com eller booking.com.au.'],
 			['Mejla info@booking.com.']
 		])('nor where it is written as another web address or an email address, as in %j', (text) => {
-			expect(mentionsIn(text, company('Booking.com'))).toEqual([]);
+			expect(mentionsIn(text, brand('Booking.com'))).toEqual([]);
 		});
 
-		it('and takes it for no web address, so that it is no citation, also of the own company', () => {
+		it('and takes it for no web address, so that it is no citation, also of the own brand', () => {
 			const text = 'Boka via Booking.com, eller på https://www.booking.com/hotell.';
 			expect(hitsIn(text, booking)).toEqual({
 				mentions: [['Booking.com', 9, 20]],
@@ -362,9 +351,9 @@ describe('the analysis', () => {
 			});
 		});
 
-		it('whether the tracked company is the own company or a competitor', () => {
+		it('whether the tracked brand is the own brand or a competitor', () => {
 			const text = 'Sample.se och Booking.com är störst, men example.org finns också.';
-			expect(hitsIn(text, booking, company('Sample.se'))).toEqual({
+			expect(hitsIn(text, booking, brand('Sample.se'))).toEqual({
 				mentions: [
 					['Booking.com', 14, 25],
 					['Sample.se', 0, 9]
@@ -375,7 +364,7 @@ describe('the analysis', () => {
 		});
 
 		it('but leaves a domain name that is no name variant a web address, which may be a citation, also in a link’s text', () => {
-			const own: TrackedCompany = { ...booking, id: 'Booking', nameVariants: ['Booking'] };
+			const own: TrackedBrand = { ...booking, id: 'Booking', nameVariants: ['Booking'] };
 			const text = 'Boka via booking.com ([booking.com](https://www.booking.com/)).';
 			expect(hitsIn(text, own)).toEqual({
 				mentions: [],
@@ -455,19 +444,19 @@ describe('the analysis', () => {
 		});
 	});
 
-	describe('finds the citations of the own company’s domains', () => {
-		/** The own company, Example, with these domains, each with the pattern the import proposes for it. */
-		const own = (...domains: string[]): TrackedCompany => ({
+	describe('finds the citations of the own brand’s domains', () => {
+		/** The own brand, Example, with these domains, each with the pattern the import proposes for it. */
+		const own = (...domains: string[]): TrackedBrand => ({
 			id: 'Example',
 			nameVariants: ['Example'],
 			domains: domains.map((d) => ({ id: d, pattern: proposedPattern(d) }))
 		});
 
 		/** The citations in the answer, each as its domain and address. */
-		function citationsIn(answer: Partial<AnalysedAnswer>, ...companies: TrackedCompany[]) {
+		function citationsIn(answer: Partial<AnalysedAnswer>, ...brands: TrackedBrand[]) {
 			const { citations } = analyse(
 				{ text: '', sourceReferences: [], ...answer },
-				settings(...companies)
+				settings(...brands)
 			);
 			return citations.map((c) => `${c.domainId}: ${c.address}`);
 		}
@@ -482,7 +471,7 @@ describe('the analysis', () => {
 					{ title: 'Sample', url: other }
 				]
 			};
-			expect(citationsIn(answer, own('example.com'), company('Sample'))).toEqual([
+			expect(citationsIn(answer, own('example.com'), brand('Sample'))).toEqual([
 				'example.com: https://example.com',
 				`example.com: ${page}`
 			]);
@@ -547,7 +536,7 @@ describe('the analysis', () => {
 			expect(citationsIn({ text: 'Se https://WWW.Example.com/.' }, own('example.com'))).toEqual([
 				'example.com: https://WWW.Example.com/'
 			]);
-			const upper: TrackedCompany = {
+			const upper: TrackedBrand = {
 				...own(),
 				domains: [{ id: 'example.com', pattern: String.raw`^HTTPS://EXAMPLE\.COM/` }]
 			};
@@ -567,7 +556,7 @@ describe('the analysis', () => {
 			]);
 		});
 
-		it('and gives where each cited address is written in the text, as the own company’s', () => {
+		it('and gives where each cited address is written in the text, as the own brand’s', () => {
 			const text = 'Se example.com och [här](https://example.com).';
 			const { citations } = analyse(
 				{ text, sourceReferences: [{ title: null, url: 'https://example.com/om-oss' }] },
@@ -575,7 +564,7 @@ describe('the analysis', () => {
 			);
 			expect(citations).toEqual([
 				{
-					trackedCompanyId: 'Example',
+					trackedBrandId: 'Example',
 					domainId: 'example.com',
 					address: 'https://example.com',
 					positions: [
@@ -584,7 +573,7 @@ describe('the analysis', () => {
 					]
 				},
 				{
-					trackedCompanyId: 'Example',
+					trackedBrandId: 'Example',
 					domainId: 'example.com',
 					address: 'https://example.com/om-oss',
 					positions: []
@@ -599,20 +588,20 @@ describe('the analysis', () => {
 				text: 'The best firm is hard to name.',
 				sourceReferences: [{ title: 'Example – the best firm', url: 'https://news.test/best' }]
 			},
-			settings(company('Example'))
+			settings(brand('Example'))
 		);
 		expect(mentions).toEqual([]);
 	});
 
 	it('finds nothing in a text with no name variant in it, or with no text', () => {
-		expect(mentionsIn('Nobody is named here.', company('Example'))).toEqual([]);
-		expect(mentionsIn('', company('Example'))).toEqual([]);
+		expect(mentionsIn('Nobody is named here.', brand('Example'))).toEqual([]);
+		expect(mentionsIn('', brand('Example'))).toEqual([]);
 	});
 
 	describe('gives every place a mention occurs, in the text as stored', () => {
 		/** The positions of each mention in the text, with what each covers. */
-		function positionsIn(text: string, ...companies: TrackedCompany[]) {
-			const { mentions } = analyse({ text, sourceReferences: [] }, settings(...companies));
+		function positionsIn(text: string, ...brands: TrackedBrand[]) {
+			const { mentions } = analyse({ text, sourceReferences: [] }, settings(...brands));
 			return mentions.map((m) => ({
 				nameVariant: m.nameVariant,
 				positions: m.positions.map((p) => [p.start, p.end, text.slice(p.start, p.end)])
@@ -620,7 +609,7 @@ describe('the analysis', () => {
 		}
 
 		it('in the order of the text', () => {
-			expect(positionsIn('Example, then example and **EXAMPLE**.', company('Example'))).toEqual([
+			expect(positionsIn('Example, then example and **EXAMPLE**.', brand('Example'))).toEqual([
 				{
 					nameVariant: 'Example',
 					positions: [
@@ -633,13 +622,13 @@ describe('the analysis', () => {
 		});
 
 		it('with the whitespace that a space matched', () => {
-			expect(positionsIn('- Sample\n  Group', company('Sample Group'))).toEqual([
+			expect(positionsIn('- Sample\n  Group', brand('Sample Group'))).toEqual([
 				{ nameVariant: 'Sample Group', positions: [[2, 16, 'Sample\n  Group']] }
 			]);
 		});
 
 		it('with the invisible characters inside a name, but not those around it', () => {
-			expect(positionsIn('­Exam­ple​ is here.', company('Example'))).toEqual([
+			expect(positionsIn('­Exam­ple​ is here.', brand('Example'))).toEqual([
 				{ nameVariant: 'Example', positions: [[1, 9, 'Exam­ple']] }
 			]);
 		});
@@ -647,11 +636,11 @@ describe('the analysis', () => {
 		it('with the ending a name variant was found with', () => {
 			const { mentions } = analyse(
 				{ text: 'Example och Examples kunder', sourceReferences: [] },
-				{ trackedCompanies: [company('Example')], endings: ['s'] }
+				{ trackedBrands: [brand('Example')], endings: ['s'] }
 			);
 			expect(mentions).toEqual([
 				{
-					trackedCompanyId: 'Example',
+					trackedBrandId: 'Example',
 					nameVariant: 'Example',
 					positions: [
 						{ start: 0, end: 7 },
@@ -663,7 +652,7 @@ describe('the analysis', () => {
 
 		it('with the letters as the text writes them, after letters written in another form', () => {
 			const text = 'Från Åre 👍 till Sälen med Åre-bussen.';
-			expect(positionsIn(text, company('Åre'), company('Sälen'))).toEqual([
+			expect(positionsIn(text, brand('Åre'), brand('Sälen'))).toEqual([
 				{
 					nameVariant: 'Åre',
 					positions: [

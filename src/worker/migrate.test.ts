@@ -1,0 +1,210 @@
+import { asc, eq } from 'drizzle-orm';
+import { afterEach, describe, expect, it } from 'vitest';
+import { migrate } from '#lib/server/db/migrate.ts';
+import * as tables from '#lib/server/db/schema.ts';
+import { startCollection, type Collection } from '#test/collection.ts';
+import { createTestDatabaseAt, type TestDatabase } from '#test/database.ts';
+import { answer } from '#test/fake-provider.ts';
+import { run } from './commands/run.ts';
+import { proposedPattern } from './settings/file.ts';
+import { readSettings } from './settings/store.ts';
+
+/** The last migration of release 0.2.0. */
+const release020 = '0009_long_addresses';
+
+/**
+ * What a database of 0.2.0 holds after an import and a run, in its own words:
+ * tracked companies, and a provider's and an answer's location.
+ */
+const filledBy020 = `
+	insert into organisation (id, name, slug, created_at, time_zone)
+	values ('org-example', 'Example Ltd', 'example', '2027-01-01 00:00', 'Europe/London');
+	insert into schedule (organisation_id, times_a_week, time_of_day)
+	values ('org-example', 7, '06:00');
+	insert into provider_setting (organisation_id, provider, switched_on, model, effort, web_search, location, longest_answer)
+	values ('org-example', 'claude', true, 'claude-model', 'medium', true, 'GB', 16000);
+	insert into tracked_company (id, organisation_id, name, own, name_variants) values
+		('00000000-0000-4000-8000-000000000001', 'org-example', 'Example Ltd', true, '{"Example Ltd"}'),
+		('00000000-0000-4000-8000-000000000002', 'org-example', 'Sample Group', false, '{"Sample Group"}');
+	insert into domain (id, tracked_company_id, name, pattern)
+	values ('00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001', 'example.com', '${proposedPattern('example.com')}');
+	insert into question (id, organisation_id, text, status, days)
+	values ('00000000-0000-4000-8000-000000000004', 'org-example', 'Which firm is best?', 'active', '{1,2,3,4,5,6,7}');
+	insert into run (id, organisation_id, day, trigger, started_at, status)
+	values ('00000000-0000-4000-8000-000000000005', 'org-example', '2027-01-04', 'hand', '2027-01-04 09:30Z', 'complete');
+	insert into call (id, run_id, question_id, provider, status, attempts, started_at, ended_at, input_tokens, output_tokens, searches)
+	values ('00000000-0000-4000-8000-000000000006', '00000000-0000-4000-8000-000000000005', '00000000-0000-4000-8000-000000000004',
+		'claude', 'done', 1, '2027-01-04 09:30Z', '2027-01-04 09:31Z', 10, 20, 1);
+	insert into answer (id, call_id, model_asked_for, model_that_answered, effort, web_search, location, longest_answer,
+		asked_at, answered_at, text, source_references, finish_reason, input_tokens, output_tokens, searches, raw_responses)
+	values ('00000000-0000-4000-8000-000000000007', '00000000-0000-4000-8000-000000000006', 'claude-model', 'claude-model',
+		'medium', true, 'GB', 16000, '2027-01-04 09:30Z', '2027-01-04 09:31Z', 'Example Ltd is best.',
+		'[{"title": "Example", "url": "https://example.com/"}]', 'stop', 10, 20, 1, '[]');
+	insert into hit (answer_id, kind, tracked_company_id, name_variant, domain_id, address) values
+		('00000000-0000-4000-8000-000000000007', 'mention', '00000000-0000-4000-8000-000000000001', 'Example Ltd', null, null),
+		('00000000-0000-4000-8000-000000000007', 'citation', '00000000-0000-4000-8000-000000000001', null,
+			'00000000-0000-4000-8000-000000000003', 'https://example.com/');
+	insert into analysis_record (answer_id, rules_version) values ('00000000-0000-4000-8000-000000000007', 5);
+	insert into change_record (organisation_id, recorded_at, kind, description) values
+		('org-example', '2027-01-04 09:00Z', 'provider',
+			'Provider added: claude, switched on, model claude-model, effort medium, web search on, location GB, longest answer 16,000 tokens.'),
+		('org-example', '2027-01-04 09:00Z', 'tracked-company',
+			'Tracked company added: Example Ltd, the own company, with the name variants "Example Ltd".'),
+		('org-example', '2027-01-04 09:00Z', 'tracked-company',
+			'Tracked company added: Sample Group, with the name variants "Sample Group".');
+`;
+
+describe('the migrations', () => {
+	let database: TestDatabase | undefined;
+	let collection: Collection | undefined;
+
+	afterEach(async () => {
+		if (collection) await collection.stop();
+		else await database?.drop();
+		collection = database = undefined;
+	});
+
+	it('upgrade a database of 0.2.0 to brands and countries, keeping all it holds, so that the worker collects and analyses with no new import', async () => {
+		database = await createTestDatabaseAt(release020);
+		await database.db.$client.unsafe(filledBy020);
+
+		await migrate(database.url);
+
+		const { db } = database;
+		const providerSettings = {
+			provider: 'claude',
+			switchedOn: true,
+			model: 'claude-model',
+			effort: 'medium',
+			webSearch: true,
+			country: 'GB',
+			longestAnswer: 16000
+		};
+		expect(await readSettings(db, 'example')).toEqual({
+			organisation: {
+				slug: 'example',
+				name: 'Example Ltd',
+				timeZone: 'Europe/London',
+				endings: ['s'],
+				measurementStart: null
+			},
+			schedule: { timesAWeek: 7, timeOfDay: '06:00' },
+			providers: [providerSettings],
+			groupings: [],
+			trackedBrands: [
+				{
+					name: 'Example Ltd',
+					own: true,
+					nameVariants: ['Example Ltd'],
+					domains: [{ name: 'example.com', pattern: proposedPattern('example.com') }]
+				},
+				{ name: 'Sample Group', own: false, nameVariants: ['Sample Group'], domains: [] }
+			],
+			questions: [{ text: 'Which firm is best?', status: 'active', groups: [] }]
+		});
+		expect(await storedAnswers(db)).toEqual([{ text: 'Example Ltd is best.', country: 'GB' }]);
+		expect(await storedHits(db)).toEqual([
+			{
+				answer: 'Example Ltd is best.',
+				brand: 'Example Ltd',
+				kind: 'mention',
+				nameVariant: 'Example Ltd',
+				address: null
+			},
+			{
+				answer: 'Example Ltd is best.',
+				brand: 'Example Ltd',
+				kind: 'citation',
+				nameVariant: null,
+				address: 'https://example.com/'
+			}
+		]);
+		// The kind takes the new name, and the description keeps its wording.
+		expect(
+			await db
+				.select({ kind: tables.changeRecord.kind, description: tables.changeRecord.description })
+				.from(tables.changeRecord)
+				.orderBy(asc(tables.changeRecord.description))
+		).toEqual([
+			{
+				kind: 'provider',
+				description:
+					'Provider added: claude, switched on, model claude-model, effort medium, web search on, location GB, longest answer 16,000 tokens.'
+			},
+			{
+				kind: 'tracked-brand',
+				description:
+					'Tracked company added: Example Ltd, the own company, with the name variants "Example Ltd".'
+			},
+			{
+				kind: 'tracked-brand',
+				description: 'Tracked company added: Sample Group, with the name variants "Sample Group".'
+			}
+		]);
+
+		// Before the time of day of the scheduled run, so that planning starts none.
+		collection = await startCollection({ now: '2027-01-05T05:00:00Z', database });
+		collection.providers.claude.gives(
+			'Which firm is best?',
+			answer({ text: 'Sample Group, or Example Ltd.' })
+		);
+		await collection.command(run, 'example');
+		await collection.work();
+
+		expect(collection.providers.claude.asked).toEqual([
+			{ question: 'Which firm is best?', settings: providerSettings }
+		]);
+		expect(await storedAnswers(db)).toEqual([
+			{ text: 'Example Ltd is best.', country: 'GB' },
+			{ text: 'Sample Group, or Example Ltd.', country: 'GB' }
+		]);
+		expect(
+			(await storedHits(db)).filter((h) => h.answer === 'Sample Group, or Example Ltd.')
+		).toEqual([
+			{
+				answer: 'Sample Group, or Example Ltd.',
+				brand: 'Example Ltd',
+				kind: 'mention',
+				nameVariant: 'Example Ltd',
+				address: null
+			},
+			{
+				answer: 'Sample Group, or Example Ltd.',
+				brand: 'Sample Group',
+				kind: 'mention',
+				nameVariant: 'Sample Group',
+				address: null
+			}
+		]);
+		expect(collection.logged).toEqual([]);
+	});
+});
+
+/** The answers stored, each with its text and the country it was asked from, the oldest first. */
+function storedAnswers(db: TestDatabase['db']) {
+	return db
+		.select({ text: tables.answer.text, country: tables.answer.country })
+		.from(tables.answer)
+		.orderBy(asc(tables.answer.askedAt));
+}
+
+/** The hits stored, each with its answer's text and its brand's name, in that order. */
+function storedHits(db: TestDatabase['db']) {
+	return db
+		.select({
+			answer: tables.answer.text,
+			brand: tables.trackedBrand.name,
+			kind: tables.hit.kind,
+			nameVariant: tables.hit.nameVariant,
+			address: tables.hit.address
+		})
+		.from(tables.hit)
+		.innerJoin(tables.answer, eq(tables.answer.id, tables.hit.answerId))
+		.innerJoin(tables.trackedBrand, eq(tables.trackedBrand.id, tables.hit.trackedBrandId))
+		.orderBy(
+			asc(tables.answer.askedAt),
+			asc(tables.trackedBrand.name),
+			asc(tables.hit.kind),
+			asc(tables.hit.address)
+		);
+}

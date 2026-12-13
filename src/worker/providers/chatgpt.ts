@@ -7,7 +7,7 @@ import {
 import { APICallError, generateText } from 'ai';
 import type { Answer, Provider } from '../providers.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
-import { locationProblem } from './countries.ts';
+import { countryProblem } from './countries.ts';
 import {
 	adapter,
 	effortProblem,
@@ -49,7 +49,7 @@ const fewestTokens = 16;
  * take any of ChatGPT's efforts, and `check` tells whether it does.
  */
 function checkSettings(settings: ProviderSettings): string[] {
-	const { model, effort, webSearch, location, longestAnswer } = settings;
+	const { model, effort, webSearch, country, longestAnswer } = settings;
 	const problems: string[] = [];
 	const reasoning = openaiModelCapabilities(model)?.endpoints.responses?.capabilities.reasoning;
 	const modelEfforts = reasoning && (reasoning.support ? reasoning.efforts : []);
@@ -61,8 +61,8 @@ function checkSettings(settings: ProviderSettings): string[] {
 			'ChatGPT does not search the web with the effort "minimal". Choose another effort, or switch web search off.'
 		);
 	}
-	const locationIsWrong = locationProblem(location);
-	if (locationIsWrong) problems.push(locationIsWrong);
+	const countryIsWrong = countryProblem(country);
+	if (countryIsWrong) problems.push(countryIsWrong);
 	if (longestAnswer < fewestTokens) {
 		problems.push(
 			`The longest answer must be at least ${fewestTokens} tokens, the least that ChatGPT takes.`
@@ -75,7 +75,7 @@ async function ask({ question, settings, apiKey, fetch, signal }: Attempt): Prom
 	// The key and the address are always given, so that the AI SDK never
 	// falls back on the environment variables of OpenAI's own tools.
 	const openai = createOpenAI({ apiKey, baseURL: 'https://api.openai.com/v1', fetch });
-	const { location } = settings;
+	const { country } = settings;
 	const response = await generateText({
 		model: openai.responses(settings.model),
 		prompt: question,
@@ -84,7 +84,7 @@ async function ask({ question, settings, apiKey, fetch, signal }: Attempt): Prom
 		tools: settings.webSearch
 			? {
 					web_search: openai.tools.webSearch(
-						location ? { userLocation: { type: 'approximate', country: location } } : {}
+						country ? { userLocation: { type: 'approximate', country } } : {}
 					)
 				}
 			: undefined,

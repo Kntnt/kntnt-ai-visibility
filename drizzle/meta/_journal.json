@@ -71,6 +71,13 @@
       "when": 1797006953363,
       "tag": "0009_long_addresses",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797171908451,
+      "tag": "0010_brand_and_country",
+      "breakpoints": true
     }
   ]
 }

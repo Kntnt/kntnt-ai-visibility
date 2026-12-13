@@ -17,7 +17,7 @@ import {
 	hit,
 	organisation,
 	run,
-	trackedCompany
+	trackedBrand
 } from './db/schema.ts';
 
 /**
@@ -63,33 +63,33 @@ export async function readAnalysisSettings(
 		.select({ endings: organisation.endings })
 		.from(organisation)
 		.where(eq(organisation.id, organisationId));
-	const companies = await db
-		.select({ id: trackedCompany.id, nameVariants: trackedCompany.nameVariants })
-		.from(trackedCompany)
-		.where(eq(trackedCompany.organisationId, organisationId))
-		.orderBy(asc(trackedCompany.name));
+	const brands = await db
+		.select({ id: trackedBrand.id, nameVariants: trackedBrand.nameVariants })
+		.from(trackedBrand)
+		.where(eq(trackedBrand.organisationId, organisationId))
+		.orderBy(asc(trackedBrand.name));
 	const domains =
-		companies.length === 0
+		brands.length === 0
 			? []
 			: await db
 					.select({
 						id: domain.id,
-						trackedCompanyId: domain.trackedCompanyId,
+						trackedBrandId: domain.trackedBrandId,
 						pattern: domain.pattern
 					})
 					.from(domain)
 					.where(
 						inArray(
-							domain.trackedCompanyId,
-							companies.map((c) => c.id)
+							domain.trackedBrandId,
+							brands.map((c) => c.id)
 						)
 					)
 					.orderBy(asc(domain.name));
 	return {
-		trackedCompanies: companies.map((c) => ({
+		trackedBrands: brands.map((c) => ({
 			...c,
 			domains: domains
-				.filter((d) => d.trackedCompanyId === c.id)
+				.filter((d) => d.trackedBrandId === c.id)
 				.map((d) => ({ id: d.id, pattern: d.pattern }))
 		})),
 		endings
@@ -116,13 +116,13 @@ export async function analyseAnswers(
 			...mentions.map((m) => ({
 				answerId: a.id,
 				kind: 'mention' as const,
-				trackedCompanyId: m.trackedCompanyId,
+				trackedBrandId: m.trackedBrandId,
 				nameVariant: m.nameVariant
 			})),
 			...citations.map((c) => ({
 				answerId: a.id,
 				kind: 'citation' as const,
-				trackedCompanyId: c.trackedCompanyId,
+				trackedBrandId: c.trackedBrandId,
 				domainId: c.domainId,
 				address: c.address
 			}))
@@ -162,7 +162,7 @@ export async function recalculateHits(tx: Executor, organisationId: string): Pro
 	return ids.length;
 }
 
-/** How many answers hold a mention of a tracked company, and how many a citation. */
+/** How many answers hold a mention of a tracked brand, and how many a citation. */
 export interface AnswersWithHits {
 	mentioning: number;
 	citing: number;
@@ -170,7 +170,7 @@ export interface AnswersWithHits {
 
 /**
  * How many of the organisation's answers hold a hit of each of its tracked
- * companies, as the hits stand, by the company's name. A company with no hits
+ * brands, as the hits stand, by the brand's name. A brand with no hits
  * is left out.
  */
 export async function answersWithHits(
@@ -178,17 +178,17 @@ export async function answersWithHits(
 	organisationId: string
 ): Promise<Map<string, AnswersWithHits>> {
 	const counted = await db
-		.select({ name: trackedCompany.name, kind: hit.kind, answers: countDistinct(hit.answerId) })
+		.select({ name: trackedBrand.name, kind: hit.kind, answers: countDistinct(hit.answerId) })
 		.from(hit)
-		.innerJoin(trackedCompany, eq(trackedCompany.id, hit.trackedCompanyId))
-		.where(eq(trackedCompany.organisationId, organisationId))
-		.groupBy(trackedCompany.name, hit.kind);
-	const byCompany = new Map<string, AnswersWithHits>();
+		.innerJoin(trackedBrand, eq(trackedBrand.id, hit.trackedBrandId))
+		.where(eq(trackedBrand.organisationId, organisationId))
+		.groupBy(trackedBrand.name, hit.kind);
+	const byBrand = new Map<string, AnswersWithHits>();
 	for (const { name, kind, answers } of counted) {
-		const counts = byCompany.get(name) ?? { mentioning: 0, citing: 0 };
+		const counts = byBrand.get(name) ?? { mentioning: 0, citing: 0 };
 		if (kind === 'mention') counts.mentioning = answers;
 		else counts.citing = answers;
-		byCompany.set(name, counts);
+		byBrand.set(name, counts);
 	}
-	return byCompany;
+	return byBrand;
 }

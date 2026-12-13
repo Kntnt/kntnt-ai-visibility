@@ -51,7 +51,7 @@ export const providerSetting = pgTable(
 		effort: text().notNull(),
 		webSearch: boolean().notNull(),
 		/** The country a provider's web search acts from, where it takes one. */
-		location: text(),
+		country: text(),
 		/** The longest answer allowed, in tokens. */
 		longestAnswer: integer().notNull(),
 		/**
@@ -134,9 +134,9 @@ export const questionGroup = pgTable(
 	]
 );
 
-/** A company whose mentions are counted: the own company, or a competitor. */
-export const trackedCompany = pgTable(
-	'tracked_company',
+/** A brand whose mentions are counted: the own brand, or a competitor. */
+export const trackedBrand = pgTable(
+	'tracked_brand',
 	{
 		id: uuid().primaryKey().defaultRandom(),
 		organisationId: text()
@@ -149,25 +149,25 @@ export const trackedCompany = pgTable(
 	},
 	(t) => [
 		unique().on(t.organisationId, t.name),
-		uniqueIndex('tracked_company_one_own')
+		uniqueIndex('tracked_brand_one_own')
 			.on(t.organisationId)
 			.where(sql`${t.own}`)
 	]
 );
 
-/** A domain of the own company's, with the pattern that decides which links to it are citations. */
+/** A domain of the own brand's, with the pattern that decides which links to it are citations. */
 export const domain = pgTable(
 	'domain',
 	{
 		id: uuid().primaryKey().defaultRandom(),
-		trackedCompanyId: uuid()
+		trackedBrandId: uuid()
 			.notNull()
-			.references(() => trackedCompany.id, { onDelete: 'cascade' }),
+			.references(() => trackedBrand.id, { onDelete: 'cascade' }),
 		name: text().notNull(),
 		/** A regular expression. */
 		pattern: text().notNull()
 	},
-	(t) => [unique().on(t.trackedCompanyId, t.name)]
+	(t) => [unique().on(t.trackedBrandId, t.name)]
 );
 
 /** A dated record of a change to the settings that can affect the metrics. */
@@ -194,6 +194,6 @@ export type ChangeKind =
 	| 'provider'
 	| 'model'
 	| 'grouping'
-	| 'tracked-company'
+	| 'tracked-brand'
 	| 'domain'
 	| 'question';

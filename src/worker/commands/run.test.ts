@@ -77,7 +77,7 @@ describe('run', () => {
 					model: 'claude-model-5',
 					effort: 'medium',
 					webSearch: true,
-					location: 'GB',
+					country: 'GB',
 					longestAnswer: 16000
 				}
 			}
@@ -124,7 +124,7 @@ describe('run', () => {
 					modelThatAnswered: 'claude-model-5-20270101',
 					effort: 'medium',
 					webSearch: true,
-					location: 'GB',
+					country: 'GB',
 					longestAnswer: 16000,
 					askedAt: at,
 					answeredAt: at,

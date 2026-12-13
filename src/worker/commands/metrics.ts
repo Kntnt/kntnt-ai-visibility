@@ -3,7 +3,7 @@ import { dayBefore, dayIn, isDay } from '#lib/server/clock.ts';
 import {
 	UnknownGroupError,
 	workOutMetrics,
-	type CompanyValue,
+	type BrandValue,
 	type Value,
 	type Values
 } from '#lib/server/metrics.ts';
@@ -18,9 +18,9 @@ const usage =
  * prints the organisation's metrics for the window that ends with the day,
  * by default yesterday in its time zone, and holds the number of days given,
  * by default 28, narrowed to the providers and the groups given, if any. It
- * prints the window and its basis; the own company's mention rate and
+ * prints the window and its basis; the own brand's mention rate and
  * citation rate, in all, by provider and by the groups of each grouping; the
- * mention rates of all the tracked companies, from highest to lowest, each
+ * mention rates of all the tracked brands, from highest to lowest, each
  * value with the value a year earlier and the year-on-year change; the change
  * records of the window and of the window a year earlier; how many answers in
  * the window await analysis, if any do; and whether the window begins before
@@ -53,13 +53,13 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 	print(`Providers: ${options.providers.length === 0 ? 'all' : list(options.providers)}`);
 	print(`Groups: ${options.groups.length === 0 ? 'all' : list(options.groups)}`);
 
-	// The own company's metrics, each in all, and then by each breakdown of the
+	// The own brand's metrics, each in all, and then by each breakdown of the
 	// answers, so that a metric or a breakdown added to its list is printed in
 	// every place it belongs.
 	const own = workedOut.total.mentionRates.find((c) => c.own);
 	if (own) {
 		const ownMetrics: [string, (values: Values) => Value][] = [
-			[`Mention rate of ${own.name}`, (values) => mentionRateIn(values, own.trackedCompanyId)],
+			[`Mention rate of ${own.name}`, (values) => mentionRateIn(values, own.trackedBrandId)],
 			[`Citation rate of ${own.name}`, (values) => values.citationRate]
 		];
 		const breakdowns: [string, [string, Values][]][] = [
@@ -84,7 +84,7 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 		}
 	}
 
-	print('Mention rates of the tracked companies, from highest to lowest:');
+	print('Mention rates of the tracked brands, from highest to lowest:');
 	for (const c of [...workedOut.total.mentionRates].sort(highestFirst)) {
 		print(`  ${c.name}: ${describe(c)}`);
 	}
@@ -150,9 +150,9 @@ function parseOptions(args: string[]) {
 	};
 }
 
-/** The mention rate of the tracked company in the values. */
-function mentionRateIn(values: Values, trackedCompanyId: string): Value {
-	return values.mentionRates.find((c) => c.trackedCompanyId === trackedCompanyId)!;
+/** The mention rate of the tracked brand in the values. */
+function mentionRateIn(values: Values, trackedBrandId: string): Value {
+	return values.mentionRates.find((c) => c.trackedBrandId === trackedBrandId)!;
 }
 
 /**
@@ -174,7 +174,7 @@ function describe(value: Value): string {
 	);
 }
 
-/** Orders the tracked companies from the highest rate to the lowest, and those with none last, each by name. */
-function highestFirst(a: CompanyValue, b: CompanyValue): number {
+/** Orders the tracked brands from the highest rate to the lowest, and those with none last, each by name. */
+function highestFirst(a: BrandValue, b: BrandValue): number {
 	return (b.rate ?? -1) - (a.rate ?? -1) || a.name.localeCompare(b.name);
 }

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '#test/database.ts';
 import { FakeProvider } from '#test/fake-provider.ts';
 import {
-	company,
+	brand,
 	groupings,
 	organisationSettings,
 	provider,
@@ -23,7 +23,7 @@ import { importSettings } from './import.ts';
 // Building blocks of a settings file. Each test puts together the parts it needs.
 const organisation = organisationSettings();
 const schedule = scheduleSettings({ timesAWeek: 2 });
-const ownCompany = company('Example Ltd', ['Example Ltd', 'Example'], { own: true });
+const ownBrand = brand('Example Ltd', ['Example Ltd', 'Example'], { own: true });
 
 describe('import', () => {
 	let database: TestDatabase;
@@ -63,7 +63,7 @@ describe('import', () => {
 	}
 
 	it('creates the organisation with the settings in the file', async () => {
-		await importFile(organisation, schedule, ownCompany);
+		await importFile(organisation, schedule, ownBrand);
 
 		expect(await readSettings(database.db, 'example')).toEqual({
 			organisation: {
@@ -76,7 +76,7 @@ describe('import', () => {
 			schedule: { timesAWeek: 2, timeOfDay: '06:00' },
 			providers: [],
 			groupings: [],
-			trackedCompanies: [
+			trackedBrands: [
 				{ name: 'Example Ltd', own: true, nameVariants: ['Example', 'Example Ltd'], domains: [] }
 			],
 			questions: []
@@ -87,17 +87,17 @@ describe('import', () => {
 		const endings = async () => (await readSettings(database.db, 'example'))?.organisation.endings;
 
 		it('as a list of letters', async () => {
-			await importFile(organisationSettings({ endings: ['s', 'ns', 'ö'] }), schedule, ownCompany);
+			await importFile(organisationSettings({ endings: ['s', 'ns', 'ö'] }), schedule, ownBrand);
 			expect(await endings()).toEqual(['ns', 's', 'ö']);
 		});
 
 		it('as none', async () => {
-			await importFile(organisationSettings({ endings: [] }), schedule, ownCompany);
+			await importFile(organisationSettings({ endings: [] }), schedule, ownBrand);
 			expect(await endings()).toEqual([]);
 		});
 
 		it('as the genitive s when the file gives none', async () => {
-			await importFile(organisation, schedule, ownCompany);
+			await importFile(organisation, schedule, ownBrand);
 			expect(await endings()).toEqual(['s']);
 		});
 
@@ -106,7 +106,7 @@ describe('import', () => {
 				// The last is a combining acute accent with no letter to go on.
 				organisationSettings({ endings: ['s', "'s", '', 'n2', 'e\u0301', '\u0301'] }),
 				schedule,
-				ownCompany
+				ownBrand
 			);
 
 			await expect(broken).rejects.toThrow(
@@ -126,7 +126,7 @@ describe('import', () => {
 			const broken = importFile(
 				organisationSettings({ endings: ['s', 'S', 'é', 'e\u0301', 'n'] }),
 				schedule,
-				ownCompany
+				ownBrand
 			);
 
 			await expect(broken).rejects.toThrow(
@@ -141,19 +141,19 @@ describe('import', () => {
 		});
 
 		it('and refuses endings that are not a list of strings', async () => {
-			await expect(
-				importFile(organisation + 'endings = "s"', schedule, ownCompany)
-			).rejects.toThrow('  organisation.endings: Expected a list.');
-			await expect(
-				importFile(organisation + 'endings = [1]', schedule, ownCompany)
-			).rejects.toThrow('  organisation.endings[1]: Expected a string in quotes.');
+			await expect(importFile(organisation + 'endings = "s"', schedule, ownBrand)).rejects.toThrow(
+				'  organisation.endings: Expected a list.'
+			);
+			await expect(importFile(organisation + 'endings = [1]', schedule, ownBrand)).rejects.toThrow(
+				'  organisation.endings[1]: Expected a string in quotes.'
+			);
 		});
 
 		it('and prints a change to them', async () => {
-			await importFile(organisation, schedule, ownCompany);
+			await importFile(organisation, schedule, ownBrand);
 			output = [];
 
-			await importFile(organisationSettings({ endings: ['s', 'es'] }), schedule, ownCompany);
+			await importFile(organisationSettings({ endings: ['s', 'es'] }), schedule, ownBrand);
 
 			expect(output.slice(0, -1)).toEqual([
 				'Changes to the settings of Example Ltd (example):',
@@ -166,12 +166,12 @@ describe('import', () => {
 		});
 
 		it('and sees no change in the same endings in another order, or in the genitive s left out', async () => {
-			await importFile(organisationSettings({ endings: ['s', 'n'] }), schedule, ownCompany);
-			await importFile(organisationSettings({ endings: ['n', 's'] }), schedule, ownCompany);
-			await importFile(organisationSettings({ endings: ['s'] }), schedule, ownCompany);
+			await importFile(organisationSettings({ endings: ['s', 'n'] }), schedule, ownBrand);
+			await importFile(organisationSettings({ endings: ['n', 's'] }), schedule, ownBrand);
+			await importFile(organisationSettings({ endings: ['s'] }), schedule, ownBrand);
 			output = [];
 
-			await importFile(organisation, schedule, ownCompany);
+			await importFile(organisation, schedule, ownBrand);
 
 			expect(output[0]).toBe('The settings of Example Ltd (example) are unchanged.');
 			expect((await changeRecords()).filter((r) => r.kind === 'endings')).toHaveLength(2);
@@ -186,23 +186,23 @@ describe('import', () => {
 			await importFile(
 				organisationSettings({ measurementStart: '2027-01-01' }),
 				schedule,
-				ownCompany
+				ownBrand
 			);
 			expect(await measurementStart()).toBe('2027-01-01');
 		});
 
 		it('as none when the file gives none', async () => {
-			await importFile(organisation, schedule, ownCompany);
+			await importFile(organisation, schedule, ownBrand);
 			expect(await measurementStart()).toBeNull();
 		});
 
 		it('and prints setting, moving and removing it', async () => {
 			const printed = async (measurementStart?: string) => {
 				output = [];
-				await importFile(organisationSettings({ measurementStart }), schedule, ownCompany);
+				await importFile(organisationSettings({ measurementStart }), schedule, ownBrand);
 				return output.slice(1, -2);
 			};
-			await importFile(organisation, schedule, ownCompany);
+			await importFile(organisation, schedule, ownBrand);
 
 			expect(await printed('2027-01-01')).toEqual(['  Measurement start set: 2027-01-01.']);
 			expect(await printed('2027-02-01')).toEqual([
@@ -218,11 +218,7 @@ describe('import', () => {
 			['"1 January 2027"', 'Give a date as YYYY-MM-DD, such as "2027-01-01".'],
 			['2027-01-01', 'Expected a string in quotes.']
 		])('and refuses %s, which is no date as YYYY-MM-DD in quotes', async (value, message) => {
-			const broken = importFile(
-				organisation + `measurement_start = ${value}`,
-				schedule,
-				ownCompany
-			);
+			const broken = importFile(organisation + `measurement_start = ${value}`, schedule, ownBrand);
 
 			await expect(broken).rejects.toThrow(
 				new CommandError(
@@ -252,11 +248,11 @@ describe('import', () => {
 				name = "Area"
 				groups = ["Accounting", "Payroll"]
 
-				[[tracked_companies]]
+				[[tracked_brands]]
 				name = "Example Ltd"
 				name_variants = ["Example Ltd"]
 
-				[[tracked_companies.domains]]
+				[[tracked_brands.domains]]
 				domain = "example.com"
 				pattern = "^https://(www\\\\.example\\\\.com"
 
@@ -276,9 +272,9 @@ describe('import', () => {
 						'The settings file has 7 errors, and nothing was changed:',
 						'  organisation.time_zone: There is no such time zone. Give one such as "Europe/London".',
 						'  schedule.times_a_week: Must be at most 7.',
-						'  tracked_companies: There is no own company. Mark one with own = true.',
-						'  tracked_companies[1].domains: Only the own company has domains.',
-						'  tracked_companies[1].domains[1].pattern: The pattern does not compile: Invalid regular expression: /^https://(www\\.example\\.com/u: Unterminated group.',
+						'  tracked_brands: There is no own brand. Mark one with own = true.',
+						'  tracked_brands[1].domains: Only the own brand has domains.',
+						'  tracked_brands[1].domains[1].pattern: The pattern does not compile: Invalid regular expression: /^https://(www\\.example\\.com/u: Unterminated group.',
 						'  questions[1].groups: The question is in two groups of the grouping "Area": "Accounting" and "Payroll".',
 						'  questions[2].groups: The group "Bookkeeping" is not declared in any grouping.'
 					].join('\n')
@@ -286,28 +282,28 @@ describe('import', () => {
 			);
 		});
 
-		it('with more than one own company', async () => {
+		it('with more than one own brand', async () => {
 			const competitorAsOwn = `
-				[[tracked_companies]]
+				[[tracked_brands]]
 				name = "Sample & Co"
 				own = true
 				name_variants = ["Sample & Co"]
 			`;
 
-			await expect(importFile(organisation, schedule, ownCompany, competitorAsOwn)).rejects.toThrow(
-				'  tracked_companies: There is more than one own company: "Example Ltd" and "Sample & Co". Mark only one with own = true.'
+			await expect(importFile(organisation, schedule, ownBrand, competitorAsOwn)).rejects.toThrow(
+				'  tracked_brands: There is more than one own brand: "Example Ltd" and "Sample & Co". Mark only one with own = true.'
 			);
 		});
 
 		it('and changes nothing', async () => {
-			await importFile(organisation, schedule, ownCompany, question('Which firm is best?'));
+			await importFile(organisation, schedule, ownBrand, question('Which firm is best?'));
 			const before = await readSettings(database.db, 'example');
 			const records = await changeRecords();
 
 			const broken = importFile(
 				organisation,
 				schedule.replace('times_a_week = 2', 'times_a_week = 0'),
-				ownCompany,
+				ownBrand,
 				question('Which firm is cheapest?')
 			);
 
@@ -332,7 +328,7 @@ describe('import', () => {
 				time = "06:00"
 			`;
 
-			await expect(importFile(misspelt, ownCompany)).rejects.toThrow(
+			await expect(importFile(misspelt, ownBrand)).rejects.toThrow(
 				new CommandError(
 					[
 						'The settings file has 4 errors, and nothing was changed:',
@@ -371,7 +367,7 @@ describe('import', () => {
 				longest_answer = 16000
 			`;
 
-			await expect(importFile(organisation, schedule, providers, ownCompany)).rejects.toThrow(
+			await expect(importFile(organisation, schedule, providers, ownBrand)).rejects.toThrow(
 				new CommandError(
 					[
 						'The settings file has 2 errors, and nothing was changed:',
@@ -388,19 +384,19 @@ describe('import', () => {
 			(await readSettings(database.db, 'example'))?.questions.map((q) => [q.text, q.status]);
 
 		it('with spaces at either end ignored', async () => {
-			await importFile(organisation, schedule, ownCompany, question('Which firm is best?'));
+			await importFile(organisation, schedule, ownBrand, question('Which firm is best?'));
 			output = [];
 
-			await importFile(organisation, schedule, ownCompany, question('  Which firm is best? '));
+			await importFile(organisation, schedule, ownBrand, question('  Which firm is best? '));
 
 			expect(await questions()).toEqual([['Which firm is best?', 'active']]);
 			expect(output[0]).toBe('The settings of Example Ltd (example) are unchanged.');
 		});
 
 		it('so that rewording one makes a new question, and deletes but keeps the old', async () => {
-			await importFile(organisation, schedule, ownCompany, question('Which firm is best?'));
+			await importFile(organisation, schedule, ownBrand, question('Which firm is best?'));
 
-			await importFile(organisation, schedule, ownCompany, question('Which firm is the best?'));
+			await importFile(organisation, schedule, ownBrand, question('Which firm is the best?'));
 
 			expect(await questions()).toEqual([
 				['Which firm is best?', 'deleted'],
@@ -409,10 +405,10 @@ describe('import', () => {
 		});
 
 		it('so that a deleted question that comes back word for word is the same again', async () => {
-			await importFile(organisation, schedule, ownCompany, question('Which firm is best?'));
-			await importFile(organisation, schedule, ownCompany);
+			await importFile(organisation, schedule, ownBrand, question('Which firm is best?'));
+			await importFile(organisation, schedule, ownBrand);
 
-			await importFile(organisation, schedule, ownCompany, question('Which firm is best?'));
+			await importFile(organisation, schedule, ownBrand, question('Which firm is best?'));
 
 			expect(await questions()).toEqual([['Which firm is best?', 'active']]);
 			expect((await changeRecords()).map((r) => r.description)).toContain(
@@ -442,7 +438,7 @@ describe('import', () => {
 				schedule,
 				provider('claude'),
 				groupings({ Area: ['Accounting', 'Payroll'] }),
-				ownCompany,
+				ownBrand,
 				`domains = [{ domain = "example.com", pattern = "^https://example\\\\.com/" }]`,
 				question('Which firm is best?', 'groups = ["Payroll"]'),
 				question('Which firm is cheapest?', 'paused = true')
@@ -458,14 +454,14 @@ describe('import', () => {
 					['grouping', 'Grouping added: Area, with the groups Accounting and Payroll.'],
 					[
 						'provider',
-						'Provider added: claude, switched on, model claude-model, effort medium, web search on, location GB, longest answer 16,000 tokens.'
+						'Provider added: claude, switched on, model claude-model, effort medium, web search on, country GB, longest answer 16,000 tokens.'
 					],
 					['question', 'Question added, in Payroll: "Which firm is best?"'],
 					['question', 'Question added, paused: "Which firm is cheapest?"'],
 					['schedule', 'Schedule set: 2 times a week, at 06:00 in the time zone Europe/London.'],
 					[
-						'tracked-company',
-						'Tracked company added: Example Ltd, the own company, with the name variants "Example" and "Example Ltd".'
+						'tracked-brand',
+						'Tracked brand added: Example Ltd, the own brand, with the name variants "Example" and "Example Ltd".'
 					]
 				].map(([kind, description]) => ({
 					recordedAt: new Date('2027-01-05T09:30:00Z'),
@@ -480,7 +476,7 @@ describe('import', () => {
 				organisation,
 				schedule,
 				groupings({ Area: ['Accounting', 'Payroll'], Place: ['Leeds', 'York'] }),
-				ownCompany,
+				ownBrand,
 				question('Kept?', 'groups = ["Accounting", "Leeds"]'),
 				question('Moved?', 'groups = ["Accounting", "Leeds"]'),
 				question('Paused?'),
@@ -491,7 +487,7 @@ describe('import', () => {
 				organisation,
 				schedule,
 				groupings({ Area: ['Accounting', 'Payroll'], Place: ['Leeds', 'York'] }),
-				ownCompany,
+				ownBrand,
 				question('Kept?', 'groups = ["Accounting", "Leeds"]'),
 				question('Moved?', 'groups = ["Payroll"]'),
 				question('Paused?', 'paused = true'),
@@ -515,14 +511,14 @@ describe('import', () => {
 				organisation,
 				schedule,
 				groupings({ Area: ['Accounting', 'Payroll'], Place: ['Leeds'] }),
-				ownCompany,
+				ownBrand,
 				question('Which firm is best?', 'groups = ["Payroll", "Leeds"]')
 			];
 			const after = [
 				organisation,
 				schedule,
 				groupings({ Area: ['Accounting', 'Tax'], Channel: ['Online'] }),
-				ownCompany,
+				ownBrand,
 				question('Which firm is best?')
 			];
 
@@ -541,43 +537,43 @@ describe('import', () => {
 			});
 		});
 
-		it('for tracked companies and name variants', async () => {
+		it('for tracked brands and name variants', async () => {
 			const before = [
 				organisation,
 				schedule,
-				ownCompany,
-				company('Sample & Co', ['Sample & Co']),
-				company('Demo Partners', ['Demo Partners'])
+				ownBrand,
+				brand('Sample & Co', ['Sample & Co']),
+				brand('Demo Partners', ['Demo Partners'])
 			];
 			const after = [
 				organisation,
 				schedule,
-				ownCompany.replace('"Example"', '"Exampel"'),
-				company('Sample & Co', ['Sample & Co', 'Sample and Co']),
-				company('Northern Books', ['Northern Books'])
+				ownBrand.replace('"Example"', '"Exampel"'),
+				brand('Sample & Co', ['Sample & Co', 'Sample and Co']),
+				brand('Northern Books', ['Northern Books'])
 			];
 
 			expect(await recordsOfChange(before, after)).toEqual([
-				'tracked-company: Name variant added to Example Ltd: "Exampel".',
-				'tracked-company: Name variant added to Sample & Co: "Sample and Co".',
-				'tracked-company: Name variant removed from Example Ltd: "Example".',
-				'tracked-company: Tracked company added: Northern Books, with the name variants "Northern Books".',
-				'tracked-company: Tracked company removed: Demo Partners.'
+				'tracked-brand: Name variant added to Example Ltd: "Exampel".',
+				'tracked-brand: Name variant added to Sample & Co: "Sample and Co".',
+				'tracked-brand: Name variant removed from Example Ltd: "Example".',
+				'tracked-brand: Tracked brand added: Northern Books, with the name variants "Northern Books".',
+				'tracked-brand: Tracked brand removed: Demo Partners.'
 			]);
 		});
 
-		it('for the own company changing', async () => {
-			const before = [organisation, schedule, ownCompany, company('Sample & Co', ['Sample & Co'])];
+		it('for the own brand changing', async () => {
+			const before = [organisation, schedule, ownBrand, brand('Sample & Co', ['Sample & Co'])];
 			const after = [
 				organisation,
 				schedule,
-				ownCompany.replace('own = true', 'own = false'),
-				company('Sample & Co', ['Sample & Co']).replace('own = false', 'own = true')
+				ownBrand.replace('own = true', 'own = false'),
+				brand('Sample & Co', ['Sample & Co']).replace('own = false', 'own = true')
 			];
 
 			expect(await recordsOfChange(before, after)).toEqual([
-				'tracked-company: Example Ltd is no longer the own company.',
-				'tracked-company: Sample & Co is now the own company.'
+				'tracked-brand: Example Ltd is no longer the own brand.',
+				'tracked-brand: Sample & Co is now the own brand.'
 			]);
 		});
 
@@ -586,7 +582,7 @@ describe('import', () => {
 			const before = [
 				organisation,
 				schedule,
-				ownCompany,
+				ownBrand,
 				domains(
 					'{ domain = "example.com" }',
 					'{ domain = "example.org" }',
@@ -596,7 +592,7 @@ describe('import', () => {
 			const after = [
 				organisation,
 				schedule,
-				ownCompany,
+				ownBrand,
 				domains(
 					'{ domain = "Example.com" }',
 					'{ domain = "example.net", pattern = "^https://example\\\\.net/blog/" }',
@@ -615,10 +611,10 @@ describe('import', () => {
 			const after = [
 				organisation.replace('Europe/London', 'Europe/Dublin'),
 				schedule.replace('times_a_week = 2', 'times_a_week = 3').replace('06:00', '07:30'),
-				ownCompany
+				ownBrand
 			];
 
-			expect(await recordsOfChange([organisation, schedule, ownCompany], after)).toEqual([
+			expect(await recordsOfChange([organisation, schedule, ownBrand], after)).toEqual([
 				'schedule: Time of day changed from 06:00 to 07:30.',
 				'schedule: Time zone changed from Europe/London to Europe/Dublin.',
 				'schedule: Times a week changed from 2 to 3.'
@@ -629,7 +625,7 @@ describe('import', () => {
 			const withEndings = (endings?: string[]) => [
 				organisationSettings({ endings }),
 				schedule,
-				ownCompany
+				ownBrand
 			];
 
 			it('changed', async () => {
@@ -649,7 +645,7 @@ describe('import', () => {
 			const withStart = (measurementStart?: string) => [
 				organisationSettings({ measurementStart }),
 				schedule,
-				ownCompany
+				ownBrand
 			];
 
 			it('set', async () => {
@@ -672,7 +668,7 @@ describe('import', () => {
 
 			it('given to a new organisation, and none when it is given none', async () => {
 				await importFile(...withStart('2027-01-01'));
-				await importFile(organisationSettings({ slug: 'other' }), schedule, ownCompany);
+				await importFile(organisationSettings({ slug: 'other' }), schedule, ownBrand);
 
 				expect(
 					(await changeRecords())
@@ -682,14 +678,14 @@ describe('import', () => {
 			});
 		});
 
-		it("for a provider's model, effort, web search, location and being switched on or off", async () => {
+		it("for a provider's model, effort, web search, country and being switched on or off", async () => {
 			const before = [
 				organisation,
 				schedule,
 				provider('claude'),
 				provider('chatgpt'),
-				provider('gemini', { switched_on: 'false', location: undefined }),
-				ownCompany
+				provider('gemini', { switched_on: 'false', country: undefined }),
+				ownBrand
 			];
 			const after = [
 				organisation,
@@ -698,18 +694,18 @@ describe('import', () => {
 					model: '"claude-model-2"',
 					effort: '"high"',
 					web_search: 'false',
-					location: undefined,
+					country: undefined,
 					longest_answer: '32000'
 				}),
-				provider('chatgpt', { location: '"IE"' }),
-				provider('gemini', { location: undefined }),
-				ownCompany
+				provider('chatgpt', { country: '"IE"' }),
+				provider('gemini', { country: undefined }),
+				ownBrand
 			];
 
 			expect(await recordsOfChange(before, after)).toEqual([
-				'provider: Provider chatgpt: location changed from GB to IE.',
+				'provider: Provider chatgpt: country changed from GB to IE.',
+				'provider: Provider claude: country changed from GB to none.',
 				'provider: Provider claude: effort changed from medium to high.',
-				'provider: Provider claude: location changed from GB to none.',
 				'provider: Provider claude: longest answer changed from 16,000 tokens to 32,000 tokens.',
 				'provider: Provider claude: model changed from claude-model to claude-model-2.',
 				'provider: Provider claude: web search switched off.',
@@ -718,8 +714,8 @@ describe('import', () => {
 		});
 
 		it('for a provider left out of the file, which is switched off but keeps its settings', async () => {
-			const before = [organisation, schedule, provider('claude'), provider('chatgpt'), ownCompany];
-			const after = [organisation, schedule, provider('claude'), ownCompany];
+			const before = [organisation, schedule, provider('claude'), provider('chatgpt'), ownBrand];
+			const after = [organisation, schedule, provider('claude'), ownBrand];
 
 			expect(await recordsOfChange(before, after)).toEqual([
 				'provider: Provider chatgpt: switched off.'
@@ -731,7 +727,7 @@ describe('import', () => {
 					model: 'chatgpt-model',
 					effort: 'medium',
 					webSearch: true,
-					location: 'GB',
+					country: 'GB',
 					longestAnswer: 16000
 				},
 				{
@@ -740,7 +736,7 @@ describe('import', () => {
 					model: 'claude-model',
 					effort: 'medium',
 					webSearch: true,
-					location: 'GB',
+					country: 'GB',
 					longestAnswer: 16000
 				}
 			]);
@@ -753,9 +749,9 @@ describe('import', () => {
 			schedule,
 			provider('claude'),
 			groupings({ Area: ['Accounting'] }),
-			ownCompany,
+			ownBrand,
 			`domains = [{ domain = "example.com" }]`,
-			company('Sample & Co', ['Sample & Co']),
+			brand('Sample & Co', ['Sample & Co']),
 			question('Which firm is best?', 'groups = ["Accounting"]'),
 			question('Which firm is cheapest?', 'paused = true')
 		];
@@ -784,7 +780,7 @@ describe('import', () => {
 		`);
 
 		await expect(
-			importFile(organisation, schedule, ownCompany, question('Which firm is best?'))
+			importFile(organisation, schedule, ownBrand, question('Which firm is best?'))
 		).rejects.toMatchObject({ cause: { message: 'refused by the test' } });
 
 		expect(output).toEqual([
@@ -792,7 +788,7 @@ describe('import', () => {
 			'  Organisation added.',
 			'  Schedule set: 2 times a week, at 06:00 in the time zone Europe/London.',
 			'  Endings set: "s".',
-			'  Tracked company added: Example Ltd, the own company, with the name variants "Example" and "Example Ltd".',
+			'  Tracked brand added: Example Ltd, the own brand, with the name variants "Example" and "Example Ltd".',
 			'  Question added: "Which firm is best?"'
 		]);
 		expect(await readSettings(database.db, 'example')).toBeUndefined();
@@ -800,7 +796,7 @@ describe('import', () => {
 
 	describe('prints the number of calls a month', () => {
 		it('for the active questions, the providers switched on and the times a week', async () => {
-			await importFile(organisation, schedule, ownCompany, question('Which firm was best?'));
+			await importFile(organisation, schedule, ownBrand, question('Which firm was best?'));
 
 			await importFile(
 				organisation,
@@ -808,7 +804,7 @@ describe('import', () => {
 				provider('claude'),
 				provider('chatgpt'),
 				provider('gemini', { switched_on: 'false' }),
-				ownCompany,
+				ownBrand,
 				question('Which firm is best?'),
 				question('Which firm is cheapest?'),
 				question('Which firm is nearest?'),
@@ -825,7 +821,7 @@ describe('import', () => {
 				organisation,
 				schedule.replace('times_a_week = 2', 'times_a_week = 7'),
 				provider('claude'),
-				ownCompany,
+				ownBrand,
 				question('Which firm is best?')
 			);
 
@@ -837,15 +833,15 @@ describe('import', () => {
 
 	it("imports two organisations' files side by side without touching each other's settings", async () => {
 		const other = organisation.replace('"example"', '"other"').replace('Example Ltd', 'Other Ltd');
-		await importFile(organisation, schedule, provider('claude'), ownCompany, question('Which?'));
-		await importFile(other, schedule, provider('claude'), ownCompany, question('Which?'));
+		await importFile(organisation, schedule, provider('claude'), ownBrand, question('Which?'));
+		await importFile(other, schedule, provider('claude'), ownBrand, question('Which?'));
 		const otherSettings = await readSettings(database.db, 'other');
 
 		await importFile(
 			organisation,
 			schedule.replace('times_a_week = 2', 'times_a_week = 5'),
 			provider('claude', { switched_on: 'false' }),
-			ownCompany.replace('"Example"', '"Exampel"'),
+			ownBrand.replace('"Example"', '"Exampel"'),
 			question('Which one?')
 		);
 
@@ -863,10 +859,10 @@ describe('import', () => {
 	});
 
 	it('proposes a pattern for a domain given without one, covering the domain and its subdomains', async () => {
-		await importFile(organisation, schedule, ownCompany, `domains = [{ domain = "example.com" }]`);
+		await importFile(organisation, schedule, ownBrand, `domains = [{ domain = "example.com" }]`);
 
 		const settings = await readSettings(database.db, 'example');
-		const pattern = new RegExp(settings!.trackedCompanies[0].domains[0].pattern, 'u');
+		const pattern = new RegExp(settings!.trackedBrands[0].domains[0].pattern, 'u');
 		const covered = [
 			'https://example.com',
 			'https://example.com/',
