@@ -1,9 +1,10 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { and, eq } from 'drizzle-orm';
 import { PgBoss } from 'pg-boss';
 import { inject } from 'vitest';
-import { organisation } from '#lib/server/db/schema.ts';
+import { organisation, question } from '#lib/server/db/schema.ts';
 import {
 	answersBehind,
 	workOutMetrics,
@@ -49,6 +50,8 @@ export interface MetricsTest {
 	metrics(request: Omit<MetricsRequest, 'organisationId'>): Promise<Metrics>;
 	/** Gives the answers behind one of the organisation's figures. */
 	answers(request: Omit<AnswersRequest, 'organisationId'>): Promise<AnswersBehind>;
+	/** The id of the organisation's question with this text, which a request names it by. */
+	questionId(text: string): Promise<string>;
 	/** Drops the database. */
 	drop(): Promise<void>;
 }
@@ -98,6 +101,14 @@ export async function startMetricsTest(settings: string): Promise<MetricsTest> {
 		storeFailedCalls: (...calls) => storeFailedCalls(db, organisationId, calls),
 		metrics: (request) => workOutMetrics(db, { organisationId, ...request }),
 		answers: (request) => answersBehind(db, { organisationId, ...request }),
+		async questionId(text) {
+			const [asked] = await db
+				.select({ id: question.id })
+				.from(question)
+				.where(and(eq(question.organisationId, organisationId), eq(question.text, text)));
+			if (asked === undefined) throw new Error(`There is no question "${text}".`);
+			return asked.id;
+		},
 		async drop() {
 			await database.drop();
 			await rm(folder, { recursive: true });

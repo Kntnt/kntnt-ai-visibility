@@ -2,8 +2,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import { tick } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import type { OverviewChoice } from '#lib/overview/address.ts';
-	import { filtersOn } from '#lib/overview/filters.ts';
+	import { filtersOn, noFilters, type Filters } from '#lib/overview/filters.ts';
 	import { showOverview } from '#lib/overview/show.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Overview } from '#lib/server/overview.ts';
@@ -15,9 +14,10 @@
 	/**
 	 * The filter bar at the top of the Overview, whose every choice goes into
 	 * the page's address: the period, the comparison, the providers and the
-	 * questions by their groups. A second row holds a chip for each provider
-	 * and group chosen, which removes it, and "Clear all". The bar stays at the
-	 * top as the page scrolls, except at phone width.
+	 * questions, by their groups or one of them. A second row holds a chip for
+	 * each provider, group or question chosen, which removes it, and "Clear
+	 * all". The bar stays at the top as the page scrolls, except at phone
+	 * width.
 	 */
 	let { overview }: { overview: Overview } = $props();
 
@@ -25,16 +25,16 @@
 		today: overview.today,
 		firstDayWithAnswers: overview.firstDayWithAnswers
 	});
-	const on = $derived(filtersOn(overview.choice));
+	const on = $derived(filtersOn(overview.choice, overview.options));
 
 	let chips: HTMLElement | undefined = $state();
 
 	/**
-	 * Shows the Overview with the providers and groups given, then moves the
-	 * focus to the chip that has taken the place of the one removed, or the
-	 * one before it, and to the providers' button where no chip is left.
+	 * Shows the Overview with the filters given, then moves the focus to the
+	 * chip that has taken the place of the one removed, or the one before it,
+	 * and to the providers' button where no chip is left.
 	 */
-	async function showFilters(filters: Pick<OverviewChoice, 'providers' | 'groups'>, place = 0) {
+	async function showFilters(filters: Filters, place = 0) {
 		await showOverview({ ...overview.choice, ...filters });
 		await tick();
 		const buttons = chips?.querySelectorAll('button') ?? [];
@@ -59,7 +59,7 @@
 			{#if overview.options.providers.length > 0}
 				<ProviderFilter choice={overview.choice} options={overview.options} />
 			{/if}
-			{#if overview.options.groupings.length > 0}
+			{#if overview.options.questions.length > 0}
 				<QuestionFilter choice={overview.choice} options={overview.options} />
 			{/if}
 		</div>
@@ -83,7 +83,7 @@
 					</li>
 				{/each}
 			</ul>
-			<Button variant="link" size="sm" onclick={() => showFilters({ providers: [], groups: [] })}>
+			<Button variant="link" size="sm" onclick={() => showFilters(noFilters)}>
 				{m.clear_all()}
 			</Button>
 		</div>

@@ -1133,6 +1133,149 @@ function dailyHitsIn(metrics: Metrics) {
 	}));
 }
 
+describe('the metrics by question', () => {
+	const settings = settingsFile(
+		{},
+		domain('example.com'),
+		provider('claude'),
+		provider('chatgpt'),
+		groupings({ Area: ['Accounting', 'Payroll'], Place: ['Leeds', 'York'] }),
+		question('Who does the books in Leeds?', 'groups = ["Accounting", "Leeds"]'),
+		question('Who runs payroll in York?', 'groups = ["Payroll", "York"]'),
+		question('Who runs payroll?', 'groups = ["Payroll"]'),
+		question('Which firm is best?')
+	);
+
+	let test: MetricsTest;
+
+	beforeEach(async () => (test = await startMetricsTest(settings)));
+	afterEach(() => test.drop());
+
+	it('break the own brand’s values down by question, for each question with answers in the period or in the comparison, paused and deleted ones too, with its text, status and groups, in the order of the settings', async () => {
+		await test.store(
+			{
+				day: '2027-01-10',
+				text: 'Example Ltd, at example.com.',
+				question: 'Who does the books in Leeds?'
+			},
+			{ day: '2027-01-10', text: 'Nobody.', question: 'Who does the books in Leeds?' },
+			{ day: '2027-01-11', text: 'See https://example.com/.', question: 'Which firm is best?' },
+			{ day: '2027-01-03', text: 'Example Ltd.', question: 'Who runs payroll?' }
+		);
+		// Which firm is best? first and paused, Who runs payroll? deleted, and Place before Area.
+		await test.importSettings(
+			settingsFile(
+				{},
+				domain('example.com'),
+				provider('claude'),
+				provider('chatgpt'),
+				groupings({ Place: ['Leeds', 'York'], Area: ['Accounting', 'Payroll'] }),
+				question('Which firm is best?', 'paused = true'),
+				question('Who does the books in Leeds?', 'groups = ["Accounting", "Leeds"]'),
+				question('Who runs payroll in York?', 'groups = ["Payroll", "York"]')
+			),
+			'2027-01-20T09:30:00Z'
+		);
+
+		const metrics = await test.metrics({ period: january, comparison: 'previous' });
+		const withNone = await test.metrics({ period: january, comparison: 'none' });
+
+		expect(
+			metrics.byQuestion.map((q) => ({
+				text: q.text,
+				status: q.status,
+				groups: q.groups,
+				basis: q.basis,
+				...hitsIn(q)
+			}))
+		).toEqual([
+			{
+				text: 'Which firm is best?',
+				status: 'paused',
+				groups: [],
+				basis: 1,
+				exposure: '1 of 1',
+				mention: '0 of 1',
+				citation: '1 of 1'
+			},
+			{
+				text: 'Who does the books in Leeds?',
+				status: 'active',
+				groups: [
+					{ grouping: 'Place', group: 'Leeds' },
+					{ grouping: 'Area', group: 'Accounting' }
+				],
+				basis: 2,
+				exposure: '1 of 2',
+				mention: '1 of 2',
+				citation: '1 of 2'
+			},
+			{
+				text: 'Who runs payroll?',
+				status: 'deleted',
+				groups: [{ grouping: 'Area', group: 'Payroll' }],
+				basis: 0,
+				exposure: '0 of 0',
+				mention: '0 of 0',
+				citation: '0 of 0'
+			}
+		]);
+		expect(metrics.byQuestion[2].mention.comparison).toMatchObject({ answersWithHit: 1, basis: 1 });
+		expect(metrics.byQuestion.map((q) => q.questionId)).toEqual([
+			await test.questionId('Which firm is best?'),
+			await test.questionId('Who does the books in Leeds?'),
+			await test.questionId('Who runs payroll?')
+		]);
+		expect(withNone.byQuestion.map((q) => q.text)).toEqual([
+			'Which firm is best?',
+			'Who does the books in Leeds?'
+		]);
+	});
+
+	it('narrow every value to the question asked for: the comparison, the fallback, the breakdowns, the answers awaiting analysis and the daily values too', async () => {
+		await test.store(
+			{ day: '2027-01-10', text: 'Example Ltd.', question: 'Who runs payroll?' },
+			{ day: '2027-01-10', text: 'Nobody.', question: 'Who runs payroll?', provider: 'chatgpt' },
+			{ day: '2027-01-11', text: 'See example.com.', question: 'Who runs payroll?' },
+			{ day: '2027-01-10', text: 'Example Ltd.', question: 'Which firm is best?' },
+			{ day: '2027-01-10', text: 'Example Ltd.', question: 'Who does the books in Leeds?' },
+			{ day: '2027-01-10', question: 'Who runs payroll?', analysis: 'none' },
+			{ day: '2027-01-10', question: 'Which firm is best?', analysis: 'none' },
+			// A year earlier, only another question has answers; the previous period holds this one's.
+			{ day: '2026-01-10', text: 'Example Ltd.', question: 'Which firm is best?' },
+			{ day: '2027-01-02', text: 'Nobody.', question: 'Who runs payroll?' }
+		);
+		const payroll = await test.questionId('Who runs payroll?');
+
+		const metrics = await test.metrics({ period: january, question: payroll, daily: true });
+
+		expect(hitsIn(metrics.total)).toEqual({
+			exposure: '2 of 3',
+			mention: '1 of 3',
+			citation: '1 of 3'
+		});
+		expect(metrics.comparison).toMatchObject({ kind: 'previous', chosenByFallback: true });
+		expect(metrics.comparisonsHoldAnswers).toEqual({ year: false, previous: true });
+		expect(metrics.total.mention.comparison).toMatchObject({ answersWithHit: 0, basis: 1 });
+		expect(mentionsIn(metrics)['Example Ltd']).toBe('1 of 3');
+		expect(metrics.byQuestion.map((q) => [q.text, q.basis])).toEqual([['Who runs payroll?', 3]]);
+		expect(metrics.byProvider.map((p) => [p.provider, p.basis])).toEqual([
+			['claude', 2],
+			['chatgpt', 1]
+		]);
+		expect(byGroup(metrics)[0]).toEqual([
+			'Area',
+			[
+				['Accounting', '0 of 0'],
+				['Payroll', '1 of 3'],
+				[null, '0 of 0']
+			]
+		]);
+		expect(metrics.awaitingAnalysis).toBe(1);
+		expect(metrics.daily!.at(-1)).toMatchObject({ day: '2027-01-31', basis: 3 });
+	});
+});
+
 describe('the metrics by group', () => {
 	const settings = settingsFile(
 		{},

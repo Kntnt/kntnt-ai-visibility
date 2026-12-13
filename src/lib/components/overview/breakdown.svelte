@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { languages } from '#lib/language.ts';
 	import { formatDayOfMonth } from '#lib/format.ts';
 	import type { OpenedFigure } from '#lib/overview/answers.ts';
@@ -13,6 +14,7 @@
 		type Column,
 		type Sort
 	} from '#lib/overview/breakdown.ts';
+	import { questionInChip, startOf, toggledGroups } from '#lib/overview/filters.ts';
 	import { showOverview } from '#lib/overview/show.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -21,11 +23,14 @@
 	import type { Overview } from '#lib/server/overview.ts';
 	import { cn } from '#lib/utils.js';
 	import BreakdownTable from './breakdown-table.svelte';
+	import QuestionStatus from './question-status.svelte';
 
 	/**
 	 * The Breakdown card: the values of the period in tables, one to a tab,
-	 * by brand, by provider and by group, in the metric its switch chooses.
-	 * The metric, the tab and the group table's grouping go into the page's
+	 * by question, by brand, by provider and by group, in the metric its
+	 * switch chooses. Under each question are its groups, each a pill that
+	 * toggles a filter on it, and a mark if it is paused or deleted. The
+	 * metric, the tab and the group table's grouping go into the page's
 	 * address; each table keeps its own sort while the page is open.
 	 */
 	let {
@@ -68,6 +73,7 @@
 	];
 
 	const tabLabels: Record<BreakdownTab, () => string> = {
+		question: m.tab_question,
 		brand: m.tab_brand,
 		provider: m.tab_provider,
 		group: m.tab_group
@@ -84,6 +90,14 @@
 
 	/** Each table's rows, before any sort: in the order of the settings. */
 	const rows = $derived<Record<BreakdownTab, BreakdownRow[]>>({
+		question: breakdown.questions.map((q) => ({
+			key: `question ${q.questionId}`,
+			name: q.text,
+			value: q[metric],
+			brand: own,
+			row: { question: q.questionId },
+			pill: m.chip_question({ question: startOf(q.text, questionInChip) })
+		})),
 		brand: breakdown.brands.map((b) => ({
 			key: `brand ${b.trackedBrandId}`,
 			name: b.name,
@@ -121,6 +135,27 @@
 		}));
 	}
 
+	/** Each question's status and groups, by the key of its row. */
+	const questions = $derived(
+		new Map(breakdown.questions.map((q) => [`question ${q.questionId}`, q]))
+	);
+
+	/** Whether the group is among those the filters choose. */
+	const isChosen = (grouping: string, group: string) =>
+		choice.groups.some((g) => g.grouping === grouping && g.groups.includes(group));
+
+	/** Toggles the filter on the group, which leaves out the one question, if one is chosen. */
+	function toggleGroup(grouping: string, group: string) {
+		void showOverview({
+			...choice,
+			metric,
+			tab,
+			grouping: groupingChosen(),
+			question: undefined,
+			groups: toggledGroups(choice.groups, grouping, group, overview.options)
+		});
+	}
+
 	/** The models that answered for each provider in the period, by the key of its row. */
 	const models = $derived(
 		new Map(breakdown.providers.map((p) => [`provider ${p.provider}`, p.models]))
@@ -144,6 +179,7 @@
 	}
 
 	const shown = $derived<Record<BreakdownTab, BreakdownRow[]>>({
+		question: ordered('question', rows.question, sorts.question),
 		brand: ordered('brand', rows.brand, sorts.brand),
 		provider: ordered('provider', rows.provider, sorts.provider),
 		group: ordered('group', rows.group, sorts.group)
@@ -155,6 +191,44 @@
 
 	const metricName = $derived(metrics.find((x) => x.metric === metric)!.name());
 </script>
+
+{#snippet questionName(row: BreakdownRow)}
+	{@const question = questions.get(row.key)!}
+	<span class="block leading-snug">{question.text}</span>
+	{#if question.groups.length > 0 || question.status !== 'active'}
+		<span class="mt-1 flex flex-wrap gap-1">
+			{#each question.groups as { grouping, group } (grouping)}
+				{@const on = isChosen(grouping, group)}
+				<Tooltip.Root>
+					<Tooltip.Trigger>
+						{#snippet child({ props })}
+							<button
+								{...props}
+								type="button"
+								aria-pressed={on}
+								class={cn(
+									'cursor-pointer rounded-full border px-2 text-xs leading-5 whitespace-nowrap',
+									on
+										? 'border-ring bg-own-row text-foreground'
+										: 'border-input text-secondary-foreground hover:border-muted-foreground hover:text-foreground'
+								)}
+								onclick={() => toggleGroup(grouping, group)}
+							>
+								{group}
+							</button>
+						{/snippet}
+					</Tooltip.Trigger>
+					<Tooltip.Content>
+						{on
+							? m.remove_filter({ filter: m.chip_group({ grouping, group }) })
+							: m.pill_group_on({ grouping, group })}
+					</Tooltip.Content>
+				</Tooltip.Root>
+			{/each}
+			<QuestionStatus status={question.status} />
+		</span>
+	{/if}
+{/snippet}
 
 {#snippet brandName(row: BreakdownRow)}
 	<span class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -256,6 +330,9 @@
 			</Tabs.List>
 		</div>
 
+		<Tabs.Content value="question" class="pt-3">
+			{@render table('question', m.column_question(), m.column_question_means(), questionName)}
+		</Tabs.Content>
 		<Tabs.Content value="brand" class="pt-3">
 			{@render table('brand', m.column_brand(), m.column_brand_means(), brandName)}
 		</Tabs.Content>

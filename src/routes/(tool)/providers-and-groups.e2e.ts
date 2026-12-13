@@ -120,6 +120,10 @@ async function expectCards(page: Page, days: Days, ...filtered: Filter[]) {
 const checkbox = (menu: Locator, name: string) =>
 	menu.getByRole('menuitemcheckbox', { name: new RegExp(`^${name}`) });
 
+/** A group's checkbox in the questions' menu, by the start of its name. */
+const groupBox = (menu: Locator, name: string) =>
+	menu.getByRole('checkbox', { name: new RegExp(`^${name}`) });
+
 test('the providers’ menu lists each provider with its model, and narrowing to some changes every figure, the button and the address', async ({
 	page
 }) => {
@@ -220,44 +224,45 @@ test('the questions’ menu lists each grouping’s groups with their questions,
 
 	await questionsButton(page).click();
 
-	const menu = page.getByRole('menu', { name: 'Questions' });
+	const menu = page.getByRole('dialog', { name: 'Questions' });
 	const questionsIn = (group: string) =>
 		Object.values(questions).filter((q) => groupsOf[q].includes(group)).length;
 	expect([questionsIn('Accounting'), questionsIn('York')]).toEqual([2, 1]);
-	await expect(menu.getByRole('group')).toHaveText([
-		/^\s*Area\s*Accounting\s*2 questions\s*Payroll\s*2 questions\s*$/,
+	await expect(menu.getByRole('group', { name: 'Area' })).toHaveText(
+		/^\s*Area\s*Accounting\s*2 questions\s*Payroll\s*2 questions\s*$/
+	);
+	await expect(menu.getByRole('group', { name: 'Place' })).toHaveText(
 		/^\s*Place\s*Leeds\s*2 questions\s*York\s*1 question\s*$/
-	]);
-	await expect(menu.getByRole('group', { name: 'Area' })).toBeVisible();
-	await expect(menu.getByRole('menuitemcheckbox', { checked: true })).toHaveCount(0);
+	);
+	await expect(menu.getByRole('checkbox', { checked: true })).toHaveCount(0);
 	await expect(menu).toContainText(
 		'Within a grouping, a question in any ticked group counts. Across groupings, it must be in all of them.'
 	);
 	await expect(page).toBeAccessible();
 
-	await checkbox(menu, 'Payroll').click();
+	await groupBox(menu, 'Payroll').click();
 
 	await expect(page).toHaveURL(addressed(`${inQuarter}&g=Area:Payroll`));
 	await expect(questionsButton(page)).toHaveText('Questions: 1 group');
 	await expectCards(page, quarter, inGroups(['Payroll']));
 
-	await checkbox(menu, 'Accounting').click();
+	await groupBox(menu, 'Accounting').click();
 
 	await expect(page).toHaveURL(addressed(`${inQuarter}&g=Area:Accounting|Payroll`));
 	await expect(questionsButton(page)).toHaveText('Questions: 2 groups');
 	await expectCards(page, quarter, inGroups(['Accounting', 'Payroll']));
 
-	await checkbox(menu, 'Leeds').click();
+	await groupBox(menu, 'Leeds').click();
 
 	await expect(page).toHaveURL(addressed(`${inQuarter}&g=Area:Accounting|Payroll;Place:Leeds`));
-	await expect(checkbox(menu, 'Leeds')).toHaveAttribute('aria-checked', 'true');
+	await expect(groupBox(menu, 'Leeds')).toBeChecked();
 	await page.keyboard.press('Escape');
 	await expect(questionsButton(page)).toHaveText('Questions: 3 groups');
 	await expectCards(page, quarter, inGroups(['Accounting', 'Payroll'], ['Leeds']));
 
 	await questionsButton(page).click();
-	await checkbox(menu, 'Accounting').click();
-	await checkbox(menu, 'Payroll').click();
+	await groupBox(menu, 'Accounting').click();
+	await groupBox(menu, 'Payroll').click();
 
 	await expect(page).toHaveURL(addressed(`${inQuarter}&g=Place:Leeds`));
 	await expectCards(page, quarter, inGroups(['Leeds']));
@@ -496,12 +501,12 @@ test('by keyboard, the menus open with Enter, and Space ticks and unticks', asyn
 	await page.keyboard.press('Tab');
 	await expect(questionsButton(page)).toBeFocused();
 	await page.keyboard.press('Enter');
-	const groups = page.getByRole('menu', { name: 'Questions' });
-	await expect(checkbox(groups, 'Accounting')).toBeFocused();
+	const groups = page.getByRole('dialog', { name: 'Questions' });
+	await expect(groupBox(groups, 'Accounting')).toBeFocused();
 	await page.keyboard.press('Space');
 
 	await expect(page).toHaveURL(addressed(`${inQuarter}&prov=claude,gemini&g=Area:Accounting`));
-	await expect(checkbox(groups, 'Accounting')).toHaveAttribute('aria-checked', 'true');
+	await expect(groupBox(groups, 'Accounting')).toBeChecked();
 	await page.keyboard.press('Escape');
 	await expect(questionsButton(page)).toHaveText('Questions: 1 group');
 });
@@ -533,8 +538,8 @@ test.describe('in Swedish', () => {
 
 		await bar.getByRole('button', { name: 'Frågor: Alla' }).click();
 
-		const groups = page.getByRole('menu', { name: 'Frågor' });
-		await expect(groups.getByRole('menuitemcheckbox')).toHaveText([
+		const groups = page.getByRole('dialog', { name: 'Frågor' });
+		await expect(groups.locator('fieldset label')).toHaveText([
 			/^\s*Accounting\s*2 frågor\s*$/,
 			/^\s*Payroll\s*2 frågor\s*$/,
 			/^\s*Leeds\s*2 frågor\s*$/,
@@ -544,7 +549,7 @@ test.describe('in Swedish', () => {
 			'Inom en gruppering räknas en fråga som finns i någon av de markerade grupperna. Mellan grupperingar måste den finnas i dem alla.'
 		);
 		await expect(page).toBeAccessible();
-		await checkbox(groups, 'York').click();
+		await groupBox(groups, 'York').click();
 		await expect(page).toHaveURL(addressed(`${inQuarter}&prov=claude&g=Place:York`));
 		await page.keyboard.press('Escape');
 

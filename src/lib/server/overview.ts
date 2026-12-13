@@ -25,6 +25,7 @@ import {
 	type Metrics,
 	type MetricsRequest,
 	type ProviderValues,
+	type QuestionValues,
 	type Share,
 	type Values
 } from './metrics.ts';
@@ -68,6 +69,8 @@ export interface Overview {
  * the period or in the comparison, each in the order of the settings.
  */
 export interface OverviewBreakdown {
+	/** The own brand's values for each question, with its text, status and groups. */
+	questions: QuestionValues[];
 	/** Every tracked brand's values, the own brand first; none where neither window holds an answer. */
 	brands: BrandValues[];
 	/** The own brand's values for each provider chosen, with the models that answered in the period. */
@@ -159,6 +162,7 @@ function overviewBreakdown(metrics: Metrics): OverviewBreakdown {
 	const answered = (values: Values) =>
 		values.basis > 0 || (values.exposure.comparison?.basis ?? 0) > 0;
 	return {
+		questions: metrics.byQuestion.filter(answered),
 		brands: answered(metrics.total) ? metrics.brands : [],
 		providers: metrics.byProvider.filter(answered).map((values) => ({
 			...values,
@@ -286,8 +290,8 @@ async function readChoice(
 
 /**
  * What the metrics are asked for, for what the Overview's address chooses:
- * its period and comparison, and the answers of the providers and groups
- * chosen, all where none are.
+ * its period and comparison, and the answers of the providers chosen, and of
+ * the one question or the groups chosen, all where none are.
  */
 function metricsRequest(organisationId: string, choice: OverviewChoice): MetricsRequest {
 	return {
@@ -295,6 +299,7 @@ function metricsRequest(organisationId: string, choice: OverviewChoice): Metrics
 		period: choice.period,
 		comparison: choice.comparison,
 		providers: choice.providers,
-		groups: choice.groups.flatMap((g) => g.groups)
+		groups: choice.groups.flatMap((g) => g.groups),
+		question: choice.question
 	};
 }

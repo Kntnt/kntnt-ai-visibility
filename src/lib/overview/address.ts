@@ -1,5 +1,5 @@
 import { dayAfter, dayBefore, daysBefore, isDay } from '#lib/days.ts';
-import type { Metric } from '#lib/server/metrics.ts';
+import type { Metric, QuestionStatus } from '#lib/server/metrics.ts';
 import { breakdownTabs, defaultTab, type BreakdownTab } from './breakdown.ts';
 
 // The Overview's state, which lives in its address, so that a view can be
@@ -12,16 +12,19 @@ import { breakdownTabs, defaultTab, type BreakdownTab } from './breakdown.ts';
 // - `cmp`: `year`, `prev` or `none`; left out where the fallback decides.
 // - `prov`: providers' names, comma-separated, such as `claude,gemini`; left
 //   out for all providers.
+// - `q`: the id of the one question whose answers count; left out where no
+//   one question is chosen.
 // - `g`: groups, grouping by grouping, such as `Area:Payroll|Tax;Place:Leeds`;
-//   left out where every question counts. Within a name, each of the
+//   left out where every question counts, and where `q` is given, since one
+//   question and groups exclude each other. Within a name, each of the
 //   characters that separate names, `,`, `:`, `|` and `;`, is written as `%`
 //   and its code, as is `%` itself.
 // - `show`: the ids of the competitors whose curves the charts show,
 //   comma-separated; left out when none are.
 // - `m`: the metric of the Breakdown card's tables, `M` or `C`; left out for
 //   exposure.
-// - `t`: the Breakdown card's tab, `provider` or `group`; left out for the
-//   brand table.
+// - `t`: the Breakdown card's tab, `brand`, `provider` or `group`; left out
+//   for the question table.
 // - `grp`: the grouping of the group table; left out for the first grouping.
 
 /**
@@ -63,6 +66,8 @@ export interface OverviewChoice {
 	comparison: ComparisonChoice | undefined;
 	/** The providers whose answers count, by name, in the order of the settings; none for all. */
 	providers: string[];
+	/** The id of the one question whose answers count, or undefined where none is chosen; then `groups` are none. */
+	question: string | undefined;
 	/**
 	 * The groups whose questions' answers count, grouping by grouping, both in
 	 * the order of the settings; none where every question counts. A question
@@ -93,12 +98,22 @@ export interface GroupsChosen {
 
 /**
  * What the filters can choose from: the organisation's providers, each with
- * the model it is set to now, and its groupings, each with its groups and the
- * number of questions in each, all in the order of the settings.
+ * the model it is set to now; its groupings, each with its groups and the
+ * number of questions in each; and its questions, whatever their status, each
+ * with the groups it is in now; all in the order of the settings.
  */
 export interface FilterOptions {
 	providers: { provider: string; model: string }[];
 	groupings: { grouping: string; groups: { group: string; questions: number }[] }[];
+	questions: QuestionOption[];
+}
+
+/** A question that the filters can choose, with its status and the groups it is in now, one per grouping, in the order of the groupings. */
+export interface QuestionOption {
+	id: string;
+	text: string;
+	status: QuestionStatus;
+	groups: { grouping: string; group: string }[];
 }
 
 /** What the days a period can hold depend on. */
@@ -116,7 +131,8 @@ export interface Today {
  * replace its end, making it the days chosen. Each day is moved inside the
  * days a period can hold, from the first day with a counted answer up to
  * yesterday, and a reversed range is swapped. The providers and groups are
- * those of the options that `prov` and `g` name, and the competitors shown
+ * those of the options that `prov` and `g` name, the question the one whose
+ * id `q` gives, which leaves out the groups, and the competitors shown
  * those of the competitors, by their ids, that `show` gives, where it gives
  * at most seven, none twice.
  */
@@ -138,11 +154,13 @@ export function readOverviewAddress(
 		const { first, last } = presetDays(preset, today.today);
 		period = chosenDays({ first: from ?? first, last: to ?? last }, today);
 	}
+	const question = options.questions.find((q) => q.id === query.get('q'))?.id;
 	return {
 		...period,
 		comparison: comparisonKeys[query.get('cmp') ?? ''],
 		providers: providersIn(query.get('prov'), options),
-		groups: groupsIn(query.get('g'), options),
+		question,
+		groups: question === undefined ? groupsIn(query.get('g'), options) : [],
 		show: competitorsShown(query.get('show'), competitors),
 		metric: metricKeys[query.get('m') ?? ''] ?? 'exposure',
 		tab: breakdownTabs.find((tab) => tab === query.get('t')) ?? defaultTab,
@@ -286,16 +304,18 @@ export type OverviewQuery = '' | `?${string}`;
  * The query string that chooses what the Overview shows, as `?…`, or empty
  * where everything is at its default: a preset by `p`, a custom period by
  * `from` and `to`, a comparison chosen by `cmp`, the providers by `prov`,
- * the groups by `g`, the competitors shown by `show`, in their order, and
- * the Breakdown card's metric, tab and grouping by `m`, `t` and `grp`. The
- * characters that separate names are written as they
- * are, so that the address reads as `g=Area:Payroll|Tax;Place:Leeds`.
+ * the one question by `q`, or else the groups by `g`, the competitors shown
+ * by `show`, in their order, and the Breakdown card's metric, tab and
+ * grouping by `m`, `t` and `grp`. The characters that separate names are
+ * written as they are, so that the address reads as
+ * `g=Area:Payroll|Tax;Place:Leeds`.
  */
 export function overviewQuery({
 	preset,
 	period,
 	comparison,
 	providers,
+	question,
 	groups,
 	show,
 	metric,
@@ -314,7 +334,8 @@ export function overviewQuery({
 		query.set('cmp', key);
 	}
 	if (providers.length > 0) query.set('prov', providers.map(escaped).join(','));
-	if (groups.length > 0) {
+	if (question !== undefined) query.set('q', question);
+	else if (groups.length > 0) {
 		query.set(
 			'g',
 			groups.map((g) => `${escaped(g.grouping)}:${g.groups.map(escaped).join('|')}`).join(';')

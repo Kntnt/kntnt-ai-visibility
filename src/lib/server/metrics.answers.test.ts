@@ -126,7 +126,7 @@ describe('the answers behind a figure', () => {
 		expect(basis.count).toBe(metrics.total.basis);
 	});
 
-	it('give, for each row of a breakdown, as many answers as its figure, and exactly those: a provider’s, a group’s, and those in none of a grouping’s groups', async () => {
+	it('give, for each row of a breakdown, as many answers as its figure, and exactly those: a question’s, a provider’s, a group’s, and those in none of a grouping’s groups', async () => {
 		await test.store(
 			{
 				day: '2027-01-10',
@@ -169,12 +169,13 @@ describe('the answers behind a figure', () => {
 		]);
 
 		const figures = [
+			...metrics.byQuestion.map((values) => ({ row: { question: values.questionId }, values })),
 			...metrics.byProvider.map((values) => ({ row: { provider: values.provider }, values })),
 			...metrics.byGroup.flatMap(({ grouping, groups }) =>
 				groups.map((values) => ({ row: { grouping, group: values.group }, values }))
 			)
 		];
-		expect(figures).toHaveLength(2 + 3 + 3);
+		expect(figures).toHaveLength(3 + 2 + 3 + 3);
 		for (const { row, values } of figures) {
 			for (const metric of everyMetric) {
 				const answers = await behind(row, { metric, trackedBrandId: own });
@@ -246,6 +247,29 @@ describe('the answers behind a figure', () => {
 		expect(own.mention.answersWithHit).toBe(1);
 		expect(answers.count).toBe(1);
 		expect(textsOf(answers)).toEqual(['Example Ltd on payroll, says ChatGPT.']);
+	});
+
+	it('narrow the answers to the question of the request, as the figures are', async () => {
+		await test.store(
+			{ day: '2027-01-10', text: 'Example Ltd on payroll.', question: 'Who runs payroll?' },
+			{ day: '2027-01-10', text: 'Nobody on payroll.', question: 'Who runs payroll?' },
+			{ day: '2027-01-11', text: 'Example Ltd is best.', question: 'Which firm is best?' }
+		);
+		const request = { period: january, question: await test.questionId('Who runs payroll?') };
+		const metrics = await test.metrics(request);
+		const [own] = metrics.brands;
+
+		const mentioning = await test.answers({
+			...request,
+			figure: { metric: 'mention', trackedBrandId: own.trackedBrandId },
+			page: 1
+		});
+		const basis = await test.answers({ ...request, figure: 'basis', page: 1 });
+
+		expect(own.mention.answersWithHit).toBe(1);
+		expect(textsOf(mentioning)).toEqual(['Example Ltd on payroll.']);
+		expect(basis.count).toBe(metrics.total.basis);
+		expect(textsOf(basis).sort()).toEqual(['Example Ltd on payroll.', 'Nobody on payroll.']);
 	});
 
 	it('give the answers a page at a time, 25 to a page, newest first, so that the pages hold each answer once', async () => {

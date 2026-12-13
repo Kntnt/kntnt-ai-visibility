@@ -140,7 +140,7 @@ async function expectRows(page: Page, expected: { name: string | RegExp; figures
 /** The names in the first column of the table shown, in order. */
 const names = (page: Page) => rows(page).locator('td:first-child');
 
-test('the card is headed Breakdown, with a text that names the metric and the own brand, and shows exposure by brand at first', async ({
+test('the card is headed Breakdown, with a text that names the metric and the own brand, and shows exposure by question at first', async ({
 	page
 }) => {
 	await open(page, quarter);
@@ -150,13 +150,18 @@ test('the card is headed Breakdown, with a text that names the metric and the ow
 		'Exposure rate of Example Ltd, and in the brand table of every tracked brand. Click a count to see the answers behind it.'
 	);
 	await expect(metricButton(page, 'Exposure')).toHaveAttribute('aria-pressed', 'true');
-	await expect(card(page).getByRole('tab')).toHaveText(['By brand', 'By provider', 'By group']);
-	await expect(card(page).getByRole('tab', { name: 'By brand' })).toHaveAttribute(
+	await expect(card(page).getByRole('tab')).toHaveText([
+		'By question',
+		'By brand',
+		'By provider',
+		'By group'
+	]);
+	await expect(card(page).getByRole('tab', { name: 'By question' })).toHaveAttribute(
 		'aria-selected',
 		'true'
 	);
 	await expect(table(page).getByRole('columnheader')).toHaveText([
-		'Brand',
+		'Question',
 		'Answers with a hit',
 		'Basis',
 		'Share',
@@ -175,7 +180,7 @@ test('the card is headed Breakdown, with a text that names the metric and the ow
 test('the brand table holds every tracked brand’s figures for each metric, the own brand first and marked', async ({
 	page
 }) => {
-	await open(page, quarter);
+	await open(page, quarter, '&t=brand');
 	const { now, then } = answersIn(quarter);
 
 	for (const { label, hit } of metrics) {
@@ -203,7 +208,7 @@ test('the brand table holds every tracked brand’s figures for each metric, the
 test('only the own brand’s change is coloured: a competitor’s clear change is in plain text', async ({
 	page
 }) => {
-	await open(page, quarter);
+	await open(page, quarter, '&t=brand');
 	const { now, then } = answersIn(quarter);
 
 	const ownChange = counted(now, then, exposes(ownBrand));
@@ -305,7 +310,7 @@ test('the rows are only for what has answers in the period or in the comparison,
 
 	// No answers in February 2025, nor in the previous period's January days that it is compared with.
 	await open(page, { first: '2025-02-01', last: '2025-02-28' }, '&cmp=none');
-	for (const tab of ['By brand', 'By provider', 'By group']) {
+	for (const tab of ['By question', 'By brand', 'By provider', 'By group']) {
 		await card(page).getByRole('tab', { name: tab }).click();
 		await expect(card(page).getByRole('tabpanel')).toContainText(
 			'No answers in the period or in the comparison, so the table has no rows.'
@@ -316,7 +321,7 @@ test('the rows are only for what has answers in the period or in the comparison,
 test('each count opens the side sheet with exactly its answers, and the row in a pill', async ({
 	page
 }) => {
-	await open(page, quarter);
+	await open(page, quarter, '&t=brand');
 	const { now } = answersIn(quarter);
 	const sheet = page.getByRole('dialog');
 	const pills = sheet.getByRole('list', { name: 'What picked the answers' }).getByRole('listitem');
@@ -378,6 +383,7 @@ test('sorting by one column and then another keeps the first order among equal v
 	const brands = [ownBrand, ...competitors];
 	const shareOf = (brand: string) => now.filter(mentions(brand)).length;
 
+	await card(page).getByRole('tab', { name: 'By brand' }).click();
 	await metricButton(page, 'Mention').click();
 	// The first click sorts a number descending, stably from the order of the settings.
 	await sortButton(page, 'Share').click();
@@ -465,6 +471,12 @@ test('the address keeps the metric, the tab and the grouping, each left out at i
 	);
 	await expect(page).toHaveURL(new RegExp(`${escape(here)}&t=provider$`));
 	await page.keyboard.press('ArrowLeft');
+	await expect(page).toHaveURL(new RegExp(`${escape(here)}&t=brand$`));
+	await page.keyboard.press('ArrowLeft');
+	await expect(card(page).getByRole('tab', { name: 'By question' })).toHaveAttribute(
+		'aria-selected',
+		'true'
+	);
 	await expect(page).toHaveURL(new RegExp(`${escape(here)}$`));
 });
 
@@ -482,7 +494,7 @@ async function tooltipOf(page: Page, target: Locator): Promise<Locator> {
 test('each header explains its column in a tooltip, which shows on keyboard focus', async ({
 	page
 }) => {
-	await open(page, quarter);
+	await open(page, quarter, '&t=brand');
 
 	await expect(await tooltipOf(page, sortButton(page, 'Answers with a hit'))).toHaveText(
 		'The answers in the basis that mention or cite the row’s brand.'
@@ -499,6 +511,10 @@ test('each header explains its column in a tooltip, which shows on keyboard focu
 	await card(page).getByRole('tab', { name: 'By provider' }).click();
 	await expect(await tooltipOf(page, sortButton(page, 'Answers with a hit'))).toHaveText(
 		'The answers in the basis that mention or cite Example Ltd.'
+	);
+	await card(page).getByRole('tab', { name: 'By question' }).click();
+	await expect(await tooltipOf(page, sortButton(page, 'Question'))).toHaveText(
+		'Each question with answers in the period or in the comparison, with its groups, each of which shows only the questions in it.'
 	);
 	await expect(page).toBeAccessible();
 });
@@ -518,7 +534,7 @@ test('at phone width, the tables scroll sideways inside the card, and the page p
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 	await expect(page).toBeAccessible();
 
-	for (const tab of ['By provider', 'By group']) {
+	for (const tab of ['By brand', 'By provider', 'By group']) {
 		await card(page).getByRole('tab', { name: tab }).click();
 		await expect(page).toBeAccessible();
 	}
@@ -543,6 +559,7 @@ test.describe('in Swedish', () => {
 			'Hänvisning'
 		]);
 		await expect(breakdown.getByRole('tab')).toHaveText([
+			'Per fråga',
 			'Per varumärke',
 			'Per leverantör',
 			'Per grupp'

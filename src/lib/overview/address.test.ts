@@ -36,8 +36,37 @@ const options: FilterOptions = {
 				{ group: 'A|B, 100%', questions: 1 }
 			]
 		}
+	],
+	questions: [
+		{
+			id: '9a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d',
+			text: 'Who runs the payroll for a café in Leeds?',
+			status: 'active',
+			groups: [
+				{ grouping: 'Area', group: 'Payroll' },
+				{ grouping: 'Place', group: 'Leeds' }
+			]
+		},
+		{
+			id: 'ab2c3d4e-5f6a-4b7c-9d8e-9f0a1b2c3d4e',
+			text: 'Which firm is best?',
+			status: 'paused',
+			groups: []
+		},
+		{
+			id: 'bc3d4e5f-6a7b-4c8d-8e9f-0a1b2c3d4e5f',
+			text: 'Who does the tax in York?',
+			status: 'deleted',
+			groups: [
+				{ grouping: 'Area', group: 'Tax' },
+				{ grouping: 'Place', group: 'York' }
+			]
+		}
 	]
 };
+
+/** The ids of the questions, in the order of the settings. */
+const [leeds, best, york] = options.questions.map((q) => q.id);
 
 /** The ids of the competitors, in the order of the settings: eight of them. */
 const competitors = [
@@ -74,10 +103,11 @@ describe('the period', () => {
 			period: { first: '2026-09-14', last: '2026-12-12' },
 			comparison: undefined,
 			providers: [],
+			question: undefined,
 			groups: [],
 			show: [],
 			metric: 'exposure',
-			tab: 'brand',
+			tab: 'question',
 			grouping: undefined
 		});
 	});
@@ -115,10 +145,11 @@ describe('the period', () => {
 			period: { first: '2025-01-06', last: '2025-06-30' },
 			comparison: undefined,
 			providers: [],
+			question: undefined,
 			groups: [],
 			show: [],
 			metric: 'exposure',
-			tab: 'brand',
+			tab: 'question',
 			grouping: undefined
 		});
 	});
@@ -186,10 +217,11 @@ describe('the period', () => {
 			period: { first: '2026-11-15', last: '2026-12-12' },
 			comparison: undefined,
 			providers: [],
+			question: undefined,
 			groups: [],
 			show: [],
 			metric: 'exposure',
-			tab: 'brand',
+			tab: 'question',
 			grouping: undefined
 		});
 		expect(read('from=2026-07-01&to=2026-09-30')).toMatchObject({ preset: 'lq' });
@@ -291,6 +323,35 @@ describe('the groups', () => {
 	});
 });
 
+describe('the question', () => {
+	test('is none by default, so that every question counts', () => {
+		expect(read('').question).toBeUndefined();
+	});
+
+	test('is the one whose id q gives, a paused or deleted one too', () => {
+		expect(read(`q=${leeds}`).question).toBe(leeds);
+		expect(read(`q=${best}`).question).toBe(best);
+		expect(read(`q=${york}`).question).toBe(york);
+	});
+
+	test('leaves out the groups that g names, since one question excludes them', () => {
+		expect(read(`q=${york}&g=Area:Tax`)).toMatchObject({ question: york, groups: [] });
+	});
+
+	test.for([
+		['an unknown id', '9a0b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d'],
+		['a competitor’s id', competitors[0]],
+		['an id in capitals', leeds.toUpperCase()],
+		['two ids', `${leeds},${best}`],
+		['nothing', '']
+	])('falls back to none for q with %s, and keeps the groups g names', ([, value]) => {
+		expect(read(`q=${value}&g=Area:Tax`)).toMatchObject({
+			question: undefined,
+			groups: [{ grouping: 'Area', groups: ['Tax'] }]
+		});
+	});
+});
+
 describe('the competitors shown', () => {
 	test('are by default none', () => {
 		expect(read('').show).toEqual([]);
@@ -326,8 +387,8 @@ describe('the competitors shown', () => {
 });
 
 describe('the breakdown', () => {
-	test('shows exposure in the brand table by default, with the first grouping in the group table', () => {
-		expect(read('')).toMatchObject({ metric: 'exposure', tab: 'brand', grouping: undefined });
+	test('shows exposure in the question table by default, with the first grouping in the group table', () => {
+		expect(read('')).toMatchObject({ metric: 'exposure', tab: 'question', grouping: undefined });
 	});
 
 	test.for([
@@ -341,12 +402,12 @@ describe('the breakdown', () => {
 		expect(read(`m=${value}`).metric).toBe('exposure');
 	});
 
-	test.for(['provider', 'group'])('t=%s chooses that tab', (tab) => {
+	test.for(['brand', 'provider', 'group'])('t=%s chooses that tab', (tab) => {
 		expect(read(`t=${tab}`).tab).toBe(tab);
 	});
 
-	test.for(['Brand', 'providers', ''])('shows the brand table for the invalid t=%s', (value) => {
-		expect(read(`t=${value}`).tab).toBe('brand');
+	test.for(['Brand', 'providers', ''])('shows the question table for the invalid t=%s', (value) => {
+		expect(read(`t=${value}`).tab).toBe('question');
 	});
 
 	test('grp chooses a grouping of the settings other than the first', () => {
@@ -392,8 +453,13 @@ describe('the address written', () => {
 			`?p=28&prov=claude&show=${competitors[4]},${competitors[1]}`
 		],
 		[`show=${ownBrand}&cmp=prev`, '?cmp=prev'],
-		['m=E&t=brand&grp=Area', ''],
+		['m=E&t=question&grp=Area', ''],
+		['t=brand', '?t=brand'],
 		['grp=Place&t=group&m=C&cmp=prev', '?cmp=prev&m=C&t=group&grp=Place'],
+		[`q=${york}`, `?q=${york}`],
+		[`g=Area:Tax&q=${best}&prov=claude`, `?prov=claude&q=${best}`],
+		[`t=group&q=${leeds}&m=M&cmp=year`, `?cmp=year&q=${leeds}&m=M&t=group`],
+		['q=nothing&g=Area:Tax', '?g=Area:Tax'],
 		['t=provider&m=M', '?m=M&t=provider'],
 		[`t=group&show=${competitors[0]}&m=C`, `?show=${competitors[0]}&m=C&t=group`]
 	])('for %s is "%s", leaving out each key at its default', ([query, written]) => {
