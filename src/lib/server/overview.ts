@@ -1,8 +1,8 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { readOverviewAddress, type OverviewChoice } from '#lib/overview/address.ts';
 import { dayIn } from './clock.ts';
 import type { Database } from './db/index.ts';
-import { organisation, schedule } from './db/schema.ts';
+import { organisation, schedule, trackedBrand } from './db/schema.ts';
 import {
 	firstDayWithAnswers,
 	workOutMetrics,
@@ -18,7 +18,7 @@ import {
 
 /** What the Overview shows, for the period and comparison its address chooses. */
 export interface Overview {
-	/** The period and comparison, as the address chooses them. */
+	/** The period, the comparison and the competitors shown, as the address chooses them. */
 	choice: OverviewChoice;
 	/** Today, in the organisation's time zone, as `YYYY-MM-DD`, which the presets' days and the days a period can hold depend on. */
 	today: string;
@@ -50,7 +50,13 @@ export interface Overview {
 export interface OverviewDaily {
 	/** The period's days, oldest first, each with the comparison's day in its place, or null without a comparison. */
 	days: { day: string; comparisonDay: string | null }[];
-	/** The brands whose curves the charts draw, the own brand first, each with its shares in the order of the days. */
+	/** Every competitor, in the order of the settings, whose curve the charts can show. */
+	competitors: { trackedBrandId: string; name: string }[];
+	/**
+	 * The brands whose curves the charts draw, each with its shares in the
+	 * order of the days: the own brand first, then the competitors shown, in
+	 * the order of the settings.
+	 */
 	brands: DailySeries[];
 	/** The own brand's shares in the comparison, in the order of the days; null without a comparison. */
 	comparison: Record<Metric, Share[]> | null;
@@ -66,8 +72,9 @@ export interface DailySeries {
 
 /**
  * Works out what the Overview shows of the organisation's measurement, from
- * the metrics module, for the period and comparison that the query string
- * chooses, on the day the instant falls on in the organisation's time zone.
+ * the metrics module, for the period, comparison and competitors that the
+ * query string chooses, on the day the instant falls on in the
+ * organisation's time zone.
  */
 export async function workOutOverview(
 	db: Database,
@@ -82,7 +89,13 @@ export async function workOutOverview(
 		today: dayIn(held.timeZone, now),
 		firstDayWithAnswers: await firstDayWithAnswers(db, organisationId)
 	};
-	const choice = readOverviewAddress(query, today);
+	const competitors = await db
+		.select({ id: trackedBrand.id })
+		.from(trackedBrand)
+		.where(and(eq(trackedBrand.organisationId, organisationId), eq(trackedBrand.own, false)));
+	const choice = readOverviewAddress(query, today, {
+		competitors: competitors.map(({ id }) => id)
+	});
 	const metrics = await workOutMetrics(db, {
 		organisationId,
 		period: choice.period,
@@ -106,21 +119,26 @@ export async function workOutOverview(
 			.filter((r) => r.inPeriod)
 			.map(({ day, kind, description }) => ({ day, kind, description }))
 			.sort((a, b) => b.day.localeCompare(a.day)),
-		daily: overviewDaily(metrics)
+		daily: overviewDaily(metrics, choice.show)
 	};
 }
 
 /**
- * What the charts draw of the daily values: the own brand's curves, and its
- * curves in the comparison.
+ * What the charts draw of the daily values: the curves of the own brand and
+ * of the competitors shown, and the own brand's curves in the comparison.
  */
-function overviewDaily(metrics: Metrics): OverviewDaily {
+function overviewDaily(metrics: Metrics, shown: string[]): OverviewDaily {
 	const daily = metrics.daily ?? [];
 	// The brands drawn, each with its place among the brands, which each day's values keep.
-	const drawn = metrics.brands.flatMap((brand, i) => (brand.own ? [{ brand, i }] : []));
+	const drawn = metrics.brands.flatMap((brand, i) =>
+		brand.own || shown.includes(brand.trackedBrandId) ? [{ brand, i }] : []
+	);
 	const ownBrand = drawn.find(({ brand }) => brand.own);
 	return {
 		days: daily.map((d) => ({ day: d.day, comparisonDay: d.comparison?.day ?? null })),
+		competitors: metrics.brands
+			.filter((brand) => !brand.own)
+			.map(({ trackedBrandId, name }) => ({ trackedBrandId, name })),
 		brands: drawn.map(({ brand: { trackedBrandId, name, own }, i }) => ({
 			trackedBrandId,
 			name,

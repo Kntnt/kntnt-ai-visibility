@@ -1,12 +1,15 @@
 import { dayAfter, dayBefore, daysBefore, isDay } from '#lib/days.ts';
 
 // The Overview's state, which lives in its address, so that a view can be
-// bookmarked or sent: the period and the comparison, under short keys. A key
-// is left out at its default, and an invalid value falls back to it.
+// bookmarked or sent: the period, the comparison and the competitors in the
+// charts, under short keys. A key is left out at its default, and an invalid
+// value falls back to it.
 //
 // - `p`: a preset, `28`, `tq`, `lq`, `ytd` or `12m`; left out for the last 90 days.
 // - `from` and `to`: a custom period's first and last days, as `YYYY-MM-DD`.
 // - `cmp`: `year`, `prev` or `none`; left out where the fallback decides.
+// - `show`: the ids of the competitors whose curves the charts show,
+//   comma-separated; left out when none are.
 
 /**
  * A period that moves with the days: the last 28 days; the last 90 days,
@@ -45,6 +48,17 @@ export interface OverviewChoice {
 	period: Days;
 	/** The comparison chosen, or undefined where the fallback decides. */
 	comparison: ComparisonChoice | undefined;
+	/** The ids of the competitors whose curves the charts show, at most `mostCompetitorsShown`; empty for none. */
+	show: string[];
+}
+
+/** The most competitors whose curves the charts show at once. */
+export const mostCompetitorsShown = 7;
+
+/** What the address can choose among, from the organisation's settings. */
+export interface Choosable {
+	/** The competitors' ids, which `show` can hold. */
+	competitors: readonly string[];
 }
 
 /** What the days a period can hold depend on. */
@@ -56,14 +70,19 @@ export interface Today {
 }
 
 /**
- * The period and comparison that the Overview's query string chooses, as
+ * What the Overview's query string chooses, as
  * `readOverviewAddress(page.url.searchParams, …)`. The preset, the default
  * one unless `p` names another, gives the period, and `from` and `to` each
  * replace its end, making it the days chosen. Each day is moved inside the
  * days a period can hold, from the first day with a counted answer up to
- * yesterday, and a reversed range is swapped.
+ * yesterday, and a reversed range is swapped. The competitors shown are
+ * those `show` gives, where it gives at most seven different competitors.
  */
-export function readOverviewAddress(query: URLSearchParams, today: Today): OverviewChoice {
+export function readOverviewAddress(
+	query: URLSearchParams,
+	today: Today,
+	choosable: Choosable = { competitors: [] }
+): OverviewChoice {
 	const p = query.get('p');
 	const preset =
 		presets.find((preset) => preset === p && preset !== defaultPreset) ?? defaultPreset;
@@ -76,7 +95,24 @@ export function readOverviewAddress(query: URLSearchParams, today: Today): Overv
 		const { first, last } = presetDays(preset, today.today);
 		period = chosenDays({ first: from ?? first, last: to ?? last }, today);
 	}
-	return { ...period, comparison: comparisonKeys[query.get('cmp') ?? ''] };
+	return {
+		...period,
+		comparison: comparisonKeys[query.get('cmp') ?? ''],
+		show: competitorsShown(query.get('show'), choosable.competitors)
+	};
+}
+
+/**
+ * The competitors that `show` gives, by their ids: none unless it gives at
+ * most seven, each a competitor's, none twice.
+ */
+function competitorsShown(value: string | null, competitors: readonly string[]): string[] {
+	const ids = value?.split(',') ?? [];
+	const valid =
+		ids.length <= mostCompetitorsShown &&
+		new Set(ids).size === ids.length &&
+		ids.every((id) => competitors.includes(id));
+	return valid ? ids : [];
 }
 
 /**
@@ -133,9 +169,10 @@ export type OverviewQuery = '' | `?${string}`;
 /**
  * The query string that chooses what the Overview shows, as `?…`, or empty
  * where everything is at its default: a preset by `p`, a custom period by
- * `from` and `to`, and a comparison chosen by `cmp`.
+ * `from` and `to`, a comparison chosen by `cmp`, and the competitors shown
+ * by `show`, in their order.
  */
-export function overviewQuery({ preset, period, comparison }: OverviewChoice): OverviewQuery {
+export function overviewQuery({ preset, period, comparison, show }: OverviewChoice): OverviewQuery {
 	const query = new URLSearchParams();
 	if (preset === null) {
 		query.set('from', period.first);
@@ -147,6 +184,7 @@ export function overviewQuery({ preset, period, comparison }: OverviewChoice): O
 		const key = Object.keys(comparisonKeys).find((k) => comparisonKeys[k] === comparison)!;
 		query.set('cmp', key);
 	}
+	if (show.length > 0) query.set('show', show.join(','));
 	const written = query.toString();
 	return written === '' ? '' : `?${written}`;
 }
