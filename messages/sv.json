@@ -50,5 +50,13 @@
 	"theme_auto": "Auto",
 	"theme_auto_help": "följer systemet",
 	"theme_remembered": "Sparas i den här webbläsaren.",
-	"notifications": "Aviseringar"
+	"notifications": "Aviseringar",
+	"error_not_found": "Sidan finns inte",
+	"error_not_found_text": "Ingen sida i verktyget har den här adressen.",
+	"error_refused": "Åtkomst nekad",
+	"error_refused_text": "Din roll ger dig inte åtkomst till den här sidan. En administratör kan ändra den.",
+	"error_failed": "Något gick fel",
+	"error_failed_text": "Verktyget kunde inte visa sidan. Försök igen om en stund, och om det händer igen, säg till den som driver servern.",
+	"error_code": "Felkod {status}",
+	"go_to_overview": "Gå till översikten"
 }

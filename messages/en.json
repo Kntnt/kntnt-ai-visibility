@@ -50,5 +50,13 @@
 	"theme_auto": "Auto",
 	"theme_auto_help": "follows the system",
 	"theme_remembered": "Remembered in this browser.",
-	"notifications": "Notifications"
+	"notifications": "Notifications",
+	"error_not_found": "Page not found",
+	"error_not_found_text": "No page of the tool has this address.",
+	"error_refused": "Access refused",
+	"error_refused_text": "Your role does not give you access to this page. An administrator can change it.",
+	"error_failed": "Something went wrong",
+	"error_failed_text": "The tool could not show this page. Try again in a while, and if it happens again, tell whoever runs the server.",
+	"error_code": "Error {status}",
+	"go_to_overview": "Go to the Overview"
 }

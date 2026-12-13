@@ -1,13 +1,39 @@
-import { redirect } from '@sveltejs/kit';
+import { isHttpError, isRedirect, redirect } from '@sveltejs/kit';
 import { sequence, type Handle } from '@sveltejs/kit/hooks';
 import { and, eq } from 'drizzle-orm';
 import { auth, database } from '#lib/server/app.ts';
 import { member } from '#lib/server/db/schema.ts';
+import { failurePage } from '#lib/server/failure-page.ts';
 import { readInstallation, type Organisation, type Role } from '#lib/server/installation.ts';
 import { languages } from '#lib/language.ts';
 import { chosenTheme, themeCookie } from '#lib/theme.ts';
-import { getTextDirection } from '#lib/paraglide/runtime.js';
+import { extractLocaleFromRequest, getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
+
+/**
+ * Answers a request for a page with an error page of the tool's own, 500,
+ * in the user's language and theme, where the hooks below fail, such as when
+ * the database can't be read, rather than with SvelteKit's bare fallback
+ * page. The error goes to the log, and the page says nothing of it. A request
+ * for data or for JSON, such as a form sent from a page, gets SvelteKit's own
+ * answer, which the page then shows on its error page.
+ */
+const failSafely: Handle = async ({ event, resolve }) => {
+	try {
+		return await resolve(event);
+	} catch (error) {
+		const forPage =
+			!event.isDataRequest && event.request.headers.get('accept')?.includes('text/html');
+		if (isRedirect(error) || isHttpError(error) || !forPage) throw error;
+		console.error(error);
+		const language = extractLocaleFromRequest(event.request);
+		const theme = chosenTheme(event.cookies.get(themeCookie));
+		return new Response(failurePage(language, theme), {
+			status: 500,
+			headers: { 'content-type': 'text/html; charset=utf-8' }
+		});
+	}
+};
 
 /** The pages that a visitor sees without signing in, besides `/health` and the error pages. */
 const open = new Set(['/sign-in', '/set-up', '/set-password']);
@@ -95,4 +121,4 @@ const translation: Handle = ({ event, resolve }) =>
 		);
 	});
 
-export const handle = sequence(theme, guard, translation);
+export const handle = sequence(failSafely, theme, guard, translation);
