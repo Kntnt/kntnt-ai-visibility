@@ -148,5 +148,6 @@
 	"kind_grouping": "Grouping",
 	"kind_tracked_brand": "Tracked brand",
 	"kind_domain": "Domain",
-	"kind_question": "Question"
+	"kind_question": "Question",
+	"results_footer": "The tool measures what the providers’ APIs answer. A person using the ChatGPT, Claude or Gemini apps may get another answer."
 }

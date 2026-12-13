@@ -25,7 +25,14 @@ export const test = base.extend<object, { session: Session }>({
 			await page.getByLabel('Password').fill(administrator.password);
 			await page.getByRole('button', { name: 'Sign in' }).click();
 			await page.waitForURL(`${app.url}/`);
-			const session = await page.context().storageState();
+			const state = await page.context().storageState();
+			// The session alone, without Paraglide's cookie of the language, so that
+			// the language is chosen as in a browser that has not chosen one, by its
+			// preferred languages.
+			const session = {
+				...state,
+				cookies: state.cookies.filter((cookie) => cookie.name !== 'PARAGLIDE_LOCALE')
+			};
 			await page.close();
 			await use(session);
 		},

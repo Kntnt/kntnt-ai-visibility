@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { overviewQuery, readOverviewAddress, type OverviewChoice } from '#lib/overview/address.ts';
+import { readOverviewAddress, type OverviewChoice } from '#lib/overview/address.ts';
 import { dayIn } from './clock.ts';
 import type { Database } from './db/index.ts';
 import { organisation, schedule } from './db/schema.ts';
@@ -15,8 +15,6 @@ import {
 export interface Overview {
 	/** The period and comparison, as the address chooses them. */
 	choice: OverviewChoice;
-	/** The query string that chooses them, as `?…`, with each key at its default left out. */
-	query: string;
 	/** Whether the organisation has settings, which an import gives it. */
 	hasSettings: boolean;
 	/** The own brand's name, or null where the settings name none. */
@@ -56,7 +54,6 @@ export async function workOutOverview(
 	});
 	return {
 		choice,
-		query: overviewQuery(choice),
 		hasSettings: held.scheduled !== null,
 		ownBrand: metrics.brands.find((b) => b.own)?.name ?? null,
 		comparison: metrics.comparison,

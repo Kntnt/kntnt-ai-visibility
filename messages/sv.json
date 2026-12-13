@@ -148,5 +148,6 @@
 	"kind_grouping": "Gruppering",
 	"kind_tracked_brand": "Bevakat varumärke",
 	"kind_domain": "Domän",
-	"kind_question": "Fråga"
+	"kind_question": "Fråga",
+	"results_footer": "Verktyget mäter vad leverantörernas API:er svarar. Den som använder ChatGPT-, Claude- eller Gemini-apparna kan få ett annat svar."
 }

@@ -89,12 +89,15 @@ export function readOverviewAddress(
 	return { preset, period: { first, last }, comparison: comparisonKeys[query.get('cmp') ?? ''] };
 }
 
+/** A query string of the Overview's: `?…`, or empty. */
+export type OverviewQuery = '' | `?${string}`;
+
 /**
  * The query string that chooses what the Overview shows, as `?…`, or empty
  * where everything is at its default: a preset by `p`, a custom period by
  * `from` and `to`, and a comparison chosen by `cmp`.
  */
-export function overviewQuery({ preset, period, comparison }: OverviewChoice): string {
+export function overviewQuery({ preset, period, comparison }: OverviewChoice): OverviewQuery {
 	const query = new URLSearchParams();
 	if (preset === null) {
 		query.set('from', period.first);

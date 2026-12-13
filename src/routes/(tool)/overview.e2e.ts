@@ -410,3 +410,180 @@ test('the change records card is closed with more than six, and says so with one
 	await expect(none).not.toHaveAttribute('open');
 	await expect(none.getByRole('listitem')).toHaveCount(0);
 });
+
+test('the footer says what the tool measures', async ({ page }) => {
+	await page.goto('/?from=2026-01-01&to=2026-03-31');
+
+	await expect(page.getByRole('contentinfo')).toHaveText(
+		'The tool measures what the providers’ APIs answer. A person using the ChatGPT, Claude or Gemini apps may get another answer.'
+	);
+});
+
+test.describe('the address', () => {
+	/** The heading's sentence, which says which period and comparison the address chose. */
+	const summary = (page: Page) => page.getByText(/^How often AI assistants/);
+
+	test('moves days outside the days with answers inside them, and swaps a reversed range', async ({
+		page
+	}) => {
+		await page.goto('/?from=2020-01-01&to=2024-09-30');
+		await expect(summary(page)).toContainText(`${range('1 Jul', '30 Sept 2024')} (92 days)`);
+
+		await page.goto('/?from=2025-06-30&to=2025-01-06');
+		await expect(summary(page)).toContainText(`${range('6 Jan', '30 Jun 2025')} (176 days)`);
+	});
+
+	test('chooses the comparison with cmp, and leaves an invalid one to the fallback', async ({
+		page
+	}) => {
+		const quarter = '/?from=2026-01-01&to=2026-03-31';
+
+		await page.goto(`${quarter}&cmp=prev`);
+		await expect(summary(page)).toContainText(`compared with ${range('3 Oct', '31 Dec 2025')}.`);
+		await expect(card(page, 'Exposure rate')).toContainText('the previous period');
+
+		await page.goto(`${quarter}&cmp=year`);
+		await expect(summary(page)).toContainText(`compared with ${range('1 Jan', '31 Mar 2025')}.`);
+
+		await page.goto(`${quarter}&cmp=month`);
+		await expect(summary(page)).toContainText(`compared with ${range('1 Jan', '31 Mar 2025')}.`);
+		await expect(card(page, 'Exposure rate')).toContainText('a year earlier');
+	});
+
+	test('is kept by the header’s Overview tab, with each key at its default left out', async ({
+		page
+	}) => {
+		const tab = page.getByRole('banner').getByRole('link', { name: 'Overview' });
+
+		await page.goto('/?to=2026-03-31&from=2026-01-01&cmp=prev&other=1');
+		await expect(tab).toHaveAttribute('href', '/?from=2026-01-01&to=2026-03-31&cmp=prev');
+		await expect(tab).toHaveAttribute('aria-current', 'page');
+
+		await page.goto('/?from=2020-01-01&to=2024-09-30&cmp=none');
+		await expect(tab).toHaveAttribute('href', '/?from=2024-07-01&to=2024-09-30&cmp=none');
+
+		await page.goto('/?p=28&cmp=fallback');
+		await expect(tab).toHaveAttribute('href', '/?p=28');
+
+		await page.goto('/?p=week&from=2026-02-30');
+		await expect(tab).toHaveAttribute('href', '/');
+	});
+
+	// The one test that reads today's date, since the presets move with it.
+	test('gives by default the last 90 days up to yesterday, and with p=28 the last 28, each compared as the fallback chooses', async ({
+		page
+	}) => {
+		const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+		const yesterday = dayBefore(today);
+		const write = (d: string) => new Date(`${d}T00:00:00Z`);
+		const dates = new Intl.DateTimeFormat('en-GB', {
+			day: 'numeric',
+			month: 'short',
+			year: 'numeric',
+			timeZone: 'UTC'
+		});
+
+		for (const [query, days] of [
+			['/', 90],
+			['/?p=28', 28]
+		] as const) {
+			const period = { first: daysBefore(yesterday, days - 1), last: yesterday };
+			const comparison = [aYearBefore(period), before(period)].find((d) =>
+				storedAnswers.some(countedIn(d))
+			);
+			await page.goto(query);
+
+			await expect(summary(page)).toHaveText(
+				`How often AI assistants mention or cite Example Ltd: ${dates.formatRange(write(period.first), write(period.last))} (${days} days)` +
+					(comparison
+						? `, compared with ${dates.formatRange(write(comparison.first), write(comparison.last))}.`
+						: ', with no comparison.')
+			);
+			const answers = storedAnswers.filter(countedIn(period));
+			await expect(card(page, 'Exposure rate')).toContainText(`Basis: ${answers.length} answer`);
+		}
+	});
+});
+
+test('at phone width, the cards stack, and the page passes the accessibility check', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/?from=2026-01-01&to=2026-03-31');
+
+	const boxes = await Promise.all(cards.map(({ name }) => card(page, name).boundingBox()));
+	expect(boxes[1]!.y).toBeGreaterThan(boxes[0]!.y + boxes[0]!.height);
+	expect(boxes[2]!.y).toBeGreaterThan(boxes[1]!.y + boxes[1]!.height);
+	expect(boxes.map((box) => box!.x)).toEqual([boxes[0]!.x, boxes[0]!.x, boxes[0]!.x]);
+	await expect(page).toBeAccessible();
+});
+
+test('on a wide screen, the cards sit side by side', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await page.goto('/?from=2026-01-01&to=2026-03-31');
+
+	const boxes = await Promise.all(cards.map(({ name }) => card(page, name).boundingBox()));
+	expect(boxes.map((box) => box!.y)).toEqual([boxes[0]!.y, boxes[0]!.y, boxes[0]!.y]);
+	expect(boxes[1]!.x).toBeGreaterThan(boxes[0]!.x + boxes[0]!.width);
+	await expect(page).toBeAccessible();
+});
+
+test.describe('in Swedish', () => {
+	test.use({ locale: 'sv-SE' });
+
+	test('the heading, the cards, their changes, the change records and the footer are in Swedish, with numbers as Swedish writes them', async ({
+		page
+	}) => {
+		const quarter = { first: '2026-01-01', last: '2026-03-31' };
+		await page.goto(`/?from=${quarter.first}&to=${quarter.last}`);
+
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Översikt');
+		await expect(
+			page.getByText(
+				'Hur ofta AI-assistenter nämner eller hänvisar till Example Ltd: 1 jan.–31 mars 2026 (90 dagar), jämfört med 1 jan.–31 mars 2025.',
+				{ exact: true }
+			)
+		).toBeVisible();
+		const swedish = (text: string) => text.replaceAll('.', ',').replace(/%/, ' %');
+		for (const [name, { hit, verb }] of [
+			['Exponeringsgrad', { hit: exposes, verb: 'nämner eller hänvisar' }],
+			['Omnämnandegrad', { hit: mentions, verb: 'nämner' }],
+			['Hänvisningsgrad', { hit: cites, verb: 'hänvisar' }]
+		] as const) {
+			const now = countIn(quarter, hit);
+			const then = countIn(aYearBefore(quarter), hit);
+			await expect(card(page, name)).toContainText(swedish(cardValue(now)));
+			await expect(card(page, name)).toContainText(
+				`Underlag: ${now.basis} svar · ${now.withHit} ${verb}`
+			);
+			await expect(card(page, name)).toContainText(
+				`${swedish(change(now, then).text).replace('pp', '%-enh.')} mot ${swedish(percent(then))} ett år tidigare`
+			);
+		}
+		await expect(
+			card(page, 'Exponeringsgrad').getByRole('button', { name: 'Vad exponeringsgraden betyder' })
+		).toBeVisible();
+		await expect(changeRecordsCard(page, '5 ändringsposter i den här perioden')).toContainText(
+			'2 mars 2026'
+		);
+		await expect(
+			changeRecordsCard(page, '5 ändringsposter i den här perioden').getByText('Fråga', {
+				exact: true
+			})
+		).toHaveCount(3);
+		await expect(page.getByRole('contentinfo')).toHaveText(
+			'Verktyget mäter vad leverantörernas API:er svarar. Den som använder ChatGPT-, Claude- eller Gemini-apparna kan få ett annat svar.'
+		);
+		await expect(page).toBeAccessible();
+
+		await page.goto('/?from=2025-02-01&to=2025-02-28');
+
+		await expect(
+			page.getByText('Inga svar i den här perioden med de här filtren.', { exact: true })
+		).toBeVisible();
+
+		await page.goto('/?from=2026-04-01&to=2026-06-30');
+
+		await expect(page.getByText(/^\d+ svar från 29 juni 2026 väntar på analys/)).toBeVisible();
+	});
+});
