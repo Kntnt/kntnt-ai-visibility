@@ -2,6 +2,7 @@ import { and, between, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as tables from '#lib/server/db/schema.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
+import { addOrganisation } from '#test/database.ts';
 import { provider, question, settingsFile } from '#test/settings-file.ts';
 import { run } from './commands/run.ts';
 
@@ -76,6 +77,8 @@ describe('the schedule', () => {
 		});
 	});
 
+	// An installation from before 0.3.0 may hold several organisations, and the
+	// worker goes on with all of them until it is split.
 	describe('at each organisation’s own time of day', () => {
 		/** Plans at each of the times, given in UTC, on each of the days. */
 		async function planOn(days: string[], times: string[]) {
@@ -98,9 +101,11 @@ describe('the schedule', () => {
 
 		it('in its own time zone', async () => {
 			await collection.importSettings(settingsFile({ slug: 'london', timeZone: 'Europe/London' }));
+			await addOrganisation(collection.database.db, 'new-york');
 			await collection.importSettings(
 				settingsFile({ slug: 'new-york', timeZone: 'America/New_York' })
 			);
+			await addOrganisation(collection.database.db, 'auckland');
 			await collection.importSettings(
 				settingsFile({ slug: 'auckland', timeZone: 'Pacific/Auckland' })
 			);
@@ -120,6 +125,7 @@ describe('the schedule', () => {
 
 		it('across a change to or from summer time', async () => {
 			await collection.importSettings(settingsFile({ slug: 'london', timeZone: 'Europe/London' }));
+			await addOrganisation(collection.database.db, 'new-york');
 			await collection.importSettings(
 				settingsFile({ slug: 'new-york', timeZone: 'America/New_York' })
 			);
@@ -157,6 +163,32 @@ describe('the schedule', () => {
 				'london 2027-10-31 2027-10-31T00:30:00.000Z'
 			]);
 		});
+	});
+
+	it('plans and runs the scheduled runs of every organisation, where the installation holds several, from before 0.3.0', async () => {
+		await collection.importSettings(
+			settingsFile({}, provider('claude'), question('Which firm is best?'))
+		);
+		await addOrganisation(collection.database.db, 'demo');
+		await collection.importSettings(
+			settingsFile({ slug: 'demo', name: 'Demo Ltd' }, provider('claude'), question('Who is best?'))
+		);
+
+		await at('2027-01-04T06:00:00Z');
+		await collection.work();
+
+		expect(await scheduledRuns()).toEqual(
+			['demo', 'example'].map((organisation) => ({
+				organisation,
+				day: '2027-01-04',
+				startedAt: new Date('2027-01-04T06:00:00Z'),
+				status: 'complete'
+			}))
+		);
+		expect(collection.providers.claude.asked.map((a) => a.question).sort()).toEqual([
+			'Which firm is best?',
+			'Who is best?'
+		]);
 	});
 
 	describe('after the worker was down at the time of day', () => {

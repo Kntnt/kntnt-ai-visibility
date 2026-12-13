@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startCollection, type Collection } from '#test/collection.ts';
+import { addOrganisation } from '#test/database.ts';
 import { failure } from '#test/fake-provider.ts';
 import { provider, question, settingsFile } from '#test/settings-file.ts';
 import { run } from '../../worker/commands/run.ts';
@@ -220,7 +221,9 @@ describe('/health', () => {
 			settingsFile({ slug: 'london' }, provider('claude'), question('Who is best in London?'))
 		);
 		// Midnight in New York, so that no run of an earlier day is due there.
+		// An installation from before 0.3.0 may hold several organisations.
 		await collection.clock.setTime('2027-01-04T05:00:00Z');
+		await addOrganisation(collection.database.db, 'new-york');
 		await collection.importSettings(
 			settingsFile(
 				{ slug: 'new-york', timeZone: 'America/New_York' },
