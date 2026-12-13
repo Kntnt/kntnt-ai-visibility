@@ -162,6 +162,7 @@ All data belongs to an organisation, and the answers are the only source of the 
 - **Metric values are not stored.** They are worked out from the hits when they are asked for.
 - **The settings at the time of the call**, that is, model, web search, country and effort, are stored with every answer. Old and new answers can then be compared.
 - **Times** are stored in UTC. The organisation's time zone decides only when the runs start and which day an answer belongs to.
+- **The order of the settings:** each provider setting, grouping, group, tracked brand and question holds its place in the order the settings file gives them, which the import writes. A provider or question left out of the file comes after those it gives. Where the settings' order is wanted, the tool lists them by it, never by name, and the own brand first. An order alone changes nothing that is measured, so it makes no change record.
 - **The renames of release 0.3.0:** the table of tracked companies, with its columns, foreign keys and index, takes the name of tracked brands; the location columns of the provider settings and of the answers take the name country; and the change records of the kind `tracked-company` become `tracked-brand`. New descriptions say brand and country, and old records keep their wording. Renaming a column changes no stored value, so the rule that answers never change is unaffected, and collection goes on without a new import.
 
 ## Sign-in, users and roles

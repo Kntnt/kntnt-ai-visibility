@@ -69,7 +69,7 @@ describe('check', () => {
 		await rm(folder, { recursive: true });
 	});
 
-	it('makes one call to each provider switched on, and prints what came back', async () => {
+	it('makes one call to each provider switched on, in the order of the settings, and prints what came back', async () => {
 		collection.providers.claude.gives(
 			checkQuestion,
 			answer({
@@ -97,18 +97,18 @@ describe('check', () => {
 
 		expect(collection.output).toEqual([
 			'Checking the providers switched on for Example Ltd (example):',
-			`chatgpt, asking chatgpt-model-6 "${checkQuestion}"`,
-			'  The model that answered: chatgpt-model-6',
-			'  Searched: no',
-			'  Source references: none',
-			'  Ended: length',
 			`claude, asking claude-model-5 "${checkQuestion}"`,
 			'  The model that answered: claude-model-5-20270101',
 			'  Searched: yes, 2 times',
 			'  Source references:',
 			'    1. London <https://a.example/london>',
 			'    2. <https://b.example/>',
-			'  Ended: stop (end_turn)'
+			'  Ended: stop (end_turn)',
+			`chatgpt, asking chatgpt-model-6 "${checkQuestion}"`,
+			'  The model that answered: chatgpt-model-6',
+			'  Searched: no',
+			'  Source references: none',
+			'  Ended: length'
 		]);
 		expect(collection.providers.gemini.asked).toEqual([]);
 	});
@@ -155,10 +155,10 @@ describe('check', () => {
 		);
 		expect(collection.output).toEqual([
 			'Checking the providers switched on for Example Ltd (example):',
-			`chatgpt, asking chatgpt-model-6 "${checkQuestion}"`,
-			'  Failed, and a later attempt may succeed: The provider answered with HTTP 529: Overloaded',
 			`claude, asking claude-model-5 "${checkQuestion}"`,
-			'  Failed, and retrying will not help: The provider answered with HTTP 401: invalid x-api-key'
+			'  Failed, and retrying will not help: The provider answered with HTTP 401: invalid x-api-key',
+			`chatgpt, asking chatgpt-model-6 "${checkQuestion}"`,
+			'  Failed, and a later attempt may succeed: The provider answered with HTTP 529: Overloaded'
 		]);
 	});
 

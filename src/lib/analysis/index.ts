@@ -9,7 +9,7 @@ import { findWebAddresses } from './web-addresses.ts';
  * The version of the rules for a hit. It is raised with every change to what
  * the analysis finds, so that the worker knows which answers to analyse again.
  */
-export const rulesVersion = 5;
+export const rulesVersion = 6;
 
 /** What the analysis looks in: an answer's text and source references. */
 export interface AnalysedAnswer {
@@ -40,7 +40,7 @@ export interface AnalysisSettings {
 export interface TrackedBrand {
 	id: string;
 	nameVariants: string[];
-	/** The own brand's domains; a competitor has none. */
+	/** Its domains, whichever brand it is. A domain may be another brand's too. */
 	domains: Domain[];
 }
 
@@ -71,9 +71,12 @@ export interface Mention {
 	positions: Position[];
 }
 
-/** An address in an answer that points to one of the own brand's domains. */
+/**
+ * An address in an answer that points to one of a tracked brand's domains. An
+ * address that points to the domains of two brands is a citation of each.
+ */
 export interface Citation {
-	/** The own brand. */
+	/** The tracked brand whose domain the address points to. */
 	trackedBrandId: string;
 	domainId: string;
 	/**

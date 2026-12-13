@@ -32,7 +32,7 @@ export const hit = pgTable(
 			.notNull()
 			.references(() => answer.id),
 		kind: hitKind().notNull(),
-		/** For a citation, the own brand. */
+		/** For a citation, the tracked brand whose domain the address points to. */
 		trackedBrandId: uuid()
 			.notNull()
 			.references(() => trackedBrand.id, { onDelete: 'cascade' }),

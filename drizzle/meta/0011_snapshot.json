@@ -1,5 +1,5 @@
 {
-  "id": "c6f74d64-da29-4ca5-975d-e1a62daf0512",
+  "id": "f5d6e7dc-d051-4a7b-994e-e369b5b36ef5",
   "prevId": "0284d7f8-2251-46c1-883e-db3e40c96d6a",
   "version": "7",
   "dialect": "postgresql",
@@ -828,6 +828,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
         }
       },
       "indexes": {},
@@ -889,6 +895,12 @@
         "name": {
           "name": "name",
           "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true
         }
@@ -988,6 +1000,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
         }
       },
       "indexes": {},
@@ -1056,6 +1074,12 @@
           "type": "integer[]",
           "primaryKey": false,
           "notNull": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
         }
       },
       "indexes": {},
@@ -1239,6 +1263,12 @@
         "name_variants": {
           "name": "name_variants",
           "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true
         }
@@ -1962,100 +1992,6 @@
         }
       },
       "isRLSEnabled": false
-    },
-    "public.link": {
-      "name": "link",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "purpose": {
-          "name": "purpose",
-          "type": "link_purpose",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "used_at": {
-          "name": "used_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "link_user_id_index": {
-          "name": "link_user_id_index",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "link_user_id_user_id_fk": {
-          "name": "link_user_id_user_id_fk",
-          "tableFrom": "link",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "link_tokenHash_unique": {
-          "name": "link_tokenHash_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "token_hash"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "link_user_of_password_link": {
-          "name": "link_user_of_password_link",
-          "value": "(\"link\".\"purpose\" = 'password') = (\"link\".\"user_id\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
     }
   },
   "enums": {
@@ -2100,14 +2036,6 @@
       "values": [
         "mention",
         "citation"
-      ]
-    },
-    "public.link_purpose": {
-      "name": "link_purpose",
-      "schema": "public",
-      "values": [
-        "set-up",
-        "password"
       ]
     }
   },

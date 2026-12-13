@@ -7,7 +7,8 @@ import { readSettings } from '../settings/store.ts';
 
 /**
  * `check [--save <folder>] [--organisation <slug>]`: makes one short call to
- * each provider switched on for the installation's organisation, to test the
+ * each provider switched on for the installation's organisation, in the order
+ * of the settings, to test the
  * key, the model and the web search, and prints what came back. It stores
  * nothing. With `--save`, it writes each call's raw responses to a file of
  * its own in the folder, for recording test data.

@@ -444,7 +444,7 @@ describe('the analysis', () => {
 		});
 	});
 
-	describe('finds the citations of the own brand’s domains', () => {
+	describe('finds the citations of every tracked brand’s domains', () => {
 		/** The own brand, Example, with these domains, each with the pattern the import proposes for it. */
 		const own = (...domains: string[]): TrackedBrand => ({
 			id: 'Example',
@@ -553,6 +553,52 @@ describe('the analysis', () => {
 			expect(citationsIn(answer, own('example.com', 'shop.example.com'))).toEqual([
 				'example.com: https://shop.example.com/',
 				'shop.example.com: https://shop.example.com/'
+			]);
+		});
+
+		it('giving a competitor a citation of its own domain', () => {
+			const sample: TrackedBrand = {
+				id: 'Sample',
+				nameVariants: ['Sample'],
+				domains: [{ id: 'sample.test', pattern: proposedPattern('sample.test') }]
+			};
+			const { citations } = analyse(
+				{
+					text: 'Se [Sample](https://sample.test/tjanster) och example.com.',
+					sourceReferences: [{ title: 'Sample', url: 'https://www.sample.test/om-oss' }]
+				},
+				settings(own('example.com'), sample)
+			);
+			expect(citations.map((c) => `${c.trackedBrandId}: ${c.address}`)).toEqual([
+				'Example: https://example.com',
+				'Sample: https://sample.test/tjanster',
+				'Sample: https://www.sample.test/om-oss'
+			]);
+		});
+
+		it('giving each tracked brand a citation where an address matches the domains of two', () => {
+			const partner: TrackedBrand = {
+				id: 'Partner',
+				nameVariants: ['Partner'],
+				domains: [{ id: 'Partner’s example.com', pattern: proposedPattern('example.com') }]
+			};
+			const { citations } = analyse(
+				{ text: 'Se https://www.example.com/partner.', sourceReferences: [] },
+				settings(own('example.com'), partner)
+			);
+			expect(citations).toEqual([
+				{
+					trackedBrandId: 'Example',
+					domainId: 'example.com',
+					address: 'https://www.example.com/partner',
+					positions: [{ start: 3, end: 34 }]
+				},
+				{
+					trackedBrandId: 'Partner',
+					domainId: 'Partner’s example.com',
+					address: 'https://www.example.com/partner',
+					positions: [{ start: 3, end: 34 }]
+				}
 			]);
 		});
 

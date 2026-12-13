@@ -1,7 +1,7 @@
 // What importing a settings file changes, in words an administrator reads.
 import type { ChangeKind } from '#lib/server/db/schema.ts';
 import { count, list } from '#lib/server/words.ts';
-import { sorted, type ProviderSettings, type Settings } from './settings.ts';
+import { byName, normalised, type ProviderSettings, type Settings } from './settings.ts';
 
 export interface Change {
 	description: string;
@@ -12,7 +12,8 @@ export interface Change {
 /**
  * The settings the database is to hold after importing a file. What the file
  * leaves out is kept, so that nothing is lost: a provider is switched off, and
- * a question is deleted, keeping its groups that are still there.
+ * a question is deleted, keeping its groups that are still there. Those come
+ * after the providers and questions the file gives, in their order before.
  */
 export function afterImport(before: Settings | undefined, file: Settings): Settings {
 	if (!before) return file;
@@ -26,7 +27,7 @@ export function afterImport(before: Settings | undefined, file: Settings): Setti
 	const providerInFile = inFile(file.providers, (p) => p.provider);
 	const questionInFile = inFile(file.questions, (q) => q.text);
 
-	return sorted({
+	return normalised({
 		...file,
 		providers: [
 			...file.providers,
@@ -49,9 +50,15 @@ export function afterImport(before: Settings | undefined, file: Settings): Setti
 
 /**
  * The changes from one set of settings to another, which holds every provider
- * and question of the first, as `afterImport` gives it.
+ * and question of the first, as `afterImport` gives it, listed by name. The
+ * order of the settings is no change.
  */
-export function changesBetween(before: Settings | undefined, after: Settings): Change[] {
+export function changesBetween(
+	settingsBefore: Settings | undefined,
+	settingsAfter: Settings
+): Change[] {
+	const before = settingsBefore && byName(settingsBefore);
+	const after = byName(settingsAfter);
 	const changes: Change[] = [];
 	const add = (description: string, kind?: ChangeKind) => changes.push({ description, kind });
 

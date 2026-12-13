@@ -28,8 +28,9 @@ const filledBy020 = `
 		('00000000-0000-4000-8000-000000000002', 'org-example', 'Sample Group', false, '{"Sample Group"}');
 	insert into domain (id, tracked_company_id, name, pattern)
 	values ('00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001', 'example.com', '${proposedPattern('example.com')}');
-	insert into question (id, organisation_id, text, status, days)
-	values ('00000000-0000-4000-8000-000000000004', 'org-example', 'Which firm is best?', 'active', '{1,2,3,4,5,6,7}');
+	insert into question (id, organisation_id, text, status, days) values
+		('00000000-0000-4000-8000-000000000004', 'org-example', 'Which firm is best?', 'active', '{1,2,3,4,5,6,7}'),
+		('00000000-0000-4000-8000-000000000008', 'org-example', 'Are there others?', 'deleted', null);
 	insert into run (id, organisation_id, day, trigger, started_at, status)
 	values ('00000000-0000-4000-8000-000000000005', 'org-example', '2027-01-04', 'hand', '2027-01-04 09:30Z', 'complete');
 	insert into call (id, run_id, question_id, provider, status, attempts, started_at, ended_at, input_tokens, output_tokens, searches)
@@ -64,7 +65,7 @@ describe('the migrations', () => {
 		collection = database = undefined;
 	});
 
-	it('upgrade a database of 0.2.0 to brands and countries, keeping all it holds, so that the worker collects and analyses with no new import', async () => {
+	it('upgrade a database of 0.2.0 to brands and countries and to an order of the settings, keeping all it holds, so that the worker collects and analyses with no new import', async () => {
 		database = await createTestDatabaseAt(inject('postgresUrl'), release020);
 		await database.db.$client.unsafe(filledBy020);
 
@@ -100,7 +101,11 @@ describe('the migrations', () => {
 				},
 				{ name: 'Sample Group', own: false, nameVariants: ['Sample Group'], domains: [] }
 			],
-			questions: [{ text: 'Which firm is best?', status: 'active', groups: [] }]
+			// In the order they were listed in before, by name, with the deleted questions last.
+			questions: [
+				{ text: 'Which firm is best?', status: 'active', groups: [] },
+				{ text: 'Are there others?', status: 'deleted', groups: [] }
+			]
 		});
 		expect(await storedAnswers(db)).toEqual([{ text: 'Example Ltd is best.', country: 'GB' }]);
 		expect(await storedHits(db)).toEqual([
