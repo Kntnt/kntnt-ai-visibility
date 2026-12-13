@@ -4,6 +4,7 @@
 	import SunIcon from '@lucide/svelte/icons/sun';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { chosenTheme, themes, type Theme } from '#lib/theme.ts';
 	import { getThemeChoice } from './theme.svelte.ts';
@@ -11,7 +12,8 @@
 	/**
 	 * The theme button, whose icon shows the theme chosen: a sun for Light, a
 	 * moon for Dark and a screen for Auto. Its menu chooses another, which
-	 * this browser remembers.
+	 * this browser remembers. Its tooltip, which names the theme chosen,
+	 * shows on keyboard focus as on hover.
 	 */
 	const choice = getThemeChoice();
 
@@ -22,22 +24,30 @@
 		auto: m.theme_auto
 	};
 	const Icon = $derived(icons[choice.current]);
+	const label = $derived(m.theme_button({ theme: names[choice.current]() }));
 </script>
 
 <DropdownMenu.Root>
-	<DropdownMenu.Trigger>
-		{#snippet child({ props })}
-			<Button
-				{...props}
-				variant="outline"
-				size="icon"
-				class="rounded-full"
-				aria-label={m.theme_button({ theme: names[choice.current]() })}
-			>
-				<Icon aria-hidden="true" />
-			</Button>
-		{/snippet}
-	</DropdownMenu.Trigger>
+	<Tooltip.Root>
+		<Tooltip.Trigger>
+			{#snippet child({ props: tooltipProps })}
+				<DropdownMenu.Trigger {...tooltipProps}>
+					{#snippet child({ props })}
+						<Button
+							{...props}
+							variant="outline"
+							size="icon"
+							class="rounded-full"
+							aria-label={label}
+						>
+							<Icon aria-hidden="true" />
+						</Button>
+					{/snippet}
+				</DropdownMenu.Trigger>
+			{/snippet}
+		</Tooltip.Trigger>
+		<Tooltip.Content>{label}</Tooltip.Content>
+	</Tooltip.Root>
 	<DropdownMenu.Content align="end" class="w-64" aria-label={m.theme()}>
 		<DropdownMenu.RadioGroup
 			value={choice.current}

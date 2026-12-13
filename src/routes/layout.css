@@ -144,10 +144,30 @@
 	* {
 		@apply border-border outline-ring/50;
 	}
+	/* A clear focus ring in the accent colour, on what has none of its own, such as a link. */
+	:focus-visible {
+		@apply outline-2 outline-offset-2 outline-ring;
+	}
 	body {
 		@apply bg-background text-foreground;
 	}
 	html {
 		@apply font-sans;
+	}
+}
+
+/*
+ * Reduced motion: where the system asks for it, nothing fades, slides or
+ * moves; it is at once where it ends. An animation still ends, so that what
+ * waits for it, such as a menu that closes, goes on.
+ */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	::before,
+	::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
 	}
 }

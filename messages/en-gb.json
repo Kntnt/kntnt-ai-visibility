@@ -47,5 +47,6 @@
 	"theme_dark": "Dark",
 	"theme_auto": "Auto",
 	"theme_auto_help": "follows the system",
-	"theme_remembered": "Remembered in this browser."
+	"theme_remembered": "Remembered in this browser.",
+	"notifications": "Notifications"
 }

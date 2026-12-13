@@ -75,6 +75,23 @@ test('the icon of the theme button shows the choice: a sun, a moon or a screen',
 	}
 });
 
+test('the tooltip of the theme button shows on keyboard focus, as on hover', async ({ page }) => {
+	// Once the page has hydrated, which it has when the browser has loaded all it needs.
+	await page.goto('/sign-in', { waitUntil: 'networkidle' });
+	const button = page.getByRole('button', { name: 'Theme: Auto' });
+
+	await page.keyboard.press('Tab');
+	await expect(button).toBeFocused();
+	await expect(page.getByRole('tooltip')).toHaveText('Theme: Auto');
+	await expect(page).toBeAccessible();
+
+	await page.keyboard.press('Tab');
+	await expect(page.getByRole('tooltip')).toBeHidden();
+
+	await button.hover();
+	await expect(page.getByRole('tooltip')).toHaveText('Theme: Auto');
+});
+
 test('the choice is kept in the cookie kav-theme for a year', async ({ page, context }) => {
 	await page.goto('/sign-in');
 
