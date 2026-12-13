@@ -1,6 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { auth, database, signInAfterwards } from '#lib/server/app.ts';
 import { longestPassword, shortestPassword } from '#lib/passwords.ts';
+import { systemClock } from '#lib/server/clock.ts';
 import { field } from '#lib/server/forms.ts';
 import { openPasswordLink, setPassword } from '#lib/server/users.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -18,7 +19,7 @@ export const actions: Actions = {
 	 */
 	open: async ({ request }) => {
 		const token = field(await request.formData(), 'token');
-		return { link: await openPasswordLink(database(), token, new Date()) };
+		return { link: await openPasswordLink(database(), token, new Date(systemClock.now())) };
 	},
 
 	/**
@@ -41,7 +42,7 @@ export const actions: Actions = {
 		if (errors.password || errors.again) return fail(400, { errors });
 
 		const { password: hasher } = await auth().$context;
-		const result = await setPassword(database(), new Date(), {
+		const result = await setPassword(database(), new Date(systemClock.now()), {
 			token: field(form, 'token'),
 			passwordHash: await hasher.hash(password)
 		});

@@ -2,7 +2,7 @@ import { formatDate } from '#lib/format.ts';
 import { languages, type Language } from '#lib/language.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { pageNumbering } from '#lib/print.ts';
-import { dayIn } from '#lib/server/clock.ts';
+import { dayIn, systemClock } from '#lib/server/clock.ts';
 import type { Theme } from '#lib/theme.ts';
 
 /**
@@ -44,7 +44,7 @@ export function failurePage(language: Language, theme: Theme): string {
 			<div class="printed" data-print="footer">
 				<div>
 					<p>${escaped(m.results_footer({}, options))}</p>
-					<p>${escaped(m.printed({ date: formatDate(dayIn('UTC', new Date()), language) }, options))}</p>
+					<p>${escaped(m.printed({ date: formatDate(dayIn('UTC', new Date(systemClock.now())), language) }, options))}</p>
 				</div>
 			</div>
 		</div>

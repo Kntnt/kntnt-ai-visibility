@@ -1,4 +1,4 @@
-import { dayIn } from '#lib/server/clock.ts';
+import { dayIn, systemClock } from '#lib/server/clock.ts';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -8,7 +8,7 @@ import type { LayoutServerLoad } from './$types';
  */
 export const load: LayoutServerLoad = ({ locals }) => ({
 	theme: locals.theme,
-	today: dayIn('UTC', new Date()),
+	today: dayIn('UTC', new Date(systemClock.now())),
 	notice: locals.notice,
 	organisation: locals.organisation && { name: locals.organisation.name },
 	user: locals.user
