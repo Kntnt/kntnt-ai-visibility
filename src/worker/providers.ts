@@ -16,7 +16,7 @@ export interface Provider {
 	concurrency: number;
 	/**
 	 * Returns what is wrong with the settings by the provider's own rules, such
-	 * as which efforts and locations it takes, one sentence each. The import
+	 * as which efforts and countries it takes, one sentence each. The import
 	 * refuses settings that the provider would refuse.
 	 */
 	checkSettings(settings: ProviderSettings): string[];

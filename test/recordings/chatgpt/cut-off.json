@@ -8,7 +8,7 @@
 		"model": "gpt-6-luna",
 		"effort": "none",
 		"webSearch": false,
-		"location": null,
+		"country": null,
 		"longestAnswer": 20
 	},
 	"exchanges": [

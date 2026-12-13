@@ -22,7 +22,7 @@ export interface Settings {
 	};
 	providers: ProviderSettings[];
 	groupings: Grouping[];
-	trackedCompanies: TrackedCompany[];
+	trackedBrands: TrackedBrand[];
 	questions: Question[];
 }
 
@@ -35,7 +35,7 @@ export interface ProviderSettings {
 	effort: string;
 	webSearch: boolean;
 	/** The country the web search acts from, as a two-letter code, or null for none. */
-	location: string | null;
+	country: string | null;
 	/** In tokens. */
 	longestAnswer: number;
 }
@@ -45,11 +45,11 @@ export interface Grouping {
 	groups: string[];
 }
 
-export interface TrackedCompany {
+export interface TrackedBrand {
 	name: string;
 	own: boolean;
 	nameVariants: string[];
-	/** Only the own company has domains. */
+	/** Only the own brand has domains. */
 	domains: Domain[];
 }
 
@@ -78,8 +78,8 @@ export function sorted(settings: Settings): Settings {
 			settings.groupings.map((g) => ({ ...g, groups: [...g.groups].sort() })),
 			(g) => g.name
 		),
-		trackedCompanies: sortBy(
-			settings.trackedCompanies.map((c) => ({
+		trackedBrands: sortBy(
+			settings.trackedBrands.map((c) => ({
 				...c,
 				nameVariants: [...c.nameVariants].sort(),
 				domains: sortBy(c.domains, (d) => d.name)

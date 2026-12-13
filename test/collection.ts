@@ -69,6 +69,11 @@ export interface CollectionOptions {
 	providers?: Record<string, FakeProvider>;
 	/** How long an attempt of a call may take, in real milliseconds; by default as long as in the worker. */
 	attemptTimeout?: number;
+	/**
+	 * The database, such as one with the schema of an earlier release that the
+	 * test has migrated; by default a fresh one. It is dropped when the collection stops.
+	 */
+	database?: TestDatabase;
 }
 
 /**
@@ -81,14 +86,15 @@ export interface CollectionOptions {
 export async function startCollection({
 	now,
 	providers,
-	attemptTimeout = defaultAttemptTimeout
+	attemptTimeout = defaultAttemptTimeout,
+	database: given
 }: CollectionOptions): Promise<Collection> {
 	providers ??= {
 		claude: new FakeProvider(),
 		chatgpt: new FakeProvider(),
 		gemini: new FakeProvider()
 	};
-	const database = await createTestDatabase();
+	const database = given ?? (await createTestDatabase());
 	const clock = new TestClock(now);
 	const startWorkerBoss = () => startBoss(database.url, providers, { clock, worker: true });
 	const output: string[] = [];

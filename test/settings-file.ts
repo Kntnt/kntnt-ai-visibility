@@ -19,7 +19,7 @@ export interface ScheduleOptions {
 /**
  * A whole settings file: the organisation and its schedule, by default
  * `example` in London with every question asked every day at 06:00, its own
- * company, and the parts given, such as providers and questions.
+ * brand, and the parts given, such as providers and questions.
  */
 export function settingsFile(
 	options: OrganisationOptions & ScheduleOptions = {},
@@ -28,7 +28,7 @@ export function settingsFile(
 	return [
 		organisationSettings(options),
 		scheduleSettings(options),
-		company('Example Ltd', ['Example Ltd'], { own: true }),
+		brand('Example Ltd', ['Example Ltd'], { own: true }),
 		...parts
 	].join('');
 }
@@ -59,7 +59,7 @@ time_of_day = "${timeOfDay}"
 }
 
 /**
- * A provider's settings, switched on, with web search, from the location GB.
+ * A provider's settings, switched on, with web search, from the country GB.
  * The values given are TOML, and replace those; undefined leaves a key out.
  */
 export function provider(name: string, values: Record<string, string | undefined> = {}): string {
@@ -69,7 +69,7 @@ export function provider(name: string, values: Record<string, string | undefined
 		model: `"${name}-model"`,
 		effort: '"medium"',
 		web_search: 'true',
-		location: '"GB"',
+		country: '"GB"',
 		longest_answer: '16000',
 		...values
 	};
@@ -97,10 +97,10 @@ export function groupings(declared: Record<string, string[]>): string {
 		.join('');
 }
 
-/** A tracked company, a competitor unless it is said to be the own company. */
-export function company(name: string, nameVariants: string[], { own = false } = {}): string {
+/** A tracked brand, a competitor unless it is said to be the own brand. */
+export function brand(name: string, nameVariants: string[], { own = false } = {}): string {
 	return `
-[[tracked_companies]]
+[[tracked_brands]]
 name = "${name}"
 own = ${own}
 name_variants = ${JSON.stringify(nameVariants)}
@@ -108,12 +108,12 @@ name_variants = ${JSON.stringify(nameVariants)}
 }
 
 /**
- * A domain of the tracked company before it in the file, with the pattern
+ * A domain of the tracked brand before it in the file, with the pattern
  * the import proposes unless one is given.
  */
 export function domain(name: string, pattern?: string): string {
 	return `
-[[tracked_companies.domains]]
+[[tracked_brands.domains]]
 domain = "${name}"
 ${pattern === undefined ? '' : `pattern = ${JSON.stringify(pattern)}\n`}`;
 }

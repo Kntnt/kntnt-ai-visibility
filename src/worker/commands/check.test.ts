@@ -18,7 +18,7 @@ time_zone = "Europe/London"
 times_a_week = 2
 time_of_day = "06:00"
 
-[[tracked_companies]]
+[[tracked_brands]]
 name = "Example Ltd"
 own = true
 name_variants = ["Example Ltd"]
@@ -29,7 +29,7 @@ switched_on = true
 model = "claude-model-5"
 effort = "medium"
 web_search = true
-location = "GB"
+country = "GB"
 longest_answer = 16000
 
 [[providers]]
@@ -194,7 +194,7 @@ describe('check', () => {
 				model: 'claude-model-5',
 				effort: 'medium',
 				webSearch: true,
-				location: 'GB',
+				country: 'GB',
 				longestAnswer: 16000
 			},
 			exchanges: [

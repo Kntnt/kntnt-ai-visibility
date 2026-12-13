@@ -16,7 +16,7 @@ import {
 	organisation,
 	questionGroup,
 	run,
-	trackedCompany,
+	trackedBrand,
 	type ChangeKind
 } from './db/schema.ts';
 import { analysisIsCurrent, awaitingAnalysis } from './hits.ts';
@@ -81,9 +81,9 @@ export interface ChangeRecord {
 export interface Values {
 	/** The number of answers. */
 	basis: number;
-	/** The mention rate of every tracked company, the own company among them, in the order of their names. */
-	mentionRates: CompanyValue[];
-	/** The own company's citation rate. */
+	/** The mention rate of every tracked brand, the own brand among them, in the order of their names. */
+	mentionRates: BrandValue[];
+	/** The own brand's citation rate. */
 	citationRate: Value;
 }
 
@@ -111,9 +111,9 @@ export interface GroupValues extends Values {
 /** A group asked for that the organisation does not have. Its message lists the groups it has. */
 export class UnknownGroupError extends Error {}
 
-/** A value for one tracked company. */
-export interface CompanyValue extends Value {
-	trackedCompanyId: string;
+/** A value for one tracked brand. */
+export interface BrandValue extends Value {
+	trackedBrandId: string;
 	name: string;
 	own: boolean;
 }
@@ -173,17 +173,15 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 				groups: groupsAskedFor(groupings, request.groups ?? []),
 				measurementStart: await measurementStartOf(tx, request.organisationId)
 			};
-			const companies = await trackedCompaniesOf(tx, scope.organisationId);
-			const own = companies.find((c) => c.own);
+			const brands = await trackedBrandsOf(tx, scope.organisationId);
+			const own = brands.find((c) => c.own);
 			const valuesOf = (counts: Counts): Values => ({
 				basis: counts.window.basis,
-				mentionRates: companies.map((company) => ({
-					...company,
-					...valueOf(counts, (c) => c.withHit('mention', company.trackedCompanyId))
+				mentionRates: brands.map((brand) => ({
+					...brand,
+					...valueOf(counts, (c) => c.withHit('mention', brand.trackedBrandId))
 				})),
-				citationRate: valueOf(counts, (c) =>
-					own ? c.withHit('citation', own.trackedCompanyId) : 0
-				)
+				citationRate: valueOf(counts, (c) => (own ? c.withHit('citation', own.trackedBrandId) : 0))
 			});
 
 			const total = await countBy<string>(tx, scope, sql`select answer_id, '' as key from counted`);
@@ -320,17 +318,17 @@ async function measurementStartOf(tx: Executor, organisationId: string): Promise
 	return measurementStart;
 }
 
-/** The organisation's tracked companies, in the order of their names. */
-function trackedCompaniesOf(tx: Executor, organisationId: string) {
+/** The organisation's tracked brands, in the order of their names. */
+function trackedBrandsOf(tx: Executor, organisationId: string) {
 	return tx
 		.select({
-			trackedCompanyId: trackedCompany.id,
-			name: trackedCompany.name,
-			own: trackedCompany.own
+			trackedBrandId: trackedBrand.id,
+			name: trackedBrand.name,
+			own: trackedBrand.own
 		})
-		.from(trackedCompany)
-		.where(eq(trackedCompany.organisationId, organisationId))
-		.orderBy(asc(trackedCompany.name));
+		.from(trackedBrand)
+		.where(eq(trackedBrand.organisationId, organisationId))
+		.orderBy(asc(trackedBrand.name));
 }
 
 /** A grouping with its groups. */
@@ -398,8 +396,8 @@ interface Counts {
 interface WindowCounts {
 	/** The number of answers. */
 	basis: number;
-	/** The number of the answers that hold a hit of the kind for the tracked company. */
-	withHit(kind: HitKind, trackedCompanyId: string): number;
+	/** The number of the answers that hold a hit of the kind for the tracked brand. */
+	withHit(kind: HitKind, trackedBrandId: string): number;
 }
 
 type HitKind = (typeof hitKind.enumValues)[number];
@@ -444,7 +442,7 @@ async function countIn<Key extends string | null>(
 	const rows = await tx.execute<{
 		key: Key;
 		kind: HitKind | null;
-		tracked_company_id: string | null;
+		tracked_brand_id: string | null;
 		answers: number;
 	}>(sql`
 		with counted as (
@@ -455,14 +453,14 @@ async function countIn<Key extends string | null>(
 			where ${and(inScope(scope), analysisIsCurrent())}
 		),
 		keyed as (${breakdown})
-		select key, null as kind, null as tracked_company_id, count(*)::int as answers
+		select key, null as kind, null as tracked_brand_id, count(*)::int as answers
 		from keyed
 		group by key
 		union all
-		select keyed.key, ${hit.kind}, ${hit.trackedCompanyId}, count(distinct keyed.answer_id)::int
+		select keyed.key, ${hit.kind}, ${hit.trackedBrandId}, count(distinct keyed.answer_id)::int
 		from keyed
 		join ${hit} on ${hit.answerId} = keyed.answer_id
-		group by keyed.key, ${hit.kind}, ${hit.trackedCompanyId}
+		group by keyed.key, ${hit.kind}, ${hit.trackedBrandId}
 	`);
 
 	const counts = new Map<Key, WindowCounts>();
@@ -470,8 +468,8 @@ async function countIn<Key extends string | null>(
 		const hits = rows.filter((r) => r.key === row.key && r.kind !== null);
 		counts.set(row.key, {
 			basis: row.answers,
-			withHit: (kind, trackedCompanyId) =>
-				hits.find((r) => r.kind === kind && r.tracked_company_id === trackedCompanyId)?.answers ?? 0
+			withHit: (kind, trackedBrandId) =>
+				hits.find((r) => r.kind === kind && r.tracked_brand_id === trackedBrandId)?.answers ?? 0
 		});
 	}
 	return counts;

@@ -39,7 +39,7 @@ model = "claude-sonnet-5-5"
 effort = "medium"
 web_search = true
 # The country the web search acts from, as two capital letters. Leave it out for none.
-location = "GB"
+country = "GB"
 # The longest answer allowed, in tokens.
 longest_answer = 16000
 
@@ -49,7 +49,7 @@ switched_on = true
 model = "gpt-6.2-astra"
 effort = "medium"
 web_search = true
-location = "GB"
+country = "GB"
 longest_answer = 16000
 
 [[providers]]
@@ -58,7 +58,7 @@ switched_on = false
 model = "gemini-3.8-flash"
 effort = "medium"
 web_search = true
-# Gemini takes no location.
+# Gemini takes no country.
 longest_answer = 16000
 
 # The groupings that sort the questions, each with its groups. A group's name
@@ -71,29 +71,29 @@ groups = ["Accounting", "Payroll"]
 name = "Place"
 groups = ["Leeds", "York"]
 
-# The tracked companies: the own company, marked with own = true, and its
+# The tracked brands: the own brand, marked with own = true, and its
 # competitors. Each has the name variants that count as a mention.
-[[tracked_companies]]
+[[tracked_brands]]
 name = "Example Ltd"
 own = true
 name_variants = ["Example Ltd", "Example Limited", "Exampel"]
 
-# The own company's domains. The pattern is a regular expression that decides
+# The own brand's domains. The pattern is a regular expression that decides
 # which links to the domain count as citations. Leave it out, and the domain
 # gets one that covers the domain and all its subdomains.
-[[tracked_companies.domains]]
+[[tracked_brands.domains]]
 domain = "example.com"
 
-[[tracked_companies.domains]]
+[[tracked_brands.domains]]
 domain = "example.org"
 # In single quotes, a backslash is just a backslash.
 pattern = '^https?://(www\.)?example\.org/accounting/'
 
-[[tracked_companies]]
+[[tracked_brands]]
 name = "Sample & Co"
 name_variants = ["Sample & Co", "Sample and Co"]
 
-[[tracked_companies]]
+[[tracked_brands]]
 name = "Demo Partners"
 own = false
 name_variants = ["Demo Partners"]

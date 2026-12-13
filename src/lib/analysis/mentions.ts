@@ -1,24 +1,24 @@
 import { wordCharacters } from './characters.ts';
-import type { Mention, TrackedCompany } from './index.ts';
+import type { Mention, TrackedBrand } from './index.ts';
 import { prepared, type PreparedText } from './prepared-text.ts';
 
 /** A word character. */
 const wordCharacter = `[${wordCharacters}]`;
 
 /**
- * Finds the mentions of the tracked companies in the text, each name variant
- * on its own or with one of the endings. Each company is searched on its own,
+ * Finds the mentions of the tracked brands in the text, each name variant
+ * on its own or with one of the endings. Each brand is searched on its own,
  * and each of its name variants gives one mention, with every place it occurs
  * in the text as stored, its ending included.
  */
 export function findMentions(
 	text: PreparedText,
-	companies: TrackedCompany[],
+	brands: TrackedBrand[],
 	endings: string[]
 ): Mention[] {
 	const ending = endingPattern(endings);
-	return companies.flatMap((company) =>
-		[...new Set(company.nameVariants)].flatMap((nameVariant) => {
+	return brands.flatMap((brand) =>
+		[...new Set(brand.nameVariants)].flatMap((nameVariant) => {
 			const name = namePattern(nameVariant);
 			if (name === undefined) return [];
 			// As a whole word: with no word character directly before it, and
@@ -31,23 +31,23 @@ export function findMentions(
 				start: text.starts[m.index],
 				end: text.ends[m.index + m[0].length - 1]
 			}));
-			return positions.length > 0 ? [{ trackedCompanyId: company.id, nameVariant, positions }] : [];
+			return positions.length > 0 ? [{ trackedBrandId: brand.id, nameVariant, positions }] : [];
 		})
 	);
 }
 
 /**
  * Gives a test of whether a prepared text, all of it, is a name variant of one
- * of the tracked companies, on its own or with one of the endings, by the
+ * of the tracked brands, on its own or with one of the endings, by the
  * rules that find a mention.
  */
 export function nameVariantMatcher(
-	companies: TrackedCompany[],
+	brands: TrackedBrand[],
 	endings: string[]
 ): (text: string) => boolean {
 	const ending = endingPattern(endings);
-	const names = companies
-		.flatMap((company) => company.nameVariants)
+	const names = brands
+		.flatMap((brand) => brand.nameVariants)
 		.map(namePattern)
 		.filter((name) => name !== undefined);
 	if (names.length === 0) return () => false;

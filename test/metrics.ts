@@ -189,7 +189,7 @@ export async function startMetricsTest(settings: string): Promise<MetricsTest> {
 							modelThatAnswered: `${provider}-model`,
 							effort: 'medium',
 							webSearch: true,
-							location: 'GB',
+							country: 'GB',
 							longestAnswer: 16000,
 							askedAt,
 							answeredAt: a.answeredAt

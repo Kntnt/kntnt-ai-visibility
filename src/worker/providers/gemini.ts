@@ -60,15 +60,15 @@ const efforts = ['minimal', 'low', 'medium', 'high', 'xhigh'];
  * take any of Gemini's efforts, and `check` tells whether it does.
  */
 function checkSettings(settings: ProviderSettings): string[] {
-	const { model, location } = settings;
+	const { model, country } = settings;
 	const problems: string[] = [];
 	const modelEfforts =
 		googleModelCapabilities(model)?.endpoints.generateContent?.capabilities.reasoning?.efforts;
 	const effortIsWrong = effortProblem('Gemini', efforts, settings, modelEfforts);
 	if (effortIsWrong) problems.push(effortIsWrong);
-	if (location !== null) {
+	if (country !== null) {
 		problems.push(
-			'Gemini takes no location, since its web search is told no country. Leave the location out.'
+			'Gemini takes no country, since its web search cannot be told one. Leave the country out.'
 		);
 	}
 	return problems;

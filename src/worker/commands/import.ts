@@ -17,7 +17,7 @@ import { readSettings, writeSettings } from '../settings/store.ts';
  * for each change that can affect the metrics. When the changes affect what
  * counts as a hit, it works out the hits of every answer of the organisation
  * again in the same transaction, and prints how many answers held a hit of
- * each tracked company before and after. A file with errors changes nothing.
+ * each tracked brand before and after. A file with errors changes nothing.
  * The runs read the settings from the database alone.
  */
 export const importSettings: Command = async ({ db, print, clock, providers }, [path]) => {
@@ -100,14 +100,14 @@ export const importSettings: Command = async ({ db, print, clock, providers }, [
 
 /** Whether a change affects what counts as a hit, so that the hits must be worked out again. */
 function affectsHits({ kind }: Change): boolean {
-	return kind === 'tracked-company' || kind === 'domain' || kind === 'endings';
+	return kind === 'tracked-brand' || kind === 'domain' || kind === 'endings';
 }
 
 /**
  * Works out the hits of every answer of the organisation again, once its
  * settings are written, and gives the lines that say how many answers held a
- * mention of each tracked company before and after, and how many a citation
- * of the own company, from the answers with a hit counted before. A company
+ * mention of each tracked brand before and after, and how many a citation
+ * of the own brand, from the answers with a hit counted before. A brand
  * new in the file has no number before.
  */
 async function workOutHitsAgain(
@@ -119,16 +119,16 @@ async function workOutHitsAgain(
 ): Promise<string[]> {
 	const answers = await recalculateHits(tx, organisationId);
 	const hitsAfter = await answersWithHits(tx, organisationId);
-	const line = (what: string, company: string, of: keyof AnswersWithHits) => {
-		const wasTracked = before.trackedCompanies.some((c) => c.name === company);
-		const was = wasTracked ? number(hitsBefore.get(company)?.[of] ?? 0) : '–';
-		const is = number(hitsAfter.get(company)?.[of] ?? 0);
-		return `  ${what} ${company}: ${was} before, ${is} after.`;
+	const line = (what: string, brand: string, of: keyof AnswersWithHits) => {
+		const wasTracked = before.trackedBrands.some((c) => c.name === brand);
+		const was = wasTracked ? number(hitsBefore.get(brand)?.[of] ?? 0) : '–';
+		const is = number(hitsAfter.get(brand)?.[of] ?? 0);
+		return `  ${what} ${brand}: ${was} before, ${is} after.`;
 	};
-	const own = after.trackedCompanies.find((c) => c.own)!;
+	const own = after.trackedBrands.find((c) => c.own)!;
 	return [
 		`The hits of ${count(answers, 'answer')} are worked out again. The answers with a hit, before and after:`,
-		...after.trackedCompanies.map((c) => line('Mentioning', c.name, 'mentioning')),
+		...after.trackedBrands.map((c) => line('Mentioning', c.name, 'mentioning')),
 		line('Citing', own.name, 'citing')
 	];
 }

@@ -412,22 +412,22 @@ describe('Gemini', () => {
 			model: 'gemini-3.8-flash',
 			effort: 'medium',
 			webSearch: true,
-			location: null,
+			country: null,
 			longestAnswer: 16000
 		};
 		const problems = (changed: Partial<ProviderSettings>) =>
 			gemini({ apiKey: undefined, fetch: playback([]) }).checkSettings({ ...settings, ...changed });
 
-		it('takes the efforts that Gemini takes, with no location', () => {
+		it('takes the efforts that Gemini takes, with no country', () => {
 			expect(problems({})).toEqual([]);
 			expect(problems({ effort: 'high', webSearch: false })).toEqual([]);
 			expect(problems({ model: 'gemini-3.5-flash', effort: 'minimal' })).toEqual([]);
 			expect(problems({ model: 'gemini-4-hydrogen', effort: 'xhigh' })).toEqual([]);
 		});
 
-		it('refuses any location, since Gemini takes none', () => {
-			expect(problems({ location: 'GB' })).toEqual([
-				'Gemini takes no location, since its web search is told no country. Leave the location out.'
+		it('refuses any country, since Gemini takes none', () => {
+			expect(problems({ country: 'GB' })).toEqual([
+				'Gemini takes no country, since its web search cannot be told one. Leave the country out.'
 			]);
 		});
 

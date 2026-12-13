@@ -8,7 +8,7 @@
 		"model": "gpt-6.2-astra",
 		"effort": "low",
 		"webSearch": false,
-		"location": null,
+		"country": null,
 		"longestAnswer": 16000
 	},
 	"exchanges": [

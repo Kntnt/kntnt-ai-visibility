@@ -15,13 +15,13 @@ import {
 } from 'drizzle-orm/pg-core';
 import { organisation } from './auth.schema.ts';
 import { answer } from './collection.schema.ts';
-import { domain, trackedCompany } from './settings.schema.ts';
+import { domain, trackedBrand } from './settings.schema.ts';
 
 export const hitKind = pgEnum('hit_kind', ['mention', 'citation']);
 
 /**
- * A mention or a citation found in an answer: one per tracked company and name
- * variant, or per domain and address. A hit goes when its tracked company or
+ * A mention or a citation found in an answer: one per tracked brand and name
+ * variant, or per domain and address. A hit goes when its tracked brand or
  * domain goes.
  */
 export const hit = pgTable(
@@ -32,10 +32,10 @@ export const hit = pgTable(
 			.notNull()
 			.references(() => answer.id),
 		kind: hitKind().notNull(),
-		/** For a citation, the own company. */
-		trackedCompanyId: uuid()
+		/** For a citation, the own brand. */
+		trackedBrandId: uuid()
 			.notNull()
-			.references(() => trackedCompany.id, { onDelete: 'cascade' }),
+			.references(() => trackedBrand.id, { onDelete: 'cascade' }),
 		/** For a mention, the name variant found. */
 		nameVariant: text(),
 		/** For a citation, the domain whose pattern the address matched. */
@@ -45,14 +45,14 @@ export const hit = pgTable(
 	},
 	(t) => [
 		uniqueIndex('hit_one_mention')
-			.on(t.answerId, t.trackedCompanyId, t.nameVariant)
+			.on(t.answerId, t.trackedBrandId, t.nameVariant)
 			.where(sql`${t.kind} = 'mention'`),
 		// By a hash of the address, since an index cannot hold an address of any length.
 		uniqueIndex('hit_one_citation')
 			.on(t.answerId, t.domainId, sql`md5(${t.address})`)
 			.where(sql`${t.kind} = 'citation'`),
 		index().on(t.answerId),
-		index().on(t.trackedCompanyId),
+		index().on(t.trackedBrandId),
 		index().on(t.domainId),
 		check(
 			'hit_mention_or_citation',

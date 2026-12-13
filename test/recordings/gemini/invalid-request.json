@@ -8,7 +8,7 @@
 		"model": "gemini-3.1-flash-lite",
 		"effort": "xhigh",
 		"webSearch": true,
-		"location": null,
+		"country": null,
 		"longestAnswer": 16000
 	},
 	"exchanges": [

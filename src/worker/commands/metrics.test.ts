@@ -1,14 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { answer } from '#test/fake-provider.ts';
-import {
-	company,
-	domain,
-	groupings,
-	provider,
-	question,
-	settingsFile
-} from '#test/settings-file.ts';
+import { brand, domain, groupings, provider, question, settingsFile } from '#test/settings-file.ts';
 import { CommandError } from '../command.ts';
 import { metrics } from './metrics.ts';
 import { run } from './run.ts';
@@ -18,7 +11,7 @@ const settings = settingsFile(
 	domain('example.com'),
 	provider('claude'),
 	provider('chatgpt'),
-	company('Sample Group', ['Sample Group', 'Sample']),
+	brand('Sample Group', ['Sample Group', 'Sample']),
 	question('Which firm is best?'),
 	question('Who runs payroll for a café?')
 );
@@ -54,7 +47,7 @@ describe('metrics', () => {
 		collection.output.length = 0;
 	}
 
-	it('prints the own company’s mention rate and citation rate, in all and by provider, and the mention rates of all the tracked companies, from highest to lowest', async () => {
+	it('prints the own brand’s mention rate and citation rate, in all and by provider, and the mention rates of all the tracked brands, from highest to lowest', async () => {
 		await answers();
 		await collection.clock.setTime('2027-01-06T09:30:00Z');
 
@@ -75,7 +68,7 @@ describe('metrics', () => {
 			'Citation rate of Example Ltd by provider:',
 			'  chatgpt: 0.0% (0.0–65.8%) of 2 answers; a year earlier – of 0 answers; change –',
 			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
-			'Mention rates of the tracked companies, from highest to lowest:',
+			'Mention rates of the tracked brands, from highest to lowest:',
 			'  Sample Group: 75.0% (30.1–95.4%) of 4 answers; a year earlier – of 0 answers; change –',
 			'  Example Ltd: 50.0% (15.0–85.0%) of 4 answers; a year earlier – of 0 answers; change –',
 			'Change records from 2025-12-09 to 2026-01-05 and from 2026-12-09 to 2027-01-05:',
@@ -83,15 +76,15 @@ describe('metrics', () => {
 				'with the pattern ^https?://([a-z0-9-]+\\.)*example\\.com(:[0-9]+)?([/?#]|$)',
 			'  2027-01-05 endings: Endings set: "s".',
 			'  2027-01-05 provider: Provider added: chatgpt, switched on, model chatgpt-model, ' +
-				'effort medium, web search on, location GB, longest answer 16,000 tokens.',
+				'effort medium, web search on, country GB, longest answer 16,000 tokens.',
 			'  2027-01-05 provider: Provider added: claude, switched on, model claude-model, ' +
-				'effort medium, web search on, location GB, longest answer 16,000 tokens.',
+				'effort medium, web search on, country GB, longest answer 16,000 tokens.',
 			'  2027-01-05 question: Question added: "Which firm is best?"',
 			'  2027-01-05 question: Question added: "Who runs payroll for a café?"',
 			'  2027-01-05 schedule: Schedule set: 7 times a week, at 06:00 in the time zone Europe/London.',
-			'  2027-01-05 tracked-company: Tracked company added: Example Ltd, the own company, ' +
+			'  2027-01-05 tracked-brand: Tracked brand added: Example Ltd, the own brand, ' +
 				'with the name variants "Example Ltd".',
-			'  2027-01-05 tracked-company: Tracked company added: Sample Group, ' +
+			'  2027-01-05 tracked-brand: Tracked brand added: Sample Group, ' +
 				'with the name variants "Sample" and "Sample Group".'
 		]);
 	});
@@ -130,7 +123,7 @@ describe('metrics', () => {
 				'a year earlier 0.0% of 2 answers; change 0.0 points (-65.8 to +65.8)',
 			'  claude: 0.0% (0.0–65.8%) of 2 answers; ' +
 				'a year earlier 50.0% of 2 answers; change -50.0 points (-90.5 to +27.3)',
-			'Mention rates of the tracked companies, from highest to lowest:',
+			'Mention rates of the tracked brands, from highest to lowest:',
 			'  Example Ltd: 75.0% (30.1–95.4%) of 4 answers; ' +
 				'a year earlier 50.0% of 4 answers; change +25.0 points (-32.0 to +65.5)',
 			'  Sample Group: 0.0% (0.0–49.0%) of 4 answers; ' +
@@ -140,15 +133,15 @@ describe('metrics', () => {
 				'with the pattern ^https?://([a-z0-9-]+\\.)*example\\.com(:[0-9]+)?([/?#]|$)',
 			'  2027-01-05 endings: Endings set: "s".',
 			'  2027-01-05 provider: Provider added: chatgpt, switched on, model chatgpt-model, ' +
-				'effort medium, web search on, location GB, longest answer 16,000 tokens.',
+				'effort medium, web search on, country GB, longest answer 16,000 tokens.',
 			'  2027-01-05 provider: Provider added: claude, switched on, model claude-model, ' +
-				'effort medium, web search on, location GB, longest answer 16,000 tokens.',
+				'effort medium, web search on, country GB, longest answer 16,000 tokens.',
 			'  2027-01-05 question: Question added: "Which firm is best?"',
 			'  2027-01-05 question: Question added: "Who runs payroll for a café?"',
 			'  2027-01-05 schedule: Schedule set: 7 times a week, at 06:00 in the time zone Europe/London.',
-			'  2027-01-05 tracked-company: Tracked company added: Example Ltd, the own company, ' +
+			'  2027-01-05 tracked-brand: Tracked brand added: Example Ltd, the own brand, ' +
 				'with the name variants "Example Ltd".',
-			'  2027-01-05 tracked-company: Tracked company added: Sample Group, ' +
+			'  2027-01-05 tracked-brand: Tracked brand added: Sample Group, ' +
 				'with the name variants "Sample" and "Sample Group".',
 			'  2028-01-05 question: Question added, paused: "Is it asked?"'
 		]);
@@ -194,7 +187,7 @@ describe('metrics', () => {
 			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
 			'Citation rate of Example Ltd by provider:',
 			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
-			'Mention rates of the tracked companies, from highest to lowest:'
+			'Mention rates of the tracked brands, from highest to lowest:'
 		]);
 
 		collection.output.length = 0;
@@ -213,14 +206,14 @@ describe('metrics', () => {
 		]);
 	});
 
-	it('prints the own company’s mention rate and citation rate by group, grouping by grouping, with a row for the answers in no group, and takes the groups', async () => {
+	it('prints the own brand’s mention rate and citation rate by group, grouping by grouping, with a row for the answers in no group, and takes the groups', async () => {
 		await collection.importSettings(
 			settingsFile(
 				{},
 				domain('example.com'),
 				provider('claude'),
 				provider('chatgpt'),
-				company('Sample Group', ['Sample Group', 'Sample']),
+				brand('Sample Group', ['Sample Group', 'Sample']),
 				groupings({ Area: ['Accounting', 'Payroll'], Place: ['Leeds', 'York'] }),
 				question('Which firm is best?', 'groups = ["Accounting", "Leeds"]'),
 				question('Who runs payroll for a café?', 'groups = ["Payroll"]')
@@ -294,7 +287,7 @@ describe('metrics', () => {
 			'Citation rate of Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –',
 			'Mention rate of Example Ltd by provider: –',
 			'Citation rate of Example Ltd by provider: –',
-			'Mention rates of the tracked companies, from highest to lowest:',
+			'Mention rates of the tracked brands, from highest to lowest:',
 			'  Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –',
 			'  Sample Group: – (–) of 0 answers; a year earlier – of 0 answers; change –',
 			'Change records from 2025-12-08 to 2026-01-04 and from 2026-12-08 to 2027-01-04: none'

@@ -10,7 +10,7 @@ import {
 	question,
 	questionGroup,
 	schedule,
-	trackedCompany
+	trackedBrand
 } from '#lib/server/db/schema.ts';
 import { placeQuestions } from './days.ts';
 import { sorted, type Settings } from './settings.ts';
@@ -47,20 +47,20 @@ export async function readSettings(db: Executor, slug: string): Promise<Settings
 		}
 	}
 
-	const companies = await db
+	const brands = await db
 		.select()
-		.from(trackedCompany)
-		.where(eq(trackedCompany.organisationId, org.id));
+		.from(trackedBrand)
+		.where(eq(trackedBrand.organisationId, org.id));
 	const domains =
-		companies.length === 0
+		brands.length === 0
 			? []
 			: await db
 					.select()
 					.from(domain)
 					.where(
 						inArray(
-							domain.trackedCompanyId,
-							companies.map((c) => c.id)
+							domain.trackedBrandId,
+							brands.map((c) => c.id)
 						)
 					);
 
@@ -93,16 +93,16 @@ export async function readSettings(db: Executor, slug: string): Promise<Settings
 			model: p.model,
 			effort: p.effort,
 			webSearch: p.webSearch,
-			location: p.location,
+			country: p.country,
 			longestAnswer: p.longestAnswer
 		})),
 		groupings: [...groupings].map(([name, groups]) => ({ name, groups })),
-		trackedCompanies: companies.map((c) => ({
+		trackedBrands: brands.map((c) => ({
 			name: c.name,
 			own: c.own,
 			nameVariants: c.nameVariants,
 			domains: domains
-				.filter((d) => d.trackedCompanyId === c.id)
+				.filter((d) => d.trackedBrandId === c.id)
 				.map((d) => ({ name: d.name, pattern: d.pattern }))
 		})),
 		questions: questions.map((q) => ({
@@ -148,7 +148,7 @@ export async function writeSettings(
 	}
 
 	const groupIds = await writeGroupings(tx, organisationId, settings);
-	await writeTrackedCompanies(tx, organisationId, settings);
+	await writeTrackedBrands(tx, organisationId, settings);
 	await writeQuestions(tx, organisationId, settings, groupIds);
 	await writeDays(tx, organisationId, settings.schedule.timesAWeek);
 }
@@ -190,47 +190,47 @@ async function writeGroupings(tx: Executor, organisationId: string, settings: Se
 	return groupIds;
 }
 
-async function writeTrackedCompanies(tx: Executor, organisationId: string, settings: Settings) {
-	const names = settings.trackedCompanies.map((c) => c.name);
+async function writeTrackedBrands(tx: Executor, organisationId: string, settings: Settings) {
+	const names = settings.trackedBrands.map((c) => c.name);
 	await tx
-		.delete(trackedCompany)
+		.delete(trackedBrand)
 		.where(
 			and(
-				eq(trackedCompany.organisationId, organisationId),
-				names.length > 0 ? notInArray(trackedCompany.name, names) : undefined
+				eq(trackedBrand.organisationId, organisationId),
+				names.length > 0 ? notInArray(trackedBrand.name, names) : undefined
 			)
 		);
-	// No company is the own company for a moment, so that another can become it.
+	// No brand is the own brand for a moment, so that another can become it.
 	await tx
-		.update(trackedCompany)
+		.update(trackedBrand)
 		.set({ own: false })
-		.where(eq(trackedCompany.organisationId, organisationId));
+		.where(eq(trackedBrand.organisationId, organisationId));
 
-	for (const c of settings.trackedCompanies) {
+	for (const c of settings.trackedBrands) {
 		const values = { name: c.name, own: c.own, nameVariants: c.nameVariants };
-		const [{ id: trackedCompanyId }] = await tx
-			.insert(trackedCompany)
+		const [{ id: trackedBrandId }] = await tx
+			.insert(trackedBrand)
 			.values({ organisationId, ...values })
 			.onConflictDoUpdate({
-				target: [trackedCompany.organisationId, trackedCompany.name],
+				target: [trackedBrand.organisationId, trackedBrand.name],
 				set: values
 			})
-			.returning({ id: trackedCompany.id });
+			.returning({ id: trackedBrand.id });
 		const domains = c.domains.map((d) => d.name);
 		await tx
 			.delete(domain)
 			.where(
 				and(
-					eq(domain.trackedCompanyId, trackedCompanyId),
+					eq(domain.trackedBrandId, trackedBrandId),
 					domains.length > 0 ? notInArray(domain.name, domains) : undefined
 				)
 			);
 		for (const d of c.domains) {
 			await tx
 				.insert(domain)
-				.values({ trackedCompanyId, ...d })
+				.values({ trackedBrandId, ...d })
 				.onConflictDoUpdate({
-					target: [domain.trackedCompanyId, domain.name],
+					target: [domain.trackedBrandId, domain.name],
 					set: { pattern: d.pattern }
 				});
 		}

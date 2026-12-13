@@ -8,7 +8,7 @@
 		"model": "claude-haiku-5-5",
 		"effort": "low",
 		"webSearch": true,
-		"location": "GB",
+		"country": "GB",
 		"longestAnswer": 8000
 	},
 	"exchanges": [
