@@ -87,6 +87,23 @@ export const questions = {
 	soleTrader: 'What does an accountant cost for a sole trader?'
 };
 
+/**
+ * The groups each question is in, as the last import gives them, which a
+ * question keeps once deleted: Area's Accounting or Payroll, and Place's
+ * Leeds or York.
+ */
+export const groupsOf: Record<string, string[]> = {
+	[questions.leeds]: ['Accounting', 'Leeds'],
+	[questions.york]: ['Payroll', 'York'],
+	[questions.startUp]: ['Accounting'],
+	[questions.charities]: ['Payroll', 'Leeds'],
+	[questions.soleTrader]: []
+};
+
+/** The question with its groups, as a settings file gives it. */
+const questionIn = (text: string, more = '') =>
+	question(text, `groups = ${JSON.stringify(groupsOf[text])}\n${more}`);
+
 /** When each import happened, and so the day of its change records, in the organisation's time zone. */
 export const importDays = {
 	first: '2024-06-20',
@@ -125,15 +142,10 @@ function settingsAt(day: keyof typeof importDays): string {
 		brand('Clearbook', ['Clearbook']),
 		domain('clearbook.example'),
 		...competitors.slice(3).map((name) => brand(name, [name])),
-		question(questions.leeds, 'groups = ["Accounting", "Leeds"]'),
-		question(questions.york, 'groups = ["Payroll", "York"]'),
-		question(
-			questions.startUp,
-			`groups = ["Accounting"]\n${after('paused') ? 'paused = true' : ''}`
-		),
-		after('newModel')
-			? question(questions.soleTrader)
-			: question(questions.charities, 'groups = ["Payroll", "Leeds"]')
+		questionIn(questions.leeds),
+		questionIn(questions.york),
+		questionIn(questions.startUp, after('paused') ? 'paused = true' : ''),
+		after('newModel') ? questionIn(questions.soleTrader) : questionIn(questions.charities)
 	].join('');
 }
 
@@ -535,6 +547,22 @@ export const awaitingIn =
 	({ first, last }: Days) =>
 	(a: StoredAnswer): boolean =>
 		!a.analysed && first <= a.day && a.day <= last;
+
+/** Whether an answer is from one of the providers. */
+export const fromProviders =
+	(...providers: StoredAnswer['provider'][]) =>
+	(a: StoredAnswer): boolean =>
+		providers.includes(a.provider);
+
+/**
+ * Whether an answer's question is in one of the groups of each grouping
+ * given, each as the groups chosen of it: in any group of a grouping, and in
+ * all the groupings.
+ */
+export const inGroups =
+	(...groupings: string[][]) =>
+	(a: StoredAnswer): boolean =>
+		groupings.every((groups) => groups.some((g) => groupsOf[a.question].includes(g)));
 
 /** Whether an answer mentions the brand. */
 export const mentions =

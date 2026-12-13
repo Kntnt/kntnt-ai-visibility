@@ -10,10 +10,11 @@
 	import { formatDate, formatDateRange } from '#lib/format.ts';
 	import { overviewQuery } from '#lib/overview/address.ts';
 	import type { OpenedFigure } from '#lib/overview/answers.ts';
+	import { filtersOn } from '#lib/overview/filters.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
-	/** The Overview of the measurement, for the period and comparison its address chooses. */
+	/** The Overview of the measurement, for the period, comparison and filters its address chooses. */
 	let { data }: PageProps = $props();
 
 	// The Overview is missing only where the root layout shows a notice instead of this page.
@@ -30,7 +31,10 @@
 		opened = {
 			...figure,
 			brand: overview.ownBrand!,
-			pills: [formatDateRange(period.first, period.last)]
+			pills: [
+				formatDateRange(period.first, period.last),
+				...filtersOn(overview.choice).map((filter) => filter.label)
+			]
 		};
 	}
 </script>
