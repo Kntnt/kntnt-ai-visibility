@@ -41,7 +41,9 @@ export async function readPdf(data: Uint8Array): Promise<PdfPage[]> {
 				// An item's transform ends with where it starts on the page.
 				textRight: Math.max(
 					0,
-					...texts.filter((item) => item.str.trim() !== '').map((t) => t.transform[4] + t.width)
+					...texts
+						.filter((item) => item.str.trim() !== '')
+						.map((item) => (item.transform as number[])[4] + item.width)
 				)
 			});
 		}
