@@ -143,7 +143,7 @@ step 'The worker prints the metrics of the example organisation, which has no an
 metrics="$(cli metrics 2>&1)" || fail "metrics failed: $metrics"
 [[ $metrics == $'Organisation: Example Ltd (example)\nDay: '* ]] || fail "metrics printed: $metrics"
 [[ $metrics == *$'\nBasis: 0 answers\n'* ]] || fail "metrics printed: $metrics"
-[[ $metrics == *$'\nMention rate of Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –\n'* ]] ||
+[[ $metrics == *$'\nExposure rate of Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –\n'* ]] ||
 	fail "metrics printed: $metrics"
 
 step 'bin/backup writes a dump in custom format to standard output, and nothing else'

@@ -8,17 +8,18 @@ import { count, list, number } from '#lib/server/words.ts';
 import { CommandError, type Command } from '../command.ts';
 import { afterImport, changesBetween, type Change } from '../settings/changes.ts';
 import { parseSettingsFile } from '../settings/file.ts';
-import type { Settings } from '../settings/settings.ts';
+import { sameOrder, type Settings } from '../settings/settings.ts';
 import { readSettings, writeSettings } from '../settings/store.ts';
 
 /**
  * `import <file>`: checks the settings file of the installation's
  * organisation, prints what it changes, and applies every change in one
  * transaction, with a change record for each change that can affect the
- * metrics. When the changes affect what counts as a hit, it works out the
- * hits of every answer of the organisation again in the same transaction,
- * and prints how many answers held a hit of each tracked brand before and
- * after. A file with errors changes nothing. The runs read the settings from
+ * metrics, and the order the file gives the settings in. When the changes
+ * affect what counts as a hit, it works out the hits of every answer of the
+ * organisation again in the same transaction, and prints how many answers
+ * held a mention and a citation of each tracked brand before and after. A
+ * file with errors changes nothing. The runs read the settings from
  * the database alone.
  *
  * An installation holds one organisation: the import creates it when the
@@ -80,7 +81,15 @@ export const importSettings: Command = async ({ db, print, clock, providers }, [
 		const changes = changesBetween(before, after);
 
 		if (before && changes.length === 0) {
-			print(`The settings of ${name} (${slug}) are unchanged.`);
+			// An order alone changes nothing that is measured, and makes no change record.
+			if (sameOrder(before, after)) {
+				print(`The settings of ${name} (${slug}) are unchanged.`);
+			} else {
+				await writeSettings(tx, org.id, after);
+				print(
+					`The settings of ${name} (${slug}) are unchanged, apart from their order, which is now the file’s.`
+				);
+			}
 			return;
 		}
 		print(`Changes to the settings of ${name} (${slug}):`);
@@ -127,9 +136,9 @@ function affectsHits({ kind }: Change): boolean {
 /**
  * Works out the hits of every answer of the organisation again, once its
  * settings are written, and gives the lines that say how many answers held a
- * mention of each tracked brand before and after, and how many a citation
- * of the own brand, from the answers with a hit counted before. A brand
- * new in the file has no number before.
+ * mention and a citation of each tracked brand before and after, from the
+ * answers with a hit counted before: the own brand first, and the others in
+ * the order of the settings. A brand new in the file has no number before.
  */
 async function workOutHitsAgain(
 	tx: Executor,
@@ -146,11 +155,16 @@ async function workOutHitsAgain(
 		const is = number(hitsAfter.get(brand)?.[of] ?? 0);
 		return `  ${what} ${brand}: ${was} before, ${is} after.`;
 	};
-	const own = after.trackedBrands.find((c) => c.own)!;
+	const brands = [
+		...after.trackedBrands.filter((c) => c.own),
+		...after.trackedBrands.filter((c) => !c.own)
+	];
 	return [
 		`The hits of ${count(answers, 'answer')} are worked out again. The answers with a hit, before and after:`,
-		...after.trackedBrands.map((c) => line('Mentioning', c.name, 'mentioning')),
-		line('Citing', own.name, 'citing')
+		...brands.flatMap((c) => [
+			line('Mentioning', c.name, 'mentioning'),
+			line('Citing', c.name, 'citing')
+		])
 	];
 }
 
