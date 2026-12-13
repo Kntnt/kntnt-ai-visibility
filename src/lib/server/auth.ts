@@ -38,9 +38,13 @@ export function createAuth(db: Database, plugins: BetterAuthPlugin[] = []) {
 		// renewed, it is renewed for another 30, so that its expiry, in the
 		// database and in the cookie, moves at most once a day. Its cookie is
 		// Better Auth's, which is secure where the public address is HTTPS.
+		// Every request reads the session from the database, never from a cache
+		// in a cookie, so that a session ended by deleting its row, as removing
+		// a user does, stops working at the user's next request.
 		session: {
 			expiresIn: sessionLifetime,
-			updateAge: 24 * 60 * 60
+			updateAge: 24 * 60 * 60,
+			cookieCache: { enabled: false }
 		},
 		// Better Auth's rate limiting, on wherever the tool runs, not only where
 		// NODE_ENV is production, with its own limits: its stricter ones for

@@ -114,3 +114,17 @@ test('a session that has expired leads to sign-in, even where the browser still 
 
 	await expect(page).toHaveURL(`${app.url}/sign-in`);
 });
+
+test('a session ended in the database stops working at the next request', async ({
+	page,
+	context,
+	app
+}) => {
+	await signIn(page);
+	const token = tokenOf(await sessionCookie(context));
+	await app.database.db.delete(session).where(eq(session.token, token));
+
+	await page.goto('/');
+
+	await expect(page).toHaveURL(`${app.url}/sign-in`);
+});
