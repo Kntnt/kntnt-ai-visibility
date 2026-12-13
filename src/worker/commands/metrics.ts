@@ -2,7 +2,7 @@ import { dayBefore, dayIn, isDay } from '#lib/server/clock.ts';
 import {
 	UnknownGroupError,
 	workOutMetrics,
-	type BrandValue,
+	type Metric,
 	type Value,
 	type Values
 } from '#lib/server/metrics.ts';
@@ -17,13 +17,13 @@ const usage =
  * prints the metrics of the installation's organisation for the window that ends with the day,
  * by default yesterday in its time zone, and holds the number of days given,
  * by default 28, narrowed to the providers and the groups given, if any. It
- * prints the window and its basis; the own brand's mention rate and
- * citation rate, in all, by provider and by the groups of each grouping; the
- * mention rates of all the tracked brands, from highest to lowest, each
- * value with the value a year earlier and the year-on-year change; the change
- * records of the window and of the window a year earlier; how many answers in
- * the window await analysis, if any do; and whether the window begins before
- * the measurement start.
+ * prints the window and its basis; the own brand's exposure rate, mention
+ * rate and citation rate, in all, by provider and by the groups of each
+ * grouping; the three rates of all the tracked brands, each from highest to
+ * lowest, each value with the value a year earlier and the year-on-year
+ * change; the change records of the window and of the window a year earlier;
+ * how many answers in the window await analysis, if any do; and whether the
+ * window begins before the measurement start.
  */
 export const metrics: Command = async ({ db, clock, providers, print }, args) => {
 	const options = parseOptions(args);
@@ -55,12 +55,12 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 	// The own brand's metrics, each in all, and then by each breakdown of the
 	// answers, so that a metric or a breakdown added to its list is printed in
 	// every place it belongs.
-	const own = workedOut.total.mentionRates.find((c) => c.own);
+	const own = workedOut.brands.find((c) => c.own);
 	if (own) {
-		const ownMetrics: [string, (values: Values) => Value][] = [
-			[`Mention rate of ${own.name}`, (values) => mentionRateIn(values, own.trackedBrandId)],
-			[`Citation rate of ${own.name}`, (values) => values.citationRate]
-		];
+		const ownMetrics = metricNames.map(([metric, name]): [string, (values: Values) => Value] => [
+			`${name} of ${own.name}`,
+			(values) => values[metric]
+		]);
 		const breakdowns: [string, [string, Values][]][] = [
 			['provider', workedOut.byProvider.map((p) => [p.provider, p])],
 			...workedOut.byGroup.map(({ grouping, groups }): [string, [string, Values][]] => [
@@ -83,9 +83,13 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 		}
 	}
 
-	print('Mention rates of the tracked brands, from highest to lowest:');
-	for (const c of [...workedOut.total.mentionRates].sort(highestFirst)) {
-		print(`  ${c.name}: ${describe(c)}`);
+	// Each metric's values ranked, those equal in the order of the settings with the own brand first.
+	for (const [metric, name] of metricNames) {
+		print(`${name}s of the tracked brands, from highest to lowest:`);
+		const ranked = [...workedOut.brands].sort(
+			(a, b) => (b[metric].rate ?? -1) - (a[metric].rate ?? -1)
+		);
+		for (const c of ranked) print(`  ${c.name}: ${describe(c[metric])}`);
 	}
 
 	const { window, windowAYearEarlier, changeRecords } = workedOut;
@@ -137,10 +141,12 @@ function parseOptions(args: string[]) {
 	};
 }
 
-/** The mention rate of the tracked brand in the values. */
-function mentionRateIn(values: Values, trackedBrandId: string): Value {
-	return values.mentionRates.find((c) => c.trackedBrandId === trackedBrandId)!;
-}
+/** Each metric with its name, in the order they are printed. */
+const metricNames: [Metric, string][] = [
+	['exposure', 'Exposure rate'],
+	['mention', 'Mention rate'],
+	['citation', 'Citation rate']
+];
 
 /**
  * A value as the command prints it, with the value a year earlier and the
@@ -159,9 +165,4 @@ function describe(value: Value): string {
 					`(${signed(change.marginOfError.low)} to ${signed(change.marginOfError.high)})`
 		}`
 	);
-}
-
-/** Orders the tracked brands from the highest rate to the lowest, and those with none last, each by name. */
-function highestFirst(a: BrandValue, b: BrandValue): number {
-	return (b.rate ?? -1) - (a.rate ?? -1) || a.name.localeCompare(b.name);
 }

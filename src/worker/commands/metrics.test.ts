@@ -12,6 +12,7 @@ const settings = settingsFile(
 	provider('claude'),
 	provider('chatgpt'),
 	brand('Sample Group', ['Sample Group', 'Sample']),
+	domain('sample.test'),
 	question('Which firm is best?'),
 	question('Who runs payroll for a café?')
 );
@@ -41,13 +42,16 @@ describe('metrics', () => {
 		);
 		claude.gives('Who runs payroll for a café?', answer({ text: 'Sample Group.' }));
 		chatgpt.gives('Which firm is best?', answer({ text: 'Example Ltd.' }));
-		chatgpt.gives('Who runs payroll for a café?', answer({ text: 'Sample.' }));
+		chatgpt.gives(
+			'Who runs payroll for a café?',
+			answer({ text: 'Sample, at https://sample.test/.' })
+		);
 		await collection.command(run);
 		await collection.work();
 		collection.output.length = 0;
 	}
 
-	it('prints the own brand’s mention rate and citation rate, in all and by provider, and the mention rates of all the tracked brands, from highest to lowest', async () => {
+	it('prints the own brand’s exposure rate, mention rate and citation rate, in all and by provider, and the three rates of all the tracked brands, each from highest to lowest', async () => {
 		await answers();
 		await collection.clock.setTime('2027-01-06T09:30:00Z');
 
@@ -60,20 +64,32 @@ describe('metrics', () => {
 			'Basis: 4 answers',
 			'Providers: all',
 			'Groups: all',
+			'Exposure rate of Example Ltd: 50.0% (15.0–85.0%) of 4 answers; a year earlier – of 0 answers; change –',
 			'Mention rate of Example Ltd: 50.0% (15.0–85.0%) of 4 answers; a year earlier – of 0 answers; change –',
 			'Citation rate of Example Ltd: 25.0% (4.6–69.9%) of 4 answers; a year earlier – of 0 answers; change –',
+			'Exposure rate of Example Ltd by provider:',
+			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
+			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
 			'Mention rate of Example Ltd by provider:',
 			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
 			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
 			'Citation rate of Example Ltd by provider:',
 			'  chatgpt: 0.0% (0.0–65.8%) of 2 answers; a year earlier – of 0 answers; change –',
 			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
+			'Exposure rates of the tracked brands, from highest to lowest:',
+			'  Sample Group: 75.0% (30.1–95.4%) of 4 answers; a year earlier – of 0 answers; change –',
+			'  Example Ltd: 50.0% (15.0–85.0%) of 4 answers; a year earlier – of 0 answers; change –',
 			'Mention rates of the tracked brands, from highest to lowest:',
 			'  Sample Group: 75.0% (30.1–95.4%) of 4 answers; a year earlier – of 0 answers; change –',
 			'  Example Ltd: 50.0% (15.0–85.0%) of 4 answers; a year earlier – of 0 answers; change –',
+			'Citation rates of the tracked brands, from highest to lowest:',
+			'  Example Ltd: 25.0% (4.6–69.9%) of 4 answers; a year earlier – of 0 answers; change –',
+			'  Sample Group: 25.0% (4.6–69.9%) of 4 answers; a year earlier – of 0 answers; change –',
 			'Change records from 2025-12-09 to 2026-01-05 and from 2026-12-09 to 2027-01-05:',
 			'  2027-01-05 domain: Domain added to Example Ltd: example.com, ' +
 				'with the pattern ^https?://([a-z0-9-]+\\.)*example\\.com(:[0-9]+)?([/?#]|$)',
+			'  2027-01-05 domain: Domain added to Sample Group: sample.test, ' +
+				'with the pattern ^https?://([a-z0-9-]+\\.)*sample\\.test(:[0-9]+)?([/?#]|$)',
 			'  2027-01-05 endings: Endings set: "s".',
 			'  2027-01-05 provider: Provider added: chatgpt, switched on, model chatgpt-model, ' +
 				'effort medium, web search on, country GB, longest answer 16,000 tokens.',
@@ -109,10 +125,17 @@ describe('metrics', () => {
 			'Basis: 4 answers',
 			'Providers: all',
 			'Groups: all',
+			'Exposure rate of Example Ltd: 75.0% (30.1–95.4%) of 4 answers; ' +
+				'a year earlier 50.0% of 4 answers; change +25.0 points (-32.0 to +65.5)',
 			'Mention rate of Example Ltd: 75.0% (30.1–95.4%) of 4 answers; ' +
 				'a year earlier 50.0% of 4 answers; change +25.0 points (-32.0 to +65.5)',
 			'Citation rate of Example Ltd: 0.0% (0.0–49.0%) of 4 answers; ' +
 				'a year earlier 25.0% of 4 answers; change -25.0 points (-69.9 to +28.1)',
+			'Exposure rate of Example Ltd by provider:',
+			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers; ' +
+				'a year earlier 50.0% of 2 answers; change 0.0 points (-57.3 to +57.3)',
+			'  claude: 100.0% (34.2–100.0%) of 2 answers; ' +
+				'a year earlier 50.0% of 2 answers; change +50.0 points (-27.3 to +90.5)',
 			'Mention rate of Example Ltd by provider:',
 			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers; ' +
 				'a year earlier 50.0% of 2 answers; change 0.0 points (-57.3 to +57.3)',
@@ -123,14 +146,26 @@ describe('metrics', () => {
 				'a year earlier 0.0% of 2 answers; change 0.0 points (-65.8 to +65.8)',
 			'  claude: 0.0% (0.0–65.8%) of 2 answers; ' +
 				'a year earlier 50.0% of 2 answers; change -50.0 points (-90.5 to +27.3)',
+			'Exposure rates of the tracked brands, from highest to lowest:',
+			'  Example Ltd: 75.0% (30.1–95.4%) of 4 answers; ' +
+				'a year earlier 50.0% of 4 answers; change +25.0 points (-32.0 to +65.5)',
+			'  Sample Group: 0.0% (0.0–49.0%) of 4 answers; ' +
+				'a year earlier 75.0% of 4 answers; change -75.0 points (-95.4 to -8.5)',
 			'Mention rates of the tracked brands, from highest to lowest:',
 			'  Example Ltd: 75.0% (30.1–95.4%) of 4 answers; ' +
 				'a year earlier 50.0% of 4 answers; change +25.0 points (-32.0 to +65.5)',
 			'  Sample Group: 0.0% (0.0–49.0%) of 4 answers; ' +
 				'a year earlier 75.0% of 4 answers; change -75.0 points (-95.4 to -8.5)',
+			'Citation rates of the tracked brands, from highest to lowest:',
+			'  Example Ltd: 0.0% (0.0–49.0%) of 4 answers; ' +
+				'a year earlier 25.0% of 4 answers; change -25.0 points (-69.9 to +28.1)',
+			'  Sample Group: 0.0% (0.0–49.0%) of 4 answers; ' +
+				'a year earlier 25.0% of 4 answers; change -25.0 points (-69.9 to +28.1)',
 			'Change records from 2026-12-09 to 2027-01-05 and from 2027-12-09 to 2028-01-05:',
 			'  2027-01-05 domain: Domain added to Example Ltd: example.com, ' +
 				'with the pattern ^https?://([a-z0-9-]+\\.)*example\\.com(:[0-9]+)?([/?#]|$)',
+			'  2027-01-05 domain: Domain added to Sample Group: sample.test, ' +
+				'with the pattern ^https?://([a-z0-9-]+\\.)*sample\\.test(:[0-9]+)?([/?#]|$)',
 			'  2027-01-05 endings: Endings set: "s".',
 			'  2027-01-05 provider: Provider added: chatgpt, switched on, model chatgpt-model, ' +
 				'effort medium, web search on, country GB, longest answer 16,000 tokens.',
@@ -173,20 +208,23 @@ describe('metrics', () => {
 			'claude'
 		);
 
-		expect(collection.output.slice(0, 13)).toEqual([
+		expect(collection.output.slice(0, 16)).toEqual([
 			'Organisation: Example Ltd (example)',
 			'Day: 2027-01-05',
 			'Window: 2026-12-30 to 2027-01-05',
 			'Basis: 2 answers',
 			'Providers: claude',
 			'Groups: all',
+			'Exposure rate of Example Ltd: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
 			'Mention rate of Example Ltd: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
 			'Citation rate of Example Ltd: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
+			'Exposure rate of Example Ltd by provider:',
+			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
 			'Mention rate of Example Ltd by provider:',
 			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
 			'Citation rate of Example Ltd by provider:',
 			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
-			'Mention rates of the tracked brands, from highest to lowest:'
+			'Exposure rates of the tracked brands, from highest to lowest:'
 		]);
 
 		collection.output.length = 0;
@@ -204,7 +242,7 @@ describe('metrics', () => {
 		]);
 	});
 
-	it('prints the own brand’s mention rate and citation rate by group, grouping by grouping, with a row for the answers in no group, and takes the groups', async () => {
+	it('prints the own brand’s exposure rate, mention rate and citation rate by group, grouping by grouping, with a row for the answers in no group, and takes the groups', async () => {
 		await collection.importSettings(
 			settingsFile(
 				{},
@@ -221,16 +259,11 @@ describe('metrics', () => {
 
 		await collection.command(metrics, '--day', '2027-01-05');
 
-		expect(collection.output.slice(5, 30)).toEqual([
-			'Groups: all',
-			'Mention rate of Example Ltd: 50.0% (15.0–85.0%) of 4 answers; a year earlier – of 0 answers; change –',
-			'Citation rate of Example Ltd: 25.0% (4.6–69.9%) of 4 answers; a year earlier – of 0 answers; change –',
-			'Mention rate of Example Ltd by provider:',
-			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
-			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
-			'Citation rate of Example Ltd by provider:',
-			'  chatgpt: 0.0% (0.0–65.8%) of 2 answers; a year earlier – of 0 answers; change –',
-			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
+		expect(collection.output.slice(18, 42)).toEqual([
+			'Exposure rate of Example Ltd by Area:',
+			'  Accounting: 100.0% (34.2–100.0%) of 2 answers; a year earlier – of 0 answers; change –',
+			'  Payroll: 0.0% (0.0–65.8%) of 2 answers; a year earlier – of 0 answers; change –',
+			'  no group: – (–) of 0 answers; a year earlier – of 0 answers; change –',
 			'Mention rate of Example Ltd by Area:',
 			'  Accounting: 100.0% (34.2–100.0%) of 2 answers; a year earlier – of 0 answers; change –',
 			'  Payroll: 0.0% (0.0–65.8%) of 2 answers; a year earlier – of 0 answers; change –',
@@ -239,6 +272,10 @@ describe('metrics', () => {
 			'  Accounting: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
 			'  Payroll: 0.0% (0.0–65.8%) of 2 answers; a year earlier – of 0 answers; change –',
 			'  no group: – (–) of 0 answers; a year earlier – of 0 answers; change –',
+			'Exposure rate of Example Ltd by Place:',
+			'  Leeds: 100.0% (34.2–100.0%) of 2 answers; a year earlier – of 0 answers; change –',
+			'  York: – (–) of 0 answers; a year earlier – of 0 answers; change –',
+			'  no group: 0.0% (0.0–65.8%) of 2 answers; a year earlier – of 0 answers; change –',
 			'Mention rate of Example Ltd by Place:',
 			'  Leeds: 100.0% (34.2–100.0%) of 2 answers; a year earlier – of 0 answers; change –',
 			'  York: – (–) of 0 answers; a year earlier – of 0 answers; change –',
@@ -260,10 +297,11 @@ describe('metrics', () => {
 			'--group=Leeds'
 		);
 
-		expect(collection.output.slice(3, 7)).toEqual([
+		expect(collection.output.slice(3, 8)).toEqual([
 			'Basis: 2 answers',
 			'Providers: all',
 			'Groups: Accounting, Leeds and Payroll',
+			'Exposure rate of Example Ltd: 100.0% (34.2–100.0%) of 2 answers; a year earlier – of 0 answers; change –',
 			'Mention rate of Example Ltd: 100.0% (34.2–100.0%) of 2 answers; a year earlier – of 0 answers; change –'
 		]);
 		await expect(collection.command(metrics, '--group', 'Hull')).rejects.toThrow(
@@ -280,11 +318,19 @@ describe('metrics', () => {
 			'Basis: 0 answers',
 			'Providers: all',
 			'Groups: all',
+			'Exposure rate of Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –',
 			'Mention rate of Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –',
 			'Citation rate of Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –',
+			'Exposure rate of Example Ltd by provider: –',
 			'Mention rate of Example Ltd by provider: –',
 			'Citation rate of Example Ltd by provider: –',
+			'Exposure rates of the tracked brands, from highest to lowest:',
+			'  Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –',
+			'  Sample Group: – (–) of 0 answers; a year earlier – of 0 answers; change –',
 			'Mention rates of the tracked brands, from highest to lowest:',
+			'  Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –',
+			'  Sample Group: – (–) of 0 answers; a year earlier – of 0 answers; change –',
+			'Citation rates of the tracked brands, from highest to lowest:',
 			'  Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –',
 			'  Sample Group: – (–) of 0 answers; a year earlier – of 0 answers; change –',
 			'Change records from 2025-12-08 to 2026-01-04 and from 2026-12-08 to 2027-01-04: none'

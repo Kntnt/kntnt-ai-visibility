@@ -1,8 +1,17 @@
 import { randomBytes } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startMetricsTest, type MetricsTest } from '#test/metrics.ts';
-import { brand, domain, groupings, provider, question, settingsFile } from '#test/settings-file.ts';
-import { UnknownGroupError, type Metrics, type Values } from './metrics.ts';
+import {
+	brand,
+	domain,
+	groupings,
+	organisationSettings,
+	provider,
+	question,
+	scheduleSettings,
+	settingsFile
+} from '#test/settings-file.ts';
+import { UnknownGroupError, type Metrics, type Value, type Values } from './metrics.ts';
 
 const settings = settingsFile(
 	{},
@@ -32,14 +41,66 @@ describe('the metrics', () => {
 		const metrics = await test.metrics({ day: '2027-01-31' });
 
 		expect(metrics.total.basis).toBe(4);
-		expect(mentionsIn(metrics.total)).toEqual({
+		expect(mentionsIn(metrics)).toEqual({
 			'Example Ltd': '2 of 4',
 			'Sample Group': '2 of 4'
 		});
-		expect(metrics.total.mentionRates.map((c) => [c.name, c.own, c.rate])).toEqual([
+		expect(metrics.brands.map((c) => [c.name, c.own, c.mention.rate])).toEqual([
 			['Example Ltd', true, 0.5],
 			['Sample Group', false, 0.5]
 		]);
+	});
+
+	it('give every tracked brand its exposure, mention and citation values, in the order of the settings with the own brand first, counting an answer that both mentions and cites a brand once in its exposure', async () => {
+		await test.importSettings(
+			[
+				organisationSettings(),
+				scheduleSettings(),
+				provider('claude'),
+				brand('Sample Group', ['Sample Group', 'Sample']),
+				domain('sample.test'),
+				brand('Example Ltd', ['Example Ltd'], { own: true }),
+				domain('example.com'),
+				brand('Demo Partners', ['Demo Partners']),
+				question('Which firm is best?')
+			].join('')
+		);
+		await test.store(
+			{ day: '2027-01-10', text: 'Example Ltd, at https://example.com/.' },
+			{
+				day: '2027-01-10',
+				text: 'Sample Group.',
+				sourceReferences: [{ title: 'Sample', url: 'https://www.sample.test/' }]
+			},
+			{ day: '2027-01-11', text: 'See https://sample.test/ and Demo Partners.' },
+			{ day: '2027-01-12', text: 'See https://example.com/about.' },
+			{ day: '2027-01-12', text: 'Nobody.' },
+			{ day: '2026-01-12', text: 'Example Ltd, a year earlier.' }
+		);
+
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		expect(metrics.brands.map((b) => ({ name: b.name, own: b.own, ...hitsIn(b) }))).toEqual([
+			{ name: 'Example Ltd', own: true, exposure: '2 of 5', mention: '1 of 5', citation: '2 of 5' },
+			{
+				name: 'Sample Group',
+				own: false,
+				exposure: '2 of 5',
+				mention: '1 of 5',
+				citation: '2 of 5'
+			},
+			{
+				name: 'Demo Partners',
+				own: false,
+				exposure: '1 of 5',
+				mention: '1 of 5',
+				citation: '0 of 5'
+			}
+		]);
+		const [own] = metrics.brands;
+		expect(own.exposure).toMatchObject({ rate: 0.4, yearEarlier: { answersWithHit: 1, basis: 1 } });
+		expect(own.exposure.yearOnYearChange?.points).toBeCloseTo(-60, 6);
+		expect(hitsIn(metrics.total)).toEqual(hitsIn(own));
 	});
 
 	it('count the answers in a window that ends with the day and holds 28 days, or as many as asked for', async () => {
@@ -55,12 +116,12 @@ describe('the metrics', () => {
 		const shorter = await test.metrics({ day: '2027-01-31', windowLength: 8 });
 
 		expect(metrics.window).toEqual({ first: '2027-01-04', last: '2027-01-31' });
-		expect(mentionsIn(metrics.total)).toEqual({
+		expect(mentionsIn(metrics)).toEqual({
 			'Example Ltd': '1 of 3',
 			'Sample Group': '1 of 3'
 		});
 		expect(shorter.window).toEqual({ first: '2027-01-24', last: '2027-01-31' });
-		expect(mentionsIn(shorter.total)).toEqual({
+		expect(mentionsIn(shorter)).toEqual({
 			'Example Ltd': '1 of 2',
 			'Sample Group': '0 of 2'
 		});
@@ -80,7 +141,7 @@ describe('the metrics', () => {
 		const metrics = await test.metrics({ day: '0001-06-30' });
 
 		expect(metrics.window).toEqual({ first: '0001-06-03', last: '0001-06-30' });
-		expect(metrics.total.mentionRates[0].yearEarlier).toMatchObject({ basis: 0, rate: null });
+		expect(metrics.total.mention.yearEarlier).toMatchObject({ basis: 0, rate: null });
 	});
 
 	it('count an answer on its run’s day in the organisation’s time zone, also when it was answered after midnight', async () => {
@@ -94,7 +155,7 @@ describe('the metrics', () => {
 		const onItsDay = await test.metrics({ day: '2027-01-10', windowLength: 1 });
 		const theDayAfter = await test.metrics({ day: '2027-01-11', windowLength: 1 });
 
-		expect(mentionsIn(onItsDay.total)['Example Ltd']).toBe('1 of 1');
+		expect(mentionsIn(onItsDay)['Example Ltd']).toBe('1 of 1');
 		expect(theDayAfter.total.basis).toBe(0);
 	});
 
@@ -109,7 +170,7 @@ describe('the metrics', () => {
 
 		const metrics = await test.metrics({ day: '2027-01-31' });
 
-		expect(mentionsIn(metrics.total)['Example Ltd']).toBe('3 of 4');
+		expect(mentionsIn(metrics)['Example Ltd']).toBe('3 of 4');
 	});
 
 	it('count the answers to questions since paused or deleted, and from providers since switched off, on their days', async () => {
@@ -131,7 +192,7 @@ describe('the metrics', () => {
 
 		const metrics = await test.metrics({ day: '2027-01-31' });
 
-		expect(mentionsIn(metrics.total)['Example Ltd']).toBe('2 of 3');
+		expect(mentionsIn(metrics)['Example Ltd']).toBe('2 of 3');
 	});
 
 	it('give a value with its basis for a window with answers on only some of its days, and none for an empty window', async () => {
@@ -140,14 +201,22 @@ describe('the metrics', () => {
 		const partial = await test.metrics({ day: '2027-01-31' });
 		const empty = await test.metrics({ day: '2027-01-29' });
 
-		const [own] = partial.total.mentionRates;
-		expect(own).toMatchObject({ name: 'Example Ltd', answersWithHit: 1, basis: 2, rate: 0.5 });
-		expect(own.marginOfError?.low).toBeCloseTo(0.0945, 4);
-		expect(own.marginOfError?.high).toBeCloseTo(0.9055, 4);
+		const [own] = partial.brands;
+		expect(own.name).toBe('Example Ltd');
+		expect(own.mention).toMatchObject({ answersWithHit: 1, basis: 2, rate: 0.5 });
+		expect(own.mention.marginOfError?.low).toBeCloseTo(0.0945, 4);
+		expect(own.mention.marginOfError?.high).toBeCloseTo(0.9055, 4);
 		expect(empty.total.basis).toBe(0);
-		expect(empty.total.mentionRates).toEqual([
-			expect.objectContaining({ name: 'Example Ltd', basis: 0, rate: null, marginOfError: null }),
-			expect.objectContaining({ name: 'Sample Group', basis: 0, rate: null, marginOfError: null })
+		expect(
+			empty.brands.map(({ name, mention }) => [
+				name,
+				mention.basis,
+				mention.rate,
+				mention.marginOfError
+			])
+		).toEqual([
+			['Example Ltd', 0, null, null],
+			['Sample Group', 0, null, null]
 		]);
 	});
 
@@ -162,7 +231,7 @@ describe('the metrics', () => {
 
 		const metrics = await test.metrics({ day: '2027-01-31' });
 
-		expect(mentionsIn(metrics.total)['Example Ltd']).toBe('1 of 2');
+		expect(mentionsIn(metrics)['Example Ltd']).toBe('1 of 2');
 		expect(metrics.awaitingAnalysis).toBe(2);
 	});
 
@@ -179,7 +248,7 @@ describe('the metrics', () => {
 		const metrics = await test.metrics({ day: '2027-01-31' });
 
 		expect(metrics.total.basis).toBe(2);
-		expect(mentionsIn(metrics.total)).toEqual({
+		expect(mentionsIn(metrics)).toEqual({
 			'Example Ltd': '0 of 2',
 			'Sample Group': '1 of 2'
 		});
@@ -189,7 +258,7 @@ describe('the metrics', () => {
 		await test.importSettings(settings);
 		const withNoStart = await test.metrics({ day: '2027-01-31' });
 
-		expect(mentionsIn(withNoStart.total)).toEqual({
+		expect(mentionsIn(withNoStart)).toEqual({
 			'Example Ltd': '1 of 4',
 			'Sample Group': '2 of 4'
 		});
@@ -213,21 +282,22 @@ describe('the metrics', () => {
 		expect(await beginsBefore('2027-02-05')).toEqual([null, false]);
 	});
 
-	it('break the values down by provider, for each provider with answers in the window', async () => {
+	it('break the own brand’s values down by provider, for each provider with answers in the window', async () => {
 		await test.store(
-			{ day: '2027-01-10', text: 'Example Ltd.', provider: 'claude' },
+			{ day: '2027-01-10', text: 'Example Ltd, at example.com.', provider: 'claude' },
 			{ day: '2027-01-10', text: 'Sample.', provider: 'claude' },
 			{ day: '2027-01-10', text: 'Example Ltd.', provider: 'gemini' },
+			{ day: '2027-01-10', text: 'See https://example.com/.', provider: 'gemini' },
 			{ day: '2027-01-03', text: 'Before the window.', provider: 'chatgpt' }
 		);
 
 		const metrics = await test.metrics({ day: '2027-01-31' });
 
 		expect(
-			metrics.byProvider.map((p) => ({ provider: p.provider, basis: p.basis, ...mentionsIn(p) }))
+			metrics.byProvider.map((p) => ({ provider: p.provider, basis: p.basis, ...hitsIn(p) }))
 		).toEqual([
-			{ provider: 'claude', basis: 2, 'Example Ltd': '1 of 2', 'Sample Group': '1 of 2' },
-			{ provider: 'gemini', basis: 1, 'Example Ltd': '1 of 1', 'Sample Group': '0 of 1' }
+			{ provider: 'claude', basis: 2, exposure: '1 of 2', mention: '1 of 2', citation: '1 of 2' },
+			{ provider: 'gemini', basis: 2, exposure: '2 of 2', mention: '1 of 2', citation: '1 of 2' }
 		]);
 	});
 
@@ -242,7 +312,7 @@ describe('the metrics', () => {
 
 		const metrics = await test.metrics({ day: '2027-01-31', providers: ['claude', 'chatgpt'] });
 
-		expect(mentionsIn(metrics.total)).toEqual({
+		expect(mentionsIn(metrics)).toEqual({
 			'Example Ltd': '1 of 2',
 			'Sample Group': '1 of 2'
 		});
@@ -269,8 +339,8 @@ describe('the metrics', () => {
 
 		const metrics = await test.metrics({ day: '2027-01-31' });
 
-		expect(metrics.total.citationRate).toMatchObject({ answersWithHit: 3, basis: 5, rate: 0.6 });
-		expect(mentionsIn(metrics.total)['Example Ltd']).toBe('1 of 5');
+		expect(metrics.total.citation).toMatchObject({ answersWithHit: 3, basis: 5, rate: 0.6 });
+		expect(mentionsIn(metrics)['Example Ltd']).toBe('1 of 5');
 	});
 
 	it('give the citation rate by provider, and its margin of error by Wilson’s method', async () => {
@@ -282,16 +352,16 @@ describe('the metrics', () => {
 		const metrics = await test.metrics({ day: '2027-01-31' });
 
 		// Newcombe (1998), table II, method 3: 1 of 29, 0.0061 to 0.1718.
-		const { citationRate } = metrics.total;
-		expect(citationRate).toMatchObject({ answersWithHit: 1, basis: 29 });
-		expect(citationRate.marginOfError?.low).toBeCloseTo(0.0061, 4);
-		expect(citationRate.marginOfError?.high).toBeCloseTo(0.1718, 4);
-		expect(
-			metrics.byProvider.map((p) => [p.provider, p.citationRate.answersWithHit, p.basis])
-		).toEqual([
-			['claude', 0, 28],
-			['gemini', 1, 1]
-		]);
+		const { citation } = metrics.total;
+		expect(citation).toMatchObject({ answersWithHit: 1, basis: 29 });
+		expect(citation.marginOfError?.low).toBeCloseTo(0.0061, 4);
+		expect(citation.marginOfError?.high).toBeCloseTo(0.1718, 4);
+		expect(metrics.byProvider.map((p) => [p.provider, p.citation.answersWithHit, p.basis])).toEqual(
+			[
+				['claude', 0, 28],
+				['gemini', 1, 1]
+			]
+		);
 	});
 
 	it('give the citation rate its value a year earlier and its year-on-year change, in all and by provider', async () => {
@@ -309,11 +379,11 @@ describe('the metrics', () => {
 
 		const metrics = await test.metrics({ day: '2027-01-31' });
 
-		for (const { citationRate } of [metrics.total, ...metrics.byProvider]) {
-			expect(citationRate.yearEarlier).toMatchObject({ answersWithHit: 3, basis: 10, rate: 0.3 });
-			expect(citationRate.yearOnYearChange?.points).toBeCloseTo(60, 2);
-			expect(citationRate.yearOnYearChange?.marginOfError.low).toBeCloseTo(17.05, 2);
-			expect(citationRate.yearOnYearChange?.marginOfError.high).toBeCloseTo(80.9, 2);
+		for (const { citation } of [metrics.total, ...metrics.byProvider]) {
+			expect(citation.yearEarlier).toMatchObject({ answersWithHit: 3, basis: 10, rate: 0.3 });
+			expect(citation.yearOnYearChange?.points).toBeCloseTo(60, 2);
+			expect(citation.yearOnYearChange?.marginOfError.low).toBeCloseTo(17.05, 2);
+			expect(citation.yearOnYearChange?.marginOfError.high).toBeCloseTo(80.9, 2);
 		}
 		expect(metrics.byProvider.map((p) => p.provider)).toEqual(['claude']);
 	});
@@ -328,14 +398,14 @@ describe('the metrics', () => {
 
 		const metrics = await test.metrics({ day: '2027-01-31' });
 
-		expect(metrics.total.citationRate).toMatchObject({ answersWithHit: 2, basis: 2 });
+		expect(metrics.total.citation).toMatchObject({ answersWithHit: 2, basis: 2 });
 		expect(metrics.awaitingAnalysis).toBe(0);
 	});
 
 	it('give no citation rate for an empty window', async () => {
 		const metrics = await test.metrics({ day: '2027-01-31' });
 
-		expect(metrics.total.citationRate).toMatchObject({
+		expect(metrics.total.citation).toMatchObject({
 			answersWithHit: 0,
 			basis: 0,
 			rate: null,
@@ -362,16 +432,16 @@ describe('the metrics', () => {
 
 		expect(metrics.window).toEqual({ first: '2028-03-24', last: '2028-03-31' });
 		expect(metrics.windowAYearEarlier).toEqual({ first: '2027-03-25', last: '2027-04-01' });
-		expect(mentionsIn(metrics.total)).toEqual({
+		expect(mentionsIn(metrics)).toEqual({
 			'Example Ltd': '0 of 1',
 			'Sample Group': '1 of 1'
 		});
-		expect(mentionsAYearEarlierIn(metrics.total)).toEqual({
+		expect(mentionsAYearEarlierIn(metrics)).toEqual({
 			'Example Ltd': '1 of 2',
 			'Sample Group': '0 of 2'
 		});
-		expect(metrics.total.mentionRates[0].yearEarlier).toMatchObject({ rate: 0.5 });
-		expect(metrics.total.mentionRates[0].yearEarlier.marginOfError?.low).toBeCloseTo(0.0945, 4);
+		expect(metrics.total.mention.yearEarlier).toMatchObject({ rate: 0.5 });
+		expect(metrics.total.mention.yearEarlier.marginOfError?.low).toBeCloseTo(0.0945, 4);
 	});
 
 	// The worked examples in Newcombe, R. G. (1998), "Two-sided confidence
@@ -394,7 +464,7 @@ describe('the metrics', () => {
 
 			const metrics = await test.metrics({ day: '2027-01-31' });
 
-			const { marginOfError } = metrics.total.mentionRates[0];
+			const { marginOfError } = metrics.total.mention;
 			expect(marginOfError?.low).toBeCloseTo(low, 4);
 			expect(marginOfError?.high).toBeCloseTo(high, 4);
 			expect(marginOfError?.low).toBeGreaterThanOrEqual(0);
@@ -411,7 +481,7 @@ describe('the metrics', () => {
 
 		const metrics = await test.metrics({ day: '2027-01-31' });
 
-		expect(mentionsAYearEarlierIn(metrics.total)).toEqual({
+		expect(mentionsAYearEarlierIn(metrics)).toEqual({
 			'Example Ltd': '0 of 1',
 			'Sample Group': '1 of 1'
 		});
@@ -428,18 +498,18 @@ describe('the metrics', () => {
 		const metrics = await test.metrics({ day: '2027-01-31' });
 
 		expect(
-			metrics.byProvider.map(({ provider, mentionRates: [own] }) => [
+			metrics.byProvider.map(({ provider, mention }) => [
 				provider,
-				own.rate,
-				own.yearEarlier.rate,
-				own.yearOnYearChange?.points ?? null
+				mention.rate,
+				mention.yearEarlier.rate,
+				mention.yearOnYearChange?.points ?? null
 			])
 		).toEqual([
 			['chatgpt', 1, null, null],
 			['claude', 1, 1, 0],
 			['gemini', null, 1, null]
 		]);
-		expect(metrics.total.mentionRates[0].yearOnYearChange?.points).toBe(0);
+		expect(metrics.total.mention.yearOnYearChange?.points).toBe(0);
 	});
 
 	it('give the change records whose day, in the organisation’s time zone, lies in the window or in the window a year earlier', async () => {
@@ -513,7 +583,7 @@ describe('the metrics', () => {
 
 			const metrics = await test.metrics({ day: '2027-01-31' });
 
-			const { yearOnYearChange } = metrics.total.mentionRates[0];
+			const { yearOnYearChange } = metrics.total.mention;
 			expect(yearOnYearChange?.points).toBeCloseTo(points, 2);
 			expect(yearOnYearChange?.marginOfError.low).toBeCloseTo(low, 2);
 			expect(yearOnYearChange?.marginOfError.high).toBeCloseTo(high, 2);
@@ -522,24 +592,34 @@ describe('the metrics', () => {
 	);
 });
 
+/** How many of the answers hold each metric's hit, of how many, as in the values. */
+function hitsIn(values: Values): Record<'exposure' | 'mention' | 'citation', string> {
+	const of = (value: Value) => `${value.answersWithHit} of ${value.basis}`;
+	return {
+		exposure: of(values.exposure),
+		mention: of(values.mention),
+		citation: of(values.citation)
+	};
+}
+
 /** The settings with a measurement start on the day. */
 function startingOn(day: string): string {
 	return settings.replace(/^time_zone = .*$/m, (line) => `${line}\nmeasurement_start = "${day}"`);
 }
 
 /** How many of the answers mention each tracked brand, by its name. */
-function mentionsIn(values: Values): Record<string, string> {
+function mentionsIn(metrics: Metrics): Record<string, string> {
 	return Object.fromEntries(
-		values.mentionRates.map((c) => [c.name, `${c.answersWithHit} of ${c.basis}`])
+		metrics.brands.map((c) => [c.name, `${c.mention.answersWithHit} of ${c.mention.basis}`])
 	);
 }
 
 /** How many of the answers in the window a year earlier mention each tracked brand, by its name. */
-function mentionsAYearEarlierIn(values: Values): Record<string, string> {
+function mentionsAYearEarlierIn(metrics: Metrics): Record<string, string> {
 	return Object.fromEntries(
-		values.mentionRates.map((c) => [
+		metrics.brands.map((c) => [
 			c.name,
-			`${c.yearEarlier.answersWithHit} of ${c.yearEarlier.basis}`
+			`${c.mention.yearEarlier.answersWithHit} of ${c.mention.yearEarlier.basis}`
 		])
 	);
 }
@@ -597,6 +677,24 @@ describe('the metrics by group', () => {
 		}
 	});
 
+	it('give the own brand’s exposure, mention and citation values in each row of the breakdown', async () => {
+		await test.store(
+			{ day: '2027-01-10', text: 'See example.com.', question: 'Who does the books in Leeds?' },
+			{ day: '2027-01-10', text: 'Example Ltd.', question: 'Who does the books in Leeds?' },
+			{ day: '2027-01-10', text: 'Nobody.', question: 'Who runs payroll in York?' }
+		);
+
+		const metrics = await test.metrics({ day: '2027-01-31' });
+
+		expect(
+			metrics.byGroup[0].groups.map((g) => ({ group: g.group, basis: g.basis, ...hitsIn(g) }))
+		).toEqual([
+			{ group: 'Accounting', basis: 2, exposure: '2 of 2', mention: '1 of 2', citation: '1 of 2' },
+			{ group: 'Payroll', basis: 1, exposure: '0 of 1', mention: '0 of 1', citation: '0 of 1' },
+			{ group: null, basis: 0, exposure: '0 of 0', mention: '0 of 0', citation: '0 of 0' }
+		]);
+	});
+
 	it('give the own brand’s citation rate in each row of the breakdown', async () => {
 		await test.store(
 			{ day: '2027-01-10', text: 'See example.com.', question: 'Who does the books in Leeds?' },
@@ -609,7 +707,7 @@ describe('the metrics by group', () => {
 		expect(
 			metrics.byGroup.map(({ grouping, groups }) => [
 				grouping,
-				groups.map((g) => [g.group, `${g.citationRate.answersWithHit} of ${g.citationRate.basis}`])
+				groups.map((g) => [g.group, `${g.citation.answersWithHit} of ${g.citation.basis}`])
 			])
 		).toEqual([
 			[
@@ -686,12 +784,12 @@ describe('the metrics by group', () => {
 			groups: ['Accounting', 'Payroll', 'Leeds']
 		});
 
-		expect(mentionsIn(either.total)['Example Ltd']).toBe('2 of 4');
+		expect(mentionsIn(either)['Example Ltd']).toBe('2 of 4');
 		expect(either.awaitingAnalysis).toBe(2);
-		expect(mentionsIn(both.total)['Example Ltd']).toBe('1 of 2');
+		expect(mentionsIn(both)['Example Ltd']).toBe('1 of 2');
 		expect(both.byProvider.map((p) => [p.provider, p.basis])).toEqual([['claude', 2]]);
 		expect(both.awaitingAnalysis).toBe(1);
-		expect(mentionsIn(eitherAndBoth.total)['Example Ltd']).toBe('1 of 1');
+		expect(mentionsIn(eitherAndBoth)['Example Ltd']).toBe('1 of 1');
 		expect(byGroup(eitherAndBoth)[1]).toEqual([
 			'Place',
 			[
@@ -716,7 +814,10 @@ describe('the metrics by group', () => {
 		expect(
 			metrics.byGroup.map(({ grouping, groups }) => [
 				grouping,
-				groups.map((g) => [g.group, mentionsAYearEarlierIn(g)['Example Ltd']])
+				groups.map((g) => [
+					g.group,
+					`${g.mention.yearEarlier.answersWithHit} of ${g.mention.yearEarlier.basis}`
+				])
 			])
 		).toEqual([
 			[
@@ -737,8 +838,8 @@ describe('the metrics by group', () => {
 				]
 			]
 		]);
-		expect(mentionsAYearEarlierIn(narrowed.total)['Example Ltd']).toBe('0 of 1');
-		expect(mentionsIn(narrowed.total)['Example Ltd']).toBe('1 of 1');
+		expect(mentionsAYearEarlierIn(narrowed)['Example Ltd']).toBe('0 of 1');
+		expect(mentionsIn(narrowed)['Example Ltd']).toBe('1 of 1');
 	});
 
 	it('refuse a group the organisation does not have, listing those it has', async () => {
@@ -754,6 +855,6 @@ describe('the metrics by group', () => {
 function byGroup(metrics: Metrics) {
 	return metrics.byGroup.map(({ grouping, groups }) => [
 		grouping,
-		groups.map((g) => [g.group, mentionsIn(g)['Example Ltd']])
+		groups.map((g) => [g.group, `${g.mention.answersWithHit} of ${g.mention.basis}`])
 	]);
 }

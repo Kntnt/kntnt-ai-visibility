@@ -2,7 +2,7 @@
 // in the database from the hits, calls and runs whenever they are asked for.
 // The `metrics` command, and later the interface, the report and the exports,
 // all take them from here, so that they never disagree.
-import { and, asc, between, count, eq, gte, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, between, count, desc, eq, gte, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { daysBefore } from './clock.ts';
 import type { Database, Executor } from './db/index.ts';
 import {
@@ -12,7 +12,6 @@ import {
 	group,
 	grouping,
 	hit,
-	hitKind,
 	organisation,
 	questionGroup,
 	run,
@@ -49,11 +48,16 @@ export interface Metrics {
 	windowAYearEarlier: Window;
 	/** The change records whose day lies in the window or in the window a year earlier, oldest first. */
 	changeRecords: ChangeRecord[];
-	/** The values of all the answers counted in the window. */
+	/**
+	 * The own brand's values for all the answers counted in the window. An
+	 * organisation with no own brand, and so no answers, has values with no hits.
+	 */
 	total: Values;
-	/** The values of each provider's answers, for each provider with answers counted in the window or in the window a year earlier, in the order of their names. */
+	/** Every tracked brand's values for all the answers counted in the window, in the order of the settings with the own brand first. */
+	brands: BrandValues[];
+	/** The own brand's values for each provider's answers, for each provider with answers counted in the window or in the window a year earlier, in the order of their names. */
 	byProvider: ProviderValues[];
-	/** The values of each group's answers, grouping by grouping, in the order of their names. */
+	/** The own brand's values for each group's answers, grouping by grouping, in the order of their names. */
 	byGroup: GroupingValues[];
 	/** How many answers in the window await analysis, and so count in no value yet. */
 	awaitingAnalysis: number;
@@ -77,14 +81,25 @@ export interface ChangeRecord {
 	description: string;
 }
 
-/** The values of some answers: all those counted in the window, or one row of a breakdown of them. */
-export interface Values {
+/** What a metric counts as a hit of a tracked brand in an answer. */
+export type Metric = 'exposure' | 'mention' | 'citation';
+
+/**
+ * A tracked brand's values for some answers, all those counted in the window,
+ * or one row of a breakdown of them: its exposure rate, the share of the
+ * answers that mention or cite it, each answer counted once; its mention rate;
+ * and its citation rate.
+ */
+export interface Values extends Record<Metric, Value> {
 	/** The number of answers. */
 	basis: number;
-	/** The mention rate of every tracked brand, the own brand among them, in the order of their names. */
-	mentionRates: BrandValue[];
-	/** The own brand's citation rate. */
-	citationRate: Value;
+}
+
+/** A tracked brand's values for all the answers counted in the window. */
+export interface BrandValues extends Values {
+	trackedBrandId: string;
+	name: string;
+	own: boolean;
 }
 
 /** The values of one provider's answers. */
@@ -110,13 +125,6 @@ export interface GroupValues extends Values {
 
 /** A group asked for that the organisation does not have. Its message lists the groups it has. */
 export class UnknownGroupError extends Error {}
-
-/** A value for one tracked brand. */
-export interface BrandValue extends Value {
-	trackedBrandId: string;
-	name: string;
-	own: boolean;
-}
 
 /**
  * A metric value: the share of some answers in the window that hold a hit,
@@ -175,14 +183,8 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 			};
 			const brands = await trackedBrandsOf(tx, scope.organisationId);
 			const own = brands.find((c) => c.own);
-			const valuesOf = (counts: Counts): Values => ({
-				basis: counts.window.basis,
-				mentionRates: brands.map((brand) => ({
-					...brand,
-					...valueOf(counts, (c) => c.withHit('mention', brand.trackedBrandId))
-				})),
-				citationRate: valueOf(counts, (c) => (own ? c.withHit('citation', own.trackedBrandId) : 0))
-			});
+			// The values of the own brand, or with none, values with no hits.
+			const valuesOf = (counts: Counts): Values => brandValuesOf(counts, own?.trackedBrandId);
 
 			const total = await countBy<string>(tx, scope, sql`select answer_id, '' as key from counted`);
 			const byProvider = await countBy<string>(
@@ -229,6 +231,10 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 					windowAYearEarlier
 				]),
 				total: valuesOf(total.get('') ?? noCounts),
+				brands: brands.map((brand) => ({
+					...brand,
+					...brandValuesOf(total.get('') ?? noCounts, brand.trackedBrandId)
+				})),
 				byProvider: [...byProvider]
 					.sort(([a], [b]) => a.localeCompare(b))
 					.map(([provider, counts]) => ({ provider, ...valuesOf(counts) })),
@@ -318,7 +324,7 @@ async function measurementStartOf(tx: Executor, organisationId: string): Promise
 	return measurementStart;
 }
 
-/** The organisation's tracked brands, in the order of their names. */
+/** The organisation's tracked brands, in the order of the settings with the own brand first. */
 function trackedBrandsOf(tx: Executor, organisationId: string) {
 	return tx
 		.select({
@@ -328,7 +334,7 @@ function trackedBrandsOf(tx: Executor, organisationId: string) {
 		})
 		.from(trackedBrand)
 		.where(eq(trackedBrand.organisationId, organisationId))
-		.orderBy(asc(trackedBrand.name));
+		.orderBy(desc(trackedBrand.own), asc(trackedBrand.position));
 }
 
 /** A grouping with its groups. */
@@ -396,11 +402,9 @@ interface Counts {
 interface WindowCounts {
 	/** The number of answers. */
 	basis: number;
-	/** The number of the answers that hold a hit of the kind for the tracked brand. */
-	withHit(kind: HitKind, trackedBrandId: string): number;
+	/** The number of the answers that hold the metric's hit of the tracked brand. */
+	withHit(metric: Metric, trackedBrandId: string): number;
 }
-
-type HitKind = (typeof hitKind.enumValues)[number];
 
 const noAnswers: WindowCounts = { basis: 0, withHit: () => 0 };
 const noCounts: Counts = { window: noAnswers, yearEarlier: noAnswers };
@@ -439,9 +443,12 @@ async function countIn<Key extends string | null>(
 	scope: Scope,
 	breakdown: SQL
 ): Promise<Map<Key, WindowCounts>> {
+	// A row for the basis of each key, with no metric, and one for each metric
+	// and tracked brand with a hit in the key's answers. An answer counts once
+	// for exposure, whether it mentions the brand, cites it or both.
 	const rows = await tx.execute<{
 		key: Key;
-		kind: HitKind | null;
+		metric: Metric | null;
 		tracked_brand_id: string | null;
 		answers: number;
 	}>(sql`
@@ -453,26 +460,46 @@ async function countIn<Key extends string | null>(
 			where ${and(inScope(scope), analysisIsCurrent())}
 		),
 		keyed as (${breakdown})
-		select key, null as kind, null as tracked_brand_id, count(*)::int as answers
+		select key, null as metric, null as tracked_brand_id, count(*)::int as answers
 		from keyed
 		group by key
 		union all
-		select keyed.key, ${hit.kind}, ${hit.trackedBrandId}, count(distinct keyed.answer_id)::int
+		select keyed.key, ${hit.kind}::text, ${hit.trackedBrandId}, count(distinct keyed.answer_id)::int
 		from keyed
 		join ${hit} on ${hit.answerId} = keyed.answer_id
 		group by keyed.key, ${hit.kind}, ${hit.trackedBrandId}
+		union all
+		select keyed.key, 'exposure', ${hit.trackedBrandId}, count(distinct keyed.answer_id)::int
+		from keyed
+		join ${hit} on ${hit.answerId} = keyed.answer_id
+		group by keyed.key, ${hit.trackedBrandId}
 	`);
 
 	const counts = new Map<Key, WindowCounts>();
-	for (const row of rows.filter((r) => r.kind === null)) {
-		const hits = rows.filter((r) => r.key === row.key && r.kind !== null);
+	for (const row of rows.filter((r) => r.metric === null)) {
+		const hits = rows.filter((r) => r.key === row.key && r.metric !== null);
 		counts.set(row.key, {
 			basis: row.answers,
-			withHit: (kind, trackedBrandId) =>
-				hits.find((r) => r.kind === kind && r.tracked_brand_id === trackedBrandId)?.answers ?? 0
+			withHit: (metric, trackedBrandId) =>
+				hits.find((r) => r.metric === metric && r.tracked_brand_id === trackedBrandId)?.answers ?? 0
 		});
 	}
 	return counts;
+}
+
+/**
+ * The tracked brand's values in the counts, in the window and a year earlier;
+ * with no brand, values with no hits.
+ */
+function brandValuesOf(counts: Counts, trackedBrandId: string | undefined): Values {
+	const valueFor = (metric: Metric) =>
+		valueOf(counts, (c) => (trackedBrandId === undefined ? 0 : c.withHit(metric, trackedBrandId)));
+	return {
+		basis: counts.window.basis,
+		exposure: valueFor('exposure'),
+		mention: valueFor('mention'),
+		citation: valueFor('citation')
+	};
 }
 
 /**
