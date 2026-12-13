@@ -23,7 +23,7 @@ import {
 	type Position,
 	type SourceReference
 } from '#lib/analysis/index.ts';
-import { dayAfter, dayBefore, daysBefore, type Days } from '#lib/days.ts';
+import { dayAfter, dayBefore, daysBefore, daysFrom, type Days } from '#lib/days.ts';
 import type { FinishReason } from './db/collection.schema.ts';
 import type { Database, Executor } from './db/index.ts';
 import {
@@ -452,13 +452,7 @@ function aYearEarlier(period: Days): Days {
  */
 function thePreviousPeriod(period: Days): Days {
 	const last = dayBefore(period.first);
-	return { first: daysBefore(last, lengthOf(period) - 1), last };
-}
-
-/** How many days the window holds. */
-function lengthOf({ first, last }: Days): number {
-	const time = (day: string) => Date.parse(`${day}T00:00:00Z`);
-	return Math.round((time(last) - time(first)) / (24 * 60 * 60_000)) + 1;
+	return { first: daysBefore(last, daysFrom(period.first, period.last) - 1), last };
 }
 
 /**
