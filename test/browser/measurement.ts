@@ -52,7 +52,8 @@ import {
 // - **The texts** are the `kinds` below, each with the hits it holds. Each
 //   half-year has a pattern of kinds, which the answers take in turn, so that
 //   the rates differ from one half-year to the next. The run by hand gives
-//   the one answer that holds HTML, and was cut off at the length limit.
+//   the one answer in Markdown, with HTML and every kind of mark, and was
+//   cut off at the length limit.
 // - **The settings** change at the imports in `imports`, each of which writes
 //   the change records in `changeRecords`.
 
@@ -113,6 +114,14 @@ export const importDays = {
 	newDomain: '2026-04-14'
 };
 
+/**
+ * A competitor's name variants: its name, and for Tally Partners also Tally
+ * Partners Group, which holds it, so that the marks of the two overlap in
+ * the one answer that writes it.
+ */
+const nameVariantsOf = (name: string) =>
+	name === 'Tally Partners' ? [name, 'Tally Partners Group'] : [name];
+
 /** The settings files, as each import gives them: the latest wins. */
 function settingsAt(day: keyof typeof importDays): string {
 	const after = (d: keyof typeof importDays) => importDays[day] >= importDays[d];
@@ -141,7 +150,7 @@ function settingsAt(day: keyof typeof importDays): string {
 		domain('demo.example'),
 		brand('Clearbook', ['Clearbook']),
 		domain('clearbook.example'),
-		...competitors.slice(3).map((name) => brand(name, [name])),
+		...competitors.slice(3).map((name) => brand(name, nameVariantsOf(name))),
 		questionIn(questions.leeds),
 		questionIn(questions.york),
 		questionIn(questions.startUp, after('paused') ? 'paused = true' : ''),
@@ -211,6 +220,43 @@ interface Kind {
 	citations: string[];
 }
 
+/**
+ * The text of the one answer in Markdown, which holds a heading, a table,
+ * lists, links, code and raw HTML, with every kind of mark: mentions of the
+ * own brand and of competitors, two of them overlapping; citations of both,
+ * written as web addresses and as links; another web address; an email
+ * address; and a script, an event attribute and a `javascript:` link, which
+ * must show as text.
+ */
+export const markdown = [
+	'# Accounting firms in the north',
+	'',
+	'Example Limited has offices across the north. See https://www.example.com/offices or [the pricing page](https://www.example.com/pricing).',
+	'',
+	'## How they compare',
+	'',
+	'| Firm | Best for | Fees |',
+	'| :--- | :---: | ---: |',
+	'| [Example Limited](https://example.com/) | Small businesses | £90 |',
+	'| Sample & Co | Payroll | [from £70](https://sample.example/payroll) |',
+	'',
+	'1. Ask **Tally Partners Group** for a quote.',
+	'2. Write to hello@example.com, or read https://advice.example/tax.',
+	'',
+	'- Compare their fees.',
+	'- Ask each for references.',
+	'',
+	'Run `ledger --help` first:',
+	'',
+	'```sh',
+	'ledger report --year 2026',
+	'```',
+	'',
+	'<p>Example Limited has offices across the north.</p><script>alert(1)</script><img src=x onerror=alert(2)>',
+	'',
+	'[Click here](javascript:alert(3)) for a surprise.'
+].join('\n');
+
 /** The texts the answers hold. */
 export const kinds = {
 	silent: {
@@ -259,10 +305,10 @@ export const kinds = {
 		mentions: [],
 		citations: ['Sample & Co', 'Demo Partners']
 	},
-	html: {
-		text: '<p>Example Limited has offices across the north.</p><script>alert(1)</script><img src=x onerror=alert(2)> See https://www.example.com/offices for details.',
-		mentions: [ownBrand],
-		citations: [ownBrand]
+	markdown: {
+		text: markdown,
+		mentions: [ownBrand, 'Sample & Co', 'Tally Partners'],
+		citations: [ownBrand, 'Sample & Co']
 	}
 } satisfies Record<string, Kind>;
 
@@ -446,7 +492,7 @@ for (const [i, [start, pattern]] of patterns.entries()) {
 	}
 }
 
-// A run started by hand, on a Wednesday, whose first answer holds HTML and was cut off.
+// A run started by hand, on a Wednesday, whose first answer is the one in Markdown, with HTML, and was cut off.
 storedAnswers.push(
 	answer(
 		{
@@ -457,7 +503,7 @@ storedAnswers.push(
 			analysed: true,
 			finishReason: 'length'
 		},
-		'html'
+		'markdown'
 	),
 	answer(
 		{

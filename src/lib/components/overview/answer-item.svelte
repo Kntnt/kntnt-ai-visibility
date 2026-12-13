@@ -2,18 +2,23 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import { addressOf } from '#lib/analysis/citations.ts';
 	import { formatDateTime, formatNumber } from '#lib/format.ts';
+	import type { AnswerShown } from '#lib/overview/answers.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { providerName } from '#lib/providers.ts';
 	import type { FinishReason } from '#lib/server/db/collection.schema.ts';
-	import type { AnswerBehind } from '#lib/server/metrics.ts';
 	import { cn } from '#lib/utils.js';
+	import { answerView, type AnswerView } from './answer-view.svelte.ts';
+	import MarkLegend from './mark-legend.svelte';
+	import MarkedText from './marked-text.svelte';
 
 	/**
 	 * An answer in the side sheet's list: its date and time, provider, the model
 	 * that answered and whether its run was started by hand, its question, and
 	 * a chip for each tracked brand with a hit in it. It opens in place to show
-	 * its facts, its text, its source references and its hits.
+	 * its facts, its text with its hits marked, its source references and its
+	 * hits.
 	 */
-	let { answer, timeZone }: { answer: AnswerBehind; timeZone: string } = $props();
+	let { answer, timeZone }: { answer: AnswerShown; timeZone: string } = $props();
 
 	let open = $state(false);
 	const id = $props.id();
@@ -21,7 +26,7 @@
 	const facts = $derived(
 		[
 			when,
-			answer.provider,
+			providerName(answer.provider),
 			answer.modelThatAnswered,
 			...(answer.trigger === 'hand' ? [m.by_hand()] : [])
 		].join(' · ')
@@ -91,6 +96,12 @@
 	/** Whether an address is one that a link may lead to: a web page, never a script. */
 	const linkable = (address: string) => /^https?:\/\//i.test(address);
 
+	/** The ways of showing the text, each with its name. */
+	const views: [AnswerView, () => string][] = [
+		['formatted', m.answer_formatted],
+		['raw', m.answer_raw]
+	];
+
 	const chip = 'inline-block rounded-full border px-2 py-px text-xs';
 	const ownChip = 'border-chart-1/40 bg-chart-1/15 text-foreground';
 	const competitorChip = 'border-transparent bg-muted text-secondary-foreground';
@@ -143,10 +154,31 @@
 					</dd>
 				</dl>
 
-				<section aria-labelledby="{id}-text">
-					<h3 id="{id}-text" class={heading}>{m.answer_text()}</h3>
-					<pre
-						class="rounded-md bg-muted/60 px-3 py-2 font-mono text-[13px] leading-relaxed break-words whitespace-pre-wrap">{answer.text}</pre>
+				<section aria-labelledby="{id}-text" class="flex flex-col gap-2">
+					<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+						<h3 id="{id}-text" class="text-sm font-semibold">{m.answer_text()}</h3>
+						<div role="group" aria-labelledby="{id}-view" class="flex items-center gap-2 text-xs">
+							<span id="{id}-view" class="text-secondary-foreground">{m.show_answer_as()}</span>
+							<span class="inline-flex overflow-hidden rounded-md border border-input">
+								{#each views as [view, name] (view)}
+									<button
+										type="button"
+										aria-pressed={answerView.current === view}
+										onclick={() => (answerView.current = view)}
+										class="px-2.5 py-1 text-secondary-foreground not-first:border-l not-first:border-input hover:bg-muted aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+									>
+										{name()}
+									</button>
+								{/each}
+							</span>
+						</div>
+					</div>
+					<MarkLegend />
+					{#if answerView.current === 'raw'}
+						<MarkedText html={answer.text.raw} raw />
+					{:else}
+						<MarkedText html={answer.text.formatted} raw={false} />
+					{/if}
 				</section>
 
 				<section aria-labelledby="{id}-references">

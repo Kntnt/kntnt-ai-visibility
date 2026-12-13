@@ -4,7 +4,8 @@ import {
 	type FilterOptions,
 	type OverviewChoice
 } from '#lib/overview/address.ts';
-import type { FigureAsked } from '#lib/overview/answers.ts';
+import type { AnswersShown, FigureAsked } from '#lib/overview/answers.ts';
+import { answerText } from './answer-text.ts';
 import { dayIn } from './clock.ts';
 import type { Database } from './db/index.ts';
 import { organisation, schedule } from './db/schema.ts';
@@ -13,7 +14,6 @@ import {
 	answersBehind,
 	firstDayWithAnswers,
 	workOutMetrics,
-	type AnswersBehind,
 	type ChangeRecord,
 	type Comparison,
 	type ComparisonKind,
@@ -164,15 +164,28 @@ function sharesOf(
 /**
  * Gives a page of the answers behind one of the Overview's figures, for the
  * period and filters that the query string chooses, as the figures are
- * worked out for them, so that their number is the figure.
+ * worked out for them, so that their number is the figure. Each answer's
+ * text is rendered here, formatted and raw, with its hits marked.
  */
 export async function answersBehindOverview(
 	db: Database,
 	asked: OverviewAsked & FigureAsked & { page: number }
-): Promise<AnswersBehind> {
+): Promise<AnswersShown> {
 	const { choice } = await readChoice(db, asked);
 	const { figure, row, page } = asked;
-	return answersBehind(db, { ...metricsRequest(asked.organisationId, choice), figure, row, page });
+	const { count, answers } = await answersBehind(db, {
+		...metricsRequest(asked.organisationId, choice),
+		figure,
+		row,
+		page
+	});
+	return {
+		count,
+		answers: answers.map(({ text, positions, ...answer }) => ({
+			...answer,
+			text: answerText({ text, positions })
+		}))
+	};
 }
 
 /**
