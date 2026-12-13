@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, inject, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '#test/database.ts';
 
 // The worker runs straight from the TypeScript sources, with Node and no build step.
@@ -9,7 +9,7 @@ const main = fileURLToPath(new URL('main.ts', import.meta.url));
 describe('the worker', () => {
 	let database: TestDatabase;
 
-	beforeEach(async () => (database = await createTestDatabase()));
+	beforeEach(async () => (database = await createTestDatabase(inject('postgresUrl'))));
 	afterEach(() => database.drop());
 
 	it('starts from the sources, reaches the database and stops when told to', async () => {
