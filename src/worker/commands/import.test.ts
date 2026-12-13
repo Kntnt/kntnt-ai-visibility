@@ -341,6 +341,46 @@ describe('import', () => {
 			);
 		});
 
+		it('with the keys of 0.2.0, each named with its new key, and imports none of it', async () => {
+			const keysOf020 = `
+				[[providers]]
+				provider = "claude"
+				switched_on = true
+				model = "claude-model"
+				effort = "medium"
+				web_search = true
+				location = "GB"
+				longest_answer = 16000
+
+				[[providers]]
+				provider = "gemini"
+				switched_on = true
+				model = "gemini-model"
+				effort = "medium"
+				web_search = true
+				longest_answer = 16000
+
+				[[tracked_companies]]
+				name = "Example Ltd"
+				own = true
+				name_variants = ["Example Ltd"]
+
+				[[tracked_companies.domains]]
+				domain = "example.com"
+			`;
+
+			await expect(importFile(organisation, schedule, keysOf020)).rejects.toThrow(
+				new CommandError(
+					[
+						'The settings file has 2 errors, and nothing was changed:',
+						'  providers[1].location: The key is now called "country". Rename it.',
+						'  tracked_companies: The key is now called "tracked_brands". Rename it.'
+					].join('\n')
+				)
+			);
+			expect(await readSettings(database.db, 'example')).toBeUndefined();
+		});
+
 		it('with a provider the tool does not know, or settings the provider does not take', async () => {
 			context.providers = {
 				claude: new FakeProvider({
