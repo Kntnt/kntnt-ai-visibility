@@ -7,6 +7,7 @@ import { addOrganisation, createTestDatabase, type TestDatabase } from '#test/da
 import { FakeProvider } from '#test/fake-provider.ts';
 import {
 	brand,
+	domain,
 	groupings,
 	organisationSettings,
 	provider,
@@ -17,6 +18,7 @@ import { count, eq, sql } from 'drizzle-orm';
 import { changeRecord, organisation as organisationTable } from '#lib/server/db/schema.ts';
 import { attemptTimeout } from '../calls.ts';
 import { CommandError, type Context } from '../command.ts';
+import { proposedPattern } from '../settings/file.ts';
 import { readSettings } from '../settings/store.ts';
 import { importSettings } from './import.ts';
 
@@ -274,11 +276,10 @@ describe('import', () => {
 			await expect(broken).rejects.toThrow(
 				new CommandError(
 					[
-						'The settings file has 7 errors, and nothing was changed:',
+						'The settings file has 6 errors, and nothing was changed:',
 						'  organisation.time_zone: There is no such time zone. Give one such as "Europe/London".',
 						'  schedule.times_a_week: Must be at most 7.',
 						'  tracked_brands: There is no own brand. Mark one with own = true.',
-						'  tracked_brands[1].domains: Only the own brand has domains.',
 						'  tracked_brands[1].domains[1].pattern: The pattern does not compile: Invalid regular expression: /^https://(www\\.example\\.com/u: Unterminated group.',
 						'  questions[1].groups: The question is in two groups of the grouping "Area": "Accounting" and "Payroll".',
 						'  questions[2].groups: The group "Bookkeeping" is not declared in any grouping.'
@@ -652,6 +653,33 @@ describe('import', () => {
 			]);
 		});
 
+		it('for the domains and patterns of any tracked brand', async () => {
+			const before = [
+				organisation,
+				schedule,
+				ownBrand,
+				domain('example.com'),
+				brand('Sample & Co', ['Sample & Co']),
+				domain('sample.test'),
+				domain('sample.org')
+			];
+			const after = [
+				organisation,
+				schedule,
+				ownBrand,
+				domain('example.com'),
+				brand('Sample & Co', ['Sample & Co']),
+				domain('sample.test', '^https://sample\\.test/'),
+				domain('example.com')
+			];
+
+			expect(await recordsOfChange(before, after)).toEqual([
+				'domain: Domain added to Sample & Co: example.com, with the pattern ^https?://([a-z0-9-]+\\.)*example\\.com(:[0-9]+)?([/?#]|$)',
+				'domain: Domain removed from Sample & Co: sample.org.',
+				'domain: Pattern for sample.test changed from ^https?://([a-z0-9-]+\\.)*sample\\.test(:[0-9]+)?([/?#]|$) to ^https://sample\\.test/'
+			]);
+		});
+
 		it('for the schedule', async () => {
 			const after = [
 				organisation.replace('Europe/London', 'Europe/Dublin'),
@@ -989,6 +1017,30 @@ describe('import', () => {
 				expect(await organisations()).toEqual(['demo', 'example']);
 			});
 		});
+	});
+
+	it('takes domains under any tracked brand, and the same domain under two brands', async () => {
+		await importFile(
+			organisation,
+			schedule,
+			ownBrand,
+			domain('example.com'),
+			brand('Sample & Co', ['Sample & Co']),
+			domain('sample.test'),
+			domain('example.com', '^https://example\\.com/sample/')
+		);
+
+		const settings = await readSettings(database.db, 'example');
+		expect(settings?.trackedBrands.map((b) => [b.name, b.domains])).toEqual([
+			['Example Ltd', [{ name: 'example.com', pattern: proposedPattern('example.com') }]],
+			[
+				'Sample & Co',
+				[
+					{ name: 'example.com', pattern: '^https://example\\.com/sample/' },
+					{ name: 'sample.test', pattern: proposedPattern('sample.test') }
+				]
+			]
+		]);
 	});
 
 	it('proposes a pattern for a domain given without one, covering the domain and its subdomains', async () => {

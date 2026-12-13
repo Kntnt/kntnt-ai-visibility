@@ -258,9 +258,6 @@ function checkTrackedBrands(brands: File['tracked_brands'], error: Report): void
 				`The name variant "${variant}" is given more than once.`
 			);
 		}
-		if (!c.own && c.domains.length > 0) {
-			error(['tracked_brands', i, 'domains'], 'Only the own brand has domains.');
-		}
 		for (const domain of duplicates(c.domains.map((d) => d.domain.toLowerCase()))) {
 			error(['tracked_brands', i, 'domains'], `The domain "${domain}" is given more than once.`);
 		}

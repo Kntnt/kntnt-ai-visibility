@@ -49,7 +49,7 @@ export interface TrackedBrand {
 	name: string;
 	own: boolean;
 	nameVariants: string[];
-	/** Only the own brand has domains. */
+	/** A domain may be given under more than one tracked brand. */
 	domains: Domain[];
 }
 
