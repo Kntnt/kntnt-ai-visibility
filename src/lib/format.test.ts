@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import {
+	formatChange,
 	formatDate,
 	formatDateRange,
 	formatDateTime,
+	formatMargin,
 	formatNumber,
-	formatPercentage
+	formatPercentage,
+	formatPoints
 } from './format.ts';
 
 // Intl writes a no-break space (\u00a0) and a thin space (\u2009) where a
@@ -69,6 +72,56 @@ describe('a time', () => {
 	] as const)('in %s and %s, %s is written %s', ([language, timeZone, instant, text]) => {
 		expect(formatDateTime(new Date(instant), timeZone, language)).toBe(text);
 	});
+});
+
+describe('a margin of error', () => {
+	test.for([
+		['en', { low: 0.349, high: 0.509 }, '8.0'],
+		['sv', { low: 0.349, high: 0.509 }, '8,0'],
+		['en', { low: 0, high: 0.0123 }, '0.6'],
+		['en', { low: 0, high: 1 }, '50.0']
+	] as const)(
+		'in %s, half the width of the interval %o is written %s, in percentage points with one decimal',
+		([language, interval, text]) => {
+			expect(formatMargin(interval, language)).toBe(text);
+		}
+	);
+});
+
+describe('a number of percentage points', () => {
+	test.for([
+		['en', 1.234, '+1.2'],
+		['en', -0.84, '\u22120.8'],
+		['en', 0.04, '0.0'],
+		['en', -0.04, '0.0'],
+		['en', 12.345, '+12.3'],
+		['sv', 1.234, '+1,2'],
+		['sv', -12.34, '\u221212,3'],
+		['sv', -0.049, '0,0']
+	] as const)(
+		'in %s, %d is written %s, with one decimal and a true minus, and no sign where it rounds to zero',
+		([language, points, text]) => {
+			expect(formatPoints(points, language)).toBe(text);
+		}
+	);
+});
+
+describe('a change', () => {
+	test.for([
+		['en', 1.234, '\u25b2 +1.2 pp'],
+		['en', -0.84, '\u25bc \u22120.8 pp'],
+		['en', 0.04, '\u2192 0.0 pp'],
+		['en', -0.04, '\u2192 0.0 pp'],
+		['en', 0.06, '\u25b2 +0.1 pp'],
+		['sv', 1.234, '\u25b2 +1,2 %-enh.'],
+		['sv', -0.84, '\u25bc \u22120,8 %-enh.'],
+		['sv', 0.01, '\u2192 0,0 %-enh.']
+	] as const)(
+		'in %s, %d percentage points are written %s: an arrow up, down or, where it rounds to zero, across',
+		([language, points, text]) => {
+			expect(formatChange(points, language)).toBe(text);
+		}
+	);
 });
 
 test.for(['America/Los_Angeles', 'Pacific/Kiritimati'])(

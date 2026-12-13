@@ -1,0 +1,178 @@
+import { and, eq, inArray } from 'drizzle-orm';
+import { rulesVersion, type SourceReference } from '#lib/analysis/index.ts';
+import type { FinishReason } from '#lib/server/db/collection.schema.ts';
+import type { Database } from '#lib/server/db/index.ts';
+import { analysisRecord, answer, call, question, run } from '#lib/server/db/schema.ts';
+import { analyseAnswers, readAnalysisSettings } from '#lib/server/hits.ts';
+
+// Answers stored as the collection stores them, in real runs and calls, and
+// analysed by the real analysis, on the days, from the providers and to the
+// questions a test chooses: for the metrics' tests, and for the browser
+// tests' templates.
+
+/** A call, as a test chooses it. */
+export interface CallOptions {
+	/** The day of its run, as `YYYY-MM-DD`, in the organisation's time zone. */
+	day: string;
+	/** The provider asked; claude unless given. */
+	provider?: string;
+	/** The question's text; by default the first of the organisation's questions, in the order of their texts. */
+	question?: string;
+	/** How its run started; by the schedule unless given. */
+	trigger?: 'schedule' | 'hand';
+}
+
+/** An answer, as a test chooses it. */
+export interface AnswerOptions extends CallOptions {
+	/** `Nobody.` unless given. */
+	text?: string;
+	/** None unless given. */
+	sourceReferences?: SourceReference[];
+	/** `stop` unless given. */
+	finishReason?: FinishReason;
+	/** The model asked for, which answered; `<provider>-model` unless given. */
+	model?: string;
+	/** When the provider answered, such as `2027-01-11T00:20:00+01:00`; by default a minute after its run started, at noon UTC on its day. */
+	answeredAt?: string;
+	/**
+	 * Its analysis: current unless given; none, as an answer just stored has;
+	 * or outdated, made by an older version of the rules.
+	 */
+	analysis?: 'current' | 'none' | 'outdated';
+}
+
+/**
+ * Stores the answers of the organisation, each in a call of its own, in the
+ * run of its day: the day's scheduled run, or for an answer said to be from a
+ * run by hand, a run by hand of its own day. Then it analyses them by the
+ * organisation's settings, unless they are said to await analysis.
+ */
+export async function storeAnswers(
+	db: Database,
+	organisationId: string,
+	answers: AnswerOptions[]
+): Promise<void> {
+	const callIds = await storeCalls(db, organisationId, answers, 'done');
+	if (callIds.length === 0) return;
+	const stored = await db
+		.insert(answer)
+		.values(
+			answers.map((a, i) => {
+				const provider = a.provider ?? 'claude';
+				const model = a.model ?? `${provider}-model`;
+				const askedAt = startOf(a.day);
+				return {
+					callId: callIds[i],
+					modelAskedFor: model,
+					modelThatAnswered: model,
+					effort: 'medium',
+					webSearch: true,
+					country: 'GB',
+					longestAnswer: 16000,
+					askedAt,
+					answeredAt: a.answeredAt ? new Date(a.answeredAt) : new Date(askedAt.getTime() + 60_000),
+					text: a.text ?? 'Nobody.',
+					sourceReferences: a.sourceReferences ?? [],
+					finishReason: a.finishReason ?? 'stop',
+					rawFinishReason: null,
+					inputTokens: 10,
+					outputTokens: 100,
+					searches: 0,
+					rawResponses: []
+				};
+			})
+		)
+		.returning({ id: answer.id, text: answer.text, sourceReferences: answer.sourceReferences });
+
+	const analysed = stored.filter((_, i) => (answers[i].analysis ?? 'current') !== 'none');
+	await db.transaction(async (tx) =>
+		analyseAnswers(tx, analysed, await readAnalysisSettings(tx, organisationId))
+	);
+	const outdated = stored.filter((_, i) => answers[i].analysis === 'outdated');
+	if (outdated.length > 0) {
+		await db
+			.update(analysisRecord)
+			.set({ rulesVersion: rulesVersion - 1 })
+			.where(
+				inArray(
+					analysisRecord.answerId,
+					outdated.map((a) => a.id)
+				)
+			);
+	}
+}
+
+/** Stores calls of the organisation that failed, and so gave no answer, in the runs of their days. */
+export async function storeFailedCalls(
+	db: Database,
+	organisationId: string,
+	calls: CallOptions[]
+): Promise<void> {
+	await storeCalls(db, organisationId, calls, 'failed');
+}
+
+/** Stores the calls, each in the run of its day, and gives their ids in the same order. */
+async function storeCalls(
+	db: Database,
+	organisationId: string,
+	calls: CallOptions[],
+	status: 'done' | 'failed'
+): Promise<string[]> {
+	const questions = await db
+		.select({ id: question.id, text: question.text })
+		.from(question)
+		.where(eq(question.organisationId, organisationId))
+		.orderBy(question.text);
+	const runs = new Map<string, string>();
+	const values = [];
+	for (const c of calls) {
+		const trigger = c.trigger ?? 'schedule';
+		const key = `${c.day} ${trigger}`;
+		if (!runs.has(key)) runs.set(key, await runOf(db, organisationId, c.day, trigger));
+		const asked =
+			c.question === undefined ? questions[0] : questions.find((q) => q.text === c.question);
+		if (!asked) throw new Error(`There is no question "${c.question}".`);
+		values.push({
+			runId: runs.get(key)!,
+			questionId: asked.id,
+			provider: c.provider ?? 'claude',
+			status,
+			attempts: 1,
+			lastError: status === 'failed' ? 'Overloaded.' : null,
+			inputTokens: 10,
+			outputTokens: 100,
+			searches: 0
+		});
+	}
+	if (values.length === 0) return [];
+	const stored = await db.insert(call).values(values).returning({ id: call.id });
+	return stored.map((c) => c.id);
+}
+
+/** The day's scheduled run, or a new run by hand on the day. */
+async function runOf(
+	db: Database,
+	organisationId: string,
+	day: string,
+	trigger: 'schedule' | 'hand'
+): Promise<string> {
+	if (trigger === 'schedule') {
+		const [scheduled] = await db
+			.select({ id: run.id })
+			.from(run)
+			.where(
+				and(eq(run.organisationId, organisationId), eq(run.day, day), eq(run.trigger, trigger))
+			);
+		if (scheduled) return scheduled.id;
+	}
+	const [started] = await db
+		.insert(run)
+		.values({ organisationId, day, trigger, startedAt: startOf(day), status: 'complete' })
+		.returning({ id: run.id });
+	return started.id;
+}
+
+/** When a run of the day starts: at noon UTC, which is on the same day in nearly every time zone. */
+function startOf(day: string): Date {
+	return new Date(`${day}T12:00:00Z`);
+}

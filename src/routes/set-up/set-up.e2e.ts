@@ -16,7 +16,8 @@ test('an installation with no administrator shows on every page how to make a se
 	page
 }) => {
 	for (const path of ['/', '/?p=28', '/sign-in', '/set-up']) {
-		await page.goto(path);
+		const response = await page.goto(path);
+		expect(response?.status()).toBe(200);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('The tool is not set up yet');
 		await expect(
 			page.getByText('docker compose exec worker node src/worker/cli.ts link')

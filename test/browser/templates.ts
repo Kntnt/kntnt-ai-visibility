@@ -7,6 +7,7 @@ import { attemptTimeout } from '../../src/worker/calls.ts';
 import { importSettings } from '../../src/worker/commands/import.ts';
 import { providers } from '../../src/worker/providers.ts';
 import { addOrganisation, type TestDatabase } from '../database.ts';
+import { fillMeasurement } from './measurement.ts';
 
 type Fill = (database: Pick<TestDatabase, 'url' | 'db'>) => Promise<void>;
 
@@ -39,19 +40,27 @@ const importExample: Fill = (database) =>
 /** Imports the example organisation, and sets it up with one administrator, `administrator`. */
 const importExampleWithAdministrator: Fill = async (database) => {
 	await importExample(database);
+	await setUpAdministrator(database);
+};
+
+/**
+ * Sets the tool up through a set-up link, as its first administrator does,
+ * with `administrator`, making the organisation given where no import has.
+ */
+async function setUpAdministrator(
+	{ db }: Pick<TestDatabase, 'db'>,
+	organisation?: { name: string; timeZone: string }
+): Promise<void> {
 	const now = new Date();
-	const token = await makeLink(database.db, {
-		purpose: 'set-up',
-		now,
-		lifetime: setUpLinkLifetime
-	});
-	await setUp(database.db, now, {
+	const token = await makeLink(db, { purpose: 'set-up', now, lifetime: setUpLinkLifetime });
+	await setUp(db, now, {
 		token,
 		name: administrator.name,
 		email: administrator.email,
-		passwordHash: await hashPassword(administrator.password)
+		passwordHash: await hashPassword(administrator.password),
+		organisation
 	});
-};
+}
 
 /**
  * The databases that a browser test can start from, besides `migrated`, by
@@ -82,6 +91,22 @@ export const templates = {
 	 * which would disturb the tests of other files.
 	 */
 	users: importExampleWithAdministrator,
+	/**
+	 * The measurement that `measurement.ts` describes, with answers over two
+	 * years, set up through a set-up link with one administrator,
+	 * `administrator`.
+	 */
+	measurement: async (database) => {
+		await fillMeasurement(database);
+		await setUpAdministrator(database);
+	},
+	/**
+	 * An organisation made by the set-up page, Example Ltd in London, with no
+	 * settings imported, and one administrator, `administrator`.
+	 */
+	'no-settings': async (database) => {
+		await setUpAdministrator(database, { name: 'Example Ltd', timeZone: 'Europe/London' });
+	},
 	/**
 	 * An installation from before 0.3.0 that holds two organisations, with no
 	 * settings and no users.

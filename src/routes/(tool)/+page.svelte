@@ -1,10 +1,86 @@
 <script lang="ts">
+	import Command from '#lib/components/entry/command.svelte';
+	import ChangeRecords from '#lib/components/overview/change-records.svelte';
+	import MetricCard from '#lib/components/overview/metric-card.svelte';
+	import { daysFrom } from '#lib/days.ts';
+	import { formatDate, formatDateRange } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { PageProps } from './$types';
+
+	/** The Overview of the measurement, for the period and comparison its address chooses. */
+	let { data }: PageProps = $props();
+
+	// The Overview is missing only where the root layout shows a notice instead of this page.
+	const overview = $derived(data.overview!);
+	const period = $derived(overview.choice.period);
 </script>
 
 <svelte:head>
 	<title>{m.page_title({ page: m.overview() })}</title>
 </svelte:head>
 
-<!-- The Overview, which shows the metrics once they come to it. -->
-<h1 class="text-2xl font-semibold">{m.overview()}</h1>
+<header class="mb-5">
+	<h1 class="text-3xl font-bold tracking-tight">{m.overview()}</h1>
+	{#if overview.ownBrand !== null}
+		{@const summary = {
+			brand: overview.ownBrand,
+			period: formatDateRange(period.first, period.last),
+			days: m.days({ count: daysFrom(period.first, period.last) })
+		}}
+		<p class="mt-1.5 max-w-[75ch] text-secondary-foreground">
+			{#if overview.comparison.window === null}
+				{m.overview_summary_alone(summary)}
+			{:else}
+				{m.overview_summary_compared({
+					...summary,
+					comparison: formatDateRange(
+						overview.comparison.window.first,
+						overview.comparison.window.last
+					)
+				})}
+			{/if}
+		</p>
+	{/if}
+</header>
+
+{#if !overview.hasSettings && data.administrator}
+	<section
+		aria-labelledby="no-settings"
+		class="mb-4 flex max-w-[75ch] flex-col gap-3 rounded-xl border bg-card px-5 py-4"
+	>
+		<h2 id="no-settings" class="text-lg font-semibold">{m.note_no_settings_title()}</h2>
+		<p>{m.note_no_settings_text()}</p>
+		<Command command={m.import_command()} />
+		<p>
+			<a class="underline" href="https://github.com/Kntnt/kntnt-ai-visibility#the-settings-file">
+				{m.readme_says_how()}
+			</a>
+		</p>
+	</section>
+{:else if overview.values.basis === 0}
+	<p class="mb-4 rounded-xl border border-input bg-muted px-4 py-3">{m.note_no_answers()}</p>
+{/if}
+
+{#if overview.awaitingAnalysis.from !== null}
+	<p class="mb-3 text-sm text-secondary-foreground">
+		{m.note_awaiting_analysis({
+			count: overview.awaitingAnalysis.answers,
+			date: formatDate(overview.awaitingAnalysis.from)
+		})}
+	</p>
+{/if}
+
+{#if overview.ownBrand !== null}
+	<div class="grid gap-4 lg:grid-cols-3">
+		{#each ['exposure', 'mention', 'citation'] as const as metric (metric)}
+			<MetricCard
+				{metric}
+				value={overview.values[metric]}
+				comparison={overview.comparison}
+				brand={overview.ownBrand}
+			/>
+		{/each}
+	</div>
+
+	<ChangeRecords records={overview.changeRecords} />
+{/if}

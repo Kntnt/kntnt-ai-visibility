@@ -1,3 +1,6 @@
+// Days as `YYYY-MM-DD`, which the pages reckon with too.
+export { dayBefore, daysBefore, isDay } from '../days.ts';
+
 /** Tells the time. The app, the worker and the commands take it from here, so that tests can set it. */
 export interface Clock {
 	/** Milliseconds since the epoch, as `Date.now()`. */
@@ -12,14 +15,6 @@ export function dayIn(timeZone: string, instant: Date): string {
 	return `${part.year}-${part.month}-${part.day}`;
 }
 
-/** Whether the text is a day as `YYYY-MM-DD`, one that the calendar has, from the year 1. */
-export function isDay(text: string): boolean {
-	if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || text < '0001-01-01') return false;
-	// A day the calendar lacks, such as 30 February, is either refused or moved on.
-	const time = Date.parse(`${text}T00:00:00Z`);
-	return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === text;
-}
-
 /** Whether the text names a time zone, such as `Europe/London`. */
 export function isTimeZone(name: string): boolean {
 	// Intl also takes offsets such as "+01:00", which are not time zones.
@@ -30,23 +25,6 @@ export function isTimeZone(name: string): boolean {
 	} catch {
 		return false;
 	}
-}
-
-/** The day before a day, both as `YYYY-MM-DD`. */
-export function dayBefore(day: string): string {
-	return daysBefore(day, 1);
-}
-
-/**
- * The day that many days before a day, both as `YYYY-MM-DD`; at the earliest
- * the first day of the year 1, the first that a day as `YYYY-MM-DD` can name.
- */
-export function daysBefore(day: string, days: number): string {
-	const time = Math.max(
-		Date.parse(`${day}T00:00:00Z`) - days * 24 * 60 * 60_000,
-		Date.parse('0001-01-01T00:00:00Z')
-	);
-	return new Date(time).toISOString().slice(0, 10);
 }
 
 /** The day and time, as `YYYY-MM-DD HH:MM`, of an instant in a time zone. */

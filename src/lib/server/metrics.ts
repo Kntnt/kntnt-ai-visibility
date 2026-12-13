@@ -83,6 +83,8 @@ export interface Metrics {
 	firstDayWithAnswers: string | null;
 	/** How many answers in the period await analysis, and so count in no value yet. */
 	awaitingAnalysis: number;
+	/** The first day in the period that holds an answer awaiting analysis, as `YYYY-MM-DD`; null when none does. */
+	firstDayAwaitingAnalysis: string | null;
 	/** The organisation's measurement start, as `YYYY-MM-DD`, or null for none. */
 	measurementStart: string | null;
 	/** Whether the period begins before the measurement start, so that its first days count in no value. */
@@ -273,8 +275,8 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 					]
 				});
 			}
-			const [{ awaiting }] = await tx
-				.select({ awaiting: count() })
+			const [{ awaiting, firstDayAwaiting }] = await tx
+				.select({ awaiting: count(), firstDayAwaiting: min(run.day) })
 				.from(answer)
 				.innerJoin(call, eq(call.id, answer.callId))
 				.innerJoin(run, eq(run.id, call.runId))
@@ -293,8 +295,9 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 					.sort(([a], [b]) => a.localeCompare(b))
 					.map(([provider, counts]) => ({ provider, ...valuesOf(counts) })),
 				byGroup,
-				firstDayWithAnswers: await firstDayWithAnswers(tx, scope),
+				firstDayWithAnswers: await firstDayCounted(tx, scope),
 				awaitingAnalysis: awaiting,
+				firstDayAwaitingAnalysis: firstDayAwaiting,
 				measurementStart: scope.measurementStart,
 				beginsBeforeMeasurementStart:
 					scope.measurementStart !== null && period.first < scope.measurementStart
@@ -365,11 +368,32 @@ function comparisonAskedFor(
 /**
  * The first day that holds an answer of the organisation that counts, on or
  * after its measurement start and with a current analysis, whatever the
+ * period and the filters, as `YYYY-MM-DD`; null when none does. The days that
+ * a period can be chosen from begin with it, so it is given before any
+ * period is, as well as with the metrics.
+ */
+export async function firstDayWithAnswers(
+	db: Database,
+	organisationId: string
+): Promise<string | null> {
+	return db.transaction(
+		async (tx) =>
+			firstDayCounted(tx, {
+				organisationId,
+				measurementStart: await measurementStartOf(tx, organisationId)
+			}),
+		{ isolationLevel: 'repeatable read', accessMode: 'read only' }
+	);
+}
+
+/**
+ * The first day that holds an answer of the organisation that counts, on or
+ * after its measurement start and with a current analysis, whatever the
  * window and the filters; null when none does.
  */
-async function firstDayWithAnswers(
+async function firstDayCounted(
 	tx: Executor,
-	{ organisationId, measurementStart }: Scope
+	{ organisationId, measurementStart }: Pick<Scope, 'organisationId' | 'measurementStart'>
 ): Promise<string | null> {
 	const [{ day }] = await tx
 		.select({ day: min(run.day) })
