@@ -50,5 +50,21 @@
 	"theme_auto_help": "följer systemet",
 	"theme_remembered": "Sparas i den här webbläsaren.",
 	"notifications": "Aviseringar",
-	"percentage_points": "%-enh."
+	"percentage_points": "%-enh.",
+	"days": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} dag",
+				"countPlural=*": "{countText} dagar"
+			}
+		}
+	],
+	"overview_summary_compared": "Hur ofta AI-assistenter nämner eller hänvisar till {brand}: {period} ({days}), jämfört med {comparison}.",
+	"overview_summary_alone": "Hur ofta AI-assistenter nämner eller hänvisar till {brand}: {period} ({days}), utan jämförelse."
 }

@@ -50,5 +50,21 @@
 	"theme_auto_help": "follows the system",
 	"theme_remembered": "Remembered in this browser.",
 	"notifications": "Notifications",
-	"percentage_points": "pp"
+	"percentage_points": "pp",
+	"days": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} day",
+				"countPlural=*": "{countText} days"
+			}
+		}
+	],
+	"overview_summary_compared": "How often AI assistants mention or cite {brand}: {period} ({days}), compared with {comparison}.",
+	"overview_summary_alone": "How often AI assistants mention or cite {brand}: {period} ({days}), with no comparison."
 }
