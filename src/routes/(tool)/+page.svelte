@@ -5,8 +5,10 @@
 	import ChangeRecords from '#lib/components/overview/change-records.svelte';
 	import ComparisonNotice from '#lib/components/overview/comparison-notice.svelte';
 	import FilterBar from '#lib/components/overview/filter-bar.svelte';
+	import HowToRead from '#lib/components/overview/how-to-read.svelte';
 	import MetricCard from '#lib/components/overview/metric-card.svelte';
 	import OverTime from '#lib/components/overview/over-time.svelte';
+	import PrintedFilters from '#lib/components/overview/printed-filters.svelte';
 	import { daysFrom } from '#lib/days.ts';
 	import { formatDate, formatDateRange } from '#lib/format.ts';
 	import { overviewQuery } from '#lib/overview/address.ts';
@@ -58,7 +60,11 @@
 {/if}
 
 <header class="mb-5">
-	<h1 class="text-3xl font-bold tracking-tight">{m.overview()}</h1>
+	<h1 class="text-3xl font-bold tracking-tight print:hidden">{m.overview()}</h1>
+	<!-- A printout stands on its own, so it says whose it is. -->
+	<h1 class="hidden text-3xl font-bold tracking-tight print:block">
+		{m.report_title({ organisation: data.organisation?.name ?? '' })}
+	</h1>
 	{#if overview.ownBrand !== null}
 		{@const summary = {
 			brand: overview.ownBrand,
@@ -78,6 +84,7 @@
 				})}
 			{/if}
 		</p>
+		<PrintedFilters {overview} />
 	{/if}
 </header>
 
@@ -140,6 +147,8 @@
 	<Breakdown {overview} onopen={openAnswers} />
 
 	<ChangeRecords records={overview.changeRecords} />
+
+	<HowToRead brand={overview.ownBrand} />
 
 	<AnswersSheet bind:opened query={answersQuery} timeZone={overview.timeZone} />
 {/if}

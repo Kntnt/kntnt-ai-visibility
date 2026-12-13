@@ -406,5 +406,15 @@
 	"results_footer": "The tool measures what the providers’ APIs answer. A person using the ChatGPT, Claude or Gemini apps may get another answer.",
 	"printed": "Printed {date}",
 	"page_number": "Page {page} of {pages}",
-	"printed_table": "{table} · {metric}"
+	"printed_table": "{table} · {metric}",
+	"report_title": "AI visibility of {organisation}",
+	"report_compared_with": "{comparison}, {dates}",
+	"report_all": "All",
+	"report_competitors": "Competitors in the charts",
+	"report_no_competitors": "None",
+	"printed_group_table": "By group: {grouping} · {metric}",
+	"report_how_to_read": "How to read this report",
+	"report_margin": "The figure after ± is the margin of error: half the width of the share’s 95% interval (Wilson), in percentage points.",
+	"report_change": "A change is the difference from the comparison’s share, in percentage points, with a 95% interval of its own (Newcombe).",
+	"report_parentheses": "A change in parentheses has an interval that includes zero, so it is not clear."
 }

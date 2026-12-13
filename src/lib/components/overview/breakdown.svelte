@@ -332,19 +332,31 @@
 
 		<Tabs.Content value="question" class="pt-3">
 			{@render printedHeading('question')}
-			{@render table('question', m.column_question(), m.column_question_means(), questionName)}
+			{@render table(
+				'question',
+				m.column_question(),
+				m.column_question_means(),
+				questionName,
+				shown.question
+			)}
 		</Tabs.Content>
 		<Tabs.Content value="brand" class="pt-3">
 			{@render printedHeading('brand')}
-			{@render table('brand', m.column_brand(), m.column_brand_means(), brandName)}
+			{@render table('brand', m.column_brand(), m.column_brand_means(), brandName, shown.brand)}
 		</Tabs.Content>
 		<Tabs.Content value="provider" class="pt-3">
 			{@render printedHeading('provider')}
-			{@render table('provider', m.column_provider(), m.column_provider_means(), providerRowName)}
+			{@render table(
+				'provider',
+				m.column_provider(),
+				m.column_provider_means(),
+				providerRowName,
+				shown.provider
+			)}
 		</Tabs.Content>
 		<Tabs.Content value="group" class="pt-3">
-			{@render printedHeading('group')}
 			{#if grouping === undefined}
+				{@render printedHeading('group')}
 				<p class="text-sm text-muted-foreground">{m.no_groupings()}</p>
 			{:else}
 				{#if breakdown.groupings.length > 1}
@@ -378,12 +390,25 @@
 						</div>
 					</div>
 				{/if}
-				{@render table(
-					'group',
-					grouping.grouping,
-					m.column_group_means({ grouping: grouping.grouping }),
-					groupName
-				)}
+				<!-- A printout shows the table of each grouping, the one chosen in its order. -->
+				<div class="print:space-y-4">
+					{#each breakdown.groupings as each (each.grouping)}
+						<div class={each === grouping ? undefined : 'hidden print:block'}>
+							<h3 class="mb-2 hidden font-semibold print:block">
+								{m.printed_group_table({ grouping: each.grouping, metric: metricName })}
+							</h3>
+							{@render table(
+								'group',
+								each.grouping,
+								m.column_group_means({ grouping: each.grouping }),
+								groupName,
+								each === grouping
+									? shown.group
+									: rowsInOrder(groupRows(each), lastShown.group ?? [], sorts.group, compareNames)
+							)}
+						</div>
+					{/each}
+				</div>
 			{/if}
 		</Tabs.Content>
 	</Tabs.Root>
@@ -402,13 +427,14 @@
 	which: BreakdownTab,
 	nameHeader: string,
 	nameMeans: string,
-	name: Snippet<[BreakdownRow]>
+	name: Snippet<[BreakdownRow]>,
+	rows: BreakdownRow[]
 )}
-	{#if shown[which].length === 0}
+	{#if rows.length === 0}
 		<p class="text-sm text-muted-foreground">{m.breakdown_no_rows()}</p>
 	{:else}
 		<BreakdownTable
-			rows={shown[which]}
+			{rows}
 			{metric}
 			{comparison}
 			sort={sorts[which]}
