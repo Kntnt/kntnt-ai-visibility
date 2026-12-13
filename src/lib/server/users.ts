@@ -38,7 +38,7 @@ export async function listUsers(db: Executor, organisationId: string): Promise<U
 			password: account.password
 		})
 		.from(user)
-		.innerJoin(member, and(eq(member.userId, user.id), eq(member.organizationId, organisationId)))
+		.innerJoin(member, membershipOf(user.id, organisationId))
 		.leftJoin(account, credentialAccountOf(user.id))
 		.orderBy(asc(user.name), asc(user.email));
 	return rows.map(({ password, role, ...row }) => ({
@@ -130,7 +130,7 @@ export async function givePasswordLink(
 		const [found] = await tx
 			.select({ name: user.name })
 			.from(user)
-			.innerJoin(member, and(eq(member.userId, user.id), eq(member.organizationId, organisationId)))
+			.innerJoin(member, membershipOf(user.id, organisationId))
 			.where(eq(user.id, userId));
 		if (!found) return undefined;
 		const token = await makeLinkIn(tx, {
@@ -163,10 +163,7 @@ export async function changeRole(
 	return db.transaction(async (tx) => {
 		const refused = await refusal(tx, organisationId, userId, role === 'administrator');
 		if (refused) return refused;
-		await tx
-			.update(member)
-			.set({ role })
-			.where(and(eq(member.userId, userId), eq(member.organizationId, organisationId)));
+		await tx.update(member).set({ role }).where(membershipOf(userId, organisationId));
 		return { status: 'done' };
 	});
 }
@@ -213,7 +210,7 @@ async function refusal(
 	const [membership] = await tx
 		.select({ id: member.id })
 		.from(member)
-		.where(and(eq(member.userId, userId), eq(member.organizationId, organisationId)));
+		.where(membershipOf(userId, organisationId));
 	if (!membership) return { status: 'user gone' };
 	const isAdministrator = administrators.some((administrator) => administrator.userId === userId);
 	if (isAdministrator && !staysAdministrator && administrators.length < 2) {
@@ -313,6 +310,11 @@ async function setPasswordOf(
 		createdAt: now,
 		updatedAt: now
 	});
+}
+
+/** The user's membership of the organisation, which gives them their role there. */
+export function membershipOf(userId: typeof user.id | string, organisationId: string) {
+	return and(eq(member.userId, userId), eq(member.organizationId, organisationId));
 }
 
 /** The user's credential account, with which they sign in with email and password. */

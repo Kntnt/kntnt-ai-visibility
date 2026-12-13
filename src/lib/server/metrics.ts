@@ -1,7 +1,7 @@
 // The metrics: the share of the answers in a period that hold a hit, worked out
 // in the database from the hits, calls and runs whenever they are asked for.
-// The `metrics` command, and later the interface, the report and the exports,
-// all take them from here, so that they never disagree.
+// The `metrics` command and the interface, and later the exports, all take
+// them from here, so that they never disagree.
 import {
 	and,
 	asc,
@@ -23,8 +23,7 @@ import {
 	type Position,
 	type SourceReference
 } from '#lib/analysis/index.ts';
-import { answersPerPage } from '#lib/overview/answers.ts';
-import { dayAfter, dayBefore, daysBefore } from './clock.ts';
+import { dayAfter, dayBefore, daysBefore, daysFrom, type Days } from '#lib/days.ts';
 import type { FinishReason } from './db/collection.schema.ts';
 import type { Database, Executor } from './db/index.ts';
 import {
@@ -51,7 +50,7 @@ import { newcombe, wilson, type Interval } from './intervals.ts';
 export interface MetricsRequest {
 	organisationId: string;
 	/** The period, whose answers the values are worked out over as one window. */
-	period: Window;
+	period: Days;
 	/**
 	 * What the values are compared with. By default, the fallback: a year
 	 * earlier if that window holds an answer counted under the same filters,
@@ -74,7 +73,7 @@ export interface MetricsRequest {
 
 /** The metrics of an organisation's answers in a period. */
 export interface Metrics {
-	period: Window;
+	period: Days;
 	/** What the values are compared with. */
 	comparison: Comparison;
 	/** Whether the window of each kind of comparison holds an answer counted under the same filters. */
@@ -128,17 +127,11 @@ export type ComparisonKind = 'year' | 'previous';
 
 /** What the values are compared with: a kind of comparison and its window, or none. */
 export type Comparison = (
-	{ kind: ComparisonKind; window: Window } | { kind: 'none'; window: null }
+	{ kind: ComparisonKind; window: Days } | { kind: 'none'; window: null }
 ) & {
 	/** Whether the fallback chose it, since none was asked for. */
 	chosenByFallback: boolean;
 };
-
-/** A window, by its first and last days, as `YYYY-MM-DD`, in the organisation's time zone. */
-export interface Window {
-	first: string;
-	last: string;
-}
 
 /** A change record, on its day in the organisation's time zone. */
 export interface ChangeRecord {
@@ -180,7 +173,13 @@ export interface QuestionValues extends Values {
 	/** Whether it is asked, paused or deleted, as the settings say now. */
 	status: QuestionStatus;
 	/** The groups it is in now, at most one of each grouping, in the order of the groupings in the settings. */
-	groups: { grouping: string; group: string }[];
+	groups: Group[];
+}
+
+/** A group, by its grouping's name and its own. */
+export interface Group {
+	grouping: string;
+	group: string;
 }
 
 /** Whether a question is asked, paused or deleted. */
@@ -285,7 +284,7 @@ export interface DayValues {
 	/** The day, as `YYYY-MM-DD`, the last of the window. */
 	day: string;
 	/** The 28 days up to the day, the day included. */
-	window: Window;
+	window: Days;
 	/** The number of answers counted in the window. */
 	basis: number;
 	/** Every tracked brand's shares in the window, in the order of `Metrics.brands`. */
@@ -306,7 +305,7 @@ export interface BrandShares extends Record<Metric, Share> {
  */
 export async function workOutMetrics(db: Database, request: MetricsRequest): Promise<Metrics> {
 	const { period } = request;
-	const windows: Record<ComparisonKind, Window> = {
+	const windows: Record<ComparisonKind, Days> = {
 		year: aYearEarlier(period),
 		previous: thePreviousPeriod(period)
 	};
@@ -323,7 +322,7 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 			const comparison = comparisonAskedFor(request.comparison, windows, comparisonsHoldAnswers);
 			const brands = await trackedBrandsOf(tx, scope.organisationId);
 			const inProviderOrder = await providerOrderOf(tx, scope.organisationId);
-			const own = brands.find((c) => c.own);
+			const own = brands.find((brand) => brand.own);
 			// The values of the own brand, or with none, values with no hits.
 			const valuesOf = (counts: Counts): Values => brandValuesOf(counts, own?.trackedBrandId);
 			// What is counted of a row of a breakdown with no answers in either window.
@@ -406,7 +405,7 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
  */
 interface Scope {
 	organisationId: string;
-	window: Window;
+	window: Days;
 	/** None for all. */
 	providers: string[];
 	/** The ids of the groups asked for, grouping by grouping: an answer counts if its question is in one group of each. None for all. */
@@ -442,7 +441,7 @@ async function scopeOf(
  * name, begins then, and one that would end before it holds that day alone,
  * from which no answer is.
  */
-function aYearEarlier(period: Window): Window {
+function aYearEarlier(period: Days): Days {
 	return { first: daysBefore(period.first, 365), last: daysBefore(period.last, 365) };
 }
 
@@ -451,15 +450,9 @@ function aYearEarlier(period: Window): Window {
  * One that would reach back before the year 1 begins then, and one that would
  * end before it holds that day alone, as a year earlier does.
  */
-function thePreviousPeriod(period: Window): Window {
+function thePreviousPeriod(period: Days): Days {
 	const last = dayBefore(period.first);
-	return { first: daysBefore(last, lengthOf(period) - 1), last };
-}
-
-/** How many days the window holds. */
-function lengthOf({ first, last }: Window): number {
-	const time = (day: string) => Date.parse(`${day}T00:00:00Z`);
-	return Math.round((time(last) - time(first)) / (24 * 60 * 60_000)) + 1;
+	return { first: daysBefore(last, daysFrom(period.first, period.last) - 1), last };
 }
 
 /**
@@ -469,7 +462,7 @@ function lengthOf({ first, last }: Window): number {
  */
 function comparisonAskedFor(
 	asked: ComparisonKind | 'none' | undefined,
-	windows: Record<ComparisonKind, Window>,
+	windows: Record<ComparisonKind, Days>,
 	holdAnswers: Record<ComparisonKind, boolean>
 ): Comparison {
 	const chosenByFallback = asked === undefined;
@@ -562,8 +555,8 @@ function inScope({
 async function changeRecordsIn(
 	tx: Executor,
 	organisationId: string,
-	period: Window,
-	comparison: Window | null
+	period: Days,
+	comparison: Days | null
 ): Promise<ChangeRecord[]> {
 	const windows = comparison === null ? [period] : [period, comparison];
 	const day = sql`(${changeRecord.recordedAt} at time zone ${organisation.timeZone})::date`;
@@ -582,7 +575,7 @@ async function changeRecordsIn(
 			)
 		)
 		.orderBy(asc(changeRecord.recordedAt), asc(changeRecord.kind), asc(changeRecord.description));
-	const lies = (day: string, window: Window | null) =>
+	const lies = (day: string, window: Days | null) =>
 		window !== null && window.first <= day && day <= window.last;
 	return records.map((r) => ({
 		...r,
@@ -780,7 +773,7 @@ const noAnswers: WindowCounts = { basis: 0, withHit: () => 0 };
 async function countOf<Key extends string | null>(
 	tx: Executor,
 	scope: Scope,
-	comparison: Window | null,
+	comparison: Days | null,
 	breakdown: SQL
 ): Promise<Map<Key, Counts>> {
 	const inPeriod = await countIn<Key>(tx, scope, breakdown);
@@ -863,7 +856,7 @@ async function countIn<Key extends string | null>(
 async function dailyValuesOf(
 	tx: Executor,
 	scope: Scope,
-	comparison: Window | null,
+	comparison: Days | null,
 	brands: { trackedBrandId: string }[]
 ): Promise<DailyValues[]> {
 	const inPeriod = await dayValuesIn(tx, scope, brands);
@@ -1001,8 +994,10 @@ export interface AnswersRequest extends MetricsRequest {
 	figure: Figure;
 	/** The row of a breakdown that the figure is in; none for a figure of all the answers counted. */
 	row?: Row;
-	/** The page of the answers, counting from 1, each of `answersPerPage` answers. */
+	/** The page of the answers, counting from 1. */
 	page: number;
+	/** How many answers a page holds. */
+	perPage: number;
 }
 
 /** A figure of the metrics, which counts some of the answers in the period. */
@@ -1019,7 +1014,7 @@ export type Figure =
  * its name.
  */
 export type Row =
-	{ question: string } | { provider: string } | { grouping: string; group: string | null };
+	{ question: string } | { provider: string } | Group | { grouping: string; group: null };
 
 /** The answers behind a figure: how many they are, and a page of them. */
 export interface AnswersBehind {
@@ -1159,8 +1154,8 @@ export async function answersBehind(db: Database, request: AnswersRequest): Prom
 				.where(behind)
 				// The answers of one moment in the order of their ids, so that the pages never overlap.
 				.orderBy(desc(run.day), desc(answer.askedAt), desc(answer.id))
-				.limit(answersPerPage)
-				.offset(Math.max(0, request.page - 1) * answersPerPage);
+				.limit(request.perPage)
+				.offset(Math.max(0, request.page - 1) * request.perPage);
 			const hits = await hitsOf(
 				tx,
 				page.map((a) => a.id)

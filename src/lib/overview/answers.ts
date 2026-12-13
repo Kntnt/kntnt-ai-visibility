@@ -7,7 +7,7 @@ import type { OverviewQuery } from './address.ts';
 // its row, if it is in one, and the page. The Overview's address gives the
 // period and the filters, as it gives them to the figures.
 
-/** How many answers a page holds: the metrics module gives them, and the side sheet shows them, a page at a time. */
+/** How many answers a page holds: the Overview asks the metrics module for them, and the side sheet shows them, a page at a time. */
 export const answersPerPage = 25;
 
 /** A page of the answers behind a figure, as the side sheet gets them, with their number, which is the figure. */
@@ -16,8 +16,15 @@ export interface AnswersShown {
 	answers: AnswerShown[];
 }
 
-/** An answer as the side sheet shows it: its text rendered on the server, formatted and raw, with its hits marked. */
-export type AnswerShown = Omit<AnswerBehind, 'text' | 'positions'> & { text: AnswerText };
+/**
+ * An answer as the side sheet shows it: its text rendered on the server,
+ * formatted and raw, with its hits marked, and its provider's name, its
+ * adapter's.
+ */
+export type AnswerShown = Omit<AnswerBehind, 'text' | 'positions'> & {
+	text: AnswerText;
+	providerName: string;
+};
 
 /** A figure whose answers are asked for, with the row of a breakdown that it is in, if any. */
 export interface FigureAsked {

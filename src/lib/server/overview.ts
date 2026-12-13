@@ -4,7 +4,7 @@ import {
 	type FilterOptions,
 	type OverviewChoice
 } from '#lib/overview/address.ts';
-import type { AnswersShown, FigureAsked } from '#lib/overview/answers.ts';
+import { answersPerPage, type AnswersShown, type FigureAsked } from '#lib/overview/answers.ts';
 import { answerText } from './answer-text.ts';
 import { dayIn } from './clock.ts';
 import type { Database } from './db/index.ts';
@@ -29,6 +29,7 @@ import {
 	type Share,
 	type Values
 } from './metrics.ts';
+import { providerName } from '../../worker/providers.ts';
 
 /** What the Overview shows, for the period, comparison, filters and competitors its address chooses. */
 export interface Overview {
@@ -232,13 +233,15 @@ export async function answersBehindOverview(
 		...metricsRequest(asked.organisationId, choice),
 		figure,
 		row,
-		page
+		page,
+		perPage: answersPerPage
 	});
 	return {
 		count,
 		answers: answers.map(({ text, positions, ...answer }) => ({
 			...answer,
-			text: answerText({ text, positions })
+			text: answerText({ text, positions }),
+			providerName: providerName(answer.provider)
 		}))
 	};
 }

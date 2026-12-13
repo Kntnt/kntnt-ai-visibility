@@ -34,6 +34,23 @@ export default defineConfig({
 			emitTsDeclarations: true
 		})
 	],
+	build: {
+		rolldownOptions: {
+			// An import that is always undefined fails the build. A build gets
+			// them when Paraglide can't compile the messages, as when it can't
+			// load its plugins: Paraglide only warns, and the app would be built
+			// without its texts. Vite only logs a log of the level error, so it
+			// is thrown.
+			onLog(level, log, handler) {
+				if (log.code === 'IMPORT_IS_UNDEFINED') {
+					throw new Error(
+						`${log.message}\nIf the import is a message's, Paraglide could not compile the messages: see its warnings above.`
+					);
+				}
+				handler(level, log);
+			}
+		}
+	},
 	server: {
 		// Claude Code keeps its worktrees, each a whole checkout, in .claude/.
 		watch: { ignored: ['**/.claude/**'] }

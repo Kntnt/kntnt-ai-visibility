@@ -14,6 +14,7 @@
 		type AnswersShown,
 		type OpenedFigure
 	} from '#lib/overview/answers.ts';
+	import { metricName } from '#lib/overview/names.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Metric } from '#lib/server/metrics.ts';
 	import AnswerItem from './answer-item.svelte';
@@ -60,11 +61,6 @@
 		exposure: m.sheet_title_exposure,
 		mention: m.sheet_title_mention,
 		citation: m.sheet_title_citation
-	};
-	const metricNames: Record<Metric, () => string> = {
-		exposure: m.exposure_rate,
-		mention: m.mention_rate,
-		citation: m.citation_rate
 	};
 
 	/** Loads a page of the answers, and adds them to those shown, leaving out any shown already. */
@@ -141,7 +137,7 @@
 					<div class="flex min-w-0 flex-col gap-1">
 						<Sheet.Description class="text-sm text-secondary-foreground">
 							{m.sheet_line({
-								metric: metricNames[figure.metric](),
+								metric: metricName(figure.metric),
 								answers: m.answers({ count: shown.count })
 							})}
 						</Sheet.Description>

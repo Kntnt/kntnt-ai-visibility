@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import { Toggle } from '#lib/components/ui/toggle/index.js';
+	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { languages } from '#lib/language.ts';
 	import { formatDayOfMonth } from '#lib/format.ts';
@@ -14,16 +16,25 @@
 		type Column,
 		type Sort
 	} from '#lib/overview/breakdown.ts';
-	import { questionInChip, startOf, toggledGroups } from '#lib/overview/filters.ts';
+	import {
+		groupFilter,
+		isChosen,
+		providerFilter,
+		providerName,
+		questionFilter,
+		toggledGroups,
+		type Filter
+	} from '#lib/overview/filters.ts';
 	import { showOverview } from '#lib/overview/show.ts';
+	import { metricName } from '#lib/overview/names.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { providerName } from '#lib/providers.ts';
-	import type { Metric } from '#lib/server/metrics.ts';
+	import type { Group, Metric } from '#lib/server/metrics.ts';
 	import type { Overview } from '#lib/server/overview.ts';
 	import { cn } from '#lib/utils.js';
 	import BreakdownTable from './breakdown-table.svelte';
 	import QuestionStatus from './question-status.svelte';
+	import { switchItem } from './switch.ts';
 
 	/**
 	 * The Breakdown card: the values of the period in tables, one to a tab,
@@ -66,11 +77,27 @@
 	const groupingChosen = () =>
 		grouping === undefined || grouping === breakdown.groupings[0] ? undefined : grouping.grouping;
 
-	const metrics: { metric: Metric; label: () => string; name: () => string }[] = [
-		{ metric: 'exposure', label: m.breakdown_exposure, name: m.exposure_rate },
-		{ metric: 'mention', label: m.breakdown_mention, name: m.mention_rate },
-		{ metric: 'citation', label: m.breakdown_citation, name: m.citation_rate }
+	const metrics: { metric: Metric; label: () => string }[] = [
+		{ metric: 'exposure', label: m.breakdown_exposure },
+		{ metric: 'mention', label: m.breakdown_mention },
+		{ metric: 'citation', label: m.breakdown_citation }
 	];
+
+	/** Shows the metric chosen in the switch; a metric is never unchosen. */
+	function showMetric(chosen: string) {
+		const option = metrics.find((o) => o.metric === chosen);
+		if (!option) return;
+		metric = option.metric;
+		show({ metric });
+	}
+
+	/** Shows the group table of the grouping chosen in the switch; a grouping is never unchosen. */
+	function showGrouping(chosen: string) {
+		const option = breakdown.groupings.find((g) => g.grouping === chosen);
+		if (!option) return;
+		grouping = option;
+		show({ grouping: groupingChosen() });
+	}
 
 	const tabLabels: Record<BreakdownTab, () => string> = {
 		question: m.tab_question,
@@ -91,12 +118,11 @@
 	/** Each table's rows, before any sort: in the order of the settings. */
 	const rows = $derived<Record<BreakdownTab, BreakdownRow[]>>({
 		question: breakdown.questions.map((q) => ({
-			key: `question ${q.questionId}`,
+			...rowOf(questionFilter(q.questionId, q.text)),
 			name: q.text,
 			value: q[metric],
 			brand: own,
-			row: { question: q.questionId },
-			pill: m.chip_question({ question: startOf(q.text, questionInChip) })
+			row: { question: q.questionId }
 		})),
 		brand: breakdown.brands.map((b) => ({
 			key: `brand ${b.trackedBrandId}`,
@@ -107,12 +133,11 @@
 			marked: b.own
 		})),
 		provider: breakdown.providers.map((p) => ({
-			key: `provider ${p.provider}`,
-			name: providerName(p.provider),
+			...rowOf(providerFilter(p.provider, overview.options)),
+			name: providerName(p.provider, overview.options),
 			value: p[metric],
 			brand: own,
-			row: { provider: p.provider },
-			pill: m.chip_provider({ provider: providerName(p.provider) })
+			row: { provider: p.provider }
 		})),
 		group: groupRows(grouping)
 	});
@@ -122,43 +147,45 @@
 		if (chosen === undefined) return [];
 		const { grouping: name, groups } = chosen;
 		return groups.map((g) => ({
-			key: `group ${JSON.stringify([name, g.group])}`,
+			...(g.group === null
+				? {
+						key: `group ${JSON.stringify([name, null])}`,
+						pill: m.pill_no_group({ grouping: name })
+					}
+				: rowOf(groupFilter({ grouping: name, group: g.group }))),
 			name: g.group,
 			value: g[metric],
 			brand: own,
 			row: { grouping: name, group: g.group },
-			pill:
-				g.group === null
-					? m.pill_no_group({ grouping: name })
-					: m.chip_group({ grouping: name, group: g.group }),
 			muted: g.group === null
 		}));
 	}
 
+	/** A row's key, and its pill, of the filter that picks its answers. */
+	const rowOf = ({ key, label }: Filter) => ({ key, pill: label });
+
 	/** Each question's status and groups, by the key of its row. */
 	const questions = $derived(
-		new Map(breakdown.questions.map((q) => [`question ${q.questionId}`, q]))
+		new Map(breakdown.questions.map((q) => [questionFilter(q.questionId, q.text).key, q]))
 	);
 
-	/** Whether the group is among those the filters choose. */
-	const isChosen = (grouping: string, group: string) =>
-		choice.groups.some((g) => g.grouping === grouping && g.groups.includes(group));
-
 	/** Toggles the filter on the group, which leaves out the one question, if one is chosen. */
-	function toggleGroup(grouping: string, group: string) {
+	function toggleGroup(group: Group) {
 		void showOverview({
 			...choice,
 			metric,
 			tab,
 			grouping: groupingChosen(),
 			question: undefined,
-			groups: toggledGroups(choice.groups, grouping, group, overview.options)
+			groups: toggledGroups(choice.groups, group, overview.options)
 		});
 	}
 
 	/** The models that answered for each provider in the period, by the key of its row. */
 	const models = $derived(
-		new Map(breakdown.providers.map((p) => [`provider ${p.provider}`, p.models]))
+		new Map(
+			breakdown.providers.map((p) => [providerFilter(p.provider, overview.options).key, p.models])
+		)
 	);
 
 	/** Each table's sort, kept while the page is open. */
@@ -188,8 +215,6 @@
 	const sortBy = (table: BreakdownTab) => (column: Column) => {
 		sorts[table] = sortOnClick(sorts[table], column);
 	};
-
-	const metricName = $derived(metrics.find((x) => x.metric === metric)!.name());
 </script>
 
 {#snippet questionName(row: BreakdownRow)}
@@ -198,24 +223,22 @@
 	{#if question.groups.length > 0 || question.status !== 'active'}
 		<span class="mt-1 flex flex-wrap gap-1">
 			{#each question.groups as { grouping, group } (grouping)}
-				{@const on = isChosen(grouping, group)}
+				{@const on = isChosen(choice.groups, { grouping, group })}
 				<Tooltip.Root>
 					<Tooltip.Trigger>
 						{#snippet child({ props })}
-							<button
+							<Toggle
 								{...props}
-								type="button"
-								aria-pressed={on}
+								bind:pressed={() => on, () => toggleGroup({ grouping, group })}
 								class={cn(
-									'cursor-pointer rounded-full border px-2 text-xs leading-5 whitespace-nowrap',
+									'h-auto min-w-0 cursor-pointer rounded-full border px-2 text-xs leading-5 font-normal hover:bg-transparent',
 									on
-										? 'border-ring bg-own-row text-foreground'
+										? 'border-ring bg-own-row text-foreground aria-pressed:bg-own-row'
 										: 'border-input text-secondary-foreground hover:border-muted-foreground hover:text-foreground'
 								)}
-								onclick={() => toggleGroup(grouping, group)}
 							>
 								{group}
-							</button>
+							</Toggle>
 						{/snippet}
 					</Tooltip.Trigger>
 					<Tooltip.Content>
@@ -273,35 +296,23 @@
 		<div>
 			<h2 {id} class="text-lg font-semibold">{m.breakdown()}</h2>
 			<p class="mt-1 max-w-[80ch] text-sm text-secondary-foreground">
-				{m.breakdown_text({ metric: metricName, brand: ownBrand })}
+				{m.breakdown_text({ metric: metricName(metric), brand: ownBrand })}
 			</p>
 		</div>
 		<div class="flex items-center gap-2 print:hidden">
 			<span id="{id}-metric" class="text-sm text-muted-foreground">{m.breakdown_metric()}</span>
-			<div
-				role="group"
+			<ToggleGroup.Root
+				type="single"
+				variant="outline"
 				aria-labelledby="{id}-metric"
-				class="inline-flex overflow-hidden rounded-lg border border-input"
+				bind:value={() => metric, showMetric}
 			>
 				{#each metrics as option (option.metric)}
-					<button
-						type="button"
-						aria-pressed={metric === option.metric}
-						class={cn(
-							'h-8 cursor-pointer px-3 text-sm whitespace-nowrap not-first:border-l not-first:border-input',
-							metric === option.metric
-								? 'bg-primary text-primary-foreground'
-								: 'text-secondary-foreground hover:text-foreground'
-						)}
-						onclick={() => {
-							metric = option.metric;
-							show({ metric: option.metric });
-						}}
-					>
+					<ToggleGroup.Item value={option.metric} class={switchItem}>
 						{option.label()}
-					</button>
+					</ToggleGroup.Item>
 				{/each}
-			</div>
+			</ToggleGroup.Root>
 		</div>
 	</div>
 
@@ -364,30 +375,18 @@
 						<span id="{id}-grouping" class="text-sm text-muted-foreground">
 							{m.breakdown_grouping()}
 						</span>
-						<div
-							role="group"
+						<ToggleGroup.Root
+							type="single"
+							variant="outline"
 							aria-labelledby="{id}-grouping"
-							class="inline-flex overflow-hidden rounded-lg border border-input"
+							bind:value={() => grouping?.grouping ?? '', showGrouping}
 						>
 							{#each breakdown.groupings as option (option.grouping)}
-								<button
-									type="button"
-									aria-pressed={grouping === option}
-									class={cn(
-										'h-8 cursor-pointer px-3 text-sm whitespace-nowrap not-first:border-l not-first:border-input',
-										grouping === option
-											? 'bg-primary text-primary-foreground'
-											: 'text-secondary-foreground hover:text-foreground'
-									)}
-									onclick={() => {
-										grouping = option;
-										show({ grouping: groupingChosen() });
-									}}
-								>
+								<ToggleGroup.Item value={option.grouping} class={switchItem}>
 									{option.grouping}
-								</button>
+								</ToggleGroup.Item>
 							{/each}
-						</div>
+						</ToggleGroup.Root>
 					</div>
 				{/if}
 				<!-- A printout shows the table of each grouping, the one chosen in its order. -->
@@ -395,7 +394,7 @@
 					{#each breakdown.groupings as each (each.grouping)}
 						<div class={each === grouping ? undefined : 'hidden print:block'}>
 							<h3 class="mb-2 hidden font-semibold print:block">
-								{m.printed_group_table({ grouping: each.grouping, metric: metricName })}
+								{m.printed_group_table({ grouping: each.grouping, metric: metricName(metric) })}
 							</h3>
 							{@render table(
 								'group',
@@ -419,7 +418,7 @@
 <!-- The heading of a tab's panel, which only a printout shows, since it shows every panel and no tabs. -->
 {#snippet printedHeading(which: BreakdownTab)}
 	<h3 class="mb-2 hidden font-semibold print:block">
-		{m.printed_table({ table: tabLabels[which](), metric: metricName })}
+		{m.printed_table({ table: tabLabels[which](), metric: metricName(metric) })}
 	</h3>
 {/snippet}
 

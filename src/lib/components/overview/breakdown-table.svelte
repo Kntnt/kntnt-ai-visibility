@@ -8,6 +8,7 @@
 	import { formatDateRange, formatNumber, formatPercentage } from '#lib/format.ts';
 	import type { OpenedFigure } from '#lib/overview/answers.ts';
 	import type { BreakdownRow, Column, Sort } from '#lib/overview/breakdown.ts';
+	import { comparisonName } from '#lib/overview/names.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Comparison, Metric } from '#lib/server/metrics.ts';
 	import { cn } from '#lib/utils.js';
@@ -67,8 +68,7 @@
 				comparison.window === null
 					? m.column_no_comparison_means()
 					: m.column_comparison_means({
-							comparison:
-								comparison.kind === 'year' ? m.comparison_year() : m.comparison_previous(),
+							comparison: comparisonName(comparison.kind),
 							dates: formatDateRange(comparison.window.first, comparison.window.last)
 						})
 		},

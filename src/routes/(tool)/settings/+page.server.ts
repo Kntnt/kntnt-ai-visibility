@@ -2,6 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import { administratorOnly } from '#lib/server/access.ts';
 import { auth, database } from '#lib/server/app.ts';
+import { systemClock } from '#lib/server/clock.ts';
 import { publicAddress } from '#lib/server/env.ts';
 import { field } from '#lib/server/forms.ts';
 import type { Role } from '#lib/server/installation.ts';
@@ -58,7 +59,7 @@ export const actions: Actions = {
 		if (!roles.includes(values.role)) errors.role = m.add_user_error_role();
 		if (Object.keys(errors).length > 0) return fail(400, { values, errors });
 
-		const added = await addUser(database(), new Date(), {
+		const added = await addUser(database(), new Date(systemClock.now()), {
 			organisationId: organisation.id,
 			name: values.name,
 			email: values.email,
@@ -79,7 +80,7 @@ export const actions: Actions = {
 	newLink: async ({ locals, request, url }) => {
 		const { organisation } = administratorOnly(locals);
 		const form = await request.formData();
-		const link = await givePasswordLink(database(), new Date(), {
+		const link = await givePasswordLink(database(), new Date(systemClock.now()), {
 			organisationId: organisation.id,
 			userId: field(form, 'user')
 		});

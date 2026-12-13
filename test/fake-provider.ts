@@ -31,6 +31,8 @@ export const failure = (error: string, { retryable = false } = {}): Scripted => 
 export const stuck = (): Scripted => ({ stuck: true });
 
 export interface FakeProviderOptions {
+	/** The provider's name; by default, "Fake". */
+	name?: string;
 	concurrency?: number;
 	/** The provider's own rules for its settings; by default it takes any. */
 	checkSettings?: (settings: ProviderSettings) => string[];
@@ -44,6 +46,7 @@ export interface FakeProviderOptions {
  * for each question; a question with nothing scripted gets a plain answer.
  */
 export class FakeProvider implements Provider {
+	name: string;
 	concurrency: number;
 	/** The questions it has been asked, in the order it was asked them. */
 	readonly asked: { question: string; settings: ProviderSettings }[] = [];
@@ -57,10 +60,12 @@ export class FakeProvider implements Provider {
 	#released = Promise.withResolvers<void>();
 
 	constructor({
+		name = 'Fake',
 		concurrency = 4,
 		checkSettings = () => [],
 		callTime = 0
 	}: FakeProviderOptions = {}) {
+		this.name = name;
 		this.concurrency = concurrency;
 		this.#rules = checkSettings;
 		this.#callTime = callTime;

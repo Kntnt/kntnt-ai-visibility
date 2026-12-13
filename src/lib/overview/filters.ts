@@ -1,5 +1,5 @@
 import { m } from '#lib/paraglide/messages.js';
-import { providerName } from '#lib/providers.ts';
+import type { Group } from '#lib/server/metrics.ts';
 import type { FilterOptions, GroupsChosen, OverviewChoice } from './address.ts';
 
 /** What the filters choose: the providers, and the one question or the groups. */
@@ -8,15 +8,48 @@ export type Filters = Pick<OverviewChoice, 'providers' | 'question' | 'groups'>;
 /** No filter: every provider and every question. */
 export const noFilters: Filters = { providers: [], question: undefined, groups: [] };
 
-/** A filter that is on, a provider, the question or a group chosen, as the chips of the filter bar and the side sheet's pills name it. */
-export interface FilterOn {
-	/** What sets it apart from the other filters on. */
+/** A filter on a provider, a question or a group, as the chips of the filter bar, the side sheet's pills and the rows of the Breakdown card's tables know it. */
+export interface Filter {
+	/** What sets it apart from the other filters. */
 	key: string;
 	/** Its name, such as "Provider: Claude", "Question: Which firm is best?" or "Area: Payroll". */
 	label: string;
+}
+
+/** A filter that is on, a provider, the question or a group chosen. */
+export interface FilterOn extends Filter {
 	/** The filters that remain without it. */
 	without: Filters;
 }
+
+/**
+ * The name the interface gives a provider, its adapter's, as the filters'
+ * options hold it, such as ChatGPT for `chatgpt`; for one they don't hold,
+ * the settings file's.
+ */
+export const providerName = (provider: string, { providers }: Pick<FilterOptions, 'providers'>) =>
+	providers.find((p) => p.provider === provider)?.name ?? provider;
+
+/** The filter on a provider, by the name the settings give it. */
+export const providerFilter = (
+	provider: string,
+	options: Pick<FilterOptions, 'providers'>
+): Filter => ({
+	key: `provider ${provider}`,
+	label: m.chip_provider({ provider: providerName(provider, options) })
+});
+
+/** The filter on one question, by its id, named by the start of its text. */
+export const questionFilter = (id: string, text: string): Filter => ({
+	key: `question ${id}`,
+	label: m.chip_question({ question: startOf(text, questionInChip) })
+});
+
+/** The filter on a group. */
+export const groupFilter = ({ grouping, group }: Group): Filter => ({
+	key: `group ${JSON.stringify([grouping, group])}`,
+	label: m.chip_group({ grouping, group })
+});
 
 /** How long the start of a question's text in a chip or a pill is, at most. */
 export const questionInChip = 60;
@@ -28,28 +61,25 @@ export const questionInChip = 60;
  */
 export function filtersOn(
 	{ providers, question, groups }: OverviewChoice,
-	{ questions }: Pick<FilterOptions, 'questions'>
+	options: Pick<FilterOptions, 'providers' | 'questions'>
 ): FilterOn[] {
-	const text = questions.find((q) => q.id === question)?.text;
+	const text = options.questions.find((q) => q.id === question)?.text;
 	return [
 		...providers.map((provider) => ({
-			key: `provider ${provider}`,
-			label: m.chip_provider({ provider: providerName(provider) }),
+			...providerFilter(provider, options),
 			without: { providers: providers.filter((p) => p !== provider), question, groups }
 		})),
 		...(text === undefined
 			? []
 			: [
 					{
-						key: `question ${question}`,
-						label: m.chip_question({ question: startOf(text, questionInChip) }),
+						...questionFilter(question!, text),
 						without: { providers, question: undefined, groups }
 					}
 				]),
 		...groups.flatMap(({ grouping, groups: names }) =>
 			names.map((group) => ({
-				key: `group ${JSON.stringify([grouping, group])}`,
-				label: m.chip_group({ grouping, group }),
+				...groupFilter({ grouping, group }),
 				without: {
 					providers,
 					question,
@@ -64,23 +94,27 @@ export function filtersOn(
 	];
 }
 
+/** Whether the group is among those chosen. */
+export function isChosen(chosen: GroupsChosen[], { grouping, group }: Group): boolean {
+	return chosen.some((c) => c.grouping === grouping && c.groups.includes(group));
+}
+
 /**
- * The groups chosen with the group of the grouping ticked, if it was not, or
- * unticked, if it was, grouping by grouping and each in the order of the
- * settings, without the groupings that are left with none.
+ * The groups chosen with the group ticked, if it was not, or unticked, if it
+ * was, grouping by grouping and each in the order of the settings, without
+ * the groupings that are left with none.
  */
 export function toggledGroups(
 	chosen: GroupsChosen[],
-	grouping: string,
-	group: string,
+	toggled: Group,
 	{ groupings }: Pick<FilterOptions, 'groupings'>
 ): GroupsChosen[] {
-	const ticked = (g: string, name: string) =>
-		chosen.some((c) => c.grouping === g && c.groups.includes(name)) !==
-		(g === grouping && name === group);
-	return groupings.flatMap((g) => {
-		const names = g.groups.map(({ group }) => group).filter((name) => ticked(g.grouping, name));
-		return names.length === 0 ? [] : [{ grouping: g.grouping, groups: names }];
+	const ticked = (group: Group) =>
+		isChosen(chosen, group) !==
+		(group.grouping === toggled.grouping && group.group === toggled.group);
+	return groupings.flatMap(({ grouping, groups }) => {
+		const names = groups.map(({ group }) => group).filter((group) => ticked({ grouping, group }));
+		return names.length === 0 ? [] : [{ grouping, groups: names }];
 	});
 }
 

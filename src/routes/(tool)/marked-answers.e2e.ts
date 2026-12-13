@@ -159,12 +159,12 @@ test('an answer shows as formatted Markdown by default, with headings one level 
 	const answer = await openAnswer(page);
 	const text = textIn(answer);
 
-	await expect(answer.getByRole('button', { name: 'Formatted' })).toHaveAttribute(
-		'aria-pressed',
+	await expect(answer.getByRole('radio', { name: 'Formatted' })).toHaveAttribute(
+		'aria-checked',
 		'true'
 	);
-	await expect(answer.getByRole('button', { name: 'Raw text' })).toHaveAttribute(
-		'aria-pressed',
+	await expect(answer.getByRole('radio', { name: 'Raw text' })).toHaveAttribute(
+		'aria-checked',
 		'false'
 	);
 	await expect(text.getByRole('heading', { level: 2 })).toHaveText('Accounting firms in the north');
@@ -223,7 +223,7 @@ test('raw HTML, a script, an event attribute and a javascript: link in an answer
 		'<p>Example Limited has offices across the north.</p><script>alert(1)</script><img src=x onerror=alert(2)>';
 
 	for (const view of ['Formatted', 'Raw text']) {
-		await answer.getByRole('button', { name: view }).click();
+		await answer.getByRole('radio', { name: view }).click();
 		const text = textIn(answer);
 		await expect(text).toContainText(html);
 		await expect(text).toContainText('[Click here](javascript:alert(3)) for a surprise.');
@@ -242,7 +242,7 @@ test('each kind of mark shows with its tooltip, on hover and on keyboard focus, 
 	await checkMarks(page, answer, 'formatted');
 	await expect(page).toBeAccessible();
 
-	await answer.getByRole('button', { name: 'Raw text' }).click();
+	await answer.getByRole('radio', { name: 'Raw text' }).click();
 	await checkMarks(page, answer, 'raw');
 	await expect(page).toBeAccessible();
 });
@@ -267,11 +267,11 @@ test('raw text is the answer as it is, wrapped and monospace, with the same mark
 	page
 }) => {
 	const answer = await openAnswer(page);
-	await answer.getByRole('button', { name: 'Raw text' }).click();
+	await answer.getByRole('radio', { name: 'Raw text' }).click();
 	const text = textIn(answer);
 
-	await expect(answer.getByRole('button', { name: 'Raw text' })).toHaveAttribute(
-		'aria-pressed',
+	await expect(answer.getByRole('radio', { name: 'Raw text' })).toHaveAttribute(
+		'aria-checked',
 		'true'
 	);
 	expect(await text.evaluate((element) => element.textContent)).toBe(markdown);
@@ -299,27 +299,27 @@ test('the choice between formatted and raw text is remembered across answers and
 	await items.nth(1).locator('summary').click();
 	const answer = items.nth(1).getByRole('region', { name: 'Answer', exact: true });
 	await expect(textIn(answer).getByRole('heading', { level: 2 })).toBeVisible();
-	await answer.getByRole('button', { name: 'Raw text' }).click();
+	await answer.getByRole('radio', { name: 'Raw text' }).click();
 	await expect(textIn(answer)).toHaveCSS('white-space', 'pre-wrap');
 
 	// Another answer.
 	await items.nth(0).locator('summary').click();
 	const other = items.nth(0).getByRole('region', { name: 'Answer', exact: true });
-	await expect(other.getByRole('button', { name: 'Raw text' })).toHaveAttribute(
-		'aria-pressed',
+	await expect(other.getByRole('radio', { name: 'Raw text' })).toHaveAttribute(
+		'aria-checked',
 		'true'
 	);
 	await expect(textIn(other)).toHaveCSS('white-space', 'pre-wrap');
 
 	// Another visit.
 	let again = await openAnswer(page);
-	await expect(again.getByRole('button', { name: 'Raw text' })).toHaveAttribute(
-		'aria-pressed',
+	await expect(again.getByRole('radio', { name: 'Raw text' })).toHaveAttribute(
+		'aria-checked',
 		'true'
 	);
 	await expect(textIn(again).getByRole('heading')).toHaveCount(0);
 
-	await again.getByRole('button', { name: 'Formatted' }).click();
+	await again.getByRole('radio', { name: 'Formatted' }).click();
 	again = await openAnswer(page);
 	await expect(textIn(again).getByRole('heading', { level: 2 })).toBeVisible();
 });
@@ -333,7 +333,7 @@ test.describe('in Swedish', () => {
 		const answer = await openAnswer(page, 'sv');
 		const switches = answer.getByRole('group', { name: 'Visa svaret som' });
 
-		await expect(switches.getByRole('button')).toHaveText(['Formaterat', 'Råtext']);
+		await expect(switches.getByRole('radio')).toHaveText(['Formaterat', 'Råtext']);
 		await expect(
 			answer.getByRole('list', { name: 'Vad markeringarna betyder' }).getByRole('listitem')
 		).toHaveText([
@@ -355,7 +355,7 @@ test.describe('in Swedish', () => {
 			['hello@example.com', 'E-postadress: varken omnämnande eller hänvisning']
 		];
 		for (const view of ['Formaterat', 'Råtext']) {
-			await switches.getByRole('button', { name: view }).click();
+			await switches.getByRole('radio', { name: view }).click();
 			for (const [words, tip] of tips) {
 				const mark = markOf(textIn(answer), words).first();
 				await mark.hover();

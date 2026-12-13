@@ -2,7 +2,8 @@
 import { parse } from 'smol-toml';
 import { z } from 'zod';
 import type { Provider } from '../providers.ts';
-import { isDay, isTimeZone } from '#lib/server/clock.ts';
+import { isDay } from '#lib/days.ts';
+import { isTimeZone } from '#lib/server/clock.ts';
 import { list } from '#lib/server/words.ts';
 import { normalised, type ProviderSettings, type Settings } from './settings.ts';
 

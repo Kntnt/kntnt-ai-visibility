@@ -1,5 +1,5 @@
-import { dayAfter, dayBefore, daysBefore, isDay } from '#lib/days.ts';
-import type { Metric, QuestionStatus } from '#lib/server/metrics.ts';
+import { dayAfter, dayBefore, daysBefore, isDay, type Days } from '#lib/days.ts';
+import type { Group, Metric, QuestionStatus } from '#lib/server/metrics.ts';
 import { breakdownTabs, defaultTab, type BreakdownTab } from './breakdown.ts';
 
 // The Overview's state, which lives in its address, so that a view can be
@@ -50,12 +50,6 @@ const comparisonKeys: Record<string, ComparisonChoice> = {
 	none: 'none'
 };
 
-/** Days, by their first and last, as `YYYY-MM-DD`. */
-export interface Days {
-	first: string;
-	last: string;
-}
-
 /** What the Overview shows, as its address chooses it. */
 export interface OverviewChoice {
 	/** The preset the period is, or null for a custom period. */
@@ -98,12 +92,12 @@ export interface GroupsChosen {
 
 /**
  * What the filters can choose from: the organisation's providers, each with
- * the model it is set to now; its groupings, each with its groups and the
+ * the name the interface gives it, its adapter's, and the model it is set to now; its groupings, each with its groups and the
  * number of questions in each; and its questions, whatever their status, each
  * with the groups it is in now; all in the order of the settings.
  */
 export interface FilterOptions {
-	providers: { provider: string; model: string }[];
+	providers: { provider: string; name: string; model: string }[];
 	groupings: { grouping: string; groups: { group: string; questions: number }[] }[];
 	questions: QuestionOption[];
 }
@@ -113,7 +107,7 @@ export interface QuestionOption {
 	id: string;
 	text: string;
 	status: QuestionStatus;
-	groups: { grouping: string; group: string }[];
+	groups: Group[];
 }
 
 /** What the days a period can hold depend on. */

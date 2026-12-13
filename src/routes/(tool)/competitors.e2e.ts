@@ -1,7 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { dayAfter, daysBefore } from '#lib/days.ts';
 import { trackedBrand } from '#lib/server/db/schema.ts';
-import { wilson } from '#lib/server/intervals.ts';
 import {
 	competitors,
 	countedIn,
@@ -13,6 +12,7 @@ import {
 } from '#test/browser/measurement.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 import type { App } from '#test/browser/test.ts';
+import { interval, percent } from '#test/browser/overview.ts';
 
 // The competitors' curves in the Overview's charts, over the measurement of
 // two years that test/browser/measurement.ts describes, with the
@@ -27,19 +27,6 @@ type Hit = (brand: string) => (a: StoredAnswer) => boolean;
 function windowUpTo(day: string, hit: Hit, brand: string) {
 	const answers = storedAnswers.filter(countedIn({ first: daysBefore(day, 27), last: day }));
 	return { basis: answers.length, withHit: answers.filter(hit(brand)).length };
-}
-
-type Counted = ReturnType<typeof windowUpTo>;
-
-/** A share as the page writes it in English, such as "42.1%", or a dash with no answers. */
-const percent = ({ withHit, basis }: Counted) =>
-	basis === 0 ? '–' : `${((100 * withHit) / basis).toFixed(1)}%`;
-
-/** A share's 95% interval as the page writes it in English, such as "27.9% to 57.8%". */
-function interval({ withHit, basis }: Counted): string {
-	if (basis === 0) return '–';
-	const { low, high } = wilson(withHit, basis);
-	return `${(100 * low).toFixed(1)}% to ${(100 * high).toFixed(1)}%`;
 }
 
 /** The days from one to another, both included, oldest first. */
@@ -343,7 +330,7 @@ test('with one to three competitors shown, each curve has its name at its end, u
 	const figure = chart(page, 'Exposure rate');
 	await figure.getByRole('application').focus();
 	const dot = await figure.locator('[data-mark="dot"]').evaluateAll((dots, colour) => {
-		const found = dots.find((d) => getComputedStyle(d).backgroundColor === colour)!;
+		const found = dots.find((d) => getComputedStyle(d).fill === colour)!;
 		const box = found.getBoundingClientRect();
 		return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 	}, rgb(colours.light[0]));

@@ -3,6 +3,7 @@
 	import { formatDate, formatDateRange } from '#lib/format.ts';
 	import type { ComparisonChoice, OverviewChoice } from '#lib/overview/address.ts';
 	import { showOverview } from '#lib/overview/show.ts';
+	import { comparisonName } from '#lib/overview/names.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Comparison, ComparisonKind } from '#lib/server/metrics.ts';
 
@@ -26,12 +27,9 @@
 		firstDayWithAnswers: string | null;
 	} = $props();
 
-	const names: Record<ComparisonChoice, () => string> = {
-		year: m.comparison_year,
-		previous: m.comparison_previous,
-		none: m.comparison_none
-	};
-	const kinds = Object.keys(names) as ComparisonChoice[];
+	const kinds: ComparisonChoice[] = ['year', 'previous', 'none'];
+	const nameOf = (kind: ComparisonChoice) =>
+		kind === 'none' ? m.comparison_none() : comparisonName(kind);
 
 	/** Shows the comparison chosen in the select. */
 	function onchange(event: Event & { currentTarget: HTMLSelectElement }) {
@@ -54,7 +52,7 @@
 	<label for="overview-comparison" class="text-sm text-muted-foreground">{m.compare_with()}</label>
 	<NativeSelect.Root id="overview-comparison" value={comparison.kind} {onchange}>
 		{#each kinds as kind (kind)}
-			<NativeSelect.Option value={kind}>{names[kind]()}</NativeSelect.Option>
+			<NativeSelect.Option value={kind}>{nameOf(kind)}</NativeSelect.Option>
 		{/each}
 	</NativeSelect.Root>
 	{#if comparison.window !== null || fallback !== null}

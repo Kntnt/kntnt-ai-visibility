@@ -1,4 +1,5 @@
-import { dayBefore, dayIn, daysBefore, isDay } from '#lib/server/clock.ts';
+import { dayBefore, daysBefore, isDay, type Days } from '#lib/days.ts';
+import { dayIn } from '#lib/server/clock.ts';
 import {
 	UnknownGroupError,
 	workOutMetrics,
@@ -8,8 +9,7 @@ import {
 	type Metric,
 	type Metrics,
 	type Value,
-	type Values,
-	type Window
+	type Values
 } from '#lib/server/metrics.ts';
 import { agreeing, count, list, percent, percentRange, signed } from '#lib/server/words.ts';
 import { CommandError, findOrganisation, readOptions, type Command } from '../command.ts';
@@ -71,7 +71,7 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 	// The own brand's metrics, each in all, and then by each breakdown of the
 	// answers, so that a metric or a breakdown added to its list is printed in
 	// every place it belongs.
-	const own = workedOut.brands.find((c) => c.own);
+	const own = workedOut.brands.find((brand) => brand.own);
 	if (own) {
 		const ownMetrics = metricNames.map(([metric, name]): [string, (values: Values) => Value] => [
 			`${name} of ${own.name}`,
@@ -105,12 +105,12 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 		const ranked = [...workedOut.brands].sort(
 			(a, b) => (b[metric].rate ?? -1) - (a[metric].rate ?? -1)
 		);
-		for (const c of ranked) print(`  ${c.name}: ${describe(c[metric])}`);
+		for (const brand of ranked) print(`  ${brand.name}: ${describe(brand[metric])}`);
 	}
 
 	// The change records of each window, the comparison's first, since it begins earlier.
 	const { comparison, changeRecords } = workedOut;
-	const windows: [string, Window, (record: ChangeRecord) => boolean][] = [
+	const windows: [string, Days, (record: ChangeRecord) => boolean][] = [
 		['period', period, (r) => r.inPeriod]
 	];
 	if (comparison.window !== null) {

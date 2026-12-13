@@ -59,22 +59,41 @@ export async function findOrganisation(db: Database, slug: string | undefined) {
 				'Import its settings file first, with import <file>.'
 		);
 	}
-	const held = list(organisations.map((o) => `${o.name} (${o.slug})`));
 
 	if (slug === undefined) {
 		if (organisations.length === 1) return organisations[0];
-		throw new CommandError(
-			`This installation holds several organisations, ${held}, ` +
-				'and must be split, since an installation holds one. ' +
-				'Until then, name the one to work on, as --organisation <slug>.'
+		throw severalOrganisations(
+			organisations,
+			'Until then, name the one to work on, as --organisation <slug>.'
 		);
 	}
 
 	const named = organisations.find((o) => o.slug === slug);
 	if (!named) {
 		throw new CommandError(
-			`There is no organisation with the slug "${slug}". This installation holds ${held}.`
+			`There is no organisation with the slug "${slug}". This installation holds ${held(organisations)}.`
 		);
 	}
 	return named;
 }
+
+/** An organisation, as a command names it to the administrator. */
+interface Named {
+	name: string;
+	slug: string;
+}
+
+/**
+ * The refusal of a command in an installation from before 0.3.0 that holds
+ * several organisations: it names them, says that the installation must be
+ * split, and then what the command does until it is.
+ */
+export function severalOrganisations(organisations: Named[], untilThen: string): CommandError {
+	return new CommandError(
+		`This installation holds several organisations, ${held(organisations)}, ` +
+			`and must be split, since an installation holds one. ${untilThen}`
+	);
+}
+
+/** The organisations by name and slug, such as "demo (demo) and Example Ltd (example)". */
+const held = (organisations: Named[]) => list(organisations.map((o) => `${o.name} (${o.slug})`));

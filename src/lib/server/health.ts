@@ -1,12 +1,13 @@
 import { and, count, desc, eq, max, sql } from 'drizzle-orm';
-import { dayBefore, dayIn, timeOfDayHasCome, type Clock } from './clock.ts';
+import { dayBefore } from '#lib/days.ts';
+import { dayIn, timeOfDayHasCome, type Clock } from './clock.ts';
 import type { Database } from './db/index.ts';
 import { call, changeRecord, organisation, run, schedule } from './db/schema.ts';
 import { count as countOf } from './words.ts';
 
 /**
  * The share of failed calls, in per cent, in an organisation's latest
- * scheduled run at or over which `/health` answers 503, unless
+ * scheduled run at or over which `/health` responds with 503, unless
  * `AI_VISIBILITY_HEALTH_THRESHOLD` sets another.
  */
 const defaultThreshold = 10;
@@ -30,11 +31,11 @@ export interface HealthServices {
 }
 
 /**
- * Answers `/health`, so that a monitor outside the server can tell whether
+ * Responds to `/health`, so that a monitor outside the server can tell whether
  * the collection is running: 200 when every organisation's scheduled run for
  * the latest day whose run is due has been made, and the share of failed
  * calls in its latest scheduled run is under the threshold; otherwise 503 with
- * the reasons. Anyone can reach it, so the answer names no organisation; the
+ * the reasons. Anyone can reach it, so the response names no organisation; the
  * log does.
  */
 export async function health({ db, clock, env, log }: HealthServices): Promise<Response> {

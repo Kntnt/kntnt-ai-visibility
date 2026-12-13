@@ -4,7 +4,7 @@
 # starts the stack as `docker compose up` does with a published version, waits
 # for the migrations and for /health, imports the example settings file in the
 # worker's container, and prints the example organisation's metrics there. It
-# runs `link`, checks that the page its set-up link leads to answers behind
+# runs `link`, checks that the page its set-up link leads to responds behind
 # Caddy and opens the link, sets the tool up with it, and checks that the app
 # signs the administrator in. It runs `link` with the administrator's email,
 # and checks the page of that password link the same way. Then it backs the
@@ -44,7 +44,7 @@ step() {
 }
 
 # Asks the page at a path behind Caddy what it says of a link's token, as the
-# page does when it opens the link: SvelteKit's answer, in JSON, to the page's
+# page does when it opens the link: SvelteKit's response, in JSON, to the page's
 # action `open`, sent from the page's origin, which the app checks.
 open_link() {
 	curl --silent --show-error --fail --cacert "$work/root.crt" \
@@ -143,7 +143,7 @@ for _ in $(seq 30); do
 	fi
 	sleep 1
 done
-[[ $health == 'The collection is running.' ]] || fail "/health answered: $health"
+[[ $health == 'The collection is running.' ]] || fail "/health responded: $health"
 
 step 'The worker imports the example settings file from the mounted folder'
 imported="$(cli import /settings/settings.example.toml 2>&1)" || fail "import failed: $imported"
@@ -161,38 +161,38 @@ metrics="$(cli metrics 2>&1)" || fail "metrics failed: $metrics"
 
 step 'The tool says that it is not set up, and the worker prints a set-up link to the public address'
 page="$(curl --silent --show-error --fail --cacert "$work/root.crt" "https://localhost:$https_port/" 2>&1)" ||
-	fail "/ answered: $page"
+	fail "/ responded: $page"
 [[ $page == *'The tool is not set up yet'* ]] || fail '/ does not say that the tool is not set up'
 linked="$(cli link 2>&1)" || fail "link failed: $linked"
 [[ $linked == *$'\n'"https://localhost:$https_port/set-up#"* ]] || fail "link printed: $linked"
 
-step 'The page the set-up link leads to answers behind Caddy, and opens the link'
+step 'The page the set-up link leads to responds behind Caddy, and opens the link'
 page="$(curl --silent --show-error --fail --cacert "$work/root.crt" "https://localhost:$https_port/set-up" 2>&1)" ||
-	fail "/set-up answered: $page"
+	fail "/set-up responded: $page"
 [[ $page == *'Set up the tool'* ]] || fail '/set-up does not ask to set the tool up'
 opened="$(open_link /set-up "${linked##*#}")" || fail "/set-up did not open the link: $opened"
-# The answer's data is a JSON string in which the page's values are quoted again.
+# The response's data is a JSON string in which the page's values are quoted again.
 [[ $opened == *'\"valid\"'* && $opened == *'Example Ltd'* ]] || fail "/set-up opened the link as: $opened"
 
 step 'The set-up link makes the first administrator, whom the app signs in behind Caddy'
 # As a browser sends the form: from the page's origin, which the app checks
-# against the public address, and for HTML, or SvelteKit answers with JSON.
+# against the public address, and for HTML, or SvelteKit responds with JSON.
 set_up="$(curl --silent --show-error --cacert "$work/root.crt" --cookie-jar "$work/cookies" \
 	--header "Origin: https://localhost:$https_port" --header 'Accept: text/html' --output /dev/null \
 	--write-out '%{http_code} %{redirect_url}' \
 	--form-string "token=${linked##*#}" --form-string 'name=Ada Lovelace' \
 	--form-string 'email=ada@example.com' --form-string 'password=a password long enough' \
 	"https://localhost:$https_port/set-up?/setUp" 2>&1)" || fail "the set-up failed: $set_up"
-[[ $set_up == "303 https://localhost:$https_port/" ]] || fail "the set-up answered: $set_up"
+[[ $set_up == "303 https://localhost:$https_port/" ]] || fail "the set-up responded: $set_up"
 page="$(curl --silent --show-error --fail --cacert "$work/root.crt" --cookie "$work/cookies" \
-	"https://localhost:$https_port/" 2>&1)" || fail "/ answered the administrator: $page"
+	"https://localhost:$https_port/" 2>&1)" || fail "/ responded to the administrator: $page"
 [[ $page == *'Ada Lovelace'* ]] || fail '/ does not show the administrator signed in'
 
-step 'The worker prints a password link for the administrator, whose page answers behind Caddy and opens it'
+step 'The worker prints a password link for the administrator, whose page responds behind Caddy and opens it'
 rescue="$(cli link ada@example.com 2>&1)" || fail "link ada@example.com failed: $rescue"
 [[ $rescue == *$'\n'"https://localhost:$https_port/set-password#"* ]] || fail "link ada@example.com printed: $rescue"
 page="$(curl --silent --show-error --fail --cacert "$work/root.crt" "https://localhost:$https_port/set-password" 2>&1)" ||
-	fail "/set-password answered: $page"
+	fail "/set-password responded: $page"
 [[ $page == *'Choose a password'* ]] || fail '/set-password does not ask to choose a password'
 opened="$(open_link /set-password "${rescue##*#}")" || fail "/set-password did not open the link: $opened"
 [[ $opened == *'\"valid\"'* && $opened == *'ada@example.com'* ]] || fail "/set-password opened the link as: $opened"

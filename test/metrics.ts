@@ -48,8 +48,10 @@ export interface MetricsTest {
 	storeFailedCalls(...calls: CallOptions[]): Promise<void>;
 	/** Works out the organisation's metrics. */
 	metrics(request: Omit<MetricsRequest, 'organisationId'>): Promise<Metrics>;
-	/** Gives the answers behind one of the organisation's figures. */
-	answers(request: Omit<AnswersRequest, 'organisationId'>): Promise<AnswersBehind>;
+	/** Gives the answers behind one of the organisation's figures, 25 to a page unless the request says otherwise. */
+	answers(
+		request: Omit<AnswersRequest, 'organisationId' | 'perPage'> & { perPage?: number }
+	): Promise<AnswersBehind>;
 	/** The id of the organisation's question with this text, which a request names it by. */
 	questionId(text: string): Promise<string>;
 	/** Drops the database. */
@@ -100,7 +102,7 @@ export async function startMetricsTest(settings: string): Promise<MetricsTest> {
 		store: (...answers) => storeAnswers(db, organisationId, answers),
 		storeFailedCalls: (...calls) => storeFailedCalls(db, organisationId, calls),
 		metrics: (request) => workOutMetrics(db, { organisationId, ...request }),
-		answers: (request) => answersBehind(db, { organisationId, ...request }),
+		answers: (request) => answersBehind(db, { organisationId, perPage: 25, ...request }),
 		async questionId(text) {
 			const [asked] = await db
 				.select({ id: question.id })

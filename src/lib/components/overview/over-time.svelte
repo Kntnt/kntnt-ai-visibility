@@ -1,8 +1,11 @@
 <script lang="ts">
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import { ChartGroup } from 'layerchart';
 	import { toast } from 'svelte-sonner';
 	import { resolve } from '$app/paths';
+	import { Toggle } from '#lib/components/ui/toggle/index.js';
 	import { formatDateRange } from '#lib/format.ts';
+	import { comparisonName, metricName } from '#lib/overview/names.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ChangeKind } from '#lib/server/db/schema.ts';
 	import type { Comparison, Metric } from '#lib/server/metrics.ts';
@@ -12,12 +15,7 @@
 		overviewQuery,
 		type OverviewChoice
 	} from '#lib/overview/address.ts';
-	import {
-		brandColour,
-		colourSlots,
-		type ActiveDay,
-		type ChartSeries
-	} from '#lib/overview/charts.ts';
+	import { brandColour, colourSlots, type ChartSeries } from '#lib/overview/charts.ts';
 	import { showOverview } from '#lib/overview/show.ts';
 	import DailyChart from './daily-chart.svelte';
 
@@ -41,14 +39,7 @@
 		records: { day: string; kind: ChangeKind; description: string }[];
 	} = $props();
 
-	const names: Record<Metric, () => string> = {
-		exposure: m.exposure_rate,
-		mention: m.mention_rate,
-		citation: m.citation_rate
-	};
-
 	const id = $props.id();
-	let active: ActiveDay | null = $state(null);
 	const own = $derived(daily.brands.find((b) => b.own));
 
 	// The competitors shown, as the address gives them until a toggle changes
@@ -134,16 +125,14 @@
 			>
 				{#each daily.competitors as competitor (competitor.trackedBrandId)}
 					{@const slot = slots[competitor.trackedBrandId]}
-					<button
-						type="button"
-						aria-pressed={slot !== undefined}
+					<Toggle
+						bind:pressed={() => slot !== undefined, () => toggle(competitor.trackedBrandId)}
 						class={[
-							'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+							'h-7 min-w-0 gap-1.5 rounded-full border px-2.5 aria-pressed:bg-transparent aria-pressed:hover:bg-muted',
 							slot === undefined
 								? 'border-input text-secondary-foreground print:hidden'
 								: 'border-foreground/50 font-medium text-foreground print:border-transparent print:px-0'
 						]}
-						onclick={() => toggle(competitor.trackedBrandId)}
 					>
 						{#if slot === undefined}
 							<PlusIcon aria-hidden="true" class="size-3.5" />
@@ -155,7 +144,7 @@
 							></span>
 						{/if}
 						{competitor.name}
-					</button>
+					</Toggle>
 				{/each}
 			</div>
 		{/if}
@@ -169,7 +158,7 @@
 					class="inline-block w-[18px] border-t-2 border-dashed border-chart-comparison"
 				></span>
 				{m.chart_key_comparison({
-					comparison: comparison.kind === 'year' ? m.comparison_year() : m.comparison_previous(),
+					comparison: comparisonName(comparison.kind),
 					dates: formatDateRange(comparison.window.first, comparison.window.last)
 				})}
 			</li>
@@ -195,17 +184,24 @@
 		</p>
 	{/if}
 
+	<!-- Hovering a day in one chart, or reaching it with the keyboard, shows it in
+	     all three: their crosshairs, and the tooltip of the one it is in. -->
 	<div class="mt-3 grid gap-2">
-		{#each ['exposure', 'mention', 'citation'] as const as metric (metric)}
-			<DailyChart
-				{metric}
-				name={names[metric]()}
-				days={daily.days}
-				series={seriesOf(metric)}
-				comparison={comparisonOf(metric)}
-				{records}
-				bind:active
-			/>
-		{/each}
+		<ChartGroup
+			pointer={{ match: 'index', tooltip: false }}
+			brush={false}
+			domain={false}
+			series={false}
+		>
+			{#each ['exposure', 'mention', 'citation'] as const as metric (metric)}
+				<DailyChart
+					name={metricName(metric)}
+					days={daily.days}
+					series={seriesOf(metric)}
+					comparison={comparisonOf(metric)}
+					{records}
+				/>
+			{/each}
+		</ChartGroup>
 	</div>
 </section>

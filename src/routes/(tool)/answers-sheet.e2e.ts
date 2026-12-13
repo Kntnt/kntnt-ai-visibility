@@ -1,5 +1,4 @@
 import type { Locator, Page } from '@playwright/test';
-import { providerName } from '#lib/providers.ts';
 import {
 	competitors,
 	countedIn,
@@ -12,6 +11,8 @@ import {
 	type StoredAnswer
 } from '#test/browser/measurement.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
+import { card } from '#test/browser/overview.ts';
+import { providerName } from '../../worker/providers.ts';
 
 // The side sheet of the answers behind a figure, opened from the Overview's
 // cards, over the measurement that test/browser/measurement.ts describes,
@@ -46,9 +47,6 @@ function answersBehind(days: Days, hit?: Hit): StoredAnswer[] {
 		.filter(hit ? hit(ownBrand) : () => true)
 		.sort((a, b) => b.askedAt.localeCompare(a.askedAt));
 }
-
-/** A card, by its metric's name. */
-const card = (page: Page, name: string) => page.getByRole('region', { name });
 
 /** The side sheet. */
 const sheet = (page: Page) => page.getByRole('dialog');
@@ -352,12 +350,15 @@ test.describe('without a session', () => {
 	test.use({ storageState: { cookies: [], origins: [] } });
 
 	test('the answers are refused, and the page is told to sign in', async ({ page, app }) => {
-		const answer = await page.request.post(`/?from=${quarter.first}&to=${quarter.last}&/answers`, {
-			form: { figure: 'basis', page: '1' },
-			headers: { accept: 'application/json', 'x-sveltekit-action': 'true', origin: app.url }
-		});
+		const response = await page.request.post(
+			`/?from=${quarter.first}&to=${quarter.last}&/answers`,
+			{
+				form: { figure: 'basis', page: '1' },
+				headers: { accept: 'application/json', 'x-sveltekit-action': 'true', origin: app.url }
+			}
+		);
 
-		const result = (await answer.json()) as { type: string; location?: string; data?: unknown };
+		const result = (await response.json()) as { type: string; location?: string; data?: unknown };
 		expect(result.type).toBe('redirect');
 		expect(result.location).toMatch(/^\/sign-in\?to=/);
 		expect(result.data).toBeUndefined();

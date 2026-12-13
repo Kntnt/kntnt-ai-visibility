@@ -1,3 +1,4 @@
+import { redirect } from '@sveltejs/kit';
 import { getRequestEvent } from '$app/server';
 import { parseSetCookieHeader, toCookieOptions } from 'better-auth/cookies';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
@@ -28,10 +29,10 @@ export function auth(): Auth {
 /**
  * Calls one of Better Auth's endpoints, such as `/sign-in/email`, through its
  * HTTP handler, with the request's own headers, as if the browser had sent
- * this body to it, and gives the handler's answer. Better Auth's rate limiting
+ * this body to it, and gives the handler's response. Better Auth's rate limiting
  * applies there, keyed by the client's address that the request carries, as
  * it does not to calls to its API made on the server; the cookies that the
- * answer sets go to the browser, as the API's would.
+ * response sets go to the browser, as the API's would.
  *
  * The handler is never mounted at an address of its own: only the endpoints
  * that the app calls this way can be reached, and none of the organisation
@@ -42,14 +43,14 @@ export async function throughHandler(path: `/${string}`, body: unknown): Promise
 	const headers = new Headers(event.request.headers);
 	headers.set('content-type', 'application/json');
 	headers.delete('content-length');
-	const answer = await auth().handler(
+	const response = await auth().handler(
 		new Request(new URL(`/api/auth${path}`, event.url), {
 			method: 'POST',
 			headers,
 			body: JSON.stringify(body)
 		})
 	);
-	const cookies = answer.headers.get('set-cookie');
+	const cookies = response.headers.get('set-cookie');
 	if (cookies) {
 		for (const [name, attributes] of parseSetCookieHeader(cookies)) {
 			event.cookies.set(name, attributes.value, {
@@ -58,5 +59,20 @@ export async function throughHandler(path: `/${string}`, body: unknown): Promise
 			});
 		}
 	}
-	return answer;
+	return response;
+}
+
+/**
+ * Signs in a user who has just chosen their password, on the set-up page or
+ * the set-password page, through Better Auth's handler, so that its rate
+ * limiting counts it with the other sign-ins from the address, and shows
+ * them the Overview. Where too many sign-ins have come from the address, the
+ * password is chosen all the same, and sign-in is shown, to sign in with it
+ * later.
+ */
+export async function signInAfterwards(email: string, password: string): Promise<never> {
+	const response = await throughHandler('/sign-in/email', { email, password });
+	if (response.status === 429) redirect(303, '/sign-in');
+	if (!response.ok) throw new Error(`Better Auth responded to a sign-in with ${response.status}.`);
+	redirect(303, '/');
 }

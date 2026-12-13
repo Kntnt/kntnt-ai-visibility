@@ -1,6 +1,15 @@
 // Days, as `YYYY-MM-DD`: dates in no time zone, which the server, the worker
 // and the pages reckon with alike.
 
+/**
+ * Days from a first to a last, both included and as `YYYY-MM-DD`, such as a
+ * period, or a window that a metric value is worked out over.
+ */
+export interface Days {
+	first: string;
+	last: string;
+}
+
 const dayLength = 24 * 60 * 60_000;
 
 /** The start of a day in UTC, in milliseconds since the epoch. */

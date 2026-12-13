@@ -272,7 +272,7 @@ describe('the answers behind a figure', () => {
 		expect(textsOf(basis).sort()).toEqual(['Example Ltd on payroll.', 'Nobody on payroll.']);
 	});
 
-	it('give the answers a page at a time, 25 to a page, newest first, so that the pages hold each answer once', async () => {
+	it('give the answers a page at a time, as many to a page as asked, newest first, so that the pages hold each answer once', async () => {
 		// 30 answers, on six days, five a day, each a minute after the one before.
 		const stored = Array.from({ length: 30 }, (_, i) => {
 			const day = `2027-01-${String(10 + Math.floor(i / 5)).padStart(2, '0')}`;
@@ -284,7 +284,8 @@ describe('the answers behind a figure', () => {
 			test.answers({
 				period: january,
 				figure: { metric: 'mention', trackedBrandId: own.trackedBrandId },
-				page
+				page,
+				perPage: 25
 			});
 
 		const [first, second, third] = [await page(1), await page(2), await page(3)];

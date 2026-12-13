@@ -15,6 +15,7 @@ import {
 } from '#test/browser/measurement.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 import type { App } from '#test/browser/test.ts';
+import { breakdownCard, percent, points } from '#test/browser/overview.ts';
 
 // The Overview by question: the Breakdown card's question table, and the
 // filter bar's one question, over the measurement that
@@ -61,12 +62,9 @@ async function idsOf(app: App): Promise<Record<string, string>> {
 /** Whether an answer is to the question. */
 const to = (question: string) => (a: StoredAnswer) => a.question === question;
 
-/** The Breakdown card, in either language. */
-const card = (page: Page) => page.getByRole('region', { name: /^(Breakdown|Uppdelning)$/ });
-
 /** The rows of the table of the tab shown. */
 const rows = (page: Page) =>
-	card(page).getByRole('tabpanel').getByRole('table').locator('tbody tr');
+	breakdownCard(page).getByRole('tabpanel').getByRole('table').locator('tbody tr');
 
 /** The cell of a question's name in the table shown. */
 const nameOf = (page: Page, question: string) =>
@@ -88,15 +86,6 @@ const menu = (page: Page) => page.getByRole('dialog', { name: /^(Questions|Fråg
 
 /** The chips of the filters that are on. */
 const chips = (page: Page) => filters(page).getByRole('list', { name: 'Active filters' });
-
-/** A share as the page writes it in English, such as "42.7%". */
-const percent = (share: number) => `${(100 * share).toFixed(1)}%`;
-
-/** A number of points as the page writes it in English, with its sign. */
-function points(value: number): string {
-	if (Math.abs(value) < 0.05) return '0.0';
-	return `${value > 0 ? '+' : '−'}${Math.abs(value).toFixed(1)}`;
-}
 
 /**
  * What a row writes in its columns after the name, of these answers and those
@@ -154,19 +143,19 @@ test('By question is the first tab and the default, with a row for each question
 }) => {
 	await open(page, inQuarter);
 
-	await expect(card(page).getByRole('tab')).toHaveText([
+	await expect(breakdownCard(page).getByRole('tab')).toHaveText([
 		'By question',
 		'By brand',
 		'By provider',
 		'By group'
 	]);
-	await expect(card(page).getByRole('tab', { name: 'By question' })).toHaveAttribute(
+	await expect(breakdownCard(page).getByRole('tab', { name: 'By question' })).toHaveAttribute(
 		'aria-selected',
 		'true'
 	);
-	await expect(card(page).getByRole('tabpanel').getByRole('columnheader').first()).toHaveText(
-		'Question'
-	);
+	await expect(
+		breakdownCard(page).getByRole('tabpanel').getByRole('columnheader').first()
+	).toHaveText('Question');
 
 	const { now, then } = answersIn(quarter);
 	expect(now.filter(to(questions.charities))).toHaveLength(0);
@@ -295,14 +284,14 @@ test('One question, the menu’s second mode, searches the questions’ texts an
 	await open(page, inQuarter);
 	await questionsButton(page).click();
 
-	await expect(menu(page).getByRole('button', { name: 'By groups' })).toHaveAttribute(
-		'aria-pressed',
+	await expect(menu(page).getByRole('radio', { name: 'By groups' })).toHaveAttribute(
+		'aria-checked',
 		'true'
 	);
-	await menu(page).getByRole('button', { name: 'One question' }).click();
+	await menu(page).getByRole('radio', { name: 'One question' }).click();
 
-	await expect(menu(page).getByRole('button', { name: 'One question' })).toHaveAttribute(
-		'aria-pressed',
+	await expect(menu(page).getByRole('radio', { name: 'One question' })).toHaveAttribute(
+		'aria-checked',
 		'true'
 	);
 	const search = menu(page).getByRole('combobox', { name: 'Search the questions' });
@@ -339,7 +328,7 @@ test('One question, the menu’s second mode, searches the questions’ texts an
 	await expect(chips(page).getByRole('listitem')).toHaveText([`Question: ${questions.york}`]);
 	await expectBases(page, to(questions.york));
 	await expect(rows(page)).toHaveCount(1);
-	await card(page).getByRole('tab', { name: 'By provider' }).click();
+	await breakdownCard(page).getByRole('tab', { name: 'By provider' }).click();
 	await expect(page).toHaveURL(addressed(`${inQuarter}&q=${ids[questions.york]}&t=provider`));
 	await expect(rows(page)).toHaveCount(3);
 	const bases = await rows(page).locator('td:nth-child(3)').allTextContents();
@@ -383,14 +372,14 @@ test('one question and groups exclude each other, and the address keeps the ques
 	await expectBases(page, to(questions.leeds));
 
 	await questionsButton(page).click();
-	await expect(menu(page).getByRole('button', { name: 'One question' })).toHaveAttribute(
-		'aria-pressed',
+	await expect(menu(page).getByRole('radio', { name: 'One question' })).toHaveAttribute(
+		'aria-checked',
 		'true'
 	);
 	await expect(
 		menu(page).getByRole('option', { name: new RegExp(`^${questions.leeds.replace('?', '\\?')}`) })
-	).toContainText(/chosen$/);
-	await menu(page).getByRole('button', { name: 'By groups' }).click();
+	).toContainText(/, chosen\s*$/);
+	await menu(page).getByRole('radio', { name: 'By groups' }).click();
 	await menu(page)
 		.getByRole('checkbox', { name: /^Payroll/ })
 		.check();
@@ -399,7 +388,7 @@ test('one question and groups exclude each other, and the address keeps the ques
 	await expect(questionsButton(page)).toHaveText('Questions: 1 group');
 	await expect(chips(page).getByRole('listitem')).toHaveText(['Area: Payroll']);
 
-	await menu(page).getByRole('button', { name: 'One question' }).click();
+	await menu(page).getByRole('radio', { name: 'One question' }).click();
 	await menu(page).getByRole('combobox').fill('bookkeeping');
 	await menu(page).getByRole('option').click();
 
@@ -413,7 +402,7 @@ test('one question and groups exclude each other, and the address keeps the ques
 	}
 });
 
-test('by keyboard, the arrow keys move through the questions found, Enter chooses one, and Escape closes the menu', async ({
+test('by keyboard, the arrow keys move to One question and through the questions found, Enter chooses one, and Escape closes the menu', async ({
 	page,
 	app
 }) => {
@@ -423,8 +412,11 @@ test('by keyboard, the arrow keys move through the questions found, Enter choose
 	await questionsButton(page).focus();
 	await page.keyboard.press('Enter');
 	await expect(menu(page).getByRole('checkbox').first()).toBeFocused();
+	// The switch of modes is one stop for Tab, at the mode shown; the arrow keys move along it.
 	await page.keyboard.press('Shift+Tab');
-	await expect(menu(page).getByRole('button', { name: 'One question' })).toBeFocused();
+	await expect(menu(page).getByRole('radio', { name: 'By groups' })).toBeFocused();
+	await page.keyboard.press('ArrowRight');
+	await expect(menu(page).getByRole('radio', { name: 'One question' })).toBeFocused();
 	await page.keyboard.press('Enter');
 	const search = menu(page).getByRole('combobox');
 	await expect(search).toBeFocused();
@@ -462,7 +454,7 @@ test.describe('in Swedish', () => {
 	}) => {
 		await open(page, inQuarter);
 
-		const breakdown = card(page);
+		const breakdown = breakdownCard(page);
 		await expect(breakdown.getByRole('tab')).toHaveText([
 			'Per fråga',
 			'Per varumärke',
@@ -481,7 +473,7 @@ test.describe('in Swedish', () => {
 
 		await questionsButton(page).click();
 		await expect(menu(page).getByRole('group', { name: 'Filtrera frågorna efter' })).toBeVisible();
-		await menu(page).getByRole('button', { name: 'En fråga' }).click();
+		await menu(page).getByRole('radio', { name: 'En fråga' }).click();
 		const search = menu(page).getByRole('combobox', { name: 'Sök bland frågorna' });
 		await search.fill('ingenting');
 		await expect(menu(page)).toContainText('Ingen fråga matchar.');

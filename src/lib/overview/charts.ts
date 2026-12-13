@@ -1,6 +1,6 @@
 // The Overview's charts of the daily values: what they draw, and their axes.
 
-import type { Metric, Share } from '#lib/server/metrics.ts';
+import type { Share } from '#lib/server/metrics.ts';
 
 /** A brand's curve in a chart: its daily shares of the chart's metric, in the order of the days. */
 export interface ChartSeries {
@@ -11,15 +11,6 @@ export interface ChartSeries {
 	/** Its colour, as CSS. */
 	colour: string;
 	shares: Share[];
-}
-
-/** The day under the crosshair, which all the charts show, and the chart and means that chose it. */
-export interface ActiveDay {
-	/** The day's place in the period. */
-	index: number;
-	/** The chart it was chosen in, whose tooltip shows it. */
-	metric: Metric;
-	by: 'pointer' | 'keyboard';
 }
 
 /** The round values that the value axis can end at, as shares. */

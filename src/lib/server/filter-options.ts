@@ -1,11 +1,12 @@
 import { asc, count, eq } from 'drizzle-orm';
 import type { FilterOptions } from '#lib/overview/address.ts';
+import { providerName } from '../../worker/providers.ts';
 import type { Executor } from './db/index.ts';
 import { group, grouping, providerSetting, question, questionGroup } from './db/schema.ts';
 
 /**
  * What the Overview's filters can choose from: the organisation's providers,
- * each with the model it is set to now; its groupings, each with its groups
+ * each with its adapter's name for it and the model it is set to now; its groupings, each with its groups
  * and the number of questions in each, whatever their status; and its
  * questions, whatever their status, each with the groups it is in now; all in
  * the order of the settings. Providers switched off, and questions paused or
@@ -50,7 +51,7 @@ export async function filterOptionsOf(
 		.where(eq(grouping.organisationId, organisationId))
 		.orderBy(asc(grouping.position));
 	return {
-		providers,
+		providers: providers.map((p) => ({ ...p, name: providerName(p.provider) })),
 		groupings,
 		questions: questions.map((q) => ({
 			...q,

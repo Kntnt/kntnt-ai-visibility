@@ -20,6 +20,9 @@ import {
 	type Attempt
 } from './http.ts';
 
+/** The provider's name, its service's own. */
+const name = 'Claude';
+
 /** The environment variable that holds the API key for Claude. */
 export const claudeKeyVariable = 'AI_VISIBILITY_CLAUDE_API_KEY';
 
@@ -27,6 +30,7 @@ export const claudeKeyVariable = 'AI_VISIBILITY_CLAUDE_API_KEY';
 export function claude(options: AdapterOptions): Provider {
 	return adapter(
 		{
+			name,
 			keyVariable: claudeKeyVariable,
 			// Few at once: a call with web search reads tens of thousands of
 			// tokens, and Anthropic limits the input tokens a minute.
@@ -55,7 +59,7 @@ function checkSettings(settings: ProviderSettings): string[] {
 	const problems: string[] = [];
 	const modelEfforts =
 		anthropicModelCapabilities(model)?.endpoints.messages.capabilities.reasoning.efforts;
-	const effortIsWrong = effortProblem('Claude', efforts, settings, modelEfforts);
+	const effortIsWrong = effortProblem(name, efforts, settings, modelEfforts);
 	if (effortIsWrong) problems.push(effortIsWrong);
 	const countryIsWrong = countryProblem(country);
 	if (countryIsWrong) problems.push(countryIsWrong);

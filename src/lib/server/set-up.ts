@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { sql } from 'drizzle-orm';
+import { sql, TransactionRollbackError } from 'drizzle-orm';
 import type { Database } from './db/index.ts';
 import { organisation } from './db/schema.ts';
 import { readInstallation } from './installation.ts';
@@ -57,38 +57,49 @@ export type SetUpResult =
  * questions, so the worker plans no runs for it until an import gives it some.
  */
 export async function setUp(db: Database, now: Date, request: SetUpRequest): Promise<SetUpResult> {
-	return db.transaction(async (tx) => {
-		// As the import does, so that the two cannot both create the organisation.
-		await tx.execute(sql`lock table ${organisation} in share row exclusive mode`);
-		const installation = await readInstallation(tx);
-		if (installation.state !== 'no administrator') return { status: 'invalid link' };
-		const found = await findWorkingLink(tx, 'set-up', request.token, now);
-		if (!found) return { status: 'invalid link' };
+	// A refusal found once something is written, such as an email in use after
+	// the organisation is made, rolls the transaction back.
+	let refused: SetUpResult | undefined;
+	try {
+		return await db.transaction(async (tx) => {
+			// As the import does, so that the two cannot both create the organisation.
+			await tx.execute(sql`lock table ${organisation} in share row exclusive mode`);
+			const installation = await readInstallation(tx);
+			if (installation.state !== 'no administrator') return { status: 'invalid link' };
+			const found = await findWorkingLink(tx, 'set-up', request.token, now);
+			if (!found) return { status: 'invalid link' };
 
-		let organisationId = installation.organisation?.id;
-		if (!organisationId) {
-			if (!request.organisation) return { status: 'organisation needed' };
-			organisationId = randomUUID();
-			await tx.insert(organisation).values({
-				id: organisationId,
-				name: request.organisation.name,
-				slug: slugOf(request.organisation.name),
-				timeZone: request.organisation.timeZone,
-				createdAt: now
+			let organisationId = installation.organisation?.id;
+			if (!organisationId) {
+				if (!request.organisation) return { status: 'organisation needed' };
+				organisationId = randomUUID();
+				await tx.insert(organisation).values({
+					id: organisationId,
+					name: request.organisation.name,
+					slug: slugOf(request.organisation.name),
+					timeZone: request.organisation.timeZone,
+					createdAt: now
+				});
+			}
+
+			const created = await createUser(tx, now, {
+				organisationId,
+				name: request.name,
+				email: request.email,
+				role: 'administrator',
+				passwordHash: request.passwordHash
 			});
-		}
-
-		const created = await createUser(tx, now, {
-			organisationId,
-			name: request.name,
-			email: request.email,
-			role: 'administrator',
-			passwordHash: request.passwordHash
+			if (created.status !== 'created') {
+				refused = created;
+				tx.rollback();
+			}
+			await useLink(tx, found.id, now);
+			return { status: 'done' };
 		});
-		if (created.status !== 'created') return created;
-		await useLink(tx, found.id, now);
-		return { status: 'done' };
-	});
+	} catch (error) {
+		if (refused && error instanceof TransactionRollbackError) return refused;
+		throw error;
+	}
 }
 
 /**

@@ -1,15 +1,17 @@
 <script lang="ts">
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import { addressOf } from '#lib/analysis/citations.ts';
+	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { formatDateTime, formatNumber } from '#lib/format.ts';
+	import { linkable } from '#lib/linkable.ts';
 	import type { AnswerShown } from '#lib/overview/answers.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { providerName } from '#lib/providers.ts';
 	import type { FinishReason } from '#lib/server/db/collection.schema.ts';
 	import { cn } from '#lib/utils.js';
 	import { answerView, type AnswerView } from './answer-view.svelte.ts';
 	import MarkLegend from './mark-legend.svelte';
 	import MarkedText from './marked-text.svelte';
+	import { switchItem } from './switch.ts';
 
 	/**
 	 * An answer in the side sheet's list: its date and time, provider, the model
@@ -26,7 +28,7 @@
 	const facts = $derived(
 		[
 			when,
-			providerName(answer.provider),
+			answer.providerName,
 			answer.modelThatAnswered,
 			...(answer.trigger === 'hand' ? [m.by_hand()] : [])
 		].join(' · ')
@@ -93,14 +95,17 @@
 	/** An address as the list shows it, without its scheme. */
 	const withoutScheme = (address: string) => address.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
 
-	/** Whether an address is one that a link may lead to: a web page, never a script. */
-	const linkable = (address: string) => /^https?:\/\//i.test(address);
-
 	/** The ways of showing the text, each with its name. */
 	const views: [AnswerView, () => string][] = [
 		['formatted', m.answer_formatted],
 		['raw', m.answer_raw]
 	];
+
+	/** Shows the text in the way chosen; a way is never unchosen. */
+	function show(chosen: string) {
+		const way = views.find(([view]) => view === chosen);
+		if (way) answerView.current = way[0];
+	}
 
 	const chip = 'inline-block rounded-full border px-2 py-px text-xs';
 	const ownChip = 'border-chart-1/40 bg-chart-1/15 text-foreground';
@@ -157,20 +162,20 @@
 				<section aria-labelledby="{id}-text" class="flex flex-col gap-2">
 					<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 						<h3 id="{id}-text" class="text-sm font-semibold">{m.answer_text()}</h3>
-						<div role="group" aria-labelledby="{id}-view" class="flex items-center gap-2 text-xs">
+						<div class="flex items-center gap-2 text-xs">
 							<span id="{id}-view" class="text-secondary-foreground">{m.show_answer_as()}</span>
-							<span class="inline-flex overflow-hidden rounded-md border border-input">
+							<ToggleGroup.Root
+								type="single"
+								variant="outline"
+								aria-labelledby="{id}-view"
+								bind:value={() => answerView.current, show}
+							>
 								{#each views as [view, name] (view)}
-									<button
-										type="button"
-										aria-pressed={answerView.current === view}
-										onclick={() => (answerView.current = view)}
-										class="px-2.5 py-1 text-secondary-foreground not-first:border-l not-first:border-input hover:bg-muted aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-									>
+									<ToggleGroup.Item value={view} class={cn(switchItem, 'h-7 px-2.5 text-xs')}>
 										{name()}
-									</button>
+									</ToggleGroup.Item>
 								{/each}
-							</span>
+							</ToggleGroup.Root>
 						</div>
 					</div>
 					<MarkLegend />

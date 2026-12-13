@@ -2,12 +2,13 @@ import { formatDate } from '#lib/format.ts';
 import { languages, type Language } from '#lib/language.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { pageNumbering } from '#lib/print.ts';
-import { dayIn } from '#lib/server/clock.ts';
+import { dayIn, systemClock } from '#lib/server/clock.ts';
+import { escaped } from '#lib/server/html.ts';
 import type { Theme } from '#lib/theme.ts';
 
 /**
  * The error page, 500, for a request that the tool could not even begin to
- * answer, such as when it cannot read from the database who is signed in, so
+ * respond to, such as when it cannot read from the database who is signed in, so
  * that no page of its own, nor its style sheet, can be drawn: a page of its
  * own that says that something went wrong, in the user's language and theme,
  * with the colours of the spec's table. Like the error page, it says nothing
@@ -44,22 +45,13 @@ export function failurePage(language: Language, theme: Theme): string {
 			<div class="printed" data-print="footer">
 				<div>
 					<p>${escaped(m.results_footer({}, options))}</p>
-					<p>${escaped(m.printed({ date: formatDate(dayIn('UTC', new Date()), language) }, options))}</p>
+					<p>${escaped(m.printed({ date: formatDate(dayIn('UTC', new Date(systemClock.now())), language) }, options))}</p>
 				</div>
 			</div>
 		</div>
 	</body>
 </html>
 `;
-}
-
-/** The text, written so that HTML reads it as text. */
-function escaped(text: string): string {
-	return text
-		.replaceAll('&', '&amp;')
-		.replaceAll('<', '&lt;')
-		.replaceAll('>', '&gt;')
-		.replaceAll('"', '&quot;');
 }
 
 const dark = `
