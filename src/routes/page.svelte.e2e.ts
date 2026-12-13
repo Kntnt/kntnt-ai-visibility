@@ -11,3 +11,8 @@ test('draws a shadcn-svelte button in the theme', async ({ page }) => {
 	await expect(button).toBeVisible();
 	await expect(button).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 });
+
+test('is accessible', async ({ page }) => {
+	await page.goto('/');
+	await expect(page).toBeAccessible();
+});

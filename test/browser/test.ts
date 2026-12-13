@@ -1,4 +1,5 @@
-import { test as playwrightTest } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { expect as playwrightExpect, test as playwrightTest, type Page } from '@playwright/test';
 import { createTestDatabase, type TestDatabase } from '../database.ts';
 import { startApp } from './app.ts';
 import { runVariables } from './global-setup.ts';
@@ -36,7 +37,31 @@ export const test = playwrightTest.extend<object, { template: Template; app: App
 	baseURL: async ({ app }, use) => use(app.url)
 });
 
-export { expect } from '@playwright/test';
+/** The rules that the accessibility check applies: those of WCAG 2.0, 2.1 and 2.2 at levels A and AA. */
+const wcag22aa = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+/**
+ * Playwright's `expect`, with the accessibility check, which fails on any
+ * violation of WCAG 2.2 AA that axe-core finds on the page as it is now:
+ *
+ *     await expect(page).toBeAccessible();
+ */
+export const expect = playwrightExpect.extend({
+	async toBeAccessible(page: Page) {
+		const { violations } = await new AxeBuilder({ page }).withTags(wcag22aa).analyze();
+		const found = violations.map(
+			(v) => `- ${v.id}: ${v.help}, at ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`
+		);
+		return {
+			name: 'toBeAccessible',
+			pass: violations.length === 0,
+			message: () =>
+				violations.length === 0
+					? 'Expected a violation of WCAG 2.2 AA on the page, but axe-core found none.'
+					: `axe-core found violations of WCAG 2.2 AA on the page:\n${found.join('\n')}`
+		};
+	}
+});
 
 /** What the global set-up has told the workers. */
 function runVariable(name: keyof typeof runVariables): string {
