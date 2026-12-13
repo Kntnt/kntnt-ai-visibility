@@ -33,7 +33,7 @@ describe('the metrics', () => {
 	beforeEach(async () => (test = await startMetricsTest(settings)));
 	afterEach(() => test.drop());
 
-	it('give each tracked brand’s mention rate as the share of all the answers in the window that mention it, pooled over its days', async () => {
+	it('give each tracked brand’s mention rate as the share of all the answers in the period that mention it, pooled over its days', async () => {
 		await test.store(
 			{ day: '2027-01-10', text: 'Example Ltd and Sample Group are good.' },
 			{ day: '2027-01-10', text: 'Nobody.' },
@@ -204,7 +204,7 @@ describe('the metrics', () => {
 		expect(mentionsIn(metrics)['Example Ltd']).toBe('2 of 3');
 	});
 
-	it('give a value with its basis for a window with answers on only some of its days, and none for an empty window', async () => {
+	it('give a value with its basis for a period with answers on only some of its days, and none for an empty period', async () => {
 		await test.store({ day: '2027-01-30', text: 'Example Ltd.' }, { day: '2027-01-31' });
 
 		const partial = await test.metrics({ period: january });
@@ -229,7 +229,7 @@ describe('the metrics', () => {
 		]);
 	});
 
-	it('leave out the answers that await analysis, also those analysed by an older version of the rules, and count those in the window', async () => {
+	it('leave out the answers that await analysis, also those analysed by an older version of the rules, and count those in the period', async () => {
 		await test.store(
 			{ day: '2027-01-10', text: 'Example Ltd.' },
 			{ day: '2027-01-10', text: 'Example Ltd, just stored.', analysis: 'none' },
@@ -352,7 +352,7 @@ describe('the metrics', () => {
 		expect(metrics.awaitingAnalysis).toBe(1);
 	});
 
-	it('give the own brand’s citation rate as the share of the answers in the window that cite one of its domains', async () => {
+	it('give the own brand’s citation rate as the share of the answers in the period that cite one of its domains', async () => {
 		await test.store(
 			{ day: '2027-01-10', text: 'Ask [Example Ltd](https://example.com/about).' },
 			{
@@ -434,7 +434,7 @@ describe('the metrics', () => {
 		expect(metrics.awaitingAnalysis).toBe(0);
 	});
 
-	it('give no citation rate for an empty window', async () => {
+	it('give no citation rate for an empty period', async () => {
 		const metrics = await test.metrics({ period: january });
 
 		expect(metrics.total.citation).toMatchObject({
@@ -646,7 +646,7 @@ describe('the metrics', () => {
 		});
 	});
 
-	it('give no year-on-year change where either window has no answers', async () => {
+	it('give no change where either the period or the comparison has no answers', async () => {
 		await test.store(
 			{ day: '2027-01-10', text: 'Example Ltd.', provider: 'claude' },
 			{ day: '2026-01-10', text: 'Example Ltd.', provider: 'claude' },

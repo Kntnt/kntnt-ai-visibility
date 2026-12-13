@@ -278,31 +278,31 @@ The worker starts each organisation's scheduled run once a day, when the time of
 
 ### Printing the metrics
 
-`metrics` prints the organisation's metrics for a window, worked out from the hits when it is asked, and stores nothing. Options choose the window and narrow the answers:
+`metrics` prints the organisation's metrics for a period, worked out from the hits when it is asked, and stores nothing. Options choose the period and the comparison, and narrow the answers:
 
 ```bash
-docker compose exec worker node src/worker/cli.ts metrics --day 2027-03-31 --window 28 --provider claude --provider gemini --group Leeds
+docker compose exec worker node src/worker/cli.ts metrics --day 2027-03-31 --window 28 --compare year --provider claude --provider gemini --group Leeds
 ```
 
-- **The day:** the window ends with the day that `--day` gives, as `YYYY-MM-DD`; by default yesterday in the organisation's time zone, so that a run still going never counts.
-- **The window:** it holds the number of days that `--window` gives, 28 by default.
+- **The period** is the window that ends with the day that `--day` gives, as `YYYY-MM-DD`, by default yesterday in the organisation's time zone, so that a run still going never counts, and holds the number of days that `--window` gives, 28 by default.
+- **The comparison:** `--compare year` compares every value with the value a year earlier, for the window of the same length that ended 365 days before the period ended. `--compare previous` compares it with the value for the previous period, the window of the same length that ended the day before the period began. `--compare none` compares it with nothing. Without `--compare`, the comparison is a year earlier if that window holds an answer counted with the same providers and groups, otherwise the previous period if that one does, and otherwise none, so that the first year still shows a change.
 - **The providers:** `--provider`, given once or more, narrows every value to the answers of those providers.
 - **The groups:** `--group`, given once or more, narrows every value to the answers to the questions in those groups, named by their names. Groups of the same grouping are taken together, so `--group Accounting --group Payroll` gives the answers in either; groups of different groupings narrow each other, so `--group Payroll --group Leeds` gives the answers in both.
 - **The answers counted:** an answer belongs to the day of its run, in the organisation's time zone, even when it came after midnight, and to its question's groups as they are now, so a question moved to another group takes its old answers with it. Every answer counts, however it ended, cut off and refusals included, and so do the answers of runs started by hand, of questions since paused or deleted, and of providers since switched off. A failed call gives no answer, so it counts in no value. An answer that awaits analysis counts in none until it has been analysed, and an answer from before the organisation's measurement start counts in none at all.
-- **A value** is the share of all the answers in the window that hold the hit, pooled over the window's days, with its 95% margin of error by Wilson's method. For the exposure rate, the hit is a mention or a citation of the brand, and an answer that holds both counts once. A window with answers on only some of its days gives a value with its basis, and an empty window gives none.
-- **A year earlier:** every value is compared with the value for the window of the same length, with the same providers and groups, that ended 365 days earlier. The difference between them is the year-on-year change, in percentage points, with its 95% margin of error by Newcombe's hybrid score method. Where either window has no answers, there is no change.
+- **A value** is the share of all the answers in the period that hold the hit, pooled over the period's days as one window, whatever its length, with its 95% margin of error by Wilson's method. For the exposure rate, the hit is a mention or a citation of the brand, and an answer that holds both counts once. A period with answers on only some of its days gives a value with its basis, and an empty period gives none.
+- **The change:** the difference between a value and the comparison's, with the same providers and groups, is the year-on-year or the period-on-period change, in percentage points, with its 95% margin of error by Newcombe's hybrid score method. Without a comparison, or where either window has no answers, there is no change.
 
 It prints:
 
-- the organisation, the day, the window's first and last days, the basis, and the providers and groups asked for;
-- the own brand's exposure rate, mention rate and citation rate, in all and by provider, for each provider with answers in the window or a year earlier;
+- the organisation, the day, the period's first and last days, the comparison with its first and last days, the basis, and the providers and groups asked for. Where `--compare` was left out, the comparison says that it is the default and, if it is not a year earlier, why;
+- the own brand's exposure rate, mention rate and citation rate, in all and by provider, for each provider with answers in the period or in the comparison;
 - the own brand's exposure rate, mention rate and citation rate by group, a section for each grouping with a row for each of its groups and one for the answers to questions in no group of it, so that the rows add up to the basis;
 - the exposure rates, the mention rates and the citation rates of all the tracked brands, each from highest to lowest, with equal rates in the order of the settings and the own brand first;
-- the change records whose day lies in the window or in the window a year earlier, each with its date, kind and description, so that you see what may have moved the values;
-- how many answers in the window await analysis, if any do;
-- that the window begins before the measurement start, if it does.
+- the change records whose day lies in the comparison, and then those whose day lies in the period, each with its date, kind and description, so that you see what may have moved the values;
+- how many answers in the period await analysis, if any do;
+- that the period begins before the measurement start, if it does.
 
-A rate is a percentage with one decimal, followed by its margin of error as a range and by its basis; then by the rate a year earlier with its basis; and last by the year-on-year change in signed percentage points with its margin of error, such as `12.3% (10.6–14.3%) of 1,234 answers; a year earlier 10.1% of 1,180 answers; change +2.2 points (-0.3 to +4.8)`. A dash stands where there is no value. A day that is no date and a window that is not a whole number of days are refused with an error that says so, an unknown provider with one that lists the providers the tool can ask, and an unknown group with one that lists the organisation's groups.
+A rate is a percentage with one decimal, followed by its margin of error as a range and by its basis; then by the comparison's rate with its basis; and last by the change in signed percentage points with its margin of error, such as `12.3% (10.6–14.3%) of 1,234 answers; a year earlier 10.1% of 1,180 answers; change +2.2 points (-0.3 to +4.8)`, or `…; in the previous period 10.1% of 1,180 answers; …`. Without a comparison, the rate, its margin of error and its basis stand alone. A dash stands where there is no value. A day that is no date, a window that is not a whole number of days and a comparison that is none of the three are refused with an error that says so, an unknown provider with one that lists the providers the tool can ask, and an unknown group with one that lists the organisation's groups.
 
 ### How the providers are asked
 
@@ -337,7 +337,7 @@ Keep the model and the settings fixed for as long as you want to compare the met
 
 When the tracked brands, their name variants, the endings, or any brand's domains or their patterns change, `import` works out the hits of every stored answer again, back to the first. It does so in the same transaction as it writes the settings, so the settings and the hits never disagree, and a failure leaves both as they were. It then prints, for each tracked brand, the own brand first, how many answers mentioned it and how many cited its domains, before and after, so that you see at once what a new name variant or pattern does; a brand new in the file has no number before. A change to the questions, the groupings, the schedule or the providers alone works nothing out again. A reworded question cannot be worked out again: its old answers were given to other words. With many answers, working them out again takes a while. The collection goes on meanwhile: a call that ends stores its answer, and a run that falls due starts, though with the questions and providers from before the import. The answers that come in are analysed once the import is done, by the settings it wrote, and the check of whether a provider has replaced its model, which each answer gets, is made then too, apart from the calls, which never wait for it. Restarting the worker meanwhile is as safe as at any other time.
 
-A release that changes the rules for a hit has the worker work out the hits of every answer again by itself, as it starts after the upgrade, a few hundred answers at a time. Until it is done, `status` shows how many answers await analysis, and `metrics` says how many in the window do, since those count in no value.
+A release that changes the rules for a hit has the worker work out the hits of every answer again by itself, as it starts after the upgrade, a few hundred answers at a time. Until it is done, `status` shows how many answers await analysis, and `metrics` says how many in the period do, since those count in no value.
 
 The answers collected while the settings were still being tried out can be kept out of every metric with a measurement start, as [The settings file](#the-settings-file) describes. Setting, moving or removing it is saved as a change record too.
 
