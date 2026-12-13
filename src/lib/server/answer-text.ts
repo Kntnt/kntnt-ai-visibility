@@ -9,7 +9,9 @@ import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { gfm } from 'micromark-extension-gfm';
 import sanitizeHtml from 'sanitize-html';
 import type { Position } from '#lib/analysis/index.ts';
+import { linkable } from '#lib/linkable.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { escaped } from './html.ts';
 import type { AnswerBehind } from './metrics.ts';
 
 /** An answer's text, as HTML that the page may show as it is. */
@@ -128,9 +130,6 @@ function rawStretch(text: string, from: number, to: number, marks: Mark[]): stri
 }
 
 // The formatted text.
-
-/** A link may point only to the web or to an email address. */
-const linkable = (url: string) => /^(?:https?|mailto):/i.test(url);
 
 /** A Markdown character reference, which the parser writes as the character it stands for. */
 const characterReference = /^&(?:#[xX][0-9a-fA-F]{1,6}|#[0-9]{1,7}|[A-Za-z][A-Za-z0-9]{1,31});/;
@@ -433,15 +432,6 @@ function traced(
 		}
 	}
 	return { starts, ends };
-}
-
-/** The text, with the characters that HTML gives a meaning written as references. */
-function escaped(text: string): string {
-	return text
-		.replaceAll('&', '&amp;')
-		.replaceAll('<', '&lt;')
-		.replaceAll('>', '&gt;')
-		.replaceAll('"', '&quot;');
 }
 
 /** The classes of the marks, one of which an element may have, with that of the own brand's. */
