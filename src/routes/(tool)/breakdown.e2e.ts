@@ -308,7 +308,7 @@ test('the rows are only for what has answers in the period or in the comparison,
 	for (const tab of ['By brand', 'By provider', 'By group']) {
 		await card(page).getByRole('tab', { name: tab }).click();
 		await expect(card(page).getByRole('tabpanel')).toContainText(
-			'No answers in this period with these filters.'
+			'No answers in the period or in the comparison, so the table has no rows.'
 		);
 	}
 });

@@ -317,7 +317,7 @@
 	name: Snippet<[BreakdownRow]>
 )}
 	{#if shown[which].length === 0}
-		<p class="text-sm text-muted-foreground">{m.note_no_answers()}</p>
+		<p class="text-sm text-muted-foreground">{m.breakdown_no_rows()}</p>
 	{:else}
 		<BreakdownTable
 			rows={shown[which]}

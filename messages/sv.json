@@ -349,6 +349,7 @@
 	"no_group": "Ingen grupp",
 	"model_until": "till och med {date}",
 	"model_from": "från {date}",
+	"breakdown_no_rows": "Inga svar i perioden eller i jämförelsen, så tabellen har inga rader.",
 	"no_groupings": "Inställningarna har inga grupperingar.",
 	"pill_brand": "Varumärke: {brand}",
 	"pill_no_group": "{grouping}: ingen grupp",

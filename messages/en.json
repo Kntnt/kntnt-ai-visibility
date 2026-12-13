@@ -349,6 +349,7 @@
 	"no_group": "No group",
 	"model_until": "until {date}",
 	"model_from": "from {date}",
+	"breakdown_no_rows": "No answers in the period or in the comparison, so the table has no rows.",
 	"no_groupings": "The settings have no groupings.",
 	"pill_brand": "Brand: {brand}",
 	"pill_no_group": "{grouping}: no group",
