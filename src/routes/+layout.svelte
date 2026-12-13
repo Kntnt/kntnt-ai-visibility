@@ -2,19 +2,27 @@
 	import type { Path } from '$app/types';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import NotSetUp from '#lib/components/entry/not-set-up.svelte';
+	import SeveralOrganisations from '#lib/components/entry/several-organisations.svelte';
 	import { locales, localizeHref } from '#lib/paraglide/runtime.js';
 	import './layout.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import type { LayoutProps } from './$types';
 
-	let { children }: LayoutProps = $props();
+	let { children, data }: LayoutProps = $props();
 </script>
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-{@render children()}
+{#if data.notice === 'no administrator'}
+	<NotSetUp />
+{:else if data.notice === 'several organisations'}
+	<SeveralOrganisations />
+{:else}
+	{@render children()}
+{/if}
 
 <div style="display:none">
 	{#each locales as locale (locale)}

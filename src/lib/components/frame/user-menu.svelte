@@ -1,0 +1,47 @@
+<script lang="ts">
+	import * as Avatar from '#lib/components/ui/avatar/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { Role } from '#lib/server/installation.ts';
+
+	/** The user menu, under the user's initials: who they are, with their role, and Sign out. */
+	let { user }: { user: { name: string; email: string; role: Role } } = $props();
+
+	/** The first letters of the first and the last word of the name, such as AL for Ada Lovelace. */
+	const initials = $derived.by(() => {
+		const words = user.name.split(/\s+/).filter(Boolean);
+		const first = (word: string | undefined) => (word ? Array.from(word)[0] : '');
+		return (first(words[0]) + (words.length > 1 ? first(words.at(-1)) : '')).toUpperCase();
+	});
+	const roles: Record<Role, () => string> = {
+		administrator: m.role_administrator,
+		observer: m.role_observer
+	};
+
+	let signOut: HTMLFormElement;
+</script>
+
+<DropdownMenu.Root>
+	<DropdownMenu.Trigger>
+		{#snippet child({ props })}
+			<Button {...props} variant="ghost" size="icon" class="rounded-full">
+				<Avatar.Root>
+					<Avatar.Fallback aria-hidden="true" class="text-foreground">{initials}</Avatar.Fallback>
+				</Avatar.Root>
+				<span class="sr-only">{user.name}</span>
+			</Button>
+		{/snippet}
+	</DropdownMenu.Trigger>
+	<DropdownMenu.Content align="end" class="w-64">
+		<DropdownMenu.Label class="flex flex-col gap-0.5 text-foreground">
+			<span class="text-sm">{user.name}</span>
+			<span class="font-normal text-muted-foreground">{user.email}</span>
+			<span class="font-normal text-muted-foreground">{roles[user.role]()}</span>
+		</DropdownMenu.Label>
+		<DropdownMenu.Separator />
+		<DropdownMenu.Item onSelect={() => signOut.requestSubmit()}>{m.sign_out()}</DropdownMenu.Item>
+	</DropdownMenu.Content>
+</DropdownMenu.Root>
+
+<form bind:this={signOut} method="POST" action="/sign-in?/signOut" hidden></form>

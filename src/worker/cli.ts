@@ -2,18 +2,26 @@
 // or `pnpm cli <command> [arguments]`, which loads .env first.
 import { systemClock } from '#lib/server/clock.ts';
 import { connect } from '#lib/server/db/index.ts';
-import { requireEnv } from '#lib/server/env.ts';
+import { publicAddress, requireEnv } from '#lib/server/env.ts';
 import { attemptTimeout } from './calls.ts';
 import { CommandError, type Command } from './command.ts';
 import { check } from './commands/check.ts';
 import { importSettings } from './commands/import.ts';
+import { link } from './commands/link.ts';
 import { metrics } from './commands/metrics.ts';
 import { run } from './commands/run.ts';
 import { status } from './commands/status.ts';
 import { providers } from './providers.ts';
 import { startBoss } from './queue.ts';
 
-const commands: Record<string, Command> = { check, import: importSettings, metrics, run, status };
+const commands: Record<string, Command> = {
+	check,
+	import: importSettings,
+	link,
+	metrics,
+	run,
+	status
+};
 
 const [name, ...args] = process.argv.slice(2);
 const command = name === undefined ? undefined : commands[name];
@@ -31,7 +39,16 @@ if (!command) {
 	try {
 		const print = (line: string) => console.log(line);
 		await command(
-			{ db, boss, print, log: print, clock: systemClock, providers, attemptTimeout },
+			{
+				db,
+				boss,
+				print,
+				log: print,
+				clock: systemClock,
+				providers,
+				attemptTimeout,
+				publicAddress: publicAddress()
+			},
 			args
 		);
 	} catch (error) {

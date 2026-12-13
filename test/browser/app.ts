@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, type AddressInfo } from 'node:net';
 
@@ -42,7 +43,9 @@ async function startAppOn(port: number, build: string, databaseUrl: string): Pro
 			HOST: '127.0.0.1',
 			PORT: String(port),
 			// The address the app is reached at, which SvelteKit checks a form's origin against.
-			ORIGIN: url
+			ORIGIN: url,
+			// Which signs the sessions; a new one for each app.
+			BETTER_AUTH_SECRET: randomBytes(32).toString('base64')
 		},
 		stdio: ['ignore', 'pipe', 'pipe']
 	});

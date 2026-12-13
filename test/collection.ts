@@ -107,7 +107,8 @@ export async function startCollection({
 		providers,
 		attemptTimeout,
 		log: (line) => logged.push(line),
-		print: (line) => output.push(line)
+		print: (line) => output.push(line),
+		publicAddress: 'https://visibility.example.com'
 	};
 	let worker = await startWorker(context);
 	// The worker starts the analysis when it starts. Once that has run, with

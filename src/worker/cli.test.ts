@@ -25,9 +25,18 @@ describe('the command line', () => {
 		Object.entries(process.env).filter(([name]) => !/^AI_VISIBILITY_\w+_API_KEY$/.test(name))
 	);
 	const run = (...args: string[]) =>
+		runWith({ ORIGIN: 'https://visibility.example.com:443' }, ...args);
+	const runWith = (extra: Record<string, string>, ...args: string[]) =>
 		spawnSync(process.execPath, [cli, ...args], {
 			encoding: 'utf8',
-			env: { ...env, DATABASE_URL: database.url }
+			env: {
+				...env,
+				ORIGIN: undefined,
+				AI_VISIBILITY_ADDRESS: undefined,
+				AI_VISIBILITY_HTTPS_PORT: undefined,
+				DATABASE_URL: database.url,
+				...extra
+			}
 		});
 
 	it('runs status from the sources and reaches the database', () => {
@@ -51,9 +60,40 @@ describe('the command line', () => {
 		const result = run('nonsense');
 
 		expect(result.stderr).toBe(
-			'There is no command "nonsense". The commands are: check, import, metrics, run, status.\n'
+			'There is no command "nonsense". The commands are: check, import, link, metrics, run, status.\n'
 		);
 		expect(result.status).toBe(1);
+	});
+
+	it('prints a set-up link to the installation’s public address, which ORIGIN gives', () => {
+		const result = run('link');
+
+		expect(result.stderr).toBe('');
+		expect(result.stdout).toMatch(
+			/:\nhttps:\/\/visibility\.example\.com\/set-up#[A-Za-z0-9_-]{43}\n$/
+		);
+		expect(result.status).toBe(0);
+	});
+
+	it('makes the public address, as Compose does not, from the address and the HTTPS port, whose host IP it leaves out', () => {
+		const result = runWith(
+			{
+				AI_VISIBILITY_ADDRESS: 'visibility.example.com',
+				AI_VISIBILITY_HTTPS_PORT: '127.0.0.1:8443'
+			},
+			'link'
+		);
+
+		expect(result.stderr).toBe('');
+		expect(result.stdout).toMatch(
+			/:\nhttps:\/\/visibility\.example\.com:8443\/set-up#[A-Za-z0-9_-]{43}\n$/
+		);
+	});
+
+	it('makes the public address without the port where it is 443', () => {
+		const result = runWith({ AI_VISIBILITY_ADDRESS: 'visibility.example.com' }, 'link');
+
+		expect(result.stdout).toMatch(/:\nhttps:\/\/visibility\.example\.com\/set-up#/);
 	});
 
 	it('imports the example settings file cleanly, and again with no changes', () => {
