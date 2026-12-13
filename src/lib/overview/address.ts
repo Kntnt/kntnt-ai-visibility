@@ -59,34 +59,72 @@ export interface Today {
  * The period and comparison that the Overview's query string chooses, as
  * `readOverviewAddress(page.url.searchParams, …)`. The preset, the default
  * one unless `p` names another, gives the period, and `from` and `to` each
- * replace its end, making it a custom period. Each day is then moved inside
- * the days a period can hold, from the first day with a counted answer up to
+ * replace its end, making it the days chosen. Each day is moved inside the
+ * days a period can hold, from the first day with a counted answer up to
  * yesterday, and a reversed range is swapped.
  */
-export function readOverviewAddress(
-	query: URLSearchParams,
-	{ today, firstDayWithAnswers }: Today
-): OverviewChoice {
+export function readOverviewAddress(query: URLSearchParams, today: Today): OverviewChoice {
 	const p = query.get('p');
-	const asked = presets.find((preset) => preset === p && preset !== defaultPreset);
-	let preset: Preset | null = asked ?? defaultPreset;
-	let { first, last } = presetDays(preset, today);
+	const preset =
+		presets.find((preset) => preset === p && preset !== defaultPreset) ?? defaultPreset;
 	const from = validDay(query.get('from'));
 	const to = validDay(query.get('to'));
-	if (from !== undefined || to !== undefined) {
-		preset = null;
-		first = from ?? first;
-		last = to ?? last;
+	let period: Pick<OverviewChoice, 'preset' | 'period'>;
+	if (from === undefined && to === undefined) {
+		period = { preset, period: presetPeriod(preset, today) };
+	} else {
+		const { first, last } = presetDays(preset, today.today);
+		period = chosenDays({ first: from ?? first, last: to ?? last }, today);
 	}
+	return { ...period, comparison: comparisonKeys[query.get('cmp') ?? ''] };
+}
 
+/**
+ * The days a period can hold: from the first day with a counted answer up to
+ * yesterday, or from any day where no day before yesterday holds one.
+ */
+export function periodLimits({ today, firstDayWithAnswers }: Today): {
+	first: string | null;
+	last: string;
+} {
 	const yesterday = dayBefore(today);
-	const earliest =
-		firstDayWithAnswers !== null && firstDayWithAnswers <= yesterday ? firstDayWithAnswers : null;
-	const inside = (day: string) =>
-		day > yesterday ? yesterday : earliest !== null && day < earliest ? earliest : day;
-	[first, last] = [inside(first), inside(last)].sort();
+	return {
+		first:
+			firstDayWithAnswers !== null && firstDayWithAnswers <= yesterday ? firstDayWithAnswers : null,
+		last: yesterday
+	};
+}
 
-	return { preset, period: { first, last }, comparison: comparisonKeys[query.get('cmp') ?? ''] };
+/** The days moved inside the days a period can hold, in order. */
+function movedInside({ first, last }: Days, today: Today): Days {
+	const limits = periodLimits(today);
+	const inside = (day: string) =>
+		day > limits.last
+			? limits.last
+			: limits.first !== null && day < limits.first
+				? limits.first
+				: day;
+	[first, last] = [inside(first), inside(last)].sort();
+	return { first, last };
+}
+
+/** The period a preset gives: its days, moved inside the days a period can hold. */
+export function presetPeriod(preset: Preset, today: Today): Days {
+	return movedInside(presetDays(preset, today.today), today);
+}
+
+/**
+ * The period of the days chosen: each day moved inside the days a period can
+ * hold, and a reversed range swapped. It is the first preset, in the order of
+ * the menu, whose period it equals, and otherwise days of one's own.
+ */
+export function chosenDays(days: Days, today: Today): Pick<OverviewChoice, 'preset' | 'period'> {
+	const period = movedInside(days, today);
+	const preset = presets.find((preset) => {
+		const given = presetPeriod(preset, today);
+		return given.first === period.first && given.last === period.last;
+	});
+	return { preset: preset ?? null, period };
 }
 
 /** A query string of the Overview's: `?…`, or empty. */

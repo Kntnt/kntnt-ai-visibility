@@ -23,6 +23,11 @@ function rowOf(page: Page, email: string): Locator {
 	return page.getByRole('row').filter({ hasText: email });
 }
 
+/** The select of the role in a row of the users' table. */
+function roleOf(row: Locator): Locator {
+	return row.getByRole('combobox');
+}
+
 /** Adds a user on the Settings page, and gives the dialog with their link. */
 async function addOnPage(
 	page: Page,
@@ -73,12 +78,13 @@ test('an administrator finds every user under the Settings tab, with their role,
 
 	const ada = rowOf(page, administrator.email);
 	await expect(ada).toContainText(administrator.name);
-	await expect(ada).toContainText('Administrator');
+	await expect(roleOf(ada)).toHaveValue('administrator');
 	await expect(ada).not.toContainText('awaiting a password');
 	await expect(rowOf(page, grace.email)).toContainText('Grace Hopper');
-	await expect(rowOf(page, grace.email)).toContainText('Observer');
+	await expect(roleOf(rowOf(page, grace.email))).toHaveValue('observer');
+	await expect(roleOf(rowOf(page, grace.email))).toHaveAccessibleName('Role of Grace Hopper');
 	await expect(rowOf(page, grace.email)).toContainText('awaiting a password');
-	await expect(rowOf(page, alan.email)).toContainText('Administrator');
+	await expect(roleOf(rowOf(page, alan.email))).toHaveValue('administrator');
 	await expect(rowOf(page, alan.email)).not.toContainText('awaiting a password');
 	await expect(
 		rowOf(page, grace.email).getByRole('button', { name: 'New password link' })
@@ -117,7 +123,7 @@ test('adding a user gives a link that works for 7 days, which Copy link copies',
 	await dialog.getByRole('button', { name: 'Done' }).click();
 	await expect(dialog).toBeHidden();
 	await expect(rowOf(page, email)).toContainText('Grace Hopper');
-	await expect(rowOf(page, email)).toContainText('Observer');
+	await expect(roleOf(rowOf(page, email))).toHaveValue('observer');
 	await expect(rowOf(page, email)).toContainText('awaiting a password');
 	await expect(form.getByLabel('Name')).toHaveValue('');
 
@@ -145,7 +151,7 @@ test('adding a user as an administrator gives them that role', async ({ page }) 
 	const dialog = await addOnPage(page, { name: 'Alan Turing', email, role: 'Administrator' });
 	await dialog.getByRole('button', { name: 'Done' }).click();
 
-	await expect(rowOf(page, email)).toContainText('Administrator');
+	await expect(roleOf(rowOf(page, email))).toHaveValue('administrator');
 });
 
 test('an email that a user has already, in any case, is refused', async ({ page, app }) => {
@@ -309,7 +315,11 @@ test.describe('in Swedish', () => {
 			'Roll',
 			'Åtgärder'
 		]);
-		await expect(rowOf(page, grace.email)).toContainText('Observatör');
+		await expect(roleOf(rowOf(page, grace.email))).toHaveValue('observer');
+		await expect(roleOf(rowOf(page, grace.email))).toHaveAccessibleName('Roll för Grace Hopper');
+		await expect(
+			roleOf(rowOf(page, grace.email)).getByRole('option', { selected: true })
+		).toHaveText('Observatör');
 		await expect(rowOf(page, grace.email)).toContainText('väntar på ett lösenord');
 		await expect(page).toBeAccessible();
 

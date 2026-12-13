@@ -132,7 +132,7 @@ It prints a link to the installation's public address, such as `https://visibili
 - **Once the tool has an administrator,** `link` makes no set-up link, since the tool is set up. Given a user's email, it makes a password link instead, as [Users](#users) describes.
 - **An installation that holds several organisations** makes none either, and every page says that it must be split, until it is.
 
-Then sign in at the tool's address with your email and password. Nobody can sign themselves up. A page asked for without signing in leads to sign-in, and back to the page afterwards. The user menu, under your initials, shows who you are signed in as, with your role, and signs you out.
+Then sign in at the tool's address with your email and password. Nobody can sign themselves up. A page asked for without signing in leads to sign-in, and back to the page afterwards. The user menu, under your initials, shows who you are signed in as, with your role, changes your password and signs you out. Changing it takes your current password too, and signs you out everywhere else, but not where you changed it.
 
 ### Users
 
@@ -142,6 +142,9 @@ An administrator lets people in under **Settings**, a tab beside Overview that o
 - **The tool sends no email.** Adding a user gives a password link, which you copy and pass on yourself. It works once, for 7 days. The user opens it, chooses a password of at least 12 characters, and is signed in on the Overview.
 - **New password link,** beside each user, gives a new link to a user who has lost theirs or forgotten their password. It voids the user's earlier links, and their old password stops working once they use it.
 - **Choosing a password** signs the user out everywhere else, so that a password someone else knew stops working. A link that has been used, has run out or has been replaced says to ask an administrator for a new one.
+- **A user's role** is changed in their row, and takes effect at once: at their next request, a demoted administrator no longer gets Settings.
+- **Remove,** beside each user, asks first, then deletes their account and ends their sessions, so that their next request leads to sign-in. Nothing they did is undone. An administrator may remove themselves, and is then signed out.
+- **The organisation keeps at least one administrator.** The last one can be neither removed nor made an observer, until there is another.
 
 If the only administrator has lost their password, whoever runs the server prints a password link for them with `link` and their email:
 
@@ -497,7 +500,7 @@ Each release gets a tag, `vX.Y.Z`, once `package.json` holds its version and `CH
 ### Layout
 
 - `src/routes/` holds the app's pages: `(tool)/` those in the frame, for users signed in, such as `settings/`; `sign-in/`, `set-up/` and `set-password/` those outside it; and `health/` the `/health` that `src/lib/server/health.ts` answers. `src/hooks.server.ts` decides, at every request, whether the installation is set up and who is signed in, and `src/lib/server/app.ts` starts the app's database and Better Auth, which `src/lib/server/auth.ts` sets up. The components are in `src/lib/components/`, those of [shadcn-svelte](https://www.shadcn-svelte.com) in `ui/`, and the texts in `messages/`.
-- `src/lib/server/installation.ts` reads whether the installation has an administrator and how many organisations it holds, `src/lib/server/links.ts` makes and checks the links that `link` and the administrators make, `src/lib/server/set-up.ts` is the set-up that a set-up link opens, and `src/lib/server/users.ts` adds the users and sets the passwords that the password links choose. `src/lib/server/access.ts` refuses anyone but an administrator the settings.
+- `src/lib/server/installation.ts` reads whether the installation has an administrator and how many organisations it holds, `src/lib/server/links.ts` makes and checks the links that `link` and the administrators make, `src/lib/server/set-up.ts` is the set-up that a set-up link opens, and `src/lib/server/users.ts` adds, changes and removes the users and sets the passwords that the password links choose. `src/lib/server/access.ts` refuses anyone but an administrator the settings.
 - `src/lib/server/` holds the server code that the app and the worker share, such as the database schema in `db/`. It is imported as `#lib/server/…` with file extensions, and reads its configuration from `process.env`.
 - `src/worker/main.ts` is the worker, which runs the background jobs apart from the app. `jobs.ts` starts the jobs on the job queue, which `queue.ts` starts: [pg-boss](https://github.com/timgit/pg-boss), kept in the same database. `migrate.ts` applies the migrations, for the `migrate` service.
 - `src/worker/cli.ts` runs the commands, each in a file of its own in `src/worker/commands/`.

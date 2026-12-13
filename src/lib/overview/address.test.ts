@@ -112,6 +112,24 @@ describe('the period', () => {
 		});
 	});
 
+	test('is the preset whose days from and to give', () => {
+		expect(read('from=2026-11-15&to=2026-12-12')).toEqual({
+			preset: '28',
+			period: { first: '2026-11-15', last: '2026-12-12' },
+			comparison: undefined
+		});
+		expect(read('from=2026-07-01&to=2026-09-30')).toMatchObject({ preset: 'lq' });
+		expect(read('p=12m&from=2026-01-01')).toMatchObject({ preset: 'ytd' });
+		expect(read('from=2026-09-14&to=2026-12-12')).toMatchObject({ preset: '90' });
+	});
+
+	test('is the preset whose days, moved inside the days with answers, from and to give', () => {
+		expect(read('from=2020-01-01&to=2024-09-30', '2024-10-01')).toMatchObject({
+			preset: 'lq',
+			period: { first: '2024-07-01', last: '2024-09-30' }
+		});
+	});
+
 	test('reaches back without a limit in an installation with no counted answer', () => {
 		expect(read('from=2020-01-01&to=2020-03-31', '2026-12-13', null).period).toEqual({
 			first: '2020-01-01',
@@ -146,7 +164,8 @@ describe('the address written', () => {
 		['cmp=none&p=ytd', '?p=ytd&cmp=none'],
 		['to=2025-06-30&from=2025-01-06&cmp=year', '?from=2025-01-06&to=2025-06-30&cmp=year'],
 		['from=2025-06-30&to=2020-01-01', '?from=2024-07-01&to=2025-06-30'],
-		['p=12m&from=2026-01-01', '?from=2026-01-01&to=2026-12-12'],
+		['p=12m&from=2026-01-01', '?p=ytd'],
+		['from=2026-09-14&to=2026-12-12&cmp=prev', '?cmp=prev'],
 		['p=7&from=x&cmp=y&other=z', '']
 	])('for %s is "%s", leaving out each key at its default', ([query, written]) => {
 		expect(overviewQuery(read(query))).toBe(written);
