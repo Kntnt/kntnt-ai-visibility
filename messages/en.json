@@ -36,6 +36,7 @@
 	"email": "Email",
 	"sign_in_help": "Forgot your password? Ask an administrator for a new link.",
 	"sign_in_wrong": "Wrong email or password.",
+	"sign_in_too_many": "Too many attempts to sign in from here. Wait a moment and try again.",
 	"overview": "Overview",
 	"views": "Views",
 	"role_administrator": "Administrator",

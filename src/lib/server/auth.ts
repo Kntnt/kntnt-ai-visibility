@@ -42,6 +42,21 @@ export function createAuth(db: Database, plugins: BetterAuthPlugin[] = []) {
 			expiresIn: sessionLifetime,
 			updateAge: 24 * 60 * 60
 		},
+		// Better Auth's rate limiting, on wherever the tool runs, not only where
+		// NODE_ENV is production, with its own limits: its stricter ones for
+		// sign-in allow three attempts from one address in ten seconds. It keeps
+		// its counts in the app's memory, and limits only what comes through its
+		// HTTP handler, not calls to its API made on the server, so the app
+		// signs users in through the handler (`throughHandler` in app.ts).
+		rateLimit: { enabled: true },
+		advanced: {
+			ipAddress: {
+				// The client's address, as Caddy forwards it. Caddy drops any
+				// X-Forwarded-For that a client sends and gives the address that the
+				// request came from, which Better Auth then takes as the only one.
+				ipAddressHeaders: ['x-forwarded-for']
+			}
+		},
 		plugins: [
 			organization({
 				schema: {

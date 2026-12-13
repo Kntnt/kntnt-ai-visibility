@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect as playwrightExpect, test as playwrightTest, type Page } from '@playwright/test';
 import { themeAttribute } from '#lib/theme.ts';
@@ -22,6 +23,15 @@ export interface App {
  * run in workers of their own:
  *
  *     test.use({ template: 'example' });
+ *
+ * The tests reach the app directly, where Caddy stands in front of it in an
+ * installation, and give the client's address as Caddy does, in
+ * `X-Forwarded-For`. Each test is a client at an address of its own, so that
+ * Better Auth's rate limiting, which allows three sign-ins from one address
+ * in ten seconds, counts each test's sign-ins alone. A test that needs
+ * another client gives its page another address:
+ *
+ *     await page.setExtraHTTPHeaders({ 'X-Forwarded-For': newClientAddress() });
  */
 export const test = playwrightTest.extend<object, { template: Template; app: App }>({
 	template: ['migrated', { scope: 'worker', option: true }],
@@ -36,8 +46,21 @@ export const test = playwrightTest.extend<object, { template: Template; app: App
 		},
 		{ scope: 'worker' }
 	],
-	baseURL: async ({ app }, use) => use(app.url)
+	baseURL: async ({ app }, use) => use(app.url),
+	context: async ({ context, extraHTTPHeaders }, use) => {
+		await context.setExtraHTTPHeaders({
+			...extraHTTPHeaders,
+			'X-Forwarded-For': newClientAddress()
+		});
+		await use(context);
+	}
 });
+
+/** An address for a client of a test's own, picked at random among the private ones, 10.0.0.0/8. */
+export function newClientAddress(): string {
+	const [b, c, d] = randomBytes(3);
+	return `10.${b}.${c}.${d}`;
+}
 
 /** The rules that the accessibility check applies: those of WCAG 2.0, 2.1 and 2.2 at levels A and AA. */
 const wcag22aa = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
