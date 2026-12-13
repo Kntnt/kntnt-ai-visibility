@@ -61,6 +61,12 @@ export interface Analysis {
 	citations: Citation[];
 	/** Where each web address in the text is, in the order of the text. */
 	webAddresses: Position[];
+	/**
+	 * Where each email address in the text is, in the order of the text, those
+	 * in `mailto:` link targets among them. An email address is neither a
+	 * mention nor a citation: they are given only for marking.
+	 */
+	emailAddresses: Position[];
 }
 
 /** A tracked brand named in an answer's text in one of its name variants. */
@@ -105,14 +111,17 @@ export function analyse(answer: AnalysedAnswer, settings: AnalysisSettings): Ana
 	// A domain name written on its own that is a name variant, such as Booking.com,
 	// is left to the search for mentions, also in a link's text.
 	const isName = nameVariantMatcher(trackedBrands, endings);
-	const { masked, webAddresses } = findWebAddresses(text.text, isName);
-	const inText = webAddresses.map((w) => ({
-		address: w.address,
-		position: { start: text.starts[w.start], end: text.ends[w.end - 1] }
-	}));
+	const { masked, webAddresses, emailAddresses } = findWebAddresses(text.text, isName);
+	/** Where a stretch of the prepared text is in the text as stored. */
+	const stored = (w: { start: number; end: number }) => ({
+		start: text.starts[w.start],
+		end: text.ends[w.end - 1]
+	});
+	const inText = webAddresses.map((w) => ({ address: w.address, position: stored(w) }));
 	return {
 		mentions: findMentions({ ...text, text: masked }, trackedBrands, endings),
 		citations: findCitations(inText, answer.sourceReferences, trackedBrands),
-		webAddresses: inText.map((w) => w.position)
+		webAddresses: inText.map((w) => w.position),
+		emailAddresses: emailAddresses.map(stored)
 	};
 }
