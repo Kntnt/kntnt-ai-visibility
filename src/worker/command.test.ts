@@ -32,7 +32,7 @@ const commands: [string, Command, (organisation: string) => string, string][] = 
 		'metrics',
 		metrics,
 		(o) => `Organisation: ${o}`,
-		'metrics [--day YYYY-MM-DD] [--window <days>] [--provider <name>]… [--group <name>]… [--organisation <slug>]'
+		'metrics [--day YYYY-MM-DD] [--window <days>] [--compare year|previous|none] [--provider <name>]… [--group <name>]… [--organisation <slug>]'
 	]
 ];
 

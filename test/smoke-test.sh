@@ -143,9 +143,9 @@ status="$(cli status 2>&1)" || fail "status failed: $status"
 step 'The worker prints the metrics of the example organisation, which has no answers'
 metrics="$(cli metrics 2>&1)" || fail "metrics failed: $metrics"
 [[ $metrics == $'Organisation: Example Ltd (example)\nDay: '* ]] || fail "metrics printed: $metrics"
-[[ $metrics == *$'\nBasis: 0 answers\n'* ]] || fail "metrics printed: $metrics"
-[[ $metrics == *$'\nExposure rate of Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –\n'* ]] ||
+[[ $metrics == *$'\nComparison: none, by default, since there are no answers a year earlier or in the previous period\nBasis: 0 answers\n'* ]] ||
 	fail "metrics printed: $metrics"
+[[ $metrics == *$'\nExposure rate of Example Ltd: – (–) of 0 answers\n'* ]] || fail "metrics printed: $metrics"
 
 step 'The tool says that it is not set up, and the worker prints a set-up link to the public address'
 page="$(curl --silent --show-error --fail --cacert "$work/root.crt" "https://localhost:$https_port/" 2>&1)" ||
