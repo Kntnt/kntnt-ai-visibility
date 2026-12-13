@@ -4,13 +4,13 @@
 import type { Row, Value } from '#lib/server/metrics.ts';
 
 /** A table of the Breakdown card, by what its rows break the values down by. */
-export type BreakdownTab = 'brand' | 'provider' | 'group';
+export type BreakdownTab = 'question' | 'brand' | 'provider' | 'group';
 
 /** The tables, in the order of their tabs. */
-export const breakdownTabs: readonly BreakdownTab[] = ['brand', 'provider', 'group'];
+export const breakdownTabs: readonly BreakdownTab[] = ['question', 'brand', 'provider', 'group'];
 
 /** The table shown unless the address chooses another. */
-export const defaultTab: BreakdownTab = 'brand';
+export const defaultTab: BreakdownTab = 'question';
 
 /**
  * A column of the tables: the row's name; the answers with a hit; the basis;

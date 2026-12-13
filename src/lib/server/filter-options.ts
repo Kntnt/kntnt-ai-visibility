@@ -1,14 +1,15 @@
 import { asc, count, eq } from 'drizzle-orm';
 import type { FilterOptions } from '#lib/overview/address.ts';
 import type { Executor } from './db/index.ts';
-import { group, grouping, providerSetting, questionGroup } from './db/schema.ts';
+import { group, grouping, providerSetting, question, questionGroup } from './db/schema.ts';
 
 /**
  * What the Overview's filters can choose from: the organisation's providers,
- * each with the model it is set to now, and its groupings, each with its
- * groups and the number of questions in each, whatever their status, all in
- * the order of the settings. Providers switched off are among them, since
- * their answers still count.
+ * each with the model it is set to now; its groupings, each with its groups
+ * and the number of questions in each, whatever their status; and its
+ * questions, whatever their status, each with the groups it is in now; all in
+ * the order of the settings. Providers switched off, and questions paused or
+ * deleted, are among them, since their answers still count.
  */
 export async function filterOptionsOf(
 	db: Executor,
@@ -36,5 +37,26 @@ export async function filterOptionsOf(
 		if (groupings.at(-1)?.grouping !== grouping) groupings.push({ grouping, groups: [] });
 		groupings.at(-1)!.groups.push({ group, questions });
 	}
-	return { providers, groupings };
+	const questions = await db
+		.select({ id: question.id, text: question.text, status: question.status })
+		.from(question)
+		.where(eq(question.organisationId, organisationId))
+		.orderBy(asc(question.position));
+	const memberships = await db
+		.select({ questionId: questionGroup.questionId, grouping: grouping.name, group: group.name })
+		.from(questionGroup)
+		.innerJoin(group, eq(group.id, questionGroup.groupId))
+		.innerJoin(grouping, eq(grouping.id, group.groupingId))
+		.where(eq(grouping.organisationId, organisationId))
+		.orderBy(asc(grouping.position));
+	return {
+		providers,
+		groupings,
+		questions: questions.map((q) => ({
+			...q,
+			groups: memberships
+				.filter((m) => m.questionId === q.id)
+				.map(({ grouping, group }) => ({ grouping, group }))
+		}))
+	};
 }
