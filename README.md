@@ -216,6 +216,61 @@ Compose fetches the new image and starts the tool from it, and `migrate` brings 
 
 To go back, check out the old release's files, set its version in `.env` again, and restore the backup made before the upgrade, since the migrations may have changed the database.
 
+### Splitting an installation
+
+An installation holds one organisation. One from before 0.3.0 may hold several, and then goes on collecting for all of them, but every page says that it must be split, nobody can sign in, `link` makes no link, and the other commands need `--organisation <slug>`. Splitting it gives each organisation an installation of its own, with all its answers and their history: each one starts from a copy of the database, from which it removes the other organisations.
+
+Choose the organisation that stays in the installation, and do the split between two of the day's runs, when `status --organisation <slug>` shows that no run of any organisation is still running. First stop the collection and copy the database:
+
+```bash
+docker compose stop app worker    # nothing is collected until the split is done
+bin/backup > split.dump
+```
+
+Then, for each of the other organisations:
+
+1. **Install a new installation** from the same release, as [Installation](#installation) describes, with an address and API keys of its own, but start only its database, with `docker compose up -d --wait postgres`. On the same server, put it in a folder whose name no other installation has, since Compose names the containers and volumes after the folder, and serve it [behind a shared web server](#behind-a-shared-web-server), since only one Caddy can take the ports 80 and 443.
+2. **Restore the copy** into its database, which is still empty, from `split.dump` copied into its folder:
+
+   ```bash
+   docker compose exec -T postgres pg_restore --username postgres --dbname postgres --exit-on-error < split.dump
+   ```
+
+3. **Remove the other organisations,** with the SQL below, with the organisation's slug in place of `acme`.
+4. **Start it** with `docker compose up -d`, and set it up with `link`, as [The first administrator](#the-first-administrator) describes.
+
+Last, remove the other organisations from the installation as it is, with its own organisation's slug, and start it again with `docker compose up -d`. Each installation then collects for its own organisation alone, and `bin/backup > split.dump` can go.
+
+The SQL removes, in one transaction, every organisation but the one whose slug it is given, with their settings, runs, calls, answers, hits and change records. The database refuses to remove an answer, so the SQL lets it for the transaction alone. A slug that no organisation has changes nothing.
+
+```bash
+docker compose exec -T postgres psql --username postgres --quiet --set slug=acme <<'SQL'
+\set ON_ERROR_STOP on
+select id as keep from organisation where slug = :'slug' \gset
+begin;
+alter table answer disable trigger answer_refuse_delete;
+create temporary table leaving on commit drop as
+  select answer.id from answer join call on call.id = answer.call_id join run on run.id = call.run_id
+  where run.organisation_id <> :'keep';
+delete from hit where answer_id in (select id from leaving);
+delete from analysis_record where answer_id in (select id from leaving);
+delete from answer where id in (select id from leaving);
+delete from call where run_id in (select id from run where organisation_id <> :'keep');
+delete from run where organisation_id <> :'keep';
+delete from question_group where question_id in (select id from question where organisation_id <> :'keep');
+delete from question where organisation_id <> :'keep';
+delete from grouping where organisation_id <> :'keep';
+delete from tracked_brand where organisation_id <> :'keep';
+delete from provider_setting where organisation_id <> :'keep';
+delete from schedule where organisation_id <> :'keep';
+delete from change_record where organisation_id <> :'keep';
+delete from analysis_failure where organisation_id <> :'keep';
+delete from organisation where id <> :'keep';
+alter table answer enable trigger answer_refuse_delete;
+commit;
+SQL
+```
+
 ## Usage
 
 ### What it measures
