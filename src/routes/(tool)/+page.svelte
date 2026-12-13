@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Command from '#lib/components/entry/command.svelte';
 	import ChangeRecords from '#lib/components/overview/change-records.svelte';
+	import FilterBar from '#lib/components/overview/filter-bar.svelte';
 	import MetricCard from '#lib/components/overview/metric-card.svelte';
 	import { daysFrom } from '#lib/days.ts';
 	import { formatDate, formatDateRange } from '#lib/format.ts';
@@ -18,6 +19,10 @@
 <svelte:head>
 	<title>{m.page_title({ page: m.overview() })}</title>
 </svelte:head>
+
+{#if overview.ownBrand !== null}
+	<FilterBar {overview} />
+{/if}
 
 <header class="mb-5">
 	<h1 class="text-3xl font-bold tracking-tight">{m.overview()}</h1>

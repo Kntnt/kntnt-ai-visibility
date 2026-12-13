@@ -8,6 +8,7 @@ import {
 	workOutMetrics,
 	type ChangeRecord,
 	type Comparison,
+	type ComparisonKind,
 	type Values
 } from './metrics.ts';
 
@@ -15,12 +16,18 @@ import {
 export interface Overview {
 	/** The period and comparison, as the address chooses them. */
 	choice: OverviewChoice;
+	/** Today, in the organisation's time zone, as `YYYY-MM-DD`, which the presets' days and the days a period can hold depend on. */
+	today: string;
+	/** The first day that holds a counted answer, whatever the filters, or null when none does. */
+	firstDayWithAnswers: string | null;
 	/** Whether the organisation has settings, which an import gives it. */
 	hasSettings: boolean;
 	/** The own brand's name, or null where the settings name none. */
 	ownBrand: string | null;
 	/** What the values are compared with. */
 	comparison: Comparison;
+	/** Whether the window of each kind of comparison holds an answer counted under the same filters. */
+	comparisonsHoldAnswers: Record<ComparisonKind, boolean>;
 	/** The own brand's values in the period. */
 	values: Values;
 	/** How many answers in the period await analysis, and the first day they are from. */
@@ -43,10 +50,11 @@ export async function workOutOverview(
 		.from(organisation)
 		.leftJoin(schedule, eq(schedule.organisationId, organisation.id))
 		.where(eq(organisation.id, organisationId));
-	const choice = readOverviewAddress(query, {
+	const today = {
 		today: dayIn(held.timeZone, now),
 		firstDayWithAnswers: await firstDayWithAnswers(db, organisationId)
-	});
+	};
+	const choice = readOverviewAddress(query, today);
 	const metrics = await workOutMetrics(db, {
 		organisationId,
 		period: choice.period,
@@ -54,9 +62,11 @@ export async function workOutOverview(
 	});
 	return {
 		choice,
+		...today,
 		hasSettings: held.scheduled !== null,
 		ownBrand: metrics.brands.find((b) => b.own)?.name ?? null,
 		comparison: metrics.comparison,
+		comparisonsHoldAnswers: metrics.comparisonsHoldAnswers,
 		values: metrics.total,
 		awaitingAnalysis: {
 			answers: metrics.awaitingAnalysis,
