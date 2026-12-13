@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { dayBefore, daysBefore, daysFrom } from '#lib/days.ts';
 import { newcombe, wilson } from '#lib/server/intervals.ts';
 import {
+	awaitingIn,
 	cites,
 	countedIn,
 	exposes,
@@ -285,4 +286,46 @@ test('the definition, the value’s interval and the change’s comparison and i
 		`Change ${clear.difference} pp, 95% interval ${clear.interval}`
 	);
 	await expect(clearComparison).not.toContainText('not clear');
+});
+
+test('a note says how many answers in the period await analysis, and from which day', async ({
+	page
+}) => {
+	const quarter = { first: '2026-04-01', last: '2026-06-30' };
+	const awaiting = storedAnswers.filter(awaitingIn(quarter));
+	expect(awaiting.map((a) => a.day)).toContain('2026-06-29');
+	expect(awaiting.every((a) => a.day >= '2026-06-29')).toBe(true);
+	await page.goto(`/?from=${quarter.first}&to=${quarter.last}`);
+
+	await expect(
+		page.getByText(
+			`${awaiting.length} answers from 29 Jun 2026 await analysis and count in no value yet.`,
+			{ exact: true }
+		)
+	).toBeVisible();
+
+	await page.goto('/?from=2026-01-01&to=2026-03-31');
+
+	await expect(page.getByText(/await analysis/)).toHaveCount(0);
+});
+
+test('a period with no answers says so, and its cards have no values', async ({ page }) => {
+	// February 2025, when the tool was down.
+	const february = { first: '2025-02-01', last: '2025-02-28' };
+	expect(storedAnswers.filter(countedIn(february))).toEqual([]);
+	await page.goto(`/?from=${february.first}&to=${february.last}`);
+
+	await expect(
+		page.getByText('No answers in this period with these filters.', { exact: true })
+	).toBeVisible();
+	for (const { name, verb } of cards) {
+		await expect(card(page, name)).toContainText('–');
+		await expect(card(page, name)).toContainText(`Basis: 0 answers · 0 ${verb}`);
+		await expect(card(page, name)).toContainText('No answers to compare with');
+	}
+	await expect(page).toBeAccessible();
+
+	await page.goto('/?from=2026-01-01&to=2026-03-31');
+
+	await expect(page.getByText('No answers in this period with these filters.')).toHaveCount(0);
 });

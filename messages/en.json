@@ -105,5 +105,24 @@
 	"comparison_previous": "The previous period",
 	"change_comparison": "{comparison}, {dates}: {share} (basis {basis})",
 	"change_interval": "Change {change} {unit}, 95% interval {low} to {high} {unit}",
-	"change_not_clear": "The interval includes zero, so the change is not clear."
+	"change_not_clear": "The interval includes zero, so the change is not clear.",
+	"note_awaiting_analysis": [
+		{
+			"declarations": [
+				"input count",
+				"input date",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} answer from {date} awaits analysis and counts in no value yet.",
+				"countPlural=*": "{countText} answers from {date} await analysis and count in no value yet."
+			}
+		}
+	],
+	"note_no_answers": "No answers in this period with these filters.",
+	"note_no_settings_title": "There are no settings yet",
+	"note_no_settings_text": "The tool asks no questions until its settings are imported. Whoever runs the server writes them in a settings file, as settings.example.toml shows, and imports it with this command on the server:",
+	"import_command": "docker compose exec worker node src/worker/cli.ts import /settings/settings.toml"
 }

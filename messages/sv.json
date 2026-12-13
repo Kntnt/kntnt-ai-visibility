@@ -105,5 +105,24 @@
 	"comparison_previous": "Perioden innan",
 	"change_comparison": "{comparison}, {dates}: {share} (underlag {basis})",
 	"change_interval": "Förändring {change} {unit}, 95 %-intervall {low} till {high} {unit}",
-	"change_not_clear": "Intervallet innefattar noll, så förändringen är inte tydlig."
+	"change_not_clear": "Intervallet innefattar noll, så förändringen är inte tydlig.",
+	"note_awaiting_analysis": [
+		{
+			"declarations": [
+				"input count",
+				"input date",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} svar från {date} väntar på analys och räknas ännu inte i något värde.",
+				"countPlural=*": "{countText} svar från {date} väntar på analys och räknas ännu inte i något värde."
+			}
+		}
+	],
+	"note_no_answers": "Inga svar i den här perioden med de här filtren.",
+	"note_no_settings_title": "Det finns inga inställningar än",
+	"note_no_settings_text": "Verktyget ställer inga frågor förrän dess inställningar har importerats. Den som driver servern skriver dem i en inställningsfil, som settings.example.toml visar, och importerar den med det här kommandot på servern:",
+	"import_command": "docker compose exec worker node src/worker/cli.ts import /settings/settings.toml"
 }
