@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect as playwrightExpect, test as playwrightTest, type Page } from '@playwright/test';
 import { createTestDatabase, type TestDatabase } from '../database.ts';
 import { startApp } from './app.ts';
-import { runVariables } from './global-setup.ts';
+import { handedOver } from './run.ts';
 import type { Template } from './templates.ts';
 
 /** The app that a worker's tests run against. */
@@ -26,8 +26,9 @@ export const test = playwrightTest.extend<object, { template: Template; app: App
 	template: ['migrated', { scope: 'worker', option: true }],
 	app: [
 		async ({ template }, use) => {
-			const database = await createTestDatabase(runVariable('serverUrl'), template);
-			const app = await startApp(runVariable('app'), database.url);
+			const run = handedOver();
+			const database = await createTestDatabase(run.serverUrl, template);
+			const app = await startApp(run.app, database.url);
 			await use({ url: app.url, database });
 			await app.stop();
 			await database.drop();
@@ -62,10 +63,3 @@ export const expect = playwrightExpect.extend({
 		};
 	}
 });
-
-/** What the global set-up has told the workers. */
-function runVariable(name: keyof typeof runVariables): string {
-	const value = process.env[runVariables[name]];
-	if (!value) throw new Error(`${runVariables[name]} is not set: run the tests with Playwright.`);
-	return value;
-}

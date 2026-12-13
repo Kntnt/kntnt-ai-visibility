@@ -13,16 +13,8 @@ import {
 	TEMPLATE_DATABASE,
 	type DatabaseServer
 } from '../database.ts';
+import { handOver } from './run.ts';
 import { templates } from './templates.ts';
-
-/**
- * The environment variables in which the set-up tells the workers, which
- * inherit them, where the run's PostgreSQL server and built app are.
- */
-export const runVariables = {
-	serverUrl: 'BROWSER_TESTS_DATABASE_SERVER',
-	app: 'BROWSER_TESTS_APP'
-};
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -45,8 +37,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
 	}
 
 	const server = started.value;
-	process.env[runVariables.serverUrl] = server.url;
-	process.env[runVariables.app] = built.value;
+	handOver({ serverUrl: server.url, app: built.value });
 	return async () => {
 		await server.stop();
 		await removeFolder();
