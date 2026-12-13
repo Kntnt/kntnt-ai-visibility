@@ -7,7 +7,9 @@ test('every page says that the installation holds several organisations and must
 	page
 }) => {
 	for (const path of ['/', '/?p=28', '/sign-in', '/set-up', '/set-up#a-token']) {
-		await page.goto(path);
+		const response = await page.goto(path);
+		// A change of the hash alone loads nothing, and has no response.
+		if (response) expect(response.status()).toBe(200);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
 			'This installation holds several organisations'
 		);

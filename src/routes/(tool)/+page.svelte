@@ -10,7 +10,8 @@
 	/** The Overview of the measurement, for the period and comparison its address chooses. */
 	let { data }: PageProps = $props();
 
-	const overview = $derived(data.overview);
+	// The Overview is missing only where the root layout shows a notice instead of this page.
+	const overview = $derived(data.overview!);
 	const period = $derived(overview.choice.period);
 </script>
 

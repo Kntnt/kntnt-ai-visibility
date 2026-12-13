@@ -7,11 +7,14 @@ import type { PageServerLoad } from './$types';
 /**
  * The Overview of the measurement, for the period and comparison its address
  * chooses, with the query string that chooses them, each key at its default
- * left out; and whether its user is one who can import settings.
+ * left out; and whether its user is one who can import settings. An
+ * installation that is not ready has no Overview, since every page shows its
+ * notice instead.
  */
 export const load: PageServerLoad = async ({ locals, url }) => {
+	if (locals.notice) return {};
 	const overview = await workOutOverview(database(), {
-		// The hook lets only a user signed in to the organisation this far.
+		// Else the hook lets only a user signed in to the organisation this far.
 		organisationId: locals.organisation!.id,
 		query: url.searchParams,
 		now: new Date(systemClock.now())
