@@ -50,7 +50,7 @@ Work by Kntnt's own people is Kntnt's, and needs no line.
 - Use the words as [`GLOSSARY.md`](GLOSSARY.md) defines them, in code, comments and documentation alike.
 - What people read is written in British English: the interface's source texts, the README, the documentation, the decision records, the changelog and the glossary. Code, comments and commit messages may use ordinary programming English, and a name that comes from a library keeps its spelling.
 - Every source text of the interface is written in British English, in `messages/en.json`, and has a Swedish translation in `messages/sv.json`, which uses the Swedish terms that the glossary gives. A test fails where a text lacks its translation. Numbers and dates are written with the functions in [`src/lib/format.ts`](src/lib/format.ts), which write them as the language does.
-- Nothing particular to one customer goes into the repository. Questions, tracked companies and API keys are settings, and code for one customer belongs in a private repository.
+- Nothing particular to one customer goes into the repository. Questions, tracked brands and API keys are settings, and code for one customer belongs in a private repository.
 - A notable change gets a line under *Unreleased* in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## The checks

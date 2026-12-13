@@ -76,7 +76,8 @@ An installation holds one organisation, as [ADR 0002](adr/0002-hold-one-organisa
   - the worker goes on planning and running all of them;
   - the commands take `--organisation <slug>`, and refuse without it, listing the slugs;
   - `link` refuses;
-  - the app shows only a page saying that the installation holds several organisations and must be split, with a pointer to the upgrade notes.
+  - the app shows only a page saying that the installation holds several organisations and must be split, with a link to the README's section on splitting an installation, which the upgrade notes point to as well.
+- **Splitting** needs no code of the tool's own. With the collection stopped, each organisation's new installation restores a dump of the old database, made with `bin/backup`, before it first starts, and SQL that the README gives then removes every other organisation, in one transaction, and the old installation does the same for the one that stays. The database refuses to remove an answer, so the SQL switches that trigger off within its transaction alone; a slug that no organisation has changes nothing.
 
 ## Providers and calls
 

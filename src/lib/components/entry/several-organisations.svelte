@@ -7,7 +7,10 @@
 <EntryPage title={m.several_organisations_title()}>
 	<p>{m.several_organisations_text()}</p>
 	<p>
-		<a class="underline" href="https://github.com/Kntnt/kntnt-ai-visibility#upgrading">
+		<a
+			class="underline"
+			href="https://github.com/Kntnt/kntnt-ai-visibility#splitting-an-installation"
+		>
 			{m.readme_says_how()}
 		</a>
 	</p>
