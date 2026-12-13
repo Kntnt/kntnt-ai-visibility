@@ -226,7 +226,7 @@ describe('the analysis', () => {
 		await collection.restartWorker();
 		await collection.work();
 
-		expect(awaiting).toBe('1 answer in the window awaits analysis, and counts in no value yet.');
+		expect(awaiting).toBe('1 answer in the period awaits analysis, and counts in no value yet.');
 		expect(await storedCitations()).toEqual(['https://sample.test/']);
 		expect(await storedRecords()).toEqual([rulesVersion]);
 	});
