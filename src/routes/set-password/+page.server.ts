@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { auth, database, signInAfterwards } from '#lib/server/app.ts';
-import { longestPassword, shortestPassword } from '#lib/passwords.ts';
+import { passwordProblem } from '#lib/passwords.ts';
 import { systemClock } from '#lib/server/clock.ts';
 import { field } from '#lib/server/forms.ts';
 import { openPasswordLink, setPassword } from '#lib/server/users.ts';
@@ -31,14 +31,8 @@ export const actions: Actions = {
 		const password = field(form, 'password');
 		const again = field(form, 'again');
 
-		const errors: { password?: string; again?: string } = {};
-		if (password.length < shortestPassword) {
-			errors.password = m.error_password_short({ length: shortestPassword });
-		} else if (password.length > longestPassword) {
-			errors.password = m.error_password_long({ length: longestPassword });
-		} else if (again !== password) {
-			errors.again = m.error_passwords_differ();
-		}
+		const errors: { password?: string; again?: string } = { password: passwordProblem(password) };
+		if (!errors.password && again !== password) errors.again = m.error_passwords_differ();
 		if (errors.password || errors.again) return fail(400, { errors });
 
 		const { password: hasher } = await auth().$context;

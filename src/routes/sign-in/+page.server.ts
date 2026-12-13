@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { auth, throughHandler } from '#lib/server/app.ts';
 import { field } from '#lib/server/forms.ts';
 import { returnPath } from '#lib/server/return-path.ts';
-import { longestPassword, shortestPassword } from '#lib/passwords.ts';
+import { passwordProblem } from '#lib/passwords.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -55,12 +55,8 @@ export const actions: Actions = {
 		const current = field(form, 'current');
 		const chosen = field(form, 'new');
 
-		if (chosen.length < shortestPassword) {
-			return fail(400, { errors: { new: m.error_password_short({ length: shortestPassword }) } });
-		}
-		if (chosen.length > longestPassword) {
-			return fail(400, { errors: { new: m.error_password_long({ length: longestPassword }) } });
-		}
+		const problem = passwordProblem(chosen);
+		if (problem) return fail(400, { errors: { new: problem } });
 		const response = await throughHandler('/change-password', {
 			currentPassword: current,
 			newPassword: chosen,

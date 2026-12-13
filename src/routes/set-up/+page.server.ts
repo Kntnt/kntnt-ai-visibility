@@ -1,7 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { z } from 'zod';
 import { auth, database, signInAfterwards } from '#lib/server/app.ts';
-import { longestPassword, shortestPassword } from '#lib/passwords.ts';
+import { passwordProblem } from '#lib/passwords.ts';
 import { isTimeZone, systemClock } from '#lib/server/clock.ts';
 import { field } from '#lib/server/forms.ts';
 import { readInstallation } from '#lib/server/installation.ts';
@@ -52,11 +52,8 @@ export const actions: Actions = {
 		const errors: Partial<Record<keyof SetUpValues | 'password', string>> = {};
 		if (!values.name) errors.name = m.set_up_error_name();
 		if (!z.email().safeParse(values.email).success) errors.email = m.set_up_error_email();
-		if (password.length < shortestPassword) {
-			errors.password = m.error_password_short({ length: shortestPassword });
-		} else if (password.length > longestPassword) {
-			errors.password = m.error_password_long({ length: longestPassword });
-		}
+		const passwordIsWrong = passwordProblem(password);
+		if (passwordIsWrong) errors.password = passwordIsWrong;
 		if (withOrganisation && !values.organisation) {
 			errors.organisation = m.set_up_error_organisation();
 		}
