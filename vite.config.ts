@@ -27,7 +27,10 @@ export default defineConfig({
 		paraglideVitePlugin({
 			project: './project.inlang',
 			outdir: './src/lib/paraglide',
-			strategy: ['url', 'cookie', 'baseLocale'],
+			// The language chosen in the user menu, which a cookie keeps, else the
+			// browser's preferred, else British English; addresses carry none. The
+			// `prepare` script in package.json repeats it.
+			strategy: ['cookie', 'preferredLanguage', 'baseLocale'],
 			emitTsDeclarations: true
 		})
 	],

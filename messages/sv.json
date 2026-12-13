@@ -40,5 +40,6 @@
 	"views": "Vyer",
 	"role_administrator": "Administratör",
 	"role_observer": "Observatör",
+	"language": "Språk",
 	"sign_out": "Logga ut"
 }
