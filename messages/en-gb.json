@@ -40,5 +40,12 @@
 	"views": "Views",
 	"role_administrator": "Administrator",
 	"role_observer": "Observer",
-	"sign_out": "Sign out"
+	"sign_out": "Sign out",
+	"theme": "Theme",
+	"theme_button": "Theme: {theme}",
+	"theme_light": "Light",
+	"theme_dark": "Dark",
+	"theme_auto": "Auto",
+	"theme_auto_help": "follows the system",
+	"theme_remembered": "Remembered in this browser."
 }

@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import { auth, database } from '#lib/server/app.ts';
 import { member } from '#lib/server/db/schema.ts';
 import { readInstallation, type Organisation, type Role } from '#lib/server/installation.ts';
+import { chosenTheme, themeCookie } from '#lib/theme.ts';
 import { getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 
@@ -61,6 +62,19 @@ async function signedIn(headers: Headers, organisation: Organisation): Promise<A
 	return { id, name, email, role: membership.role as Role };
 }
 
+/**
+ * Draws the page in the theme chosen in this browser, from its cookie, so
+ * that the first response already carries it and the page never flashes in
+ * another. Auto, the default, is left to the style sheet, which follows the
+ * system's setting.
+ */
+const theme: Handle = ({ event, resolve }) => {
+	event.locals.theme = chosenTheme(event.cookies.get(themeCookie));
+	return resolve(event, {
+		transformPageChunk: ({ html }) => html.replace('%kav.theme%', event.locals.theme)
+	});
+};
+
 const translation: Handle = ({ event, resolve }) =>
 	paraglideMiddleware(event.request, ({ request, locale }) => {
 		return resolve(
@@ -74,4 +88,4 @@ const translation: Handle = ({ event, resolve }) =>
 		);
 	});
 
-export const handle = sequence(guard, translation);
+export const handle = sequence(theme, guard, translation);
