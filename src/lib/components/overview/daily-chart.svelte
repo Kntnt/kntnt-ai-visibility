@@ -1,3 +1,17 @@
+<script lang="ts" module>
+	// What measures the width of a text, once the page has drawn.
+	let measure: CanvasRenderingContext2D | null = null;
+
+	/** The width of a text in the chart's labels, in pixels, or an estimate before the page has drawn. */
+	function textWidth(text: string): number {
+		if (typeof document === 'undefined') return text.length * 6.5;
+		measure ??= document.createElement('canvas').getContext('2d');
+		if (measure === null) return text.length * 6.5;
+		measure.font = `11px ${getComputedStyle(document.body).fontFamily}`;
+		return Math.ceil(measure.measureText(text).width);
+	}
+</script>
+
 <script lang="ts">
 	import { Area, Axis, Chart, Layer, Spline, Text, type ChartState } from 'layerchart';
 	import * as ChartUI from '#lib/components/ui/chart/index.js';
@@ -15,6 +29,7 @@
 		axisTicks,
 		axisTop,
 		dayTicks,
+		labelsCrowd,
 		type ActiveDay,
 		type ChartSeries
 	} from '#lib/overview/charts.ts';
@@ -25,11 +40,12 @@
 	/**
 	 * A chart of the daily values of one metric: each brand's curve of the 28
 	 * days up to each day of the period, the own brand's with its 95% band, a
-	 * day with no answers leaving a gap; the own brand's curve in the
-	 * comparison, dashed and drawn over the period's days; and a triangle on
-	 * the baseline on the day of each change record. A button shows it as a
-	 * table instead. The crosshair is shared with the other charts, and the
-	 * keyboard steps it a day at a time.
+	 * day with no answers leaving a gap; with one to three competitors, each
+	 * one's name at its curve's end, unless the names crowd; the own brand's
+	 * curve in the comparison, dashed and drawn over the period's days, unless
+	 * it is hidden; and a triangle on the baseline on the day of each change
+	 * record. A button shows it as a table instead. The crosshair is shared
+	 * with the other charts, and the keyboard steps it a day at a time.
 	 */
 	let {
 		metric,
@@ -47,8 +63,12 @@
 		days: { day: string; comparisonDay: string | null }[];
 		/** The brands' curves, the own brand's first. */
 		series: ChartSeries[];
-		/** The own brand's curve in the comparison, with the comparison's kind and days; null for none drawn. */
-		comparison: { kind: ComparisonKind; window: Window; shares: Share[] } | null;
+		/**
+		 * The own brand's curve in the comparison, with the comparison's kind
+		 * and days, and whether the curve is hidden, though its values are
+		 * still read; null without a comparison.
+		 */
+		comparison: { kind: ComparisonKind; window: Window; shares: Share[]; hidden: boolean } | null;
 		/** The period's change records. */
 		records: { day: string; kind: ChangeKind; description: string }[];
 		/** The day under the crosshair, in this chart or another, which all the charts share; null for none. */
@@ -81,6 +101,9 @@
 	const highOf = (r: { i: number }) => own?.shares[r.i]?.marginOfError?.high ?? null;
 	const hasValue = (shares: Share[]) => (r: { i: number }) => shares[r.i]?.rate != null;
 
+	// The comparison's curve, where it is drawn.
+	const drawnComparison = $derived(comparison === null || comparison.hidden ? null : comparison);
+
 	// The value axis ends just above the highest point, the own brand's band included.
 	const top = $derived(
 		axisTop(
@@ -88,11 +111,29 @@
 				0.04,
 				...(own?.shares ?? []).map((s) => s.marginOfError?.high ?? 0),
 				...series.flatMap((s) => s.shares.map((share) => share.rate ?? 0)),
-				...(comparison?.shares ?? []).map((share) => share.rate ?? 0)
+				...(drawnComparison?.shares ?? []).map((share) => share.rate ?? 0)
 			)
 		)
 	);
-	const padding = { top: 10, right: 14, bottom: 26, left: 44 };
+
+	// With one to three competitors, their names stand at their curves' ends,
+	// in a margin as wide as the longest, where it takes at most a quarter of
+	// the chart's width. The margin depends on the names alone, so that the
+	// three charts' days lie at the same places.
+	const competitors = $derived(series.filter((s) => !s.own));
+	const labelGap = 6;
+	const labelMargin = $derived(
+		competitors.length >= 1 && competitors.length <= 3
+			? labelGap + Math.max(...competitors.map((c) => textWidth(c.name)))
+			: 0
+	);
+	const labelled = $derived(labelMargin > 0 && labelMargin <= width / 4);
+	const padding = $derived({
+		top: 10,
+		right: 14 + (labelled ? labelMargin : 0),
+		bottom: 26,
+		left: 44
+	});
 	const xTicks = $derived(dayTicks(days.length, width - padding.left - padding.right));
 	// The period's change records by their days' places, oldest first, those of a day together.
 	const marks = $derived(
@@ -104,6 +145,22 @@
 			.filter((mark) => mark.index >= 0)
 			.sort((a, b) => a.index - b.index)
 	);
+
+	/** The names at the competitors' curves' ends: each at its last value, and none where they would crowd. */
+	const labelHeight = 13;
+	const labels = $derived.by(() => {
+		if (!labelled || context === undefined) return [];
+		const ends = competitors.flatMap((c) => {
+			const last = c.shares.findLast((share) => share.rate !== null);
+			return last?.rate == null ? [] : [{ key: c.key, name: c.name, y: yOf(last.rate) }];
+		});
+		return labelsCrowd(
+			ends.map((end) => end.y),
+			labelHeight
+		)
+			? []
+			: ends;
+	});
 
 	const shown = $derived(active === null || active.index >= days.length ? null : active);
 	const label = $derived(m.chart_label({ metric: name, brand: own?.name ?? '' }));
@@ -371,10 +428,10 @@
 									data-mark="band-edge"
 								/>
 							{/if}
-							{#if comparison !== null}
+							{#if drawnComparison !== null}
 								<Spline
-									y={rate(comparison.shares)}
-									defined={hasValue(comparison.shares)}
+									y={rate(drawnComparison.shares)}
+									defined={hasValue(drawnComparison.shares)}
 									class="fill-none stroke-chart-comparison"
 									stroke-width={1.5}
 									stroke-dasharray="6 4"
@@ -391,7 +448,19 @@
 									stroke-linejoin="round"
 									stroke-linecap="round"
 									data-mark={s.own ? 'own' : 'competitor'}
+									data-brand={s.name}
 								/>
+							{/each}
+							{#each labels as label (label.key)}
+								<text
+									x={(context?.width ?? 0) + labelGap}
+									y={label.y}
+									dominant-baseline="middle"
+									class="fill-secondary-foreground text-[11px]"
+									data-mark="label"
+								>
+									{label.name}
+								</text>
 							{/each}
 						</Layer>
 						<Layer type="html" pointerEvents={false}>
@@ -403,13 +472,13 @@
 									style:left="{x}px"
 									data-mark="crosshair"
 								></span>
-								{#if comparison !== null && comparison.shares[shown.index]?.rate != null}
+								{#if drawnComparison !== null && drawnComparison.shares[shown.index]?.rate != null}
 									<span
 										aria-hidden="true"
 										class="absolute size-2.5 -translate-1/2 rounded-full border-2 border-card bg-chart-comparison"
 										data-mark="dot"
 										style:left="{x}px"
-										style:top="{yOf(comparison.shares[shown.index].rate!)}px"
+										style:top="{yOf(drawnComparison.shares[shown.index].rate!)}px"
 									></span>
 								{/if}
 								{#each series as s (s.key)}

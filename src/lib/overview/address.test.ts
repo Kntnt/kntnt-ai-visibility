@@ -3,7 +3,7 @@ import { overviewQuery, readOverviewAddress, type FilterOptions } from './addres
 
 // The Overview's address: what its query string chooses, on a given day, in
 // an installation whose first day with a counted answer is given, and whose
-// settings give the providers and groups below.
+// settings give the providers, groups and competitors below.
 
 /** The providers and groups the filters can choose from, in the order of the settings. */
 const options: FilterOptions = {
@@ -39,12 +39,33 @@ const options: FilterOptions = {
 	]
 };
 
+/** The ids of the competitors, in the order of the settings: eight of them. */
+const competitors = [
+	'0d4b5a2e-1f3c-4e6a-9b7d-2c8e1f0a3b51',
+	'1e5c6b3f-2a4d-4f7b-8c8e-3d9f2a1b4c62',
+	'2f6d7c4a-3b5e-4a8c-9d9f-4eaa3b2c5d73',
+	'3a7e8d5b-4c6f-4b9d-8eaa-5fbb4c3d6e84',
+	'4b8f9e6c-5d7a-4cae-9fbb-6acc5d4e7f95',
+	'5c9aaf7d-6e8b-4dbf-8acc-7bdd6e5f8aa6',
+	'6daab08e-7f9c-4eca-9bdd-8cee7f6a9bb7',
+	'7ebbc19f-8aad-4fdb-8cee-9dff8a7bacc8'
+];
+
+/** The own brand's id, which is not a competitor's. */
+const ownBrand = '8fccd2a0-9bbe-4aec-9dff-aeaa9b8cbdd9';
+
 /** Reads the query on 13 December 2026, with answers from 1 July 2024 on. */
 const read = (
 	query: string,
 	today = '2026-12-13',
 	firstDayWithAnswers: string | null = '2024-07-01'
-) => readOverviewAddress(new URLSearchParams(query), { today, firstDayWithAnswers }, options);
+) =>
+	readOverviewAddress(
+		new URLSearchParams(query),
+		{ today, firstDayWithAnswers },
+		options,
+		competitors
+	);
 
 describe('the period', () => {
 	test('is by default the last 90 days, up to yesterday', () => {
@@ -54,6 +75,7 @@ describe('the period', () => {
 			comparison: undefined,
 			providers: [],
 			groups: [],
+			show: [],
 			metric: 'exposure',
 			tab: 'brand',
 			grouping: undefined
@@ -94,6 +116,7 @@ describe('the period', () => {
 			comparison: undefined,
 			providers: [],
 			groups: [],
+			show: [],
 			metric: 'exposure',
 			tab: 'brand',
 			grouping: undefined
@@ -164,6 +187,7 @@ describe('the period', () => {
 			comparison: undefined,
 			providers: [],
 			groups: [],
+			show: [],
 			metric: 'exposure',
 			tab: 'brand',
 			grouping: undefined
@@ -267,6 +291,40 @@ describe('the groups', () => {
 	});
 });
 
+describe('the competitors shown', () => {
+	test('are by default none', () => {
+		expect(read('').show).toEqual([]);
+	});
+
+	test('are the competitors whose ids show gives, in its order', () => {
+		expect(read(`show=${competitors[2]}`).show).toEqual([competitors[2]]);
+		expect(read(`show=${competitors[5]},${competitors[0]},${competitors[3]}`).show).toEqual([
+			competitors[5],
+			competitors[0],
+			competitors[3]
+		]);
+		expect(read(`show=${competitors.slice(0, 7).join(',')}`).show).toEqual(competitors.slice(0, 7));
+	});
+
+	test.for([
+		['an unknown id', `${competitors[0]},9a0b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d`],
+		['the own brand', `${ownBrand}`],
+		['eight competitors', competitors.join(',')],
+		['a competitor twice', `${competitors[1]},${competitors[1]}`],
+		['an empty id', `${competitors[1]},`],
+		['nothing', '']
+	])('fall back to none for show with %s', ([, value]) => {
+		expect(read(`show=${value}`).show).toEqual([]);
+	});
+
+	test('fall back to none in an installation with no competitors', () => {
+		const query = new URLSearchParams(`show=${competitors[0]}`);
+		const today = { today: '2026-12-13', firstDayWithAnswers: '2024-07-01' };
+		expect(readOverviewAddress(query, today, options, []).show).toEqual([]);
+		expect(readOverviewAddress(query, today, options).show).toEqual([]);
+	});
+});
+
 describe('the breakdown', () => {
 	test('shows exposure in the brand table by default, with the first grouping in the group table', () => {
 		expect(read('')).toMatchObject({ metric: 'exposure', tab: 'brand', grouping: undefined });
@@ -328,9 +386,16 @@ describe('the address written', () => {
 		['g=Place:Whole+country', '?g=Place:Whole+country'],
 		['g=Area:Nowhere&prov=openai', ''],
 		['g=Area:Tax&prov=claude&cmp=prev&p=28', '?p=28&cmp=prev&prov=claude&g=Area:Tax'],
+		[`show=${competitors[0]}`, `?show=${competitors[0]}`],
+		[
+			`show=${competitors[4]},${competitors[1]}&prov=claude&p=28`,
+			`?p=28&prov=claude&show=${competitors[4]},${competitors[1]}`
+		],
+		[`show=${ownBrand}&cmp=prev`, '?cmp=prev'],
 		['m=E&t=brand&grp=Area', ''],
 		['grp=Place&t=group&m=C&cmp=prev', '?cmp=prev&m=C&t=group&grp=Place'],
-		['t=provider&m=M', '?m=M&t=provider']
+		['t=provider&m=M', '?m=M&t=provider'],
+		[`t=group&show=${competitors[0]}&m=C`, `?show=${competitors[0]}&m=C&t=group`]
 	])('for %s is "%s", leaving out each key at its default', ([query, written]) => {
 		expect(overviewQuery(read(query))).toBe(written);
 	});

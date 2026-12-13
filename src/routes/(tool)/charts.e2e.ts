@@ -102,8 +102,8 @@ test('the Over time card says what its charts show, and holds a chart of each me
 			`${metric} of Example Ltd per day, as a 28-day window. Use the arrow keys to read each day.`
 		);
 	}
+	await expect(overTime(page)).toContainText('Example Ltd, with its 95% interval');
 	await expect(overTime(page).getByRole('listitem')).toHaveText([
-		'Example Ltd, with its 95% interval',
 		`Same dates a year earlier, ${range('1 Jan', '31 Mar 2025')}`,
 		'Change record'
 	]);
@@ -193,10 +193,7 @@ test('the days from the measurement start on are the only ones in the first wind
 		waitUntil: 'networkidle'
 	});
 
-	await expect(overTime(page).getByRole('listitem')).toHaveText([
-		'Example Ltd, with its 95% interval',
-		'Change record'
-	]);
+	await expect(overTime(page).getByRole('listitem')).toHaveText(['Change record']);
 	const figure = chart(page, 'Mention rate');
 	await expect(figure.locator('[data-mark="comparison"]')).toHaveCount(0);
 	await figure.getByRole('button', { name: 'Show as a table' }).click();
@@ -464,8 +461,8 @@ test.describe('in Swedish', () => {
 		await expect(card).toContainText(
 			'Varje punkt är andelen svar under de 28 dagarna fram till den dagen, så en kurva rör sig långsammare än dagarna gör. Korten ovan gäller hela perioden. Klicka på en konkurrent för att lägga till dess kurva i alla tre diagrammen.'
 		);
+		await expect(card).toContainText('Example Ltd, med sitt 95 %-intervall');
 		await expect(card.getByRole('listitem')).toHaveText([
-			'Example Ltd, med sitt 95 %-intervall',
 			'Samma datum ett år tidigare, 1 jan.–31 mars 2025',
 			'Ändringspost'
 		]);
