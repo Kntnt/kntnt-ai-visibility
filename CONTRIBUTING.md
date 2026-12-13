@@ -70,7 +70,7 @@ The tests start their own PostgreSQL in Docker, so Docker must be running. They 
 `pnpm test:e2e` installs Playwright's browsers if they are missing, and runs the files that end in `.e2e.ts`, which lie beside what they test. Before the tests, it starts PostgreSQL in a container, migrates a template database, makes the other templates that [`test/browser/templates.ts`](test/browser/templates.ts) lists, and builds the app once, into a temporary folder. Each Playwright worker then runs the built app on a free port of its own, against a copy of a template, so that workers never see each other's writes. When the run ends, the container and the folder are removed. Runs in several checkouts can go on at once.
 
 - **A test** imports `test` and `expect` from [`test/browser/test.ts`](test/browser/test.ts). It starts from an empty installation, unless its file names another template at its top, such as `test.use({ template: 'example' })`.
-- **The accessibility check,** `await expect(page).toBeAccessible()`, checks the page as it is with axe-core, and fails on any violation of WCAG 2.2 AA.
+- **The accessibility check,** `await expect(page).toBeAccessible()`, checks the page as it is with axe-core, in the light theme and in the dark, and fails on any violation of WCAG 2.2 AA in either.
 - **Playwright's own options** go after the command, such as `pnpm test:e2e src/routes/page.svelte.e2e.ts` for one file, or `--headed` to watch the browser.
 
 ## Security
