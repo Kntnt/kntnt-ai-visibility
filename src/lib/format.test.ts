@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { formatDate, formatDateRange, formatNumber, formatPercentage } from './format.ts';
+import {
+	formatChange,
+	formatDate,
+	formatDateRange,
+	formatNumber,
+	formatPercentage,
+	formatPoints
+} from './format.ts';
 
 // Intl writes a no-break space (\u00a0) and a thin space (\u2009) where a
 // language wants a space that never breaks a line.
@@ -52,6 +59,42 @@ describe('a range of dates', () => {
 	] as const)('in %s, %s to %s is written %s', ([language, first, last, text]) => {
 		expect(formatDateRange(first, last, language)).toBe(text);
 	});
+});
+
+describe('a number of percentage points', () => {
+	test.for([
+		['en', 1.234, '+1.2'],
+		['en', -0.84, '\u22120.8'],
+		['en', 0.04, '0.0'],
+		['en', -0.04, '0.0'],
+		['en', 12.345, '+12.3'],
+		['sv', 1.234, '+1,2'],
+		['sv', -12.34, '\u221212,3'],
+		['sv', -0.049, '0,0']
+	] as const)(
+		'in %s, %d is written %s, with one decimal and a true minus, and no sign where it rounds to zero',
+		([language, points, text]) => {
+			expect(formatPoints(points, language)).toBe(text);
+		}
+	);
+});
+
+describe('a change', () => {
+	test.for([
+		['en', 1.234, '\u25b2 +1.2 pp'],
+		['en', -0.84, '\u25bc \u22120.8 pp'],
+		['en', 0.04, '\u2192 0.0 pp'],
+		['en', -0.04, '\u2192 0.0 pp'],
+		['en', 0.06, '\u25b2 +0.1 pp'],
+		['sv', 1.234, '\u25b2 +1,2 %-enh.'],
+		['sv', -0.84, '\u25bc \u22120,8 %-enh.'],
+		['sv', 0.01, '\u2192 0,0 %-enh.']
+	] as const)(
+		'in %s, %d percentage points are written %s: an arrow up, down or, where it rounds to zero, across',
+		([language, points, text]) => {
+			expect(formatChange(points, language)).toBe(text);
+		}
+	);
 });
 
 test.for(['America/Los_Angeles', 'Pacific/Kiritimati'])(

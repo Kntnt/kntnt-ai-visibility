@@ -49,5 +49,6 @@
 	"theme_auto": "Auto",
 	"theme_auto_help": "follows the system",
 	"theme_remembered": "Remembered in this browser.",
-	"notifications": "Notifications"
+	"notifications": "Notifications",
+	"percentage_points": "pp"
 }

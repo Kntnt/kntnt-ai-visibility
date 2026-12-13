@@ -49,5 +49,6 @@
 	"theme_auto": "Auto",
 	"theme_auto_help": "följer systemet",
 	"theme_remembered": "Sparas i den här webbläsaren.",
-	"notifications": "Aviseringar"
+	"notifications": "Aviseringar",
+	"percentage_points": "%-enh."
 }

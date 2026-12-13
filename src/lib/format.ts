@@ -1,4 +1,5 @@
 import { languages, type Language } from '#lib/language.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 
 // Numbers and dates as the language of the interface writes them, with Intl.
@@ -24,6 +25,10 @@ const percentages = cached(
 			minimumFractionDigits: 1,
 			maximumFractionDigits: 1
 		})
+);
+
+const tenths = cached(
+	(tag) => new Intl.NumberFormat(tag, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 );
 
 // A day is a date in no time zone, so it is written as the day it is in UTC.
@@ -66,4 +71,30 @@ export function formatDateRange(
 	language: Language = getLocale()
 ): string {
 	return dates(language).formatRange(instantOf(first), instantOf(last));
+}
+
+/**
+ * A number of percentage points, such as a change or an end of its interval,
+ * with one decimal and its sign: "+1.2" or "−0.8", with a true minus, and
+ * "0.0" with no sign where it rounds to zero.
+ */
+export function formatPoints(points: number, language: Language = getLocale()): string {
+	const written = tenths(language).format(Math.abs(points));
+	if (roundsToZero(points)) return written;
+	return `${points > 0 ? '+' : '\u2212'}${written}`;
+}
+
+/**
+ * A change in percentage points, as `{arrow} {sign}{points} pp`, such as
+ * "▲ +1.2 pp" in English and "▼ −0,8 %-enh." in Swedish. The arrow points up
+ * or down, or across where the change rounds to zero.
+ */
+export function formatChange(points: number, language: Language = getLocale()): string {
+	const arrow = roundsToZero(points) ? '\u2192' : points > 0 ? '\u25b2' : '\u25bc';
+	return `${arrow} ${formatPoints(points, language)} ${m.percentage_points({}, { locale: language })}`;
+}
+
+/** Whether a number of percentage points is written as zero with one decimal. */
+function roundsToZero(points: number): boolean {
+	return Math.abs(points) < 0.05;
 }
