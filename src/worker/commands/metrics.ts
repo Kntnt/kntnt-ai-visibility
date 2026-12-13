@@ -1,4 +1,4 @@
-import { dayBefore, dayIn, isDay } from '#lib/server/clock.ts';
+import { dayBefore, dayIn, daysBefore, isDay } from '#lib/server/clock.ts';
 import {
 	UnknownGroupError,
 	workOutMetrics,
@@ -34,11 +34,13 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 		throw new CommandError(`There is no provider "${unknown}". The providers are: ${known}.`);
 	}
 	const day = options.day ?? dayBefore(dayIn(organisation.timeZone, new Date(clock.now())));
+	// A window that would reach back before the year 1, which no day as
+	// `YYYY-MM-DD` can name, begins then.
+	const period = { first: daysBefore(day, options.windowLength - 1), last: day };
 
 	const workedOut = await workOutMetrics(db, {
 		organisationId: organisation.id,
-		day,
-		windowLength: options.windowLength,
+		period,
 		providers: options.providers,
 		groups: options.groups
 	}).catch((error: unknown) => {
@@ -47,7 +49,7 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 
 	print(`Organisation: ${organisation.name} (${organisation.slug})`);
 	print(`Day: ${day}`);
-	print(`Window: ${workedOut.window.first} to ${workedOut.window.last}`);
+	print(`Window: ${period.first} to ${period.last}`);
 	print(`Basis: ${count(workedOut.total.basis, 'answer')}`);
 	print(`Providers: ${options.providers.length === 0 ? 'all' : list(options.providers)}`);
 	print(`Groups: ${options.groups.length === 0 ? 'all' : list(options.groups)}`);
@@ -92,10 +94,10 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 		for (const c of ranked) print(`  ${c.name}: ${describe(c[metric])}`);
 	}
 
-	const { window, windowAYearEarlier, changeRecords } = workedOut;
+	const { windowAYearEarlier, changeRecords } = workedOut;
 	const records =
 		`Change records from ${windowAYearEarlier.first} to ${windowAYearEarlier.last} ` +
-		`and from ${window.first} to ${window.last}`;
+		`and from ${period.first} to ${period.last}`;
 	print(changeRecords.length === 0 ? `${records}: none` : `${records}:`);
 	for (const r of changeRecords) print(`  ${r.day} ${r.kind}: ${r.description}`);
 
@@ -135,7 +137,7 @@ function parseOptions(args: string[]) {
 	return {
 		organisation: values.organisation,
 		day: values.day,
-		windowLength: values.window === undefined ? undefined : Number(values.window),
+		windowLength: values.window === undefined ? 28 : Number(values.window),
 		providers: [...new Set(values.provider ?? [])].sort(),
 		groups: [...new Set(values.group ?? [])].sort()
 	};

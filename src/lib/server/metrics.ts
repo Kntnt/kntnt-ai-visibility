@@ -21,16 +21,11 @@ import {
 import { analysisIsCurrent, awaitingAnalysis } from './hits.ts';
 import { newcombe, wilson, type Interval } from './intervals.ts';
 
-/** How many days a window holds unless another length is asked for. */
-export const defaultWindowLength = 28;
-
 /** What the metrics are asked for. */
 export interface MetricsRequest {
 	organisationId: string;
-	/** The window's last day, as `YYYY-MM-DD`, in the organisation's time zone. */
-	day: string;
-	/** How many days the window holds; 28 unless given. */
-	windowLength?: number;
+	/** The period, whose answers the values are worked out over as one window. */
+	period: Window;
 	/** The providers whose answers count, by name; all when none are given. */
 	providers?: string[];
 	/**
@@ -41,10 +36,10 @@ export interface MetricsRequest {
 	groups?: string[];
 }
 
-/** The metrics of an organisation's answers in a window. */
+/** The metrics of an organisation's answers in a period. */
 export interface Metrics {
-	window: Window;
-	/** The window of the same length that ended 365 days before the window. */
+	period: Window;
+	/** The window of the same length that ended 365 days before the period. */
 	windowAYearEarlier: Window;
 	/** The change records whose day lies in the window or in the window a year earlier, oldest first. */
 	changeRecords: ChangeRecord[];
@@ -67,7 +62,7 @@ export interface Metrics {
 	beginsBeforeMeasurementStart: boolean;
 }
 
-/** A window, by its first and last days, as `YYYY-MM-DD`. */
+/** A window, by its first and last days, as `YYYY-MM-DD`, in the organisation's time zone. */
 export interface Window {
 	first: string;
 	last: string;
@@ -167,8 +162,8 @@ export interface Share {
  * measurement start, if it has one, and whose analysis is current.
  */
 export async function workOutMetrics(db: Database, request: MetricsRequest): Promise<Metrics> {
-	const window = windowEnding(request.day, request.windowLength ?? defaultWindowLength);
-	const windowAYearEarlier = aYearEarlier(window);
+	const { period } = request;
+	const windowAYearEarlier = aYearEarlier(period);
 
 	// In one snapshot, so that the values add up even while the analysis writes.
 	return db.transaction(
@@ -176,7 +171,7 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 			const groupings = await groupingsOf(tx, request.organisationId);
 			const scope: Scope = {
 				organisationId: request.organisationId,
-				window,
+				window: period,
 				providers: request.providers ?? [],
 				groups: groupsAskedFor(groupings, request.groups ?? []),
 				measurementStart: await measurementStartOf(tx, request.organisationId)
@@ -224,10 +219,10 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 				.innerJoin(run, eq(run.id, call.runId))
 				.where(and(inScope(scope), awaitingAnalysis()));
 			return {
-				window,
+				period,
 				windowAYearEarlier,
 				changeRecords: await changeRecordsIn(tx, scope.organisationId, [
-					window,
+					period,
 					windowAYearEarlier
 				]),
 				total: valuesOf(total.get('') ?? noCounts),
@@ -242,7 +237,7 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 				awaitingAnalysis: awaiting,
 				measurementStart: scope.measurementStart,
 				beginsBeforeMeasurementStart:
-					scope.measurementStart !== null && window.first < scope.measurementStart
+					scope.measurementStart !== null && period.first < scope.measurementStart
 			};
 		},
 		{ isolationLevel: 'repeatable read', accessMode: 'read only' }
@@ -262,14 +257,6 @@ interface Scope {
 	groups: string[][];
 	/** The organisation's measurement start, as `YYYY-MM-DD`, or null for none. */
 	measurementStart: string | null;
-}
-
-/**
- * The window of the length that ends with the day. One that would reach back
- * before the year 1, which no day as `YYYY-MM-DD` can name, begins then.
- */
-function windowEnding(day: string, length: number): Window {
-	return { first: daysBefore(day, length - 1), last: day };
 }
 
 /**

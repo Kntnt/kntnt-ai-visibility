@@ -24,6 +24,9 @@ const settings = settingsFile(
 	question('Who runs payroll for a café?')
 );
 
+/** The 28 days to 31 January 2027. */
+const january = { first: '2027-01-04', last: '2027-01-31' };
+
 describe('the metrics', () => {
 	let test: MetricsTest;
 
@@ -38,7 +41,7 @@ describe('the metrics', () => {
 			{ day: '2027-01-31', text: 'Nobody.' }
 		);
 
-		const metrics = await test.metrics({ day: '2027-01-31' });
+		const metrics = await test.metrics({ period: january });
 
 		expect(metrics.total.basis).toBe(4);
 		expect(mentionsIn(metrics)).toEqual({
@@ -78,7 +81,7 @@ describe('the metrics', () => {
 			{ day: '2026-01-12', text: 'Example Ltd, a year earlier.' }
 		);
 
-		const metrics = await test.metrics({ day: '2027-01-31' });
+		const metrics = await test.metrics({ period: january });
 
 		expect(metrics.brands.map((b) => ({ name: b.name, own: b.own, ...hitsIn(b) }))).toEqual([
 			{ name: 'Example Ltd', own: true, exposure: '2 of 5', mention: '1 of 5', citation: '2 of 5' },
@@ -103,45 +106,42 @@ describe('the metrics', () => {
 		expect(hitsIn(metrics.total)).toEqual(hitsIn(own));
 	});
 
-	it('count the answers in a window that ends with the day and holds 28 days, or as many as asked for', async () => {
+	it('count the answers whose day lies in the period, from its first day to its last, as one window of any length', async () => {
 		await test.store(
-			{ day: '2027-01-03', text: 'Example Ltd, the day before the window.' },
-			{ day: '2027-01-04', text: 'Sample, on its first day.' },
-			{ day: '2027-01-24', text: 'Nobody, on the first day of a window of 8 days.' },
-			{ day: '2027-01-31', text: 'Example Ltd, on its last day.' },
-			{ day: '2027-02-01', text: 'Sample, the day after.' }
+			{ day: '2026-12-31', text: 'Example Ltd, the day before the period.' },
+			{ day: '2027-01-01', text: 'Sample, on its first day.' },
+			{ day: '2027-02-14', text: 'Example Ltd and Sample, in its middle.' },
+			{ day: '2027-02-14', text: 'Nobody, in its middle.' },
+			{ day: '2027-03-31', text: 'Example Ltd, on its last day.' },
+			{ day: '2027-04-01', text: 'Sample, the day after.' }
 		);
 
-		const metrics = await test.metrics({ day: '2027-01-31' });
-		const shorter = await test.metrics({ day: '2027-01-31', windowLength: 8 });
+		const quarter = await test.metrics({ period: { first: '2027-01-01', last: '2027-03-31' } });
+		const oneDay = await test.metrics({ period: { first: '2027-02-14', last: '2027-02-14' } });
 
-		expect(metrics.window).toEqual({ first: '2027-01-04', last: '2027-01-31' });
-		expect(mentionsIn(metrics)).toEqual({
-			'Example Ltd': '1 of 3',
-			'Sample Group': '1 of 3'
+		expect(quarter.period).toEqual({ first: '2027-01-01', last: '2027-03-31' });
+		expect(mentionsIn(quarter)).toEqual({
+			'Example Ltd': '2 of 4',
+			'Sample Group': '2 of 4'
 		});
-		expect(shorter.window).toEqual({ first: '2027-01-24', last: '2027-01-31' });
-		expect(mentionsIn(shorter)).toEqual({
+		expect(quarter.total.mention.marginOfError?.low).toBeCloseTo(0.15, 2);
+		expect(oneDay.period).toEqual({ first: '2027-02-14', last: '2027-02-14' });
+		expect(mentionsIn(oneDay)).toEqual({
 			'Example Ltd': '1 of 2',
-			'Sample Group': '0 of 2'
+			'Sample Group': '1 of 2'
 		});
 	});
 
-	it('begin a window that would reach back before the year 1 on its first day', async () => {
+	it('give a period that begins in the year 1 a window a year earlier that begins then too and holds no answers', async () => {
 		await test.store({ day: '2027-01-10', text: 'Example Ltd.' });
 
-		const metrics = await test.metrics({ day: '2027-01-31', windowLength: 1e9 });
+		const metrics = await test.metrics({ period: { first: '0001-01-01', last: '2027-01-31' } });
+		const inTheYear1 = await test.metrics({ period: { first: '0001-06-03', last: '0001-06-30' } });
 
-		expect(metrics.window).toEqual({ first: '0001-01-01', last: '2027-01-31' });
 		expect(metrics.total.basis).toBe(1);
 		expect(metrics.windowAYearEarlier).toEqual({ first: '0001-01-01', last: '2026-01-31' });
-	});
-
-	it('give a window in the year 1 a window a year earlier that holds no answers', async () => {
-		const metrics = await test.metrics({ day: '0001-06-30' });
-
-		expect(metrics.window).toEqual({ first: '0001-06-03', last: '0001-06-30' });
-		expect(metrics.total.mention.yearEarlier).toMatchObject({ basis: 0, rate: null });
+		expect(inTheYear1.windowAYearEarlier).toEqual({ first: '0001-01-01', last: '0001-01-01' });
+		expect(inTheYear1.total.mention.yearEarlier).toMatchObject({ basis: 0, rate: null });
 	});
 
 	it('count an answer on its run’s day in the organisation’s time zone, also when it was answered after midnight', async () => {
@@ -152,8 +152,8 @@ describe('the metrics', () => {
 			answeredAt: '2027-01-11T00:20:00+09:00'
 		});
 
-		const onItsDay = await test.metrics({ day: '2027-01-10', windowLength: 1 });
-		const theDayAfter = await test.metrics({ day: '2027-01-11', windowLength: 1 });
+		const onItsDay = await test.metrics({ period: { first: '2027-01-10', last: '2027-01-10' } });
+		const theDayAfter = await test.metrics({ period: { first: '2027-01-11', last: '2027-01-11' } });
 
 		expect(mentionsIn(onItsDay)['Example Ltd']).toBe('1 of 1');
 		expect(theDayAfter.total.basis).toBe(0);
@@ -168,7 +168,7 @@ describe('the metrics', () => {
 		);
 		await test.storeFailedCalls({ day: '2027-01-10' }, { day: '2027-01-11', trigger: 'hand' });
 
-		const metrics = await test.metrics({ day: '2027-01-31' });
+		const metrics = await test.metrics({ period: january });
 
 		expect(mentionsIn(metrics)['Example Ltd']).toBe('3 of 4');
 	});
@@ -190,7 +190,7 @@ describe('the metrics', () => {
 			'2027-01-20T09:30:00Z'
 		);
 
-		const metrics = await test.metrics({ day: '2027-01-31' });
+		const metrics = await test.metrics({ period: january });
 
 		expect(mentionsIn(metrics)['Example Ltd']).toBe('2 of 3');
 	});
@@ -198,8 +198,8 @@ describe('the metrics', () => {
 	it('give a value with its basis for a window with answers on only some of its days, and none for an empty window', async () => {
 		await test.store({ day: '2027-01-30', text: 'Example Ltd.' }, { day: '2027-01-31' });
 
-		const partial = await test.metrics({ day: '2027-01-31' });
-		const empty = await test.metrics({ day: '2027-01-29' });
+		const partial = await test.metrics({ period: january });
+		const empty = await test.metrics({ period: { first: '2027-01-02', last: '2027-01-29' } });
 
 		const [own] = partial.brands;
 		expect(own.name).toBe('Example Ltd');
@@ -229,7 +229,7 @@ describe('the metrics', () => {
 			{ day: '2027-01-03', text: 'Before the window.', analysis: 'none' }
 		);
 
-		const metrics = await test.metrics({ day: '2027-01-31' });
+		const metrics = await test.metrics({ period: january });
 
 		expect(mentionsIn(metrics)['Example Ltd']).toBe('1 of 2');
 		expect(metrics.awaitingAnalysis).toBe(2);
@@ -245,7 +245,7 @@ describe('the metrics', () => {
 			{ day: '2027-01-20', text: 'Nobody.' }
 		);
 
-		const metrics = await test.metrics({ day: '2027-01-31' });
+		const metrics = await test.metrics({ period: january });
 
 		expect(metrics.total.basis).toBe(2);
 		expect(mentionsIn(metrics)).toEqual({
@@ -256,7 +256,7 @@ describe('the metrics', () => {
 		expect(metrics.awaitingAnalysis).toBe(0);
 
 		await test.importSettings(settings);
-		const withNoStart = await test.metrics({ day: '2027-01-31' });
+		const withNoStart = await test.metrics({ period: january });
 
 		expect(mentionsIn(withNoStart)).toEqual({
 			'Example Ltd': '1 of 4',
@@ -265,21 +265,19 @@ describe('the metrics', () => {
 		expect(withNoStart.awaitingAnalysis).toBe(1);
 	});
 
-	it('say whether the window begins before the measurement start', async () => {
+	it('say whether the period begins before the measurement start', async () => {
 		await test.importSettings(startingOn('2027-01-10'));
-		const beginsBefore = async (day: string, windowLength?: number) => {
-			const metrics = await test.metrics({ day, windowLength });
+		const beginsBefore = async (first: string, last: string) => {
+			const metrics = await test.metrics({ period: { first, last } });
 			return [metrics.measurementStart, metrics.beginsBeforeMeasurementStart];
 		};
 
-		expect(await beginsBefore('2027-02-06')).toEqual(['2027-01-10', false]);
-		expect(await beginsBefore('2027-02-05')).toEqual(['2027-01-10', true]);
-		expect(await beginsBefore('2027-01-10', 1)).toEqual(['2027-01-10', false]);
-		expect(await beginsBefore('2027-01-09', 1)).toEqual(['2027-01-10', true]);
+		expect(await beginsBefore('2027-01-10', '2027-02-06')).toEqual(['2027-01-10', false]);
+		expect(await beginsBefore('2027-01-09', '2027-02-06')).toEqual(['2027-01-10', true]);
 
 		await test.importSettings(settings);
 
-		expect(await beginsBefore('2027-02-05')).toEqual([null, false]);
+		expect(await beginsBefore('2027-01-09', '2027-02-06')).toEqual([null, false]);
 	});
 
 	it('break the own brand’s values down by provider, for each provider with answers in the window', async () => {
@@ -291,7 +289,7 @@ describe('the metrics', () => {
 			{ day: '2027-01-03', text: 'Before the window.', provider: 'chatgpt' }
 		);
 
-		const metrics = await test.metrics({ day: '2027-01-31' });
+		const metrics = await test.metrics({ period: january });
 
 		expect(
 			metrics.byProvider.map((p) => ({ provider: p.provider, basis: p.basis, ...hitsIn(p) }))
@@ -310,7 +308,7 @@ describe('the metrics', () => {
 			{ day: '2027-01-10', provider: 'gemini', analysis: 'none' }
 		);
 
-		const metrics = await test.metrics({ day: '2027-01-31', providers: ['claude', 'chatgpt'] });
+		const metrics = await test.metrics({ period: january, providers: ['claude', 'chatgpt'] });
 
 		expect(mentionsIn(metrics)).toEqual({
 			'Example Ltd': '1 of 2',
@@ -337,7 +335,7 @@ describe('the metrics', () => {
 			{ day: '2027-01-03', text: 'Before the window: https://example.com/.' }
 		);
 
-		const metrics = await test.metrics({ day: '2027-01-31' });
+		const metrics = await test.metrics({ period: january });
 
 		expect(metrics.total.citation).toMatchObject({ answersWithHit: 3, basis: 5, rate: 0.6 });
 		expect(mentionsIn(metrics)['Example Ltd']).toBe('1 of 5');
@@ -349,7 +347,7 @@ describe('the metrics', () => {
 			...Array.from({ length: 28 }, () => ({ day: '2027-01-10', provider: 'claude' }))
 		);
 
-		const metrics = await test.metrics({ day: '2027-01-31' });
+		const metrics = await test.metrics({ period: january });
 
 		// Newcombe (1998), table II, method 3: 1 of 29, 0.0061 to 0.1718.
 		const { citation } = metrics.total;
@@ -377,7 +375,7 @@ describe('the metrics', () => {
 			}))
 		);
 
-		const metrics = await test.metrics({ day: '2027-01-31' });
+		const metrics = await test.metrics({ period: january });
 
 		for (const { citation } of [metrics.total, ...metrics.byProvider]) {
 			expect(citation.yearEarlier).toMatchObject({ answersWithHit: 3, basis: 10, rate: 0.3 });
@@ -396,14 +394,14 @@ describe('the metrics', () => {
 			{ day: '2027-01-10', sourceReferences: [{ title: null, url: `${long}2` }] }
 		);
 
-		const metrics = await test.metrics({ day: '2027-01-31' });
+		const metrics = await test.metrics({ period: january });
 
 		expect(metrics.total.citation).toMatchObject({ answersWithHit: 2, basis: 2 });
 		expect(metrics.awaitingAnalysis).toBe(0);
 	});
 
 	it('give no citation rate for an empty window', async () => {
-		const metrics = await test.metrics({ day: '2027-01-31' });
+		const metrics = await test.metrics({ period: january });
 
 		expect(metrics.total.citation).toMatchObject({
 			answersWithHit: 0,
@@ -425,12 +423,11 @@ describe('the metrics', () => {
 		);
 
 		const metrics = await test.metrics({
-			day: '2028-03-31',
-			windowLength: 8,
+			period: { first: '2028-03-24', last: '2028-03-31' },
 			providers: ['claude']
 		});
 
-		expect(metrics.window).toEqual({ first: '2028-03-24', last: '2028-03-31' });
+		expect(metrics.period).toEqual({ first: '2028-03-24', last: '2028-03-31' });
 		expect(metrics.windowAYearEarlier).toEqual({ first: '2027-03-25', last: '2027-04-01' });
 		expect(mentionsIn(metrics)).toEqual({
 			'Example Ltd': '0 of 1',
@@ -462,7 +459,7 @@ describe('the metrics', () => {
 				}))
 			);
 
-			const metrics = await test.metrics({ day: '2027-01-31' });
+			const metrics = await test.metrics({ period: january });
 
 			const { marginOfError } = metrics.total.mention;
 			expect(marginOfError?.low).toBeCloseTo(low, 4);
@@ -479,7 +476,7 @@ describe('the metrics', () => {
 			{ day: '2027-01-20', text: 'Nobody.' }
 		);
 
-		const metrics = await test.metrics({ day: '2027-01-31' });
+		const metrics = await test.metrics({ period: january });
 
 		expect(mentionsAYearEarlierIn(metrics)).toEqual({
 			'Example Ltd': '0 of 1',
@@ -495,7 +492,7 @@ describe('the metrics', () => {
 			{ day: '2026-01-10', text: 'Example Ltd.', provider: 'gemini' }
 		);
 
-		const metrics = await test.metrics({ day: '2027-01-31' });
+		const metrics = await test.metrics({ period: january });
 
 		expect(
 			metrics.byProvider.map(({ provider, mention }) => [
@@ -528,7 +525,7 @@ describe('the metrics', () => {
 			await test.importSettings(tokyo, at);
 		}
 
-		const metrics = await test.metrics({ day: '2027-03-31' });
+		const metrics = await test.metrics({ period: { first: '2027-03-04', last: '2027-03-31' } });
 
 		expect(metrics.windowAYearEarlier).toEqual({ first: '2026-03-04', last: '2026-03-31' });
 		expect(metrics.changeRecords).toEqual([
@@ -581,7 +578,7 @@ describe('the metrics', () => {
 				}))
 			);
 
-			const metrics = await test.metrics({ day: '2027-01-31' });
+			const metrics = await test.metrics({ period: january });
 
 			const { yearOnYearChange } = metrics.total.mention;
 			expect(yearOnYearChange?.points).toBeCloseTo(points, 2);
@@ -651,7 +648,7 @@ describe('the metrics by group', () => {
 			{ day: '2027-01-10', text: 'Example Ltd.', question: 'Which firm is best?' }
 		);
 
-		const metrics = await test.metrics({ day: '2027-01-31' });
+		const metrics = await test.metrics({ period: january });
 
 		expect(byGroup(metrics)).toEqual([
 			[
@@ -684,7 +681,7 @@ describe('the metrics by group', () => {
 			{ day: '2027-01-10', text: 'Nobody.', question: 'Who runs payroll in York?' }
 		);
 
-		const metrics = await test.metrics({ day: '2027-01-31' });
+		const metrics = await test.metrics({ period: january });
 
 		expect(
 			metrics.byGroup[0].groups.map((g) => ({ group: g.group, basis: g.basis, ...hitsIn(g) }))
@@ -702,7 +699,7 @@ describe('the metrics by group', () => {
 			{ day: '2027-01-10', text: 'See https://example.com/.', question: 'Which firm is best?' }
 		);
 
-		const metrics = await test.metrics({ day: '2027-01-31' });
+		const metrics = await test.metrics({ period: january });
 
 		expect(
 			metrics.byGroup.map(({ grouping, groups }) => [
@@ -743,7 +740,7 @@ describe('the metrics by group', () => {
 			'2027-01-20T09:30:00Z'
 		);
 
-		const metrics = await test.metrics({ day: '2027-01-31' });
+		const metrics = await test.metrics({ period: january });
 
 		expect(byGroup(metrics)).toEqual([
 			[
@@ -777,10 +774,10 @@ describe('the metrics by group', () => {
 			{ day: '2027-01-10', question: 'Who runs payroll in York?', analysis: 'none' }
 		);
 
-		const either = await test.metrics({ day: '2027-01-31', groups: ['Accounting', 'Payroll'] });
-		const both = await test.metrics({ day: '2027-01-31', groups: ['Payroll', 'York'] });
+		const either = await test.metrics({ period: january, groups: ['Accounting', 'Payroll'] });
+		const both = await test.metrics({ period: january, groups: ['Payroll', 'York'] });
 		const eitherAndBoth = await test.metrics({
-			day: '2027-01-31',
+			period: january,
 			groups: ['Accounting', 'Payroll', 'Leeds']
 		});
 
@@ -808,8 +805,8 @@ describe('the metrics by group', () => {
 			{ day: '2027-01-10', text: 'Example Ltd.', question: 'Who runs payroll?' }
 		);
 
-		const metrics = await test.metrics({ day: '2027-01-31' });
-		const narrowed = await test.metrics({ day: '2027-01-31', groups: ['Payroll'] });
+		const metrics = await test.metrics({ period: january });
+		const narrowed = await test.metrics({ period: january, groups: ['Payroll'] });
 
 		expect(
 			metrics.byGroup.map(({ grouping, groups }) => [
@@ -843,7 +840,7 @@ describe('the metrics by group', () => {
 	});
 
 	it('refuse a group the organisation does not have, listing those it has', async () => {
-		await expect(test.metrics({ day: '2027-01-31', groups: ['Leeds', 'Hul'] })).rejects.toThrow(
+		await expect(test.metrics({ period: january, groups: ['Leeds', 'Hul'] })).rejects.toThrow(
 			new UnknownGroupError(
 				'There is no group "Hul". The groups are: Accounting, Hull, Leeds, Payroll, York.'
 			)
