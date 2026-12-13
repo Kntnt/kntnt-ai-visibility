@@ -97,7 +97,7 @@ describe('the command line', () => {
 
 		expect(printed.stderr).toBe('');
 		expect(printed.stdout).toMatch(
-			/^Organisation: Example Ltd \(example\)\nDay: 2027-01-31\nWindow: 2027-01-04 to 2027-01-31\nBasis: 0 answers\n/
+			/^Organisation: Example Ltd \(example\)\nDay: 2027-01-31\nPeriod: 2027-01-04 to 2027-01-31\nComparison: none, by default, since there are no answers a year earlier or in the previous period\nBasis: 0 answers\n/
 		);
 		expect(printed.status).toBe(0);
 	});
