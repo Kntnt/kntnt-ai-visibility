@@ -136,11 +136,11 @@ step 'The worker imports the example settings file from the mounted folder'
 imported="$(cli import /settings/settings.example.toml 2>&1)" || fail "import failed: $imported"
 [[ $imported == 'Changes to the settings of Example Ltd (example):'* ]] ||
 	fail "import printed: $imported"
-status="$(cli status example 2>&1)" || fail "status failed: $status"
+status="$(cli status 2>&1)" || fail "status failed: $status"
 [[ $status == 'Organisation: Example Ltd (example)'* ]] || fail "status printed: $status"
 
 step 'The worker prints the metrics of the example organisation, which has no answers'
-metrics="$(cli metrics example 2>&1)" || fail "metrics failed: $metrics"
+metrics="$(cli metrics 2>&1)" || fail "metrics failed: $metrics"
 [[ $metrics == $'Organisation: Example Ltd (example)\nDay: '* ]] || fail "metrics printed: $metrics"
 [[ $metrics == *$'\nBasis: 0 answers\n'* ]] || fail "metrics printed: $metrics"
 [[ $metrics == *$'\nMention rate of Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –\n'* ]] ||
@@ -163,12 +163,12 @@ app_and_worker_run || fail 'app and worker do not run after the failed restore'
 step 'bin/restore restores the dump into a fresh database'
 docker compose down --volumes >/dev/null 2>&1 || fail 'the stack did not come down'
 docker compose up --detach --wait --wait-timeout 300 || fail 'the stack did not start again'
-if status="$(cli status example 2>&1)"; then fail "the fresh database holds the example already: $status"; fi
+if status="$(cli status 2>&1)"; then fail "the fresh database holds the example already: $status"; fi
 restored="$(bin/restore <"$work/backup.dump" 2>&1)" || fail "bin/restore failed: $restored"
 app_and_worker_run || fail 'app and worker do not run after the restore'
 restored_data="$(data)" || fail 'the restored data could not be read'
 diff <(echo "$backed_up") <(echo "$restored_data") >&2 || fail 'the restored database does not hold the data backed up'
-status="$(cli status example 2>&1)" || fail "status failed after the restore: $status"
+status="$(cli status 2>&1)" || fail "status failed after the restore: $status"
 [[ $status == 'Organisation: Example Ltd (example)'* ]] || fail "status printed after the restore: $status"
 
 echo 'The smoke test passed.'

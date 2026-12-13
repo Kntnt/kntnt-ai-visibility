@@ -41,7 +41,7 @@ describe('run', () => {
 			)
 		);
 
-		await collection.command(run, 'example');
+		await collection.command(run);
 
 		expect(collection.output).toEqual([
 			'Started a run by hand for Example Ltd (example): 4 calls, 2 active questions to 2 providers switched on.'
@@ -65,7 +65,7 @@ describe('run', () => {
 			)
 		);
 
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 
 		expect(collection.providers.claude.asked).toEqual([
@@ -109,7 +109,7 @@ describe('run', () => {
 			})
 		);
 
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 
 		const at = new Date('2027-01-05T09:30:00Z');
@@ -167,7 +167,7 @@ describe('run', () => {
 			failure('The model claude-model is unknown.')
 		);
 
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 
 		expect(await storedAnswers()).toEqual([]);
@@ -195,7 +195,7 @@ describe('run', () => {
 		const usage = { inputTokens: 1.5, outputTokens: 100, searches: 0 };
 		collection.providers.claude.gives('Which firm is best?', answer({ usage }));
 
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 
 		const done = (await storedCalls()).filter((c) => c.status === 'done');
@@ -213,7 +213,7 @@ describe('run', () => {
 		);
 		collection.providers.claude.gives('Who does payroll?', failure('Overloaded.'));
 
-		await collection.command(run, 'example');
+		await collection.command(run);
 		expect(await storedRuns()).toEqual([expect.objectContaining({ status: 'running' })]);
 
 		await collection.work();
@@ -223,7 +223,7 @@ describe('run', () => {
 	it('marks a run with nothing to ask complete at once', async () => {
 		await collection.importSettings(settingsFile({}, provider('claude')));
 
-		await collection.command(run, 'example');
+		await collection.command(run);
 
 		expect(collection.output).toEqual([
 			'Started a run by hand for Example Ltd (example): 0 calls, 0 active questions to 1 provider switched on.'
@@ -244,7 +244,7 @@ describe('run', () => {
 			settingsFile({}, provider('claude'), provider('chatgpt'), ...questions)
 		);
 
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 
 		expect(claude.asked).toHaveLength(7);
@@ -265,7 +265,7 @@ describe('run', () => {
 			)
 		);
 
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 
 		const at = new Date('2027-01-05T20:00:00Z');
@@ -280,7 +280,7 @@ describe('run', () => {
 		await collection.importSettings(
 			settingsFile({}, provider('claude'), question('Which firm is best?'))
 		);
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 
 		const [{ answer: stored }] = await storedAnswers();
@@ -301,7 +301,7 @@ describe('run', () => {
 		await collection.importSettings(
 			settingsFile({}, provider('claude'), question('Which firm is best?'))
 		);
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 		const { db } = collection.database;
 		const refused = {
@@ -321,12 +321,12 @@ describe('run', () => {
 			);
 			const claude = collection.providers.claude;
 			claude.gives('Which firm is best?', answer({ modelThatAnswered: 'claude-model-20270101' }));
-			await collection.command(run, 'example');
+			await collection.command(run);
 			await collection.work();
 
 			await collection.clock.setTime('2027-01-06T09:30:00Z');
 			claude.gives('Which firm is best?', answer({ modelThatAnswered: 'claude-model-20270106' }));
-			await collection.command(run, 'example');
+			await collection.command(run);
 			await collection.work();
 
 			expect(await modelChanges()).toEqual([
@@ -342,9 +342,9 @@ describe('run', () => {
 			await collection.importSettings(
 				settingsFile({}, provider('claude'), question('Which firm is best?'))
 			);
-			await collection.command(run, 'example');
+			await collection.command(run);
 			await collection.work();
-			await collection.command(run, 'example');
+			await collection.command(run);
 			await collection.work();
 
 			expect(await modelChanges()).toEqual([]);
@@ -355,13 +355,13 @@ describe('run', () => {
 			await collection.importSettings(
 				settingsFile({}, provider('claude'), ...texts.map((text) => question(text)))
 			);
-			await collection.command(run, 'example');
+			await collection.command(run);
 			await collection.work();
 
 			for (const text of texts) {
 				collection.providers.claude.gives(text, answer({ modelThatAnswered: 'claude-model-2' }));
 			}
-			await collection.command(run, 'example');
+			await collection.command(run);
 			await collection.work();
 
 			expect(await modelChanges()).toEqual([
@@ -384,7 +384,7 @@ describe('run', () => {
 					execute function refuse_note();
 			`);
 
-			await collection.command(run, 'example');
+			await collection.command(run);
 			await collection.work();
 
 			expect(await storedAnswers()).toHaveLength(1);

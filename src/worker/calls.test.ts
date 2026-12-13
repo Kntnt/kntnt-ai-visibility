@@ -41,7 +41,7 @@ describe('a call', () => {
 				answer({ text: 'Example Ltd.' })
 			);
 
-			await collection.command(run, 'example');
+			await collection.command(run);
 			await collection.work();
 
 			expect(attemptsMade()).toBe(1);
@@ -74,7 +74,7 @@ describe('a call', () => {
 				...[1, 2, 3, 4, 5].map((n) => failure(`Overloaded ${n}.`, { retryable: true }))
 			);
 
-			await collection.command(run, 'example');
+			await collection.command(run);
 			await collection.work();
 
 			// When each retry is due, after the run started.
@@ -113,7 +113,7 @@ describe('a call', () => {
 		});
 		await collection.importSettings(settings);
 
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 
 		expect(await storedCall()).toMatchObject({
@@ -130,7 +130,7 @@ describe('a call', () => {
 		collection = await startCollection({ now: '2027-01-05T09:30:00Z', providers: { claude } });
 		await collection.importSettings(settings);
 
-		await collection.command(run, 'example');
+		await collection.command(run);
 		const working = collection.work();
 		await vi.waitFor(() => expect(attemptsMade()).toBe(1));
 		await collection.restartWorker();
@@ -161,7 +161,7 @@ describe('a call', () => {
 		it('fails the attempt, and is tried again after a pause, never at once', async () => {
 			collection.providers.claude.gives('Which firm is best?', unstorable());
 
-			await collection.command(run, 'example');
+			await collection.command(run);
 			await collection.work();
 
 			expect(attemptsMade()).toBe(1);
@@ -184,7 +184,7 @@ describe('a call', () => {
 				...[1, 2, 3, 4, 5].map(() => unstorable())
 			);
 
-			await collection.command(run, 'example');
+			await collection.command(run);
 			await collection.work();
 			for (const due of [minutes(8), minutes(24), minutes(56), minutes(120)]) await workAt(due);
 
@@ -202,7 +202,7 @@ describe('a call', () => {
 	describe('left running by a worker that crashed in the middle of it', () => {
 		beforeEach(async () => {
 			collection.providers.claude.gives('Which firm is best?', stuck());
-			await collection.command(run, 'example');
+			await collection.command(run);
 			const working = collection.work();
 			await vi.waitFor(() => expect(attemptsMade()).toBe(1));
 			// The call never ends, and nothing is recorded, as if the worker had crashed.
@@ -248,7 +248,7 @@ describe('a call', () => {
 	it('that gives an answer with no text fails the attempt, and is tried again', async () => {
 		collection.providers.claude.gives('Which firm is best?', answer({ text: ' \n' }));
 
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 
 		expect(await storedCall()).toMatchObject({
@@ -268,9 +268,9 @@ describe('a call', () => {
 			answer({ text: '', finishReason: 'content-filter', rawFinishReason: 'refusal' })
 		);
 
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 
 		const { answer: stored, call } = tables;
@@ -297,7 +297,7 @@ describe('a call', () => {
 			...[1, 2, 3, 4, 5].map((n) => failure(`Overloaded ${n}.`, { retryable: true }))
 		);
 
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 		for (const due of [minutes(8), minutes(24), minutes(56)]) await workAt(due);
 		expect(collection.logged).toEqual([]);
@@ -314,7 +314,7 @@ describe('a call', () => {
 			failure('The model claude-model is unknown.')
 		);
 
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 		await workAt(minutes(24 * 60));
 

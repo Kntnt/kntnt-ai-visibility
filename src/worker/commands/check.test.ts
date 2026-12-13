@@ -93,7 +93,7 @@ describe('check', () => {
 			})
 		);
 
-		await collection.command(check, 'example');
+		await collection.command(check);
 
 		expect(collection.output).toEqual([
 			'Checking the providers switched on for Example Ltd (example):',
@@ -128,7 +128,7 @@ describe('check', () => {
 			})
 		);
 
-		await collection.command(check, 'example');
+		await collection.command(check);
 
 		expect(collection.output).toEqual(
 			expect.arrayContaining([
@@ -148,7 +148,7 @@ describe('check', () => {
 			failure('The provider answered with HTTP 529: Overloaded', { retryable: true })
 		);
 
-		const checking = collection.command(check, 'example');
+		const checking = collection.command(check);
 
 		await expect(checking).rejects.toThrow(
 			new CommandError('The check failed for 2 of 2 providers.')
@@ -168,7 +168,7 @@ describe('check', () => {
 		// In a read-only transaction, any write fails.
 		await db.transaction(async (tx) => {
 			await tx.execute(sql`set transaction read only`);
-			await check({ ...collection.context, db: tx as unknown as typeof db }, ['example']);
+			await check({ ...collection.context, db: tx as unknown as typeof db }, []);
 		});
 
 		expect(collection.output).toContain(`claude, asking claude-model-5 "${checkQuestion}"`);
@@ -181,7 +181,7 @@ describe('check', () => {
 		);
 		const saveTo = join(folder, 'recordings');
 
-		await collection.command(check, 'example', '--save', saveTo);
+		await collection.command(check, '--save', saveTo);
 
 		expect((await readdir(saveTo)).sort()).toEqual(['chatgpt.json', 'claude.json']);
 		expect(JSON.parse(await readFile(join(saveTo, 'claude.json'), 'utf8'))).toEqual({
@@ -222,14 +222,14 @@ describe('check', () => {
 			settings.replaceAll('switched_on = true', 'switched_on = false')
 		);
 
-		await collection.command(check, 'example');
+		await collection.command(check);
 
 		expect(collection.output).toEqual(['No provider is switched on for Example Ltd (example).']);
 	});
 
 	it('asks for the folder when --save names none', async () => {
-		await expect(collection.command(check, 'example', '--save')).rejects.toThrow(
-			new CommandError('Give the folder to save the raw responses in, as --save <folder>.')
+		await expect(collection.command(check, '--save')).rejects.toThrow(
+			new CommandError('Write the command as check [--save <folder>] [--organisation <slug>]')
 		);
 	});
 });

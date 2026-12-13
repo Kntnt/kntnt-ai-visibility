@@ -39,7 +39,7 @@ describe('the analysis', () => {
 			answer({ text: 'Example Ltd and Sample are good, and so is Sample\nGroup.' })
 		);
 
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 
 		expect(await storedHits()).toEqual([
@@ -58,7 +58,7 @@ describe('the analysis', () => {
 			await collection.importSettings(withExample);
 			collection.providers.claude.gives('Which firm is best?', answer({ text: genitive }));
 
-			await collection.command(run, 'example');
+			await collection.command(run);
 			await collection.work();
 
 			expect(await storedHits()).toEqual([
@@ -77,7 +77,7 @@ describe('the analysis', () => {
 				answer({ text: `${genitive} Examplen är störst.` })
 			);
 
-			await collection.command(run, 'example');
+			await collection.command(run);
 			await collection.work();
 
 			expect(await storedHits()).toEqual([
@@ -90,7 +90,7 @@ describe('the analysis', () => {
 	it('records the version of the rules also for an answer with no hits', async () => {
 		collection.providers.claude.gives('Which firm is best?', answer({ text: 'Nobody.' }));
 
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 
 		expect(await storedHits()).toEqual([]);
@@ -101,7 +101,7 @@ describe('the analysis', () => {
 		beforeEach(async () => {
 			await collection.breakAnalysis();
 			collection.providers.claude.gives('Which firm is best?', answer({ text: 'Example Ltd.' }));
-			await collection.command(run, 'example');
+			await collection.command(run);
 			await collection.work();
 		});
 
@@ -169,7 +169,7 @@ describe('the analysis', () => {
 
 		it('analyses again the answers analysed with an older version of the rules', async () => {
 			collection.providers.claude.gives('Which firm is best?', answer({ text: 'Example Ltd.' }));
-			await collection.command(run, 'example');
+			await collection.command(run);
 			await collection.work();
 			// As if an older version of the rules had found nothing.
 			await collection.database.db.delete(tables.hit);
@@ -285,8 +285,8 @@ describe('the analysis', () => {
 				}),
 				answer({ text: 'See shop.example.com.' })
 			);
-			await collection.command(run, 'example');
-			await collection.command(run, 'example');
+			await collection.command(run);
+			await collection.command(run);
 			await collection.work();
 
 			const withDomain = settings.replace(
@@ -424,7 +424,7 @@ describe('the analysis', () => {
 						answer({ text: 'Example is cheaper.', modelThatAnswered: 'claude-model-2' })
 					)
 				);
-				for (let i = 0; i < calls; i++) await collection.command(run, 'example');
+				for (let i = 0; i < calls; i++) await collection.command(run);
 				const openGate = await holdImports();
 				const importing = collection.importSettings(withExample);
 				await vi.waitFor(async () => expect(await importsAtTheGate()).toBe(1));
@@ -559,7 +559,7 @@ describe('the analysis', () => {
 			'Which firm is best?',
 			...texts.map((text) => answer({ text }))
 		);
-		for (let i = 0; i < texts.length; i++) await collection.command(run, 'example');
+		for (let i = 0; i < texts.length; i++) await collection.command(run);
 		await collection.work();
 	}
 

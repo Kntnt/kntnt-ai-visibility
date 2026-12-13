@@ -8,6 +8,7 @@ import { migrate as runMigrations } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
 import { connect, type Database } from '#lib/server/db/index.ts';
 import { migrate } from '#lib/server/db/migrate.ts';
+import { organisation } from '#lib/server/db/schema.ts';
 
 /** The database that `startDatabaseServer` migrates once and every test copies, unless it names another template. */
 export const TEMPLATE_DATABASE = 'migrated';
@@ -101,6 +102,18 @@ export async function createTestDatabaseAt(serverUrl: string, tag: string): Prom
 		await rm(folder, { recursive: true });
 	}
 	return database;
+}
+
+/**
+ * Adds an organisation with the slug, and no settings, beside those the
+ * database holds, as an installation from before 0.3.0 could hold several.
+ * The import no longer adds a second one, but updates any of them, so
+ * importing a settings file with the slug then sets this one up.
+ */
+export async function addOrganisation(db: Database, slug: string): Promise<void> {
+	await db
+		.insert(organisation)
+		.values({ id: randomUUID(), slug, name: slug, createdAt: new Date() });
 }
 
 /** The URL of another database on the same server. */

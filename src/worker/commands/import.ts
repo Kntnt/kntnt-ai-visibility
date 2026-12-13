@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import type { Executor } from '#lib/server/db/index.ts';
 import { changeRecord, organisation } from '#lib/server/db/schema.ts';
 import { answersWithHits, recalculateHits, type AnswersWithHits } from '#lib/server/hits.ts';
-import { count, number } from '#lib/server/words.ts';
+import { count, list, number } from '#lib/server/words.ts';
 import { CommandError, type Command } from '../command.ts';
 import { afterImport, changesBetween, type Change } from '../settings/changes.ts';
 import { parseSettingsFile } from '../settings/file.ts';
@@ -12,13 +12,19 @@ import type { Settings } from '../settings/settings.ts';
 import { readSettings, writeSettings } from '../settings/store.ts';
 
 /**
- * `import <file>`: checks an organisation's settings file, prints what it
- * changes, and applies every change in one transaction, with a change record
- * for each change that can affect the metrics. When the changes affect what
- * counts as a hit, it works out the hits of every answer of the organisation
- * again in the same transaction, and prints how many answers held a hit of
- * each tracked brand before and after. A file with errors changes nothing.
- * The runs read the settings from the database alone.
+ * `import <file>`: checks the settings file of the installation's
+ * organisation, prints what it changes, and applies every change in one
+ * transaction, with a change record for each change that can affect the
+ * metrics. When the changes affect what counts as a hit, it works out the
+ * hits of every answer of the organisation again in the same transaction,
+ * and prints how many answers held a hit of each tracked brand before and
+ * after. A file with errors changes nothing. The runs read the settings from
+ * the database alone.
+ *
+ * An installation holds one organisation: the import creates it when the
+ * installation holds none, and refuses a file whose slug is another's. An
+ * installation from before 0.3.0 may hold several until it is split; the
+ * import then updates the one the file is for, and creates none.
  */
 export const importSettings: Command = async ({ db, print, clock, providers }, [path]) => {
 	if (!path) throw new CommandError('Name the settings file to import.');
@@ -45,10 +51,25 @@ export const importSettings: Command = async ({ db, print, clock, providers }, [
 	const now = new Date(clock.now());
 
 	await db.transaction(async (tx) => {
-		// Another import of the same organisation, and the worker's analysis of
-		// its answers, wait until this one is done. A run that starts and a call
-		// that stores its answer do not: the mode leaves the organisation's key to
-		// the rows that refer to it.
+		// Another import waits until this one is done, so that two imports into
+		// an installation with no organisation cannot create one each. The mode
+		// lets the rows that refer to an organisation be written meanwhile.
+		await tx.execute(sql`lock table ${organisation} in share row exclusive mode`);
+		const held = await tx
+			.select({ slug: organisation.slug, name: organisation.name })
+			.from(organisation)
+			.orderBy(asc(organisation.slug));
+		if (held.length > 0 && !held.some((o) => o.slug === slug)) {
+			throw new CommandError(
+				`This installation holds ${list(held.map((o) => `${o.name} (${o.slug})`))}. ` +
+					`The file is for ${slug}. An installation holds one organisation` +
+					(held.length === 1 ? '.' : ', and one that holds several takes no more.')
+			);
+		}
+
+		// The worker's analysis of the organisation's answers waits until this
+		// import is done. A run that starts and a call that stores its answer do
+		// not: the mode leaves the organisation's key to the rows that refer to it.
 		let [org] = await tx
 			.select({ id: organisation.id })
 			.from(organisation)

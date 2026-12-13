@@ -102,16 +102,18 @@ The commands run in the worker's container. It sees the folder of settings files
 docker compose exec worker node src/worker/cli.ts import /settings/acme.toml
 ```
 
-The other commands run the same way, and [Usage](#usage) describes each:
+The other commands run the same way, and [Usage](#usage) describes each. They work on the installation's organisation, and so name none:
 
 ```bash
-docker compose exec worker node src/worker/cli.ts run <slug>      # start a run by hand
-docker compose exec worker node src/worker/cli.ts status <slug>   # show the latest runs, the failed calls and the month's use
-docker compose exec worker node src/worker/cli.ts metrics <slug>  # print the metrics for the 28 days up to yesterday
-docker compose exec worker node src/worker/cli.ts check <slug>    # make one short call to each provider switched on
+docker compose exec worker node src/worker/cli.ts run      # start a run by hand
+docker compose exec worker node src/worker/cli.ts status   # show the latest runs, the failed calls and the month's use
+docker compose exec worker node src/worker/cli.ts metrics  # print the metrics for the 28 days up to yesterday
+docker compose exec worker node src/worker/cli.ts check    # make one short call to each provider switched on
 ```
 
-To set up an organisation, copy [`settings.example.toml`](settings.example.toml) into `settings/` under a name of your own, change it as [The settings file](#the-settings-file) describes, and import it. Then run `check`, to test the keys, the models and the web search before the first run. Check each provider's terms before you switch it on, as the warning under [Setting it up](#setting-it-up) says.
+An installation holds one organisation, and whoever measures several runs one installation for each. The first import creates the organisation, and a settings file for another one is refused. Until the first import, the other commands say that there is no organisation yet. An installation from before 0.3.0 may hold several organisations until it is split. The worker goes on collecting for all of them, and the import updates the one its file is for but creates none. The other commands refuse to run there, listing the organisations, unless `--organisation <slug>` names the one to work on, as in `status --organisation acme`.
+
+To set up the organisation, copy [`settings.example.toml`](settings.example.toml) into `settings/` under a name of your own, change it as [The settings file](#the-settings-file) describes, and import it. Then run `check`, to test the keys, the models and the web search before the first run. Check each provider's terms before you switch it on, as the warning under [Setting it up](#setting-it-up) says.
 
 ### Behind a shared web server
 
@@ -217,11 +219,11 @@ An administrator sets up the following. Until the interface comes, it is written
 
 ### The settings file
 
-Until the interface comes, an administrator writes the settings of each organisation in a TOML file of its own, kept in the folder of settings files, `settings/` unless `AI_VISIBILITY_SETTINGS` names another, which Git ignores, and imports it with the `import` command, as [The commands](#the-commands) shows. [`settings.example.toml`](settings.example.toml) shows every setting, with a comment on each. Every string is in quotes.
+Until the interface comes, an administrator writes the organisation's settings in a TOML file, kept in the folder of settings files, `settings/` unless `AI_VISIBILITY_SETTINGS` names another, which Git ignores, and imports it with the `import` command, as [The commands](#the-commands) shows. [`settings.example.toml`](settings.example.toml) shows every setting, with a comment on each. Every string is in quotes.
 
 | Part | Holds |
 | --- | --- |
-| `[organisation]` | The slug, which names the organisation in the commands; the name; the time zone, such as `"Europe/London"`; the endings, such as `["s"]`, which can be left out; and the measurement start, such as `"2027-01-01"`, which can be left out |
+| `[organisation]` | The slug, a short name of the organisation's own, such as `"acme"`, which the import checks; the name; the time zone, such as `"Europe/London"`; the endings, such as `["s"]`, which can be left out; and the measurement start, such as `"2027-01-01"`, which can be left out |
 | `[schedule]` | How many times a week every question is put to every provider, from 1 to 7, and the time of day the runs start, such as `"06:00"` |
 | `[[providers]]` | One for each provider, `claude`, `chatgpt` or `gemini`: whether it is switched on, the model, the effort, whether web search is on, the country as a code of two capital letters, which can be left out, and the longest answer in tokens |
 | `[[groupings]]` | One for each grouping, with its name and its groups |
@@ -239,10 +241,11 @@ Until the interface comes, an administrator writes the settings of each organisa
 `import <file>` does this:
 
 1. It checks the whole file. A file with errors is refused with every error and where it is, such as `questions[3].groups` for the groups of the third question, and nothing is changed. A key of 0.2.0 is such an error, which names the key that replaced it: `[[tracked_companies]]` is now `[[tracked_brands]]`, and a provider's `location` is now `country`.
-2. It prints what it is about to change, and then applies every change at once, in one transaction.
-3. It saves each change that can affect the metrics with its date, as a change record: questions added, paused, resumed, deleted or moved between groups; groupings and groups; tracked brands and name variants; domains and patterns; the endings; the measurement start; the schedule and the time zone; and a provider's model, effort, web search, country, longest answer and being switched on or off. A file with no changes changes nothing.
-4. When the changes affect what counts as a hit, it works out the hits of every stored answer again in the same transaction, and prints how many answers held a hit before and after, as [Keeping the metrics comparable](#keeping-the-metrics-comparable) describes.
-5. It prints how many calls a month the settings give: the active questions, times the providers switched on, times the times a week, over an average month.
+2. It checks the file's slug. The first import creates the organisation, and a later one updates it. A file with another slug is refused, and nothing is changed, with an error that names the organisation the installation holds, such as "This installation holds Example Ltd (example). The file is for demo. An installation holds one organisation."
+3. It prints what it is about to change, and then applies every change at once, in one transaction.
+4. It saves each change that can affect the metrics with its date, as a change record: questions added, paused, resumed, deleted or moved between groups; groupings and groups; tracked brands and name variants; domains and patterns; the endings; the measurement start; the schedule and the time zone; and a provider's model, effort, web search, country, longest answer and being switched on or off. A file with no changes changes nothing.
+5. When the changes affect what counts as a hit, it works out the hits of every stored answer again in the same transaction, and prints how many answers held a hit before and after, as [Keeping the metrics comparable](#keeping-the-metrics-comparable) describes.
+6. It prints how many calls a month the settings give: the active questions, times the providers switched on, times the times a week, over an average month.
 
 The runs read the settings from the database alone, so a broken file, or one not yet imported, never stops the collection.
 
@@ -250,7 +253,7 @@ The runs read the settings from the database alone, so a broken file, or one not
 
 The worker starts each organisation's scheduled run once a day, when the time of day has come in the organisation's time zone, also across a change to or from summer time. The run puts every active question whose days include the day to every provider switched on. The worker looks for runs that are due every minute, so a time of day as late as 23:59 works, and at once when it is back after being down, so a run missed while it was down starts then, on the same day. A day that has passed is never made up. The database holds at most one scheduled run per organisation and day.
 
-`run <slug>` starts a run by hand: it puts every active question to every provider switched on, once, and its answers count like any others. Paused and deleted questions, and providers switched off, are left out. A run by hand neither replaces nor stops the day's scheduled run.
+`run` starts a run by hand: it puts every active question to every provider switched on, once, and its answers count like any others. Paused and deleted questions, and providers switched off, are left out. A run by hand neither replaces nor stops the day's scheduled run.
 
 - **Calls:** each question put to a provider is a call. It waits in its provider's queue until the worker makes it, and the worker makes no more calls to a provider at once than that provider allows. The worker must be running for a run to make progress.
 - **Answers:** a call that succeeds stores its answer: the text, the source references in order, the model asked for and the model that answered, the settings it was asked with, the reason it ended, its use of tokens and searches, its times and every raw response the provider gave. The database refuses to change or remove an answer once it is stored.
@@ -263,7 +266,7 @@ The worker starts each organisation's scheduled run once a day, when the time of
 - **Times:** every time is stored in UTC. A run belongs to the day it starts on in the organisation's time zone.
 - **Analysis:** soon after a call stores its answer, the worker finds the hits in it, in a step of its own that the call never waits for. An analysis that fails leaves the call done and the answer stored, is logged, and is tried again within a minute. When the worker starts, it analyses every answer that has no analysis, such as those stored before the analysis existed, and every answer analysed by an older version of the rules, a few hundred at a time, while the calls go on.
 
-`status <slug>` prints:
+`status` prints:
 
 - the organisation's ten latest runs, newest first: when each started, in the organisation's time zone; whether it was started by hand or by the schedule; whether it is running or complete; and how many of its calls succeeded, failed or are still waiting;
 - the calls that failed in those runs, each with its question, its provider, its number of attempts and its last error. A call waiting for a retry has not failed;
@@ -272,10 +275,10 @@ The worker starts each organisation's scheduled run once a day, when the time of
 
 ### Printing the metrics
 
-`metrics <slug>` prints the organisation's metrics for a window, worked out from the hits when it is asked, and stores nothing. Options choose the window and narrow the answers:
+`metrics` prints the organisation's metrics for a window, worked out from the hits when it is asked, and stores nothing. Options choose the window and narrow the answers:
 
 ```bash
-docker compose exec worker node src/worker/cli.ts metrics acme --day 2027-03-31 --window 28 --provider claude --provider gemini --group Leeds
+docker compose exec worker node src/worker/cli.ts metrics --day 2027-03-31 --window 28 --provider claude --provider gemini --group Leeds
 ```
 
 - **The day:** the window ends with the day that `--day` gives, as `YYYY-MM-DD`; by default yesterday in the organisation's time zone, so that a run still going never counts.
@@ -296,7 +299,7 @@ It prints:
 - how many answers in the window await analysis, if any do;
 - that the window begins before the measurement start, if it does.
 
-A rate is a percentage with one decimal, followed by its margin of error as a range and by its basis; then by the rate a year earlier with its basis; and last by the year-on-year change in signed percentage points with its margin of error, such as `12.3% (10.6–14.3%) of 1,234 answers; a year earlier 10.1% of 1,180 answers; change +2.2 points (-0.3 to +4.8)`. A dash stands where there is no value. An unknown organisation, a day that is no date and a window that is not a whole number of days are refused with an error that says so, an unknown provider with one that lists the providers the tool can ask, and an unknown group with one that lists the organisation's groups.
+A rate is a percentage with one decimal, followed by its margin of error as a range and by its basis; then by the rate a year earlier with its basis; and last by the year-on-year change in signed percentage points with its margin of error, such as `12.3% (10.6–14.3%) of 1,234 answers; a year earlier 10.1% of 1,180 answers; change +2.2 points (-0.3 to +4.8)`. A dash stands where there is no value. A day that is no date and a window that is not a whole number of days are refused with an error that says so, an unknown provider with one that lists the providers the tool can ask, and an unknown group with one that lists the organisation's groups.
 
 ### How the providers are asked
 
@@ -310,9 +313,9 @@ The tool reads each key from its own variable, never from the providers' usual o
 
 ### Checking the providers
 
-`check <slug>` makes one short call to each provider switched on, with the organisation's settings for it, to test the key, the model and the web search before a measurement starts. It asks for one of the day's news stories, so that a provider with web search searches, and prints for each provider the model that answered, whether it searched, its source references, with where each of the provider's redirects led, and the reason it ended, or why the call failed and whether a later attempt may succeed. It stores nothing, and fails if any call failed. Each call is paid for like any other.
+`check` makes one short call to each provider switched on, with the organisation's settings for it, to test the key, the model and the web search before a measurement starts. It asks for one of the day's news stories, so that a provider with web search searches, and prints for each provider the model that answered, whether it searched, its source references, with where each of the provider's redirects led, and the reason it ended, or why the call failed and whether a later attempt may succeed. It stores nothing, and fails if any call failed. Each call is paid for like any other.
 
-`check <slug> --save <folder>` also writes each call's HTTP requests and responses to a file of its own, `<folder>/<provider>.json`, for recording test data. The requests are saved with no headers, the responses with only the headers that say nothing about the account, a redirect with no body, and the key is left out wherever it turns up.
+`check --save <folder>` also writes each call's HTTP requests and responses to a file of its own, `<folder>/<provider>.json`, for recording test data. The requests are saved with no headers, the responses with only the headers that say nothing about the account, a redirect with no body, and the key is left out wherever it turns up.
 
 ### Health
 
@@ -432,14 +435,14 @@ To start, install the packages, copy `.env.example` to `.env`, point `DATABASE_U
 pnpm db:migrate              # apply the migrations to the database
 pnpm dev                     # start the app
 pnpm worker                  # start the worker, which starts the scheduled runs and makes the calls
-pnpm cli import <file>       # import an organisation's settings file, such as settings.example.toml
-pnpm cli run <slug>          # start a run by hand, whose calls the worker makes
-pnpm cli status <slug>       # show the latest runs, the failed calls and the month's use
-pnpm cli metrics <slug>      # print the metrics for the 28 days up to yesterday
-pnpm cli check <slug>        # make one short call to each provider switched on
+pnpm cli import <file>       # import the organisation's settings file, such as settings.example.toml
+pnpm cli run                 # start a run by hand, whose calls the worker makes
+pnpm cli status              # show the latest runs, the failed calls and the month's use
+pnpm cli metrics             # print the metrics for the 28 days up to yesterday
+pnpm cli check               # make one short call to each provider switched on
 ```
 
-The tests of an adapter play back HTTP responses recorded from the provider, and never call it. To record one, put a key in `.env`, import a settings file with the provider settings you need, run `pnpm cli check <slug> --save <folder>`, and copy `<folder>/<provider>.json` to `test/recordings/<provider>/<name>.json`. Check the file before you commit it: it must hold no key and nothing about the account. A response that cannot be provoked on purpose, such as a rate limit, is built by hand from the provider's documented format, and says so in its `built` field.
+The tests of an adapter play back HTTP responses recorded from the provider, and never call it. To record one, put a key in `.env`, import a settings file with the provider settings you need, run `pnpm cli check --save <folder>`, and copy `<folder>/<provider>.json` to `test/recordings/<provider>/<name>.json`. Check the file before you commit it: it must hold no key and nothing about the account. A response that cannot be provoked on purpose, such as a rate limit, is built by hand from the provider's documented format, and says so in its `built` field.
 
 `pnpm lint`, `pnpm check` and `pnpm test` lint, type-check and test the code, and GitHub Actions runs them for every pull request. The tests start a PostgreSQL of their own in Docker, and each test gets a fresh, migrated database. `pnpm test:e2e` runs the end-to-end tests in a browser. The analysis and the metrics are covered by automated tests, since they are the core of the tool.
 

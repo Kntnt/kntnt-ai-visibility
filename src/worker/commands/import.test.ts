@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PgBoss } from 'pg-boss';
 import { afterEach, beforeEach, describe, expect, inject, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '#test/database.ts';
+import { addOrganisation, createTestDatabase, type TestDatabase } from '#test/database.ts';
 import { FakeProvider } from '#test/fake-provider.ts';
 import {
 	brand,
@@ -57,7 +57,12 @@ describe('import', () => {
 
 	/** Writes the parts as a settings file and imports it. */
 	async function importFile(...parts: string[]) {
-		const file = join(folder, 'settings.toml');
+		await importFileNamed('settings.toml', ...parts);
+	}
+
+	/** Writes the parts as a settings file with the name, and imports it. */
+	async function importFileNamed(name: string, ...parts: string[]) {
+		const file = join(folder, name);
 		await writeFile(file, parts.join('\n'));
 		await importSettings(context, [file]);
 	}
@@ -706,15 +711,22 @@ describe('import', () => {
 				]);
 			});
 
-			it('given to a new organisation, and none when it is given none', async () => {
-				await importFile(...withStart('2027-01-01'));
-				await importFile(organisationSettings({ slug: 'other' }), schedule, ownBrand);
+			/** The descriptions of the change records of the measurement start. */
+			const measurementStartRecords = async () =>
+				(await changeRecords())
+					.filter((r) => r.kind === 'measurement-start')
+					.map((r) => r.description);
 
-				expect(
-					(await changeRecords())
-						.filter((r) => r.kind === 'measurement-start')
-						.map((r) => r.description)
-				).toEqual(['Measurement start set: 2027-01-01.']);
+			it('given to a new organisation', async () => {
+				await importFile(...withStart('2027-01-01'));
+
+				expect(await measurementStartRecords()).toEqual(['Measurement start set: 2027-01-01.']);
+			});
+
+			it('but none for a new organisation given none', async () => {
+				await importFile(...withStart());
+
+				expect(await measurementStartRecords()).toEqual([]);
 			});
 		});
 
@@ -871,31 +883,112 @@ describe('import', () => {
 		});
 	});
 
-	it("imports two organisations' files side by side without touching each other's settings", async () => {
-		const other = organisation.replace('"example"', '"other"').replace('Example Ltd', 'Other Ltd');
-		await importFile(organisation, schedule, provider('claude'), ownBrand, question('Which?'));
-		await importFile(other, schedule, provider('claude'), ownBrand, question('Which?'));
-		const otherSettings = await readSettings(database.db, 'other');
+	describe('holds one organisation per installation', () => {
+		/** The slugs of the organisations that the installation holds. */
+		const organisations = async () =>
+			(
+				await database.db
+					.select({ slug: organisationTable.slug })
+					.from(organisationTable)
+					.orderBy(organisationTable.slug)
+			).map((o) => o.slug);
 
-		await importFile(
-			organisation,
-			schedule.replace('times_a_week = 2', 'times_a_week = 5'),
-			provider('claude', { switched_on: 'false' }),
-			ownBrand.replace('"Example"', '"Exampel"'),
-			question('Which one?')
-		);
+		it('so that it refuses a file for another organisation, saying which one it holds, and changes nothing', async () => {
+			await importFile(organisation, schedule, provider('claude'), ownBrand, question('Which?'));
+			const settings = await readSettings(database.db, 'example');
+			const records = await changeRecords();
+			output = [];
 
-		expect(await readSettings(database.db, 'other')).toEqual(otherSettings);
-		const records = await database.db
-			.select({ slug: organisationTable.slug, count: count() })
-			.from(changeRecord)
-			.innerJoin(organisationTable, eq(organisationTable.id, changeRecord.organisationId))
-			.groupBy(organisationTable.slug)
-			.orderBy(organisationTable.slug);
-		expect(records).toEqual([
-			{ slug: 'example', count: 5 + 6 },
-			{ slug: 'other', count: 5 }
-		]);
+			await expect(
+				importFile(
+					organisationSettings({ slug: 'demo', name: 'Demo Ltd' }),
+					schedule,
+					ownBrand,
+					question('Which one?')
+				)
+			).rejects.toThrow(
+				new CommandError(
+					'This installation holds Example Ltd (example). The file is for demo. ' +
+						'An installation holds one organisation.'
+				)
+			);
+
+			expect(output).toEqual([]);
+			expect(await organisations()).toEqual(['example']);
+			expect(await readSettings(database.db, 'example')).toEqual(settings);
+			expect(await changeRecords()).toEqual(records);
+		});
+
+		it('so that, of two first imports at once of files for different organisations, one is refused', async () => {
+			const imports = await Promise.allSettled([
+				importFileNamed('example.toml', organisation, schedule, ownBrand),
+				importFileNamed(
+					'demo.toml',
+					organisationSettings({ slug: 'demo', name: 'Demo Ltd' }),
+					schedule,
+					ownBrand
+				)
+			]);
+
+			expect(imports.map((i) => i.status).sort()).toEqual(['fulfilled', 'rejected']);
+			expect(await organisations()).toHaveLength(1);
+		});
+
+		describe('but where it holds several, from before 0.3.0', () => {
+			beforeEach(async () => {
+				await importFile(organisation, schedule, provider('claude'), ownBrand, question('Which?'));
+				await addOrganisation(database.db, 'demo');
+				await importFile(
+					organisationSettings({ slug: 'demo', name: 'Demo Ltd' }),
+					schedule,
+					provider('claude'),
+					ownBrand,
+					question('Which?')
+				);
+			});
+
+			it('updates the one that the file is for, without touching the others', async () => {
+				const demoSettings = await readSettings(database.db, 'demo');
+
+				await importFile(
+					organisation,
+					schedule.replace('times_a_week = 2', 'times_a_week = 5'),
+					provider('claude', { switched_on: 'false' }),
+					ownBrand.replace('"Example"', '"Exampel"'),
+					question('Which one?')
+				);
+
+				expect(await readSettings(database.db, 'demo')).toEqual(demoSettings);
+				expect((await readSettings(database.db, 'example'))?.schedule.timesAWeek).toBe(5);
+				const records = await database.db
+					.select({ slug: organisationTable.slug, count: count() })
+					.from(changeRecord)
+					.innerJoin(organisationTable, eq(organisationTable.id, changeRecord.organisationId))
+					.groupBy(organisationTable.slug)
+					.orderBy(organisationTable.slug);
+				expect(records).toEqual([
+					{ slug: 'demo', count: 5 },
+					{ slug: 'example', count: 5 + 6 }
+				]);
+			});
+
+			it('and creates none, refusing a file for another organisation', async () => {
+				output = [];
+
+				await expect(
+					importFile(organisationSettings({ slug: 'other', name: 'Other Ltd' }), schedule, ownBrand)
+				).rejects.toThrow(
+					new CommandError(
+						'This installation holds Demo Ltd (demo) and Example Ltd (example). ' +
+							'The file is for other. ' +
+							'An installation holds one organisation, and one that holds several takes no more.'
+					)
+				);
+
+				expect(output).toEqual([]);
+				expect(await organisations()).toEqual(['demo', 'example']);
+			});
+		});
 	});
 
 	it('proposes a pattern for a domain given without one, covering the domain and its subdomains', async () => {
