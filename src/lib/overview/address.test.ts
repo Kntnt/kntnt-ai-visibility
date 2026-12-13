@@ -53,7 +53,10 @@ describe('the period', () => {
 			period: { first: '2026-09-14', last: '2026-12-12' },
 			comparison: undefined,
 			providers: [],
-			groups: []
+			groups: [],
+			metric: 'exposure',
+			tab: 'brand',
+			grouping: undefined
 		});
 	});
 
@@ -90,7 +93,10 @@ describe('the period', () => {
 			period: { first: '2025-01-06', last: '2025-06-30' },
 			comparison: undefined,
 			providers: [],
-			groups: []
+			groups: [],
+			metric: 'exposure',
+			tab: 'brand',
+			grouping: undefined
 		});
 	});
 
@@ -157,7 +163,10 @@ describe('the period', () => {
 			period: { first: '2026-11-15', last: '2026-12-12' },
 			comparison: undefined,
 			providers: [],
-			groups: []
+			groups: [],
+			metric: 'exposure',
+			tab: 'brand',
+			grouping: undefined
 		});
 		expect(read('from=2026-07-01&to=2026-09-30')).toMatchObject({ preset: 'lq' });
 		expect(read('p=12m&from=2026-01-01')).toMatchObject({ preset: 'ytd' });
@@ -258,6 +267,49 @@ describe('the groups', () => {
 	});
 });
 
+describe('the breakdown', () => {
+	test('shows exposure in the brand table by default, with the first grouping in the group table', () => {
+		expect(read('')).toMatchObject({ metric: 'exposure', tab: 'brand', grouping: undefined });
+	});
+
+	test.for([
+		['M', 'mention'],
+		['C', 'citation']
+	])('m=%s chooses the metric %s', ([key, metric]) => {
+		expect(read(`m=${key}`).metric).toBe(metric);
+	});
+
+	test.for(['E', 'm', 'c', 'mention', ''])('shows exposure for the invalid m=%s', (value) => {
+		expect(read(`m=${value}`).metric).toBe('exposure');
+	});
+
+	test.for(['provider', 'group'])('t=%s chooses that tab', (tab) => {
+		expect(read(`t=${tab}`).tab).toBe(tab);
+	});
+
+	test.for(['Brand', 'providers', ''])('shows the brand table for the invalid t=%s', (value) => {
+		expect(read(`t=${value}`).tab).toBe('brand');
+	});
+
+	test('grp chooses a grouping of the settings other than the first', () => {
+		expect(read('grp=Place').grouping).toBe('Place');
+		expect(read('grp=Size%3B+staff').grouping).toBe('Size; staff');
+	});
+
+	test.for(['grp=Area', 'grp=Region', 'grp=place', 'grp='])(
+		'chooses the first grouping for %s',
+		(query) => {
+			expect(read(query).grouping).toBeUndefined();
+		}
+	);
+
+	test('keeps a grouping whose name holds the characters that separate names', () => {
+		const choice = { ...read(''), grouping: 'Size; staff' };
+
+		expect(read(overviewQuery(choice).slice(1)).grouping).toBe('Size; staff');
+	});
+});
+
 describe('the address written', () => {
 	test.for([
 		['', ''],
@@ -275,7 +327,10 @@ describe('the address written', () => {
 		['g=Place:Leeds;Area:Tax|Payroll', '?g=Area:Payroll|Tax;Place:Leeds'],
 		['g=Place:Whole+country', '?g=Place:Whole+country'],
 		['g=Area:Nowhere&prov=openai', ''],
-		['g=Area:Tax&prov=claude&cmp=prev&p=28', '?p=28&cmp=prev&prov=claude&g=Area:Tax']
+		['g=Area:Tax&prov=claude&cmp=prev&p=28', '?p=28&cmp=prev&prov=claude&g=Area:Tax'],
+		['m=E&t=brand&grp=Area', ''],
+		['grp=Place&t=group&m=C&cmp=prev', '?cmp=prev&m=C&t=group&grp=Place'],
+		['t=provider&m=M', '?m=M&t=provider']
 	])('for %s is "%s", leaving out each key at its default', ([query, written]) => {
 		expect(overviewQuery(read(query))).toBe(written);
 	});

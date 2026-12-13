@@ -1,4 +1,6 @@
 import { dayAfter, dayBefore, daysBefore, isDay } from '#lib/days.ts';
+import type { Metric } from '#lib/server/metrics.ts';
+import { breakdownTabs, defaultTab, type BreakdownTab } from './breakdown.ts';
 
 // The Overview's state, which lives in its address, so that a view can be
 // bookmarked or sent: the period, the comparison and the filters, under short
@@ -13,6 +15,11 @@ import { dayAfter, dayBefore, daysBefore, isDay } from '#lib/days.ts';
 //   left out where every question counts. Within a name, each of the
 //   characters that separate names, `,`, `:`, `|` and `;`, is written as `%`
 //   and its code, as is `%` itself.
+// - `m`: the metric of the Breakdown card's tables, `M` or `C`; left out for
+//   exposure.
+// - `t`: the Breakdown card's tab, `provider` or `group`; left out for the
+//   brand table.
+// - `grp`: the grouping of the group table; left out for the first grouping.
 
 /**
  * A period that moves with the days: the last 28 days; the last 90 days,
@@ -59,7 +66,16 @@ export interface OverviewChoice {
 	 * counts where it is in one of the groups of each grouping given.
 	 */
 	groups: GroupsChosen[];
+	/** The metric of the Breakdown card's tables. */
+	metric: Metric;
+	/** The Breakdown card's tab. */
+	tab: BreakdownTab;
+	/** The grouping of the group table, by name, or undefined for the first grouping. */
+	grouping: string | undefined;
 }
+
+/** The metrics of the Breakdown card's tables, by the value of `m` that chooses each; exposure, the default, has none. */
+const metricKeys: Record<string, Metric> = { M: 'mention', C: 'citation' };
 
 /** The groups chosen of a grouping, by name, in the order of the settings. */
 export interface GroupsChosen {
@@ -115,8 +131,17 @@ export function readOverviewAddress(
 		...period,
 		comparison: comparisonKeys[query.get('cmp') ?? ''],
 		providers: providersIn(query.get('prov'), options),
-		groups: groupsIn(query.get('g'), options)
+		groups: groupsIn(query.get('g'), options),
+		metric: metricKeys[query.get('m') ?? ''] ?? 'exposure',
+		tab: breakdownTabs.find((tab) => tab === query.get('t')) ?? defaultTab,
+		grouping: groupingIn(query.get('grp'), options)
 	};
+}
+
+/** The grouping that a value of `grp` names, unless it is the first, or no grouping of the settings. */
+function groupingIn(value: string | null, options: FilterOptions): string | undefined {
+	const index = options.groupings.findIndex((g) => g.grouping === value);
+	return index > 0 ? options.groupings[index].grouping : undefined;
 }
 
 /**
@@ -235,8 +260,9 @@ export type OverviewQuery = '' | `?${string}`;
 /**
  * The query string that chooses what the Overview shows, as `?…`, or empty
  * where everything is at its default: a preset by `p`, a custom period by
- * `from` and `to`, a comparison chosen by `cmp`, the providers by `prov` and
- * the groups by `g`. The characters that separate names are written as they
+ * `from` and `to`, a comparison chosen by `cmp`, the providers by `prov`,
+ * the groups by `g`, and the Breakdown card's metric, tab and grouping by
+ * `m`, `t` and `grp`. The characters that separate names are written as they
  * are, so that the address reads as `g=Area:Payroll|Tax;Place:Leeds`.
  */
 export function overviewQuery({
@@ -244,7 +270,10 @@ export function overviewQuery({
 	period,
 	comparison,
 	providers,
-	groups
+	groups,
+	metric,
+	tab,
+	grouping
 }: OverviewChoice): OverviewQuery {
 	const query = new URLSearchParams();
 	if (preset === null) {
@@ -264,6 +293,10 @@ export function overviewQuery({
 			groups.map((g) => `${escaped(g.grouping)}:${g.groups.map(escaped).join('|')}`).join(';')
 		);
 	}
+	const metricKey = Object.keys(metricKeys).find((k) => metricKeys[k] === metric);
+	if (metricKey !== undefined) query.set('m', metricKey);
+	if (tab !== defaultTab) query.set('t', tab);
+	if (grouping !== undefined) query.set('grp', grouping);
 	// A separator in a name is escaped once more, as `%253A`, and stays so.
 	const written = query
 		.toString()
