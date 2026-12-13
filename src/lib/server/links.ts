@@ -3,11 +3,29 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { Database, Executor } from './db/index.ts';
 import { link } from './db/schema.ts';
 
+const day = 24 * 60 * 60 * 1000;
+
 /** How long a set-up link works, in milliseconds. */
-export const setUpLinkLifetime = 24 * 60 * 60 * 1000;
+export const setUpLinkLifetime = day;
+
+/**
+ * How long a password link works, in milliseconds: one that `link <email>`
+ * prints, to rescue a user, and one that an administrator gives in Settings,
+ * to pass on to a user.
+ */
+export const passwordLinkLifetimes = { command: day, settings: 7 * day } as const;
 
 /** What a link is for. */
 export type Purpose = (typeof link.purpose.enumValues)[number];
+
+/** What a link is made for, and how long it works, in milliseconds from now. */
+export interface LinkRequest {
+	purpose: Purpose;
+	/** The user who chooses a password with it, for a password link. */
+	userId?: string;
+	now: Date;
+	lifetime: number;
+}
 
 /**
  * Makes a link for the purpose, and for the user if it is a password link,
@@ -15,28 +33,24 @@ export type Purpose = (typeof link.purpose.enumValues)[number];
  * the same purpose and user. Gives its token, 32 random bytes, which only the
  * link carries: the database keeps its hash alone.
  */
-export async function makeLink(
-	db: Database,
-	{
-		purpose,
-		userId,
-		now,
-		lifetime
-	}: { purpose: Purpose; userId?: string; now: Date; lifetime: number }
+export async function makeLink(db: Database, request: LinkRequest): Promise<string> {
+	return db.transaction((tx) => makeLinkIn(tx, request));
+}
+
+/** Makes a link, as `makeLink` does, in the caller's transaction. */
+export async function makeLinkIn(
+	tx: Executor,
+	{ purpose, userId, now, lifetime }: LinkRequest
 ): Promise<string> {
 	const token = randomBytes(32).toString('base64url');
-	await db.transaction(async (tx) => {
-		await tx
-			.delete(link)
-			.where(
-				and(eq(link.purpose, purpose), userId ? eq(link.userId, userId) : isNull(link.userId))
-			);
-		await tx.insert(link).values({
-			purpose,
-			userId,
-			tokenHash: hashOf(token),
-			expiresAt: new Date(now.getTime() + lifetime)
-		});
+	await tx
+		.delete(link)
+		.where(and(eq(link.purpose, purpose), userId ? eq(link.userId, userId) : isNull(link.userId)));
+	await tx.insert(link).values({
+		purpose,
+		userId,
+		tokenHash: hashOf(token),
+		expiresAt: new Date(now.getTime() + lifetime)
 	});
 	return token;
 }
