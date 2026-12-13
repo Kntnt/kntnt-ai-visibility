@@ -1,0 +1,139 @@
+import { sql } from 'drizzle-orm';
+import { linkAddress, makeLink, setUpLinkLifetime } from '#lib/server/links.ts';
+import { setUpLink } from '#test/browser/commands.ts';
+import { expect, test } from '#test/browser/test.ts';
+
+// An installation with nothing in it, which each test sets up anew.
+test.use({ template: 'set-up', timezoneId: 'Europe/Stockholm' });
+
+test.beforeEach(async ({ app }) => {
+	await app.database.db.execute(
+		sql`delete from link; delete from "user"; delete from organisation`
+	);
+});
+
+test('an installation with no administrator shows on every page how to make a set-up link', async ({
+	page
+}) => {
+	for (const path of ['/', '/?p=28', '/sign-in', '/set-up']) {
+		await page.goto(path);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('The tool is not set up yet');
+		await expect(
+			page.getByText('docker compose exec worker node src/worker/cli.ts link')
+		).toBeVisible();
+	}
+	await expect(page).toBeAccessible();
+});
+
+test('the set-up link makes the first administrator and the organisation, and signs them in on the Overview', async ({
+	page,
+	app
+}) => {
+	await page.goto(await setUpLink(app));
+
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Set up the tool');
+	await expect(
+		page.getByText(
+			'This link works once. It makes you the first administrator. Whoever runs the server made it with a command.'
+		)
+	).toBeVisible();
+	await expect(page.getByLabel('Time zone')).toHaveValue('Europe/Stockholm');
+	await expect(page).toBeAccessible();
+
+	await page.getByLabel('Your name').fill('Ada Lovelace');
+	await page.getByLabel('Your email').fill('Ada@Example.com');
+	await page.getByLabel('Password').fill('a password long enough');
+	await page.getByLabel('Organisation').fill('Example Ltd');
+	await page.getByLabel('Time zone').selectOption('Asia/Tokyo');
+	await page.getByRole('button', { name: 'Set up' }).click();
+
+	await expect(page).toHaveURL(`${app.url}/`);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
+	await expect(page.getByRole('banner')).toContainText('Example Ltd');
+	await page.getByRole('button', { name: 'Ada Lovelace' }).click();
+	await expect(page.getByRole('menu')).toContainText('ada@example.com');
+	await expect(page.getByRole('menu')).toContainText('Administrator');
+});
+
+test('the set-up refuses a password under 12 characters, and keeps the link working', async ({
+	page,
+	app
+}) => {
+	await page.goto(await setUpLink(app));
+	await page.getByLabel('Your name').fill('Ada Lovelace');
+	await page.getByLabel('Your email').fill('ada@example.com');
+	await page.getByLabel('Password').fill('elevenchars');
+	await page.getByLabel('Organisation').fill('Example Ltd');
+	await page.getByRole('button', { name: 'Set up' }).click();
+
+	await expect(page.getByText('Give a password of at least 12 characters.')).toBeVisible();
+	await expect(page.getByLabel('Your name')).toHaveValue('Ada Lovelace');
+	await expect(page).toBeAccessible();
+
+	await page.getByLabel('Password').fill('twelve chars');
+	await page.getByRole('button', { name: 'Set up' }).click();
+
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
+});
+
+test('a set-up link that has been used says so, and to sign in', async ({ page, app }) => {
+	const link = await setUpLink(app);
+	await page.goto(link);
+	await page.getByLabel('Your name').fill('Ada Lovelace');
+	await page.getByLabel('Your email').fill('ada@example.com');
+	await page.getByLabel('Password').fill('a password long enough');
+	await page.getByLabel('Organisation').fill('Example Ltd');
+	await page.getByRole('button', { name: 'Set up' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
+	await page.context().clearCookies();
+
+	await page.goto(link);
+
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('This link has been used');
+	await expect(page.getByText('The tool is set up.')).toBeVisible();
+	await expect(page).toBeAccessible();
+	await page.getByRole('link', { name: 'Sign in' }).click();
+	await expect(page).toHaveURL(`${app.url}/sign-in`);
+});
+
+test('a set-up link that has expired says so, and how to get a new one', async ({ page, app }) => {
+	const token = await makeLink(app.database.db, {
+		purpose: 'set-up',
+		now: new Date(Date.now() - setUpLinkLifetime - 1000),
+		lifetime: setUpLinkLifetime
+	});
+
+	await page.goto(linkAddress(app.url, '/set-up', token));
+
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('This link no longer works');
+	await expect(
+		page.getByText('docker compose exec worker node src/worker/cli.ts link')
+	).toBeVisible();
+	await expect(page).toBeAccessible();
+});
+
+test('a set-up link that a newer one has replaced says so', async ({ page, app }) => {
+	const first = await setUpLink(app);
+	await setUpLink(app);
+
+	await page.goto(first);
+
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('This link no longer works');
+});
+
+test('a set-up link that a newer one replaces while its page is open says so when it is sent', async ({
+	page,
+	app
+}) => {
+	await page.goto(await setUpLink(app));
+	await expect(page.getByLabel('Your name')).toBeVisible();
+	await setUpLink(app);
+
+	await page.getByLabel('Your name').fill('Ada Lovelace');
+	await page.getByLabel('Your email').fill('ada@example.com');
+	await page.getByLabel('Password').fill('a password long enough');
+	await page.getByLabel('Organisation').fill('Example Ltd');
+	await page.getByRole('button', { name: 'Set up' }).click();
+
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('This link no longer works');
+});

@@ -1,9 +1,67 @@
-import type { Handle } from '@sveltejs/kit/hooks';
+import { redirect } from '@sveltejs/kit';
+import { sequence, type Handle } from '@sveltejs/kit/hooks';
+import { and, eq } from 'drizzle-orm';
+import { auth, database } from '#lib/server/app.ts';
+import { member } from '#lib/server/db/schema.ts';
+import { readInstallation, type Organisation, type Role } from '#lib/server/installation.ts';
 import { getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 
-// Better Auth's handler joins this hook when sign-in is built, in the third stage.
-export const handle: Handle = ({ event, resolve }) =>
+/** The pages that a visitor sees without signing in, besides `/health` and the error pages. */
+const open = new Set(['/sign-in', '/set-up', '/set-password']);
+
+/**
+ * Lets a request through to the tool only in an installation that is ready
+ * for it and only for a user signed in. It reads, at every request, what the
+ * installation holds, and the session with the user's role from the
+ * database, so that a user removed or demoted loses their access at once.
+ *
+ * - `/health` answers whatever the installation holds.
+ * - An installation with no administrator shows on every page how to make a
+ *   set-up link, except on the set-up page, which the link opens; and one
+ *   that holds several organisations shows on every page that it must be
+ *   split. A form sent there leads to that page.
+ * - A visitor without a session is sent to sign-in from every page but the
+ *   open ones and the error pages, with the page asked for, to return to.
+ */
+const guard: Handle = async ({ event, resolve }) => {
+	const route = event.route.id;
+	if (route === '/health') return resolve(event);
+
+	const installation = await readInstallation(database());
+	if (installation.state !== 'ready') {
+		if (installation.state === 'no administrator' && route === '/set-up') return resolve(event);
+		if (event.request.method !== 'GET' && event.request.method !== 'HEAD') {
+			redirect(303, event.url.pathname);
+		}
+		event.locals.notice = installation.state;
+		return resolve(event);
+	}
+
+	event.locals.organisation = installation.organisation;
+	event.locals.user = await signedIn(event.request.headers, installation.organisation);
+	// An address that leads nowhere has no route, and gets the error page.
+	if (!event.locals.user && route !== null && !open.has(route)) {
+		const asked = event.url.pathname + event.url.search;
+		redirect(303, asked === '/' ? '/sign-in' : `/sign-in?to=${encodeURIComponent(asked)}`);
+	}
+	return resolve(event);
+};
+
+/** The user whose session the request carries, if they are a member of the organisation. */
+async function signedIn(headers: Headers, organisation: Organisation): Promise<App.Locals['user']> {
+	const session = await auth().api.getSession({ headers });
+	if (!session) return undefined;
+	const [membership] = await database()
+		.select({ role: member.role })
+		.from(member)
+		.where(and(eq(member.userId, session.user.id), eq(member.organizationId, organisation.id)));
+	if (!membership) return undefined;
+	const { id, name, email } = session.user;
+	return { id, name, email, role: membership.role as Role };
+}
+
+const translation: Handle = ({ event, resolve }) =>
 	paraglideMiddleware(event.request, ({ request, locale }) => {
 		return resolve(
 			{ ...event, request },
@@ -15,3 +73,5 @@ export const handle: Handle = ({ event, resolve }) =>
 			}
 		);
 	});
+
+export const handle = sequence(guard, translation);

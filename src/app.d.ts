@@ -1,9 +1,22 @@
+import type { Organisation, Role } from '#lib/server/installation.ts';
+
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
 declare global {
 	namespace App {
 		// interface Error {}
-		// interface Locals {}
+		interface Locals {
+			/**
+			 * What the page shows instead of the tool, where the installation is not
+			 * ready for it: one that has no administrator yet, or that holds several
+			 * organisations and must be split.
+			 */
+			notice?: 'no administrator' | 'several organisations';
+			/** The installation's organisation, once it has an administrator. */
+			organisation?: Organisation;
+			/** The user signed in, with their role from the database at this request. */
+			user?: { id: string; name: string; email: string; role: Role };
+		}
 		// interface PageData {}
 		// interface PageState {}
 		// interface Platform {}

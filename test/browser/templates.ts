@@ -1,38 +1,88 @@
 import { fileURLToPath } from 'node:url';
+import { hashPassword } from 'better-auth/crypto';
 import { PgBoss } from 'pg-boss';
+import { makeLink, setUpLinkLifetime } from '#lib/server/links.ts';
+import { setUp } from '#lib/server/set-up.ts';
 import { attemptTimeout } from '../../src/worker/calls.ts';
 import { importSettings } from '../../src/worker/commands/import.ts';
 import { providers } from '../../src/worker/providers.ts';
-import type { TestDatabase } from '../database.ts';
+import { addOrganisation, type TestDatabase } from '../database.ts';
+
+type Fill = (database: Pick<TestDatabase, 'url' | 'db'>) => Promise<void>;
+
+/** The administrator of the `administrator` template, who signs in with this email and password. */
+export const administrator = {
+	name: 'Ada Lovelace',
+	email: 'ada@example.com',
+	password: 'a password long enough'
+};
+
+/**
+ * Imports `settings.example.toml` with the real import, on 5 January 2026:
+ * the example organisation, Example Ltd, with no runs since.
+ */
+const importExample: Fill = (database) =>
+	importSettings(
+		{
+			db: database.db,
+			// The import sends no jobs, so the job queue is never started.
+			boss: new PgBoss(database.url),
+			clock: { now: () => Date.parse('2026-01-05T09:30:00Z') },
+			providers,
+			attemptTimeout,
+			log: () => {},
+			print: () => {}
+		},
+		[fileURLToPath(new URL('../../settings.example.toml', import.meta.url))]
+	);
 
 /**
  * The databases that a browser test can start from, besides `migrated`, by
  * name: each fills a copy of the migrated database, once per run, in the
  * global set-up. A test file names its template at its top, with
- * `test.use({ template })`.
+ * `test.use({ template })`. The files that use a template share one copy of
+ * it in each worker, so a file whose tests change much, such as by setting
+ * the tool up, has a template of its own.
  */
 export const templates = {
 	/**
 	 * An installation with one organisation and no users: the example
-	 * organisation, imported from `settings.example.toml` by the real import
-	 * on 5 January 2026, with no runs since, so that `/health` finds its
-	 * scheduled run missing.
+	 * organisation, imported on 5 January 2026, with no runs since, so that
+	 * `/health` finds its scheduled run missing.
 	 */
-	example: (database) =>
-		importSettings(
-			{
-				db: database.db,
-				// The import sends no jobs, so the job queue is never started.
-				boss: new PgBoss(database.url),
-				clock: { now: () => Date.parse('2026-01-05T09:30:00Z') },
-				providers,
-				attemptTimeout,
-				log: () => {},
-				print: () => {}
-			},
-			[fileURLToPath(new URL('../../settings.example.toml', import.meta.url))]
-		)
-} satisfies Record<string, (database: Pick<TestDatabase, 'url' | 'db'>) => Promise<void>>;
+	example: importExample,
+	/** An installation with nothing in it, as `migrated`, for the tests that set it up. */
+	'set-up': async () => {},
+	/** The example organisation, imported, with no users, for the tests that set it up. */
+	'set-up-after-import': importExample,
+	/**
+	 * The example organisation, imported, and set up through a set-up link
+	 * with one administrator, `administrator`.
+	 */
+	administrator: async (database) => {
+		await importExample(database);
+		const now = new Date();
+		const token = await makeLink(database.db, {
+			purpose: 'set-up',
+			now,
+			lifetime: setUpLinkLifetime
+		});
+		await setUp(database.db, now, {
+			token,
+			name: administrator.name,
+			email: administrator.email,
+			passwordHash: await hashPassword(administrator.password)
+		});
+	},
+	/**
+	 * An installation from before 0.3.0 that holds two organisations, with no
+	 * settings and no users.
+	 */
+	'several-organisations': async ({ db }) => {
+		await addOrganisation(db, 'example');
+		await addOrganisation(db, 'demo');
+	}
+} satisfies Record<string, Fill>;
 
 /** The name of a database that a browser test can start from. */
 export type Template = 'migrated' | keyof typeof templates;

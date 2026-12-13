@@ -1,0 +1,38 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import { m } from '#lib/paraglide/messages.js';
+
+	/**
+	 * A page outside the tool itself, such as sign-in, set-up or a notice that
+	 * takes the tool's place: a card in the middle of the window, headed by the
+	 * product's name, the organisation's where it has one, and the page's own.
+	 */
+	let {
+		title,
+		organisation,
+		children
+	}: { title: string; organisation?: string; children: Snippet } = $props();
+</script>
+
+<svelte:head>
+	<title>{m.page_title({ page: title })}</title>
+</svelte:head>
+
+<main class="flex min-h-svh items-center justify-center p-4">
+	<Card.Root class="w-full max-w-md">
+		<Card.Header>
+			<p class="text-sm text-muted-foreground">
+				{m.product()}
+				{#if organisation}
+					<br />
+					<span class="font-medium text-foreground">{organisation}</span>
+				{/if}
+			</p>
+			<h1 class="text-xl font-semibold">{title}</h1>
+		</Card.Header>
+		<Card.Content class="flex flex-col gap-4">
+			{@render children()}
+		</Card.Content>
+	</Card.Root>
+</main>
