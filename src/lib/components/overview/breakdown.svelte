@@ -164,7 +164,7 @@
 
 	/** The models that answered for each provider in the period, by the key of its row. */
 	const models = $derived(
-		new Map(breakdown.providers.map((p) => [`provider ${p.provider}`, p.models]))
+		new Map(breakdown.providers.map((p) => [providerFilter(p.provider).key, p.models]))
 	);
 
 	/** Each table's sort, kept while the page is open. */
