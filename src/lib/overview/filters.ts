@@ -1,5 +1,6 @@
 import { m } from '#lib/paraglide/messages.js';
 import { providerName } from '#lib/providers.ts';
+import type { Group } from '#lib/server/metrics.ts';
 import type { FilterOptions, GroupsChosen, OverviewChoice } from './address.ts';
 
 /** What the filters choose: the providers, and the one question or the groups. */
@@ -64,23 +65,27 @@ export function filtersOn(
 	];
 }
 
+/** Whether the group is among those chosen. */
+export function isChosen(chosen: GroupsChosen[], { grouping, group }: Group): boolean {
+	return chosen.some((c) => c.grouping === grouping && c.groups.includes(group));
+}
+
 /**
- * The groups chosen with the group of the grouping ticked, if it was not, or
- * unticked, if it was, grouping by grouping and each in the order of the
- * settings, without the groupings that are left with none.
+ * The groups chosen with the group ticked, if it was not, or unticked, if it
+ * was, grouping by grouping and each in the order of the settings, without
+ * the groupings that are left with none.
  */
 export function toggledGroups(
 	chosen: GroupsChosen[],
-	grouping: string,
-	group: string,
+	toggled: Group,
 	{ groupings }: Pick<FilterOptions, 'groupings'>
 ): GroupsChosen[] {
-	const ticked = (g: string, name: string) =>
-		chosen.some((c) => c.grouping === g && c.groups.includes(name)) !==
-		(g === grouping && name === group);
-	return groupings.flatMap((g) => {
-		const names = g.groups.map(({ group }) => group).filter((name) => ticked(g.grouping, name));
-		return names.length === 0 ? [] : [{ grouping: g.grouping, groups: names }];
+	const ticked = (group: Group) =>
+		isChosen(chosen, group) !==
+		(group.grouping === toggled.grouping && group.group === toggled.group);
+	return groupings.flatMap(({ grouping, groups }) => {
+		const names = groups.map(({ group }) => group).filter((group) => ticked({ grouping, group }));
+		return names.length === 0 ? [] : [{ grouping, groups: names }];
 	});
 }
 

@@ -14,12 +14,12 @@
 		type Column,
 		type Sort
 	} from '#lib/overview/breakdown.ts';
-	import { questionInChip, startOf, toggledGroups } from '#lib/overview/filters.ts';
+	import { isChosen, questionInChip, startOf, toggledGroups } from '#lib/overview/filters.ts';
 	import { showOverview } from '#lib/overview/show.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { providerName } from '#lib/providers.ts';
-	import type { Metric } from '#lib/server/metrics.ts';
+	import type { Group, Metric } from '#lib/server/metrics.ts';
 	import type { Overview } from '#lib/server/overview.ts';
 	import { cn } from '#lib/utils.js';
 	import BreakdownTable from './breakdown-table.svelte';
@@ -140,19 +140,15 @@
 		new Map(breakdown.questions.map((q) => [`question ${q.questionId}`, q]))
 	);
 
-	/** Whether the group is among those the filters choose. */
-	const isChosen = (grouping: string, group: string) =>
-		choice.groups.some((g) => g.grouping === grouping && g.groups.includes(group));
-
 	/** Toggles the filter on the group, which leaves out the one question, if one is chosen. */
-	function toggleGroup(grouping: string, group: string) {
+	function toggleGroup(group: Group) {
 		void showOverview({
 			...choice,
 			metric,
 			tab,
 			grouping: groupingChosen(),
 			question: undefined,
-			groups: toggledGroups(choice.groups, grouping, group, overview.options)
+			groups: toggledGroups(choice.groups, group, overview.options)
 		});
 	}
 
@@ -198,7 +194,7 @@
 	{#if question.groups.length > 0 || question.status !== 'active'}
 		<span class="mt-1 flex flex-wrap gap-1">
 			{#each question.groups as { grouping, group } (grouping)}
-				{@const on = isChosen(grouping, group)}
+				{@const on = isChosen(choice.groups, { grouping, group })}
 				<Tooltip.Root>
 					<Tooltip.Trigger>
 						{#snippet child({ props })}
@@ -212,7 +208,7 @@
 										? 'border-ring bg-own-row text-foreground'
 										: 'border-input text-secondary-foreground hover:border-muted-foreground hover:text-foreground'
 								)}
-								onclick={() => toggleGroup(grouping, group)}
+								onclick={() => toggleGroup({ grouping, group })}
 							>
 								{group}
 							</button>

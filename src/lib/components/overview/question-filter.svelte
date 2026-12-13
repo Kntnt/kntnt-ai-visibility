@@ -6,7 +6,8 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import type { FilterOptions, GroupsChosen, OverviewChoice } from '#lib/overview/address.ts';
-	import { startOf, toggledGroups } from '#lib/overview/filters.ts';
+	import type { Group } from '#lib/server/metrics.ts';
+	import { isChosen, startOf, toggledGroups } from '#lib/overview/filters.ts';
 	import { showOverview } from '#lib/overview/show.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.js';
@@ -43,12 +44,9 @@
 	const count = $derived(ticked.reduce((n, g) => n + g.groups.length, 0));
 	const chosen = $derived(options.questions.find((q) => q.id === choice.question));
 
-	const isTicked = (grouping: string, group: string) =>
-		ticked.some((g) => g.grouping === grouping && g.groups.includes(group));
-
 	/** Ticks or unticks the group, and shows the Overview of the groups then ticked, and of no one question. */
-	function toggle(grouping: string, group: string) {
-		ticked = toggledGroups(ticked, grouping, group, options);
+	function toggle(group: Group) {
+		ticked = toggledGroups(ticked, group, options);
 		void showOverview({ ...choice, question: undefined, groups: ticked });
 	}
 
@@ -177,8 +175,8 @@
 								<input
 									type="checkbox"
 									class="size-4 accent-primary"
-									checked={isTicked(grouping, group)}
-									onchange={() => toggle(grouping, group)}
+									checked={isChosen(ticked, { grouping, group })}
+									onchange={() => toggle({ grouping, group })}
 								/>
 								<span>{group}</span>
 								<span class="text-xs text-muted-foreground">

@@ -1,5 +1,5 @@
 import { dayAfter, dayBefore, daysBefore, isDay, type Days } from '#lib/days.ts';
-import type { Metric, QuestionStatus } from '#lib/server/metrics.ts';
+import type { Group, Metric, QuestionStatus } from '#lib/server/metrics.ts';
 import { breakdownTabs, defaultTab, type BreakdownTab } from './breakdown.ts';
 
 // The Overview's state, which lives in its address, so that a view can be
@@ -107,7 +107,7 @@ export interface QuestionOption {
 	id: string;
 	text: string;
 	status: QuestionStatus;
-	groups: { grouping: string; group: string }[];
+	groups: Group[];
 }
 
 /** What the days a period can hold depend on. */

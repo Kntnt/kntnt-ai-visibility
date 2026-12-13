@@ -173,7 +173,13 @@ export interface QuestionValues extends Values {
 	/** Whether it is asked, paused or deleted, as the settings say now. */
 	status: QuestionStatus;
 	/** The groups it is in now, at most one of each grouping, in the order of the groupings in the settings. */
-	groups: { grouping: string; group: string }[];
+	groups: Group[];
+}
+
+/** A group, by its grouping's name and its own. */
+export interface Group {
+	grouping: string;
+	group: string;
 }
 
 /** Whether a question is asked, paused or deleted. */
@@ -1014,7 +1020,7 @@ export type Figure =
  * its name.
  */
 export type Row =
-	{ question: string } | { provider: string } | { grouping: string; group: string | null };
+	{ question: string } | { provider: string } | Group | { grouping: string; group: null };
 
 /** The answers behind a figure: how many they are, and a page of them. */
 export interface AnswersBehind {
