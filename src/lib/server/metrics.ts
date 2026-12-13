@@ -16,7 +16,12 @@ import {
 	sql,
 	type SQL
 } from 'drizzle-orm';
-import type { SourceReference } from '#lib/analysis/index.ts';
+import {
+	analyse,
+	type AnalysedAnswer,
+	type Position,
+	type SourceReference
+} from '#lib/analysis/index.ts';
 import { answersPerPage } from '#lib/overview/answers.ts';
 import { dayAfter, dayBefore, daysBefore } from './clock.ts';
 import type { FinishReason } from './db/collection.schema.ts';
@@ -36,7 +41,7 @@ import {
 	trackedBrand,
 	type ChangeKind
 } from './db/schema.ts';
-import { analysisIsCurrent, awaitingAnalysis } from './hits.ts';
+import { analysisIsCurrent, awaitingAnalysis, readAnalysisSettings } from './hits.ts';
 import { newcombe, wilson, type Interval } from './intervals.ts';
 
 /** What the metrics are asked for. */
@@ -917,6 +922,27 @@ export interface AnswerBehind {
 	 * by domain and address.
 	 */
 	hits: HitBehind[];
+	/** Where its hits, its other web addresses and its email addresses are in its text, for marking. */
+	positions: PositionsBehind;
+}
+
+/**
+ * Where the hits of an answer are in its text, and the web addresses and
+ * email addresses that are none, as the analysis finds them with the current
+ * settings, which give the hits stored for an answer whose analysis is
+ * current. Each is a stretch of the text as stored, in UTF-16 code units.
+ */
+export interface PositionsBehind {
+	/** Each mention stored, in the order of the hits, with every place it occurs. */
+	mentions: (MentionBehind & { positions: Position[] })[];
+	/**
+	 * Each web address in the text, in the order of the text, with the
+	 * citations it is, of each brand and domain it points to; none for one
+	 * that points to no tracked brand's domain.
+	 */
+	webAddresses: { position: Position; citations: CitationBehind[] }[];
+	/** Each email address in the text, in the order of the text: neither a mention nor a citation. */
+	emailAddresses: Position[];
 }
 
 /** A hit found in an answer: a mention or a citation. */
@@ -998,12 +1024,14 @@ export async function answersBehind(db: Database, request: AnswersRequest): Prom
 				tx,
 				page.map((a) => a.id)
 			);
+			const positionsOf = await positionFinder(tx, request.organisationId);
 			return {
 				count: answers,
 				answers: page.map(({ effort, webSearch, country, longestAnswer, ...a }) => ({
 					...a,
 					settings: { effort, webSearch, country, longestAnswer },
-					hits: hits.get(a.id) ?? []
+					hits: hits.get(a.id) ?? [],
+					positions: positionsOf(a, hits.get(a.id) ?? [])
 				}))
 			};
 		},
@@ -1052,6 +1080,83 @@ function holding(figure: Figure): SQL | undefined {
 		eq(hit.trackedBrandId, trackedBrandId),
 		metric === 'exposure' ? undefined : eq(hit.kind, metric)
 	)})`;
+}
+
+/**
+ * Gives a function that finds where an answer's hits, web addresses and email
+ * addresses are, by running the analysis on it again with the organisation's
+ * settings as they are now. The hits it finds are those stored for an answer
+ * whose analysis is current, since an import that changes the settings works
+ * out every answer's hits again before it commits.
+ */
+async function positionFinder(
+	tx: Executor,
+	organisationId: string
+): Promise<(answer: AnalysedAnswer, hits: HitBehind[]) => PositionsBehind> {
+	const settings = await readAnalysisSettings(tx, organisationId);
+	const brands = await tx
+		.select({ id: trackedBrand.id, name: trackedBrand.name, own: trackedBrand.own })
+		.from(trackedBrand)
+		.where(eq(trackedBrand.organisationId, organisationId));
+	const domains = new Map(
+		(
+			await tx
+				.select({ id: domain.id, name: domain.name })
+				.from(domain)
+				.innerJoin(trackedBrand, eq(trackedBrand.id, domain.trackedBrandId))
+				.where(eq(trackedBrand.organisationId, organisationId))
+		).map((d) => [d.id, d.name])
+	);
+	const brandOf = (id: string) => {
+		const { name, own } = brands.find((b) => b.id === id)!;
+		return { trackedBrandId: id, brand: name, own };
+	};
+
+	return (answer, hits) => {
+		const found = analyse(answer, settings);
+		/** Where a hit comes among those stored, which give the order. */
+		const placeOf = (found: HitBehind) => {
+			const i = hits.findIndex((h) =>
+				h.kind === 'mention'
+					? found.kind === 'mention' &&
+						h.trackedBrandId === found.trackedBrandId &&
+						h.nameVariant === found.nameVariant
+					: found.kind === 'citation' &&
+						h.trackedBrandId === found.trackedBrandId &&
+						h.domain === found.domain &&
+						h.address === found.address
+			);
+			return i === -1 ? hits.length : i;
+		};
+		const byPlace = (a: { hit: HitBehind }, b: { hit: HitBehind }) =>
+			placeOf(a.hit) - placeOf(b.hit);
+		const mentions = found.mentions
+			.map(({ trackedBrandId, nameVariant, positions }) => ({
+				hit: { kind: 'mention' as const, ...brandOf(trackedBrandId), nameVariant },
+				positions
+			}))
+			.sort(byPlace);
+		const citations = found.citations
+			.map(({ trackedBrandId, domainId, address, positions }) => ({
+				hit: {
+					kind: 'citation' as const,
+					...brandOf(trackedBrandId),
+					domain: domains.get(domainId)!,
+					address
+				},
+				positions
+			}))
+			.sort(byPlace);
+		const same = (p: Position) => (q: Position) => p.start === q.start && p.end === q.end;
+		return {
+			mentions: mentions.map(({ hit, positions }) => ({ ...hit, positions })),
+			webAddresses: found.webAddresses.map((position) => ({
+				position,
+				citations: citations.filter((c) => c.positions.some(same(position))).map((c) => c.hit)
+			})),
+			emailAddresses: found.emailAddresses
+		};
+	};
 }
 
 /** The hits stored for the answers, by answer, each brand's in the order of the settings with the own brand first. */
