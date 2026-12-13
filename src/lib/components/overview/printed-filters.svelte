@@ -2,7 +2,7 @@
 	import { formatDateRange } from '#lib/format.ts';
 	import { comparisonName } from '#lib/overview/names.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { providerName } from '#lib/providers.ts';
+	import { providerName } from '#lib/overview/filters.ts';
 	import type { Overview } from '#lib/server/overview.ts';
 
 	/**
@@ -31,7 +31,7 @@
 			value:
 				choice.providers.length === 0
 					? m.report_all()
-					: choice.providers.map(providerName).join(', ')
+					: choice.providers.map((provider) => providerName(provider, options)).join(', ')
 		},
 		{
 			name: m.questions(),

@@ -4,9 +4,9 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import type { FilterOptions, OverviewChoice } from '#lib/overview/address.ts';
+	import { providerName } from '#lib/overview/filters.ts';
 	import { showOverview } from '#lib/overview/show.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { providerName } from '#lib/providers.ts';
 
 	/**
 	 * The providers whose answers count, chosen in a menu with a checkbox per
@@ -46,19 +46,21 @@
 			<Button {...props} id="overview-providers" variant="outline">
 				{ticked.length === all.length
 					? m.providers_all()
-					: m.providers_chosen({ providers: ticked.map(providerName).join(', ') })}
+					: m.providers_chosen({
+							providers: ticked.map((provider) => providerName(provider, options)).join(', ')
+						})}
 				<ChevronDownIcon aria-hidden="true" class="text-muted-foreground" />
 			</Button>
 		{/snippet}
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content class="w-max max-w-[calc(100vw-2rem)] min-w-56" aria-label={m.providers()}>
-		{#each options.providers as { provider, model } (provider)}
+		{#each options.providers as { provider, name, model } (provider)}
 			<DropdownMenu.CheckboxItem
 				checked={ticked.includes(provider)}
 				onSelect={(event: Event) => toggle(provider, event)}
 			>
 				<span class="flex flex-col">
-					<span>{providerName(provider)}</span>
+					<span>{name}</span>
 					<span class="font-mono text-xs text-muted-foreground">{model}</span>
 				</span>
 			</DropdownMenu.CheckboxItem>

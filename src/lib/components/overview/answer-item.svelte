@@ -5,7 +5,6 @@
 	import { linkable } from '#lib/linkable.ts';
 	import type { AnswerShown } from '#lib/overview/answers.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { providerName } from '#lib/providers.ts';
 	import type { FinishReason } from '#lib/server/db/collection.schema.ts';
 	import { cn } from '#lib/utils.js';
 	import { answerView, type AnswerView } from './answer-view.svelte.ts';
@@ -27,7 +26,7 @@
 	const facts = $derived(
 		[
 			when,
-			providerName(answer.provider),
+			answer.providerName,
 			answer.modelThatAnswered,
 			...(answer.trigger === 'hand' ? [m.by_hand()] : [])
 		].join(' · ')

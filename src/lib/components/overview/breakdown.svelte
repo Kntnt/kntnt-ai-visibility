@@ -18,6 +18,7 @@
 		groupFilter,
 		isChosen,
 		providerFilter,
+		providerName,
 		questionFilter,
 		toggledGroups,
 		type Filter
@@ -26,7 +27,6 @@
 	import { metricName } from '#lib/overview/names.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { providerName } from '#lib/providers.ts';
 	import type { Group, Metric } from '#lib/server/metrics.ts';
 	import type { Overview } from '#lib/server/overview.ts';
 	import { cn } from '#lib/utils.js';
@@ -114,8 +114,8 @@
 			marked: b.own
 		})),
 		provider: breakdown.providers.map((p) => ({
-			...rowOf(providerFilter(p.provider)),
-			name: providerName(p.provider),
+			...rowOf(providerFilter(p.provider, overview.options)),
+			name: providerName(p.provider, overview.options),
 			value: p[metric],
 			brand: own,
 			row: { provider: p.provider }
@@ -164,7 +164,9 @@
 
 	/** The models that answered for each provider in the period, by the key of its row. */
 	const models = $derived(
-		new Map(breakdown.providers.map((p) => [providerFilter(p.provider).key, p.models]))
+		new Map(
+			breakdown.providers.map((p) => [providerFilter(p.provider, overview.options).key, p.models])
+		)
 	);
 
 	/** Each table's sort, kept while the page is open. */

@@ -12,6 +12,11 @@ export type { FinishReason, SourceReference };
  * so that another provider can be added without changing the rest of the code.
  */
 export interface Provider {
+	/**
+	 * The provider's name, its service's own, such as ChatGPT, which the
+	 * interface gives it in every language.
+	 */
+	name: string;
 	/** How many calls to the provider may run at once, so that a run does not trip its rate limits. */
 	concurrency: number;
 	/**
@@ -116,3 +121,12 @@ export const providers: Record<string, Provider> = {
 	chatgpt: chatgpt({ apiKey: process.env[chatgptKeyVariable], fetch }),
 	gemini: gemini({ apiKey: process.env[geminiKeyVariable], fetch })
 };
+
+/**
+ * The name the interface gives a provider, by the name the settings file
+ * gives it: its adapter's, such as ChatGPT for `chatgpt`; for a provider the
+ * tool can't ask, the settings file's.
+ */
+export function providerName(provider: string): string {
+	return Object.hasOwn(providers, provider) ? providers[provider].name : provider;
+}

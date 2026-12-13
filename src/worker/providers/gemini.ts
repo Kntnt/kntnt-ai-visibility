@@ -18,6 +18,9 @@ import {
 	type Fetch
 } from './http.ts';
 
+/** The provider's name, its service's own. */
+const name = 'Gemini';
+
 /** The environment variable that holds the API key for Gemini. */
 export const geminiKeyVariable = 'AI_VISIBILITY_GEMINI_API_KEY';
 
@@ -31,6 +34,7 @@ export interface GeminiOptions extends AdapterOptions {
 export function gemini({ redirectTimeLimit = 10_000, ...options }: GeminiOptions): Provider {
 	return adapter(
 		{
+			name,
 			keyVariable: geminiKeyVariable,
 			// A few at once: a call with Google Search reads few tokens, and
 			// Google's limits a minute are far above what a run asks.
@@ -64,7 +68,7 @@ function checkSettings(settings: ProviderSettings): string[] {
 	const problems: string[] = [];
 	const modelEfforts =
 		googleModelCapabilities(model)?.endpoints.generateContent?.capabilities.reasoning?.efforts;
-	const effortIsWrong = effortProblem('Gemini', efforts, settings, modelEfforts);
+	const effortIsWrong = effortProblem(name, efforts, settings, modelEfforts);
 	if (effortIsWrong) problems.push(effortIsWrong);
 	if (country !== null) {
 		problems.push(

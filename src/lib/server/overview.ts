@@ -29,6 +29,7 @@ import {
 	type Share,
 	type Values
 } from './metrics.ts';
+import { providerName } from '../../worker/providers.ts';
 
 /** What the Overview shows, for the period, comparison, filters and competitors its address chooses. */
 export interface Overview {
@@ -239,7 +240,8 @@ export async function answersBehindOverview(
 		count,
 		answers: answers.map(({ text, positions, ...answer }) => ({
 			...answer,
-			text: answerText({ text, positions })
+			text: answerText({ text, positions }),
+			providerName: providerName(answer.provider)
 		}))
 	};
 }

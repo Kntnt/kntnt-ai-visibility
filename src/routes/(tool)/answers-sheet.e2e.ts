@@ -1,5 +1,4 @@
 import type { Locator, Page } from '@playwright/test';
-import { providerName } from '#lib/providers.ts';
 import {
 	competitors,
 	countedIn,
@@ -13,6 +12,7 @@ import {
 } from '#test/browser/measurement.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 import { card } from '#test/browser/overview.ts';
+import { providerName } from '../../worker/providers.ts';
 
 // The side sheet of the answers behind a figure, opened from the Overview's
 // cards, over the measurement that test/browser/measurement.ts describes,

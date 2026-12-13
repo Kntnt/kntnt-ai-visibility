@@ -16,8 +16,15 @@ export interface AnswersShown {
 	answers: AnswerShown[];
 }
 
-/** An answer as the side sheet shows it: its text rendered on the server, formatted and raw, with its hits marked. */
-export type AnswerShown = Omit<AnswerBehind, 'text' | 'positions'> & { text: AnswerText };
+/**
+ * An answer as the side sheet shows it: its text rendered on the server,
+ * formatted and raw, with its hits marked, and its provider's name, its
+ * adapter's.
+ */
+export type AnswerShown = Omit<AnswerBehind, 'text' | 'positions'> & {
+	text: AnswerText;
+	providerName: string;
+};
 
 /** A figure whose answers are asked for, with the row of a breakdown that it is in, if any. */
 export interface FigureAsked {

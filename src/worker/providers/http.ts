@@ -38,6 +38,8 @@ export interface Attempt {
 
 /** What an adapter says about its provider; `adapter` makes a provider of it. */
 export interface AdapterDefinition {
+	/** The provider's name, such as ChatGPT, as `Provider` has it. */
+	name: string;
 	/** The environment variable that holds the provider's API key, such as `AI_VISIBILITY_CLAUDE_API_KEY`. */
 	keyVariable: string;
 	concurrency: number;
@@ -83,6 +85,7 @@ export function adapter(definition: AdapterDefinition, options: AdapterOptions):
 	};
 
 	return {
+		name: definition.name,
 		concurrency: definition.concurrency,
 		checkSettings: (settings) => definition.checkSettings(settings),
 		ask: (question, settings, { signal }) => attempt(question, settings, signal, options.fetch),

@@ -8,9 +8,9 @@ import { overviewQuery, readOverviewAddress, type FilterOptions } from './addres
 /** The providers and groups the filters can choose from, in the order of the settings. */
 const options: FilterOptions = {
 	providers: [
-		{ provider: 'claude', model: 'claude-sonnet-5-5' },
-		{ provider: 'chatgpt', model: 'gpt-6.2-astra' },
-		{ provider: 'gemini', model: 'gemini-3.8-flash' }
+		{ provider: 'claude', name: 'Claude', model: 'claude-sonnet-5-5' },
+		{ provider: 'chatgpt', name: 'ChatGPT', model: 'gpt-6.2-astra' },
+		{ provider: 'gemini', name: 'Gemini', model: 'gemini-3.8-flash' }
 	],
 	groupings: [
 		{

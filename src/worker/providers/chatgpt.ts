@@ -18,6 +18,9 @@ import {
 	type Attempt
 } from './http.ts';
 
+/** The provider's name, its service's own. */
+const name = 'ChatGPT';
+
 /** The environment variable that holds the API key for ChatGPT. */
 export const chatgptKeyVariable = 'AI_VISIBILITY_CHATGPT_API_KEY';
 
@@ -25,6 +28,7 @@ export const chatgptKeyVariable = 'AI_VISIBILITY_CHATGPT_API_KEY';
 export function chatgpt(options: AdapterOptions): Provider {
 	return adapter(
 		{
+			name,
 			keyVariable: chatgptKeyVariable,
 			// Few at once: a call with web search reads many tokens, and OpenAI
 			// limits the tokens a minute.
@@ -53,7 +57,7 @@ function checkSettings(settings: ProviderSettings): string[] {
 	const problems: string[] = [];
 	const reasoning = openaiModelCapabilities(model)?.endpoints.responses?.capabilities.reasoning;
 	const modelEfforts = reasoning && (reasoning.support ? reasoning.efforts : []);
-	const effortIsWrong = effortProblem('ChatGPT', efforts, settings, modelEfforts);
+	const effortIsWrong = effortProblem(name, efforts, settings, modelEfforts);
 	if (effortIsWrong) {
 		problems.push(effortIsWrong);
 	} else if (webSearch && effort === 'minimal') {

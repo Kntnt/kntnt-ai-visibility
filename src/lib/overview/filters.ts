@@ -1,5 +1,4 @@
 import { m } from '#lib/paraglide/messages.js';
-import { providerName } from '#lib/providers.ts';
 import type { Group } from '#lib/server/metrics.ts';
 import type { FilterOptions, GroupsChosen, OverviewChoice } from './address.ts';
 
@@ -23,10 +22,21 @@ export interface FilterOn extends Filter {
 	without: Filters;
 }
 
+/**
+ * The name the interface gives a provider, its adapter's, as the filters'
+ * options hold it, such as ChatGPT for `chatgpt`; for one they don't hold,
+ * the settings file's.
+ */
+export const providerName = (provider: string, { providers }: Pick<FilterOptions, 'providers'>) =>
+	providers.find((p) => p.provider === provider)?.name ?? provider;
+
 /** The filter on a provider, by the name the settings give it. */
-export const providerFilter = (provider: string): Filter => ({
+export const providerFilter = (
+	provider: string,
+	options: Pick<FilterOptions, 'providers'>
+): Filter => ({
 	key: `provider ${provider}`,
-	label: m.chip_provider({ provider: providerName(provider) })
+	label: m.chip_provider({ provider: providerName(provider, options) })
 });
 
 /** The filter on one question, by its id, named by the start of its text. */
@@ -51,12 +61,12 @@ export const questionInChip = 60;
  */
 export function filtersOn(
 	{ providers, question, groups }: OverviewChoice,
-	{ questions }: Pick<FilterOptions, 'questions'>
+	options: Pick<FilterOptions, 'providers' | 'questions'>
 ): FilterOn[] {
-	const text = questions.find((q) => q.id === question)?.text;
+	const text = options.questions.find((q) => q.id === question)?.text;
 	return [
 		...providers.map((provider) => ({
-			...providerFilter(provider),
+			...providerFilter(provider, options),
 			without: { providers: providers.filter((p) => p !== provider), question, groups }
 		})),
 		...(text === undefined

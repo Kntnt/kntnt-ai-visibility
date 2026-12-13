@@ -92,12 +92,12 @@ export interface GroupsChosen {
 
 /**
  * What the filters can choose from: the organisation's providers, each with
- * the model it is set to now; its groupings, each with its groups and the
+ * the name the interface gives it, its adapter's, and the model it is set to now; its groupings, each with its groups and the
  * number of questions in each; and its questions, whatever their status, each
  * with the groups it is in now; all in the order of the settings.
  */
 export interface FilterOptions {
-	providers: { provider: string; model: string }[];
+	providers: { provider: string; name: string; model: string }[];
 	groupings: { grouping: string; groups: { group: string; questions: number }[] }[];
 	questions: QuestionOption[];
 }
