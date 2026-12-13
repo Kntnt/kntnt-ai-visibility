@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { flushSync, onMount, type Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { formatDate } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { printing } from './printing.svelte.ts';
+	import { printing, readyForPaper, takeToday } from './printing.svelte.ts';
 
 	/**
 	 * The frame that every page prints in, as a table whose header and footer
@@ -27,23 +27,11 @@
 	} = $props();
 
 	/** The day of printing, in the browser's own time zone once it runs, taken again as it prints. */
-	let printedOn = $derived(today);
-	function takeToday() {
-		const now = new Date();
-		const two = (n: number) => String(n).padStart(2, '0');
-		printedOn = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
-	}
+	const printedOn = $derived(printing.on ?? today);
 	onMount(takeToday);
-
-	/** Readies the page for paper, at once, since the browser lays it out as soon as this returns. */
-	function beforePrint() {
-		takeToday();
-		printing.now = true;
-		flushSync();
-	}
 </script>
 
-<svelte:window onbeforeprint={beforePrint} onafterprint={() => (printing.now = false)} />
+<svelte:window onbeforeprint={readyForPaper} onafterprint={() => (printing.now = false)} />
 
 <div class="contents print:table print:w-full print:table-fixed">
 	<div data-print="header" class="hidden break-inside-avoid print:table-header-group">

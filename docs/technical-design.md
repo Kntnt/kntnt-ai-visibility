@@ -60,7 +60,7 @@ The proposal is SvelteKit 3 with Svelte 5 on Node.js, with PostgreSQL as the onl
 | Settings file | TOML, read with [smol-toml](https://github.com/squirrelchat/smol-toml) | Every string is quoted and indentation means nothing, so a name variant never turns into a number. Read by `import`, beside the interface's Settings |
 | Top-level domains | [tldts](https://github.com/remusao/tldts), with the [Public Suffix List](https://publicsuffix.org) inside it | Tells a domain name in an answer from an abbreviation with a full stop in it, by a list that others maintain rather than one of the project's own |
 | An answer's Markdown | [mdast-util-from-markdown](https://github.com/syntax-tree/mdast-util-from-markdown) with GFM, and [sanitize-html](https://github.com/apostrophecms/sanitize-html) | Gives a syntax tree that keeps each node's offsets in the text, so that the hits can be marked where the analysis found them. The tool writes the HTML itself, and sanitize-html then keeps only the elements and attributes it allows |
-| Printing | Print CSS, and an established paged-media library, such as [Paged.js](https://pagedjs.org), for the print preview | Every page is printed from the browser, with no PDF engine on the server. The preview lays the pages out from the same print CSS |
+| Printing | Print CSS, and [Paged.js](https://pagedjs.org) for the print preview | Every page is printed from the browser, with no PDF engine on the server. The preview lays the pages out from the same print CSS |
 | Validation, tests, code style | Zod, Vitest, Playwright, ESLint, Prettier, and axe-core for accessibility | The command-line tool's default choices |
 | Package manager | pnpm | The most common in the Svelte world |
 | Web server | Caddy | The same web server as in Konzilo |
@@ -236,14 +236,19 @@ All data belongs to an organisation, and the answers are the only source of the 
   - **The tool's own header** (tool, organisation and view) and **footer** (the reminder of what the tool measures, and the date printed) repeat on every page, as a table header and footer group.
   - **Hidden:** the page header, the filter bar, the page footer, the side sheet and every control.
   - **Tab panels** all print, each headed.
+  - **The Overview** prints as a report that stands on its own: it is headed "AI visibility of {organisation}", with the filters it shows, prints the table of each grouping, and ends with "How to read this report". These parts are `hidden print:block`.
 - **Page breaks:** blocks never split, except tables. Tables break between rows, keep at least three rows on a page, and repeat their header, and a continued table is headed "(continued)".
 - **How every page prints:** the print rules are CSS alone, in `src/routes/layout.css`, so that a paged-media library can lay out the same pages.
   - **The frame:** the root layout sets every page in a frame that is a table only in print, whose header and footer groups the browser repeats on each page. Chrome repeats such a group only where it may not break inside it, as it repeats a table's header.
-  - **The page number:** a margin box takes no text from the page, so the root layout writes "Page X of Y" in the page's language into a style element of its own.
+  - **The page number:** a margin box takes no text from the page, so the root layout writes "Page X of Y" in the page's language, with its look, into a style element of its own (`pageNumbering` in `src/lib/print.ts`).
   - **The light theme:** Tailwind's dark variant applies on screen only.
   - **What prints of a page** is chosen in the markup: shadcn-svelte's button and a form's fields leave themselves out, a panel not chosen is hidden by a class rather than the `hidden` attribute, and a part such as the filter bar has `print:hidden`.
   - **The charts** are drawn to the width they measure, so from `beforeprint` to `afterprint` they are drawn to the paper's width instead.
-- **The Overview's print preview** lays out its pages with an established paged-media library, such as Paged.js, from the same print CSS, never with a paginator of the project's own, and its Print prints those pages with no page margin. In Firefox and Safari only, it shows a tip on switching off the browser's own headers and footers.
+- **The Overview's print preview** lays out its pages with Paged.js, from the same print CSS, never with a paginator of the project's own, and its Print prints those pages with no page margin. In Firefox and Safari on a Mac only, it shows a tip on switching off the browser's own headers and footers (`printsLinesOfItsOwn` in `src/lib/print.ts`).
+  - **How it works** (`src/lib/print-preview.ts`, `src/lib/components/overview/print-preview.svelte`): the preview copies the page's `main` and the print frame's header and footer, as they print, into a full-screen dialog, and Paged.js lays the copy out as A4 pages. The copy's ids get a prefix, and its controls become text. Paged.js converts the document's style sheets, with their print rules applying on screen, and the preview switches the document's own off while it shows, so the page behind it is unstyled, and the preview's bar has a style of its own. The tool's header and footer are running elements in the page box's margins (`previewPageBox`), and Paged.js's `@page { margin: 0 }` keeps Chrome and Edge from printing lines of their own.
+  - **Paged.js 0.5 is a beta,** chosen as the version that lays out tables in Firefox and WebKit. Its handlers in `print-preview.ts` add what it lacks: a table continued on a page shows its header and a heading "{heading} (continued)"; a break moves so that at least three rows stay and go, or before the table and its heading; a break after a heading, or a fold's summary, moves before it. It loops forever in WebKit on the rows' `break-before`/`break-after: avoid`, so the handler drops those, and it writes a `width` to SVG elements, which refuse it, so they get one of their own.
+  - **Paged.js reads the print CSS its own way.** It parts a break rule's selector at each comma, even within `:is()`, so those are written out whole; it takes a margin box from the last `@page` rule that sets it, whole; it drops `position: fixed`; and while it lays out, it switches off the top-level rules on `overflow` and `break-inside`, but not Tailwind's, which are in a layer. A table's container therefore stops scrolling on paper by its class, `print:overflow-visible`, since a scrolling one would move whole.
+  - **The tests** run the preview in Chromium, Firefox and WebKit, as the Playwright projects say. Firefox's page crashes as axe-core reads the preview dialog's `ariaLabelledByElements`, so its accessibility check runs in Chromium and WebKit.
 
 ## Destinations and deliveries
 
@@ -320,9 +325,9 @@ Checked on 9 December 2026:
 - **Bun is not the runtime.** [Bun's own guide](https://bun.sh/guides/ecosystem/sveltekit) points to the adapter svelte-adapter-bun, which is not one of SvelteKit's official ones. The code should be kept free of Bun-specific APIs, so that the switch can be made later.
 - **Better Auth's rate limiting skips its API.** Its documentation says that calls to its API made on the server are not rate-limited, and it has no setting that changes it, so sign-in goes through its HTTP handler instead, which the form action calls. Its rate limiting is on by default only where `NODE_ENV` is production, so the tool switches it on. Each other behaviour that [sign-in](#sign-in-users-and-roles) names has a setting of its own in Better Auth 1.7.
 
-Not yet checked:
+Checked on 13 December 2026:
 
-- **The print preview needs a library that works everywhere.** If no maintained paged-media library works in current Chrome, Edge, Firefox and Safari, the work stops and the maintainer decides, rather than the project writing a paginator of its own.
+- **Paged.js's tables work only from 0.5, a beta.** Paged.js is maintained, its repository active, but its last stable release, 0.4.3, cuts rows off in Firefox, so the preview uses 0.5.0-beta.2, pinned, which the tests show to work in Chromium, Firefox and WebKit. Vivliostyle, the other maintained library, is under the AGPL, which the core can't take in.
 
 ## Development
 

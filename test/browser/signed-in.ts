@@ -23,8 +23,11 @@ type Session = Awaited<ReturnType<BrowserContext['storageState']>>;
 export const test = base.extend<object, { session: Session }>({
 	session: [
 		async ({ app, browser }, use) => {
+			// In English, which WebKit, outside a test's own page, doesn't speak
+			// unless told to where the system speaks another language.
 			const page = await browser.newPage({
 				baseURL: app.url,
+				locale: 'en-GB',
 				extraHTTPHeaders: { 'X-Forwarded-For': newClientAddress() }
 			});
 			await page.goto('/sign-in');

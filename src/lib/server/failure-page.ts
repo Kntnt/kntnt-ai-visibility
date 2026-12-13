@@ -133,11 +133,6 @@ const style = `
 	@page {
 		size: A4 portrait;
 		margin: 0 14mm 10mm;
-		@bottom-right {
-			color: #52525b;
-			font-family: ui-sans-serif, system-ui, sans-serif;
-			font-size: 8pt;
-		}
 	}
 	@media print {
 		.frame {

@@ -136,7 +136,8 @@ test('the Overview prints with the tool’s own header and footer, without the p
 	await expectPrintedFrame(page, 'Overview');
 
 	for (const part of left) await expect(part).toBeHidden();
-	await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+	// A printout stands on its own, so its heading says whose it is.
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('AI visibility of Example Ltd');
 	await expect(exposure).toBeVisible();
 	await expect(breakdown).toBeVisible();
 
@@ -193,9 +194,12 @@ for (const theme of ['dark', 'auto'] as const) {
 			'By question · Mention rate',
 			'By brand · Mention rate',
 			'By provider · Mention rate',
-			'By group · Mention rate'
+			// The table of each grouping.
+			'By group: Area · Mention rate',
+			'By group: Place · Mention rate'
 		]);
-		for (const panel of await panels.all()) await expect(panel.getByRole('table')).toBeVisible();
+		await expect(panels.getByRole('table')).toHaveCount(5);
+		for (const table of await panels.getByRole('table').all()) await expect(table).toBeVisible();
 	});
 }
 
@@ -252,8 +256,12 @@ test.describe('in Swedish', () => {
 			'Per fråga · Exponeringsgrad',
 			'Per varumärke · Exponeringsgrad',
 			'Per leverantör · Exponeringsgrad',
-			'Per grupp · Exponeringsgrad'
+			'Per grupp: Area · Exponeringsgrad',
+			'Per grupp: Place · Exponeringsgrad'
 		]);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+			'AI-synlighet för Example Ltd'
+		);
 		const pages = await readPdf(await page.pdf({ preferCSSPageSize: true }));
 		for (const [i, { text }] of pages.entries()) {
 			expect(text).toContain(`Sida ${i + 1} av ${pages.length}`);

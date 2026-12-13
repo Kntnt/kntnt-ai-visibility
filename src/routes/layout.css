@@ -352,11 +352,6 @@
 @page {
 	size: A4 portrait;
 	margin: 0 14mm 10mm;
-	@bottom-right {
-		color: #52525b;
-		font-family: ui-sans-serif, system-ui, sans-serif;
-		font-size: 8pt;
-	}
 }
 
 @media print {
@@ -397,20 +392,39 @@
 	/*
 	 * A block never splits across pages, and a heading stays with what follows
 	 * it. A card that holds blocks of its own, such as charts or a list, breaks
-	 * between them instead, and a table between its rows.
+	 * between them instead, and a table between its rows. Paged.js, which lays
+	 * out the print preview's pages, parts a selector of a page break at each
+	 * comma, even within :is(), so each is written out whole.
 	 */
-	:is(figure, p, li, dl, pre, blockquote, h1, h2, h3, h4, [data-slot='alert']):not(:has(table)),
-	:is(section, [data-slot='card']):not(:has(section, figure, ul, ol, table)) {
+	figure:not(:has(table)),
+	p:not(:has(table)),
+	li:not(:has(table)),
+	dl:not(:has(table)),
+	pre:not(:has(table)),
+	blockquote:not(:has(table)),
+	h1:not(:has(table)),
+	h2:not(:has(table)),
+	h3:not(:has(table)),
+	h4:not(:has(table)),
+	[data-slot='alert']:not(:has(table)),
+	section:not(:has(section)):not(:has(figure)):not(:has(ul)):not(:has(ol)):not(:has(table)),
+	[data-slot='card']:not(:has(section)):not(:has(figure)):not(:has(ul)):not(:has(ol)):not(
+			:has(table)
+		) {
 		break-inside: avoid;
 	}
-	:is(h1, h2, h3, h4) {
+	h1,
+	h2,
+	h3,
+	h4,
+	figcaption,
+	summary {
 		break-after: avoid;
 	}
 
 	/*
 	 * A table breaks between its rows only, keeps three rows at least on each
-	 * page it is on, and repeats its header on each. It takes the page's width
-	 * rather than scrolling.
+	 * page it is on, and repeats its header on each.
 	 */
 	thead {
 		display: table-header-group;
@@ -424,9 +438,6 @@
 	}
 	tbody tr:nth-last-child(-n + 2) {
 		break-before: avoid;
-	}
-	[data-slot='table-container'] {
-		overflow: visible;
 	}
 }
 

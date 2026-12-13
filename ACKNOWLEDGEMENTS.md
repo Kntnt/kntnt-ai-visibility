@@ -17,6 +17,7 @@ Without these there would be no Kntnt AI Visibility.
 | [Svelte Sonner](https://github.com/wobsoriano/svelte-sonner) (`svelte-sonner`) | The toasts, through shadcn-svelte's sonner component | MIT |
 | [Tailwind CSS](https://tailwindcss.com) (`tailwindcss`, `@tailwindcss/vite`) | The styling of the interface | MIT |
 | [LayerChart](https://layerchart.com) (`layerchart`) | The charts, through shadcn-svelte's chart component | MIT |
+| [Paged.js](https://pagedjs.org) (`pagedjs`) | Lays out the pages of the Overview's print preview from the print CSS | MIT |
 | [Paraglide JS](https://github.com/generaltranslation/paraglide-js) (`@inlang/paraglide-js`), with inlang's plugins for its messages (`@inlang/plugin-message-format`, `@inlang/plugin-m-function-matcher`) | The translation of the interface | MIT |
 | [Drizzle ORM](https://orm.drizzle.team) (`drizzle-orm`) | Reads and writes the database | Apache-2.0 |
 | [Postgres.js](https://github.com/porsager/postgres) (`postgres`) | Connects to PostgreSQL, for Drizzle ORM | Unlicense |
