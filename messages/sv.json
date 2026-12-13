@@ -124,5 +124,29 @@
 	"note_no_answers": "Inga svar i den här perioden med de här filtren.",
 	"note_no_settings_title": "Det finns inga inställningar än",
 	"note_no_settings_text": "Verktyget ställer inga frågor förrän dess inställningar har importerats. Den som driver servern skriver dem i en inställningsfil, som settings.example.toml visar, och importerar den med det här kommandot på servern:",
-	"import_command": "docker compose exec worker node src/worker/cli.ts import /settings/settings.toml"
+	"import_command": "docker compose exec worker node src/worker/cli.ts import /settings/settings.toml",
+	"change_records_in_period": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} ändringspost i den här perioden",
+				"countPlural=*": "{countText} ändringsposter i den här perioden"
+			}
+		}
+	],
+	"no_change_records_in_period": "Inga ändringsposter i den här perioden",
+	"kind_schedule": "Schema",
+	"kind_endings": "Ändelser",
+	"kind_measurement_start": "Mätstart",
+	"kind_provider": "Leverantör",
+	"kind_model": "Modell",
+	"kind_grouping": "Gruppering",
+	"kind_tracked_brand": "Bevakat varumärke",
+	"kind_domain": "Domän",
+	"kind_question": "Fråga"
 }

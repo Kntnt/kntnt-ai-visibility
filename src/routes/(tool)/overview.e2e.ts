@@ -3,6 +3,7 @@ import { dayBefore, daysBefore, daysFrom } from '#lib/days.ts';
 import { newcombe, wilson } from '#lib/server/intervals.ts';
 import {
 	awaitingIn,
+	changeRecordsIn,
 	cites,
 	countedIn,
 	exposes,
@@ -10,6 +11,7 @@ import {
 	ownBrand,
 	storedAnswers,
 	type Days,
+	type DescribedChangeRecord,
 	type StoredAnswer
 } from '#test/browser/measurement.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
@@ -328,4 +330,83 @@ test('a period with no answers says so, and its cards have no values', async ({ 
 	await page.goto('/?from=2026-01-01&to=2026-03-31');
 
 	await expect(page.getByText('No answers in this period with these filters.')).toHaveCount(0);
+});
+
+/** The pill of each kind of change record. */
+const kindNames: Record<DescribedChangeRecord['kind'], string> = {
+	schedule: 'Schedule',
+	endings: 'Endings',
+	'measurement-start': 'Measurement start',
+	provider: 'Provider',
+	model: 'Model',
+	grouping: 'Grouping',
+	'tracked-brand': 'Tracked brand',
+	domain: 'Domain',
+	question: 'Question'
+};
+
+/** The card of the change records, by its heading. */
+const changeRecordsCard = (page: Page, heading: string) =>
+	page.getByRole('group').filter({ has: page.getByText(heading, { exact: true }) });
+
+test('the change records card lists the period’s change records, newest first, each with its date, kind and description, open with one to six', async ({
+	page
+}) => {
+	const quarter = { first: '2026-01-01', last: '2026-03-31' };
+	const records = changeRecordsIn(quarter);
+	expect(records).toHaveLength(5);
+	await page.goto(`/?from=${quarter.first}&to=${quarter.last}`);
+
+	const listed = changeRecordsCard(page, '5 change records in this period');
+	await expect(listed).toHaveAttribute('open');
+	const items = listed.getByRole('listitem');
+	await expect(items).toHaveCount(records.length);
+	for (const [i, record] of records.entries()) {
+		const [year, month, day] = record.day.split('-').map(Number);
+		const date = new Date(Date.UTC(year, month - 1, day)).toLocaleDateString('en-GB', {
+			day: 'numeric',
+			month: 'short',
+			year: 'numeric',
+			timeZone: 'UTC'
+		});
+		await expect(items.nth(i)).toContainText(date);
+		await expect(items.nth(i).getByText(kindNames[record.kind], { exact: true })).toBeVisible();
+		await expect(items.nth(i)).toContainText(record.description);
+	}
+	await expect(items.first()).toContainText('2 Mar 2026');
+	await expect(items.last()).toContainText('5 Jan 2026');
+	await expect(page).toBeAccessible();
+});
+
+test('the change records card is closed with more than six, and says so with one and with none', async ({
+	page
+}) => {
+	const year = { first: '2025-07-01', last: '2026-06-30' };
+	expect(changeRecordsIn(year)).toHaveLength(8);
+	await page.goto(`/?from=${year.first}&to=${year.last}`);
+
+	const closed = changeRecordsCard(page, '8 change records in this period');
+	await expect(closed).not.toHaveAttribute('open');
+	await expect(closed.getByRole('listitem').first()).toBeHidden();
+	await closed.getByText('8 change records in this period').click();
+	await expect(closed.getByRole('listitem')).toHaveCount(8);
+	await expect(closed.getByRole('listitem').first()).toBeVisible();
+
+	const half = { first: '2025-07-01', last: '2025-12-31' };
+	expect(changeRecordsIn(half)).toHaveLength(1);
+	await page.goto(`/?from=${half.first}&to=${half.last}`);
+
+	const one = changeRecordsCard(page, '1 change record in this period');
+	await expect(one).toHaveAttribute('open');
+	await expect(one.getByRole('listitem')).toHaveText([
+		/1 Sept 2025\s*Provider\s*Provider gemini: switched on\./
+	]);
+
+	const first = { first: '2024-07-01', last: '2024-12-31' };
+	expect(changeRecordsIn(first)).toHaveLength(0);
+	await page.goto(`/?from=${first.first}&to=${first.last}`);
+
+	const none = changeRecordsCard(page, 'No change records in this period');
+	await expect(none).not.toHaveAttribute('open');
+	await expect(none.getByRole('listitem')).toHaveCount(0);
 });

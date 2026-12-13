@@ -124,5 +124,29 @@
 	"note_no_answers": "No answers in this period with these filters.",
 	"note_no_settings_title": "There are no settings yet",
 	"note_no_settings_text": "The tool asks no questions until its settings are imported. Whoever runs the server writes them in a settings file, as settings.example.toml shows, and imports it with this command on the server:",
-	"import_command": "docker compose exec worker node src/worker/cli.ts import /settings/settings.toml"
+	"import_command": "docker compose exec worker node src/worker/cli.ts import /settings/settings.toml",
+	"change_records_in_period": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} change record in this period",
+				"countPlural=*": "{countText} change records in this period"
+			}
+		}
+	],
+	"no_change_records_in_period": "No change records in this period",
+	"kind_schedule": "Schedule",
+	"kind_endings": "Endings",
+	"kind_measurement_start": "Measurement start",
+	"kind_provider": "Provider",
+	"kind_model": "Model",
+	"kind_grouping": "Grouping",
+	"kind_tracked_brand": "Tracked brand",
+	"kind_domain": "Domain",
+	"kind_question": "Question"
 }
