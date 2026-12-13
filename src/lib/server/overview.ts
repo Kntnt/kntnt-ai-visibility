@@ -1,8 +1,13 @@
 import { eq } from 'drizzle-orm';
-import { readOverviewAddress, type OverviewChoice } from '#lib/overview/address.ts';
+import {
+	readOverviewAddress,
+	type FilterOptions,
+	type OverviewChoice
+} from '#lib/overview/address.ts';
 import { dayIn } from './clock.ts';
 import type { Database } from './db/index.ts';
 import { organisation, schedule } from './db/schema.ts';
+import { filterOptionsOf } from './filter-options.ts';
 import {
 	firstDayWithAnswers,
 	workOutMetrics,
@@ -12,14 +17,17 @@ import {
 	type DailyValues,
 	type Metric,
 	type Metrics,
+	type MetricsRequest,
 	type Share,
 	type Values
 } from './metrics.ts';
 
-/** What the Overview shows, for the period and comparison its address chooses. */
+/** What the Overview shows, for the period, comparison and filters its address chooses. */
 export interface Overview {
-	/** The period and comparison, as the address chooses them. */
+	/** The period, comparison and filters, as the address chooses them. */
 	choice: OverviewChoice;
+	/** What the filters can choose from. */
+	options: FilterOptions;
 	/** Today, in the organisation's time zone, as `YYYY-MM-DD`, which the presets' days and the days a period can hold depend on. */
 	today: string;
 	/** The first day that holds a counted answer, whatever the filters, or null when none does. */
@@ -64,35 +72,32 @@ export interface DailySeries {
 	shares: Record<Metric, Share[]>;
 }
 
+/** What the Overview is asked for: its organisation, its query string, and when. */
+interface OverviewAsked {
+	organisationId: string;
+	/** The query string of its address, which chooses what it shows. */
+	query: URLSearchParams;
+	/** Now, whose day in the organisation's time zone the presets end before. */
+	now: Date;
+}
+
 /**
  * Works out what the Overview shows of the organisation's measurement, from
- * the metrics module, for the period and comparison that the query string
- * chooses, on the day the instant falls on in the organisation's time zone.
+ * the metrics module, for the period, comparison and filters that the query
+ * string chooses, on the day the instant falls on in the organisation's time
+ * zone. Every figure on the page comes from the one request.
  */
-export async function workOutOverview(
-	db: Database,
-	{ organisationId, query, now }: { organisationId: string; query: URLSearchParams; now: Date }
-): Promise<Overview> {
-	const [held] = await db
-		.select({ timeZone: organisation.timeZone, scheduled: schedule.organisationId })
-		.from(organisation)
-		.leftJoin(schedule, eq(schedule.organisationId, organisation.id))
-		.where(eq(organisation.id, organisationId));
-	const today = {
-		today: dayIn(held.timeZone, now),
-		firstDayWithAnswers: await firstDayWithAnswers(db, organisationId)
-	};
-	const choice = readOverviewAddress(query, today);
+export async function workOutOverview(db: Database, asked: OverviewAsked): Promise<Overview> {
+	const { choice, today, options, hasSettings } = await readChoice(db, asked);
 	const metrics = await workOutMetrics(db, {
-		organisationId,
-		period: choice.period,
-		comparison: choice.comparison,
+		...metricsRequest(asked.organisationId, choice),
 		daily: true
 	});
 	return {
 		choice,
+		options,
 		...today,
-		hasSettings: held.scheduled !== null,
+		hasSettings,
 		ownBrand: metrics.brands.find((b) => b.own)?.name ?? null,
 		comparison: metrics.comparison,
 		comparisonsHoldAnswers: metrics.comparisonsHoldAnswers,
@@ -107,6 +112,50 @@ export async function workOutOverview(
 			.map(({ day, kind, description }) => ({ day, kind, description }))
 			.sort((a, b) => b.day.localeCompare(a.day)),
 		daily: overviewDaily(metrics)
+	};
+}
+
+/**
+ * What the Overview's query string chooses, on the day the instant falls on
+ * in the organisation's time zone, with what that depends on: the days a
+ * period can hold, and the providers and groups the filters can choose from;
+ * and whether the organisation has settings.
+ */
+async function readChoice(
+	db: Database,
+	{ organisationId, query, now }: OverviewAsked
+): Promise<{
+	choice: OverviewChoice;
+	today: { today: string; firstDayWithAnswers: string | null };
+	options: FilterOptions;
+	hasSettings: boolean;
+}> {
+	const [held] = await db
+		.select({ timeZone: organisation.timeZone, scheduled: schedule.organisationId })
+		.from(organisation)
+		.leftJoin(schedule, eq(schedule.organisationId, organisation.id))
+		.where(eq(organisation.id, organisationId));
+	const today = {
+		today: dayIn(held.timeZone, now),
+		firstDayWithAnswers: await firstDayWithAnswers(db, organisationId)
+	};
+	const options = await filterOptionsOf(db, organisationId);
+	const choice = readOverviewAddress(query, today, options);
+	return { choice, today, options, hasSettings: held.scheduled !== null };
+}
+
+/**
+ * What the metrics are asked for, for what the Overview's address chooses:
+ * its period and comparison, and the answers of the providers and groups
+ * chosen, all where none are.
+ */
+function metricsRequest(organisationId: string, choice: OverviewChoice): MetricsRequest {
+	return {
+		organisationId,
+		period: choice.period,
+		comparison: choice.comparison,
+		providers: choice.providers,
+		groups: choice.groups.flatMap((g) => g.groups)
 	};
 }
 
