@@ -6,6 +6,9 @@ import type { Database } from '#lib/server/db/index.ts';
 import { publicAddress } from '#lib/server/env.ts';
 import { longestPassword, shortestPassword } from '#lib/passwords.ts';
 
+/** How long a session lasts from when it is made or renewed, in seconds: 30 days. */
+const sessionLifetime = 30 * 24 * 60 * 60;
+
 /**
  * Better Auth, with its organisation plugin, on the database. Users sign in
  * with email and password, and are made only on the server, by the set-up
@@ -30,6 +33,14 @@ export function createAuth(db: Database, plugins: BetterAuthPlugin[] = []) {
 			disableSignUp: true,
 			minPasswordLength: shortestPassword,
 			maxPasswordLength: longestPassword
+		},
+		// A session lasts 30 days. Used a day or more after it was made or last
+		// renewed, it is renewed for another 30, so that its expiry, in the
+		// database and in the cookie, moves at most once a day. Its cookie is
+		// Better Auth's, which is secure where the public address is HTTPS.
+		session: {
+			expiresIn: sessionLifetime,
+			updateAge: 24 * 60 * 60
 		},
 		plugins: [
 			organization({
