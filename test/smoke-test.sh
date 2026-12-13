@@ -4,10 +4,13 @@
 # starts the stack as `docker compose up` does with a published version, waits
 # for the migrations and for /health, imports the example settings file in the
 # worker's container, and prints the example organisation's metrics there. It
-# sets the tool up with the link that `link` prints, and checks that the app
-# signs the administrator in behind Caddy. Then it backs the database up with bin/backup, restores the dump with bin/restore
-# into a fresh database, and checks that it holds the same data. It sets no API
-# key, so no provider is asked.
+# runs `link`, checks that the page its set-up link leads to answers behind
+# Caddy and opens the link, sets the tool up with it, and checks that the app
+# signs the administrator in. It runs `link` with the administrator's email,
+# and checks the page of that password link the same way. Then it backs the
+# database up with bin/backup, restores the dump with bin/restore into a fresh
+# database, and checks that it holds the same data. It sets no API key, so no
+# provider is asked.
 #
 # Run it locally with `test/smoke-test.sh`. The stack gets a Compose project of
 # its own, published on 127.0.0.1 at the ports in SMOKE_TEST_HTTP_PORT and
@@ -38,6 +41,15 @@ cli() {
 
 step() {
 	echo "--- $*"
+}
+
+# Asks the page at a path behind Caddy what it says of a link's token, as the
+# page does when it opens the link: SvelteKit's answer, in JSON, to the page's
+# action `open`, sent from the page's origin, which the app checks.
+open_link() {
+	curl --silent --show-error --fail --cacert "$work/root.crt" \
+		--header "Origin: https://localhost:$https_port" --header 'x-sveltekit-action: true' \
+		--form-string "token=$2" "https://localhost:$https_port$1?/open" 2>&1
 }
 
 fail() {
@@ -154,6 +166,14 @@ page="$(curl --silent --show-error --fail --cacert "$work/root.crt" "https://loc
 linked="$(cli link 2>&1)" || fail "link failed: $linked"
 [[ $linked == *$'\n'"https://localhost:$https_port/set-up#"* ]] || fail "link printed: $linked"
 
+step 'The page the set-up link leads to answers behind Caddy, and opens the link'
+page="$(curl --silent --show-error --fail --cacert "$work/root.crt" "https://localhost:$https_port/set-up" 2>&1)" ||
+	fail "/set-up answered: $page"
+[[ $page == *'Set up the tool'* ]] || fail '/set-up does not ask to set the tool up'
+opened="$(open_link /set-up "${linked##*#}")" || fail "/set-up did not open the link: $opened"
+# The answer's data is a JSON string in which the page's values are quoted again.
+[[ $opened == *'\"valid\"'* && $opened == *'Example Ltd'* ]] || fail "/set-up opened the link as: $opened"
+
 step 'The set-up link makes the first administrator, whom the app signs in behind Caddy'
 # As a browser sends the form: from the page's origin, which the app checks
 # against the public address, and for HTML, or SvelteKit answers with JSON.
@@ -167,6 +187,15 @@ set_up="$(curl --silent --show-error --cacert "$work/root.crt" --cookie-jar "$wo
 page="$(curl --silent --show-error --fail --cacert "$work/root.crt" --cookie "$work/cookies" \
 	"https://localhost:$https_port/" 2>&1)" || fail "/ answered the administrator: $page"
 [[ $page == *'Ada Lovelace'* ]] || fail '/ does not show the administrator signed in'
+
+step 'The worker prints a password link for the administrator, whose page answers behind Caddy and opens it'
+rescue="$(cli link ada@example.com 2>&1)" || fail "link ada@example.com failed: $rescue"
+[[ $rescue == *$'\n'"https://localhost:$https_port/set-password#"* ]] || fail "link ada@example.com printed: $rescue"
+page="$(curl --silent --show-error --fail --cacert "$work/root.crt" "https://localhost:$https_port/set-password" 2>&1)" ||
+	fail "/set-password answered: $page"
+[[ $page == *'Choose a password'* ]] || fail '/set-password does not ask to choose a password'
+opened="$(open_link /set-password "${rescue##*#}")" || fail "/set-password did not open the link: $opened"
+[[ $opened == *'\"valid\"'* && $opened == *'ada@example.com'* ]] || fail "/set-password opened the link as: $opened"
 
 step 'bin/backup writes a dump in custom format to standard output, and nothing else'
 bin/backup >"$work/backup.dump" 2>"$work/backup.err" || fail "bin/backup failed: $(<"$work/backup.err")"
