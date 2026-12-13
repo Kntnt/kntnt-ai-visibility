@@ -1,11 +1,15 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { page } from '$app/state';
 	import NotSetUp from '#lib/components/entry/not-set-up.svelte';
 	import SeveralOrganisations from '#lib/components/entry/several-organisations.svelte';
+	import PrintFrame from '#lib/components/frame/print-frame.svelte';
 	import { ThemeChoice, setThemeChoice } from '#lib/components/frame/theme.svelte.ts';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { pageNumbering } from '#lib/print.ts';
+	import { viewName } from '#lib/views.ts';
 	import './layout.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import type { LayoutProps } from './$types';
@@ -14,20 +18,34 @@
 
 	// The theme the server drew the page in, which a theme button may change.
 	setThemeChoice(new ThemeChoice(untrack(() => data.theme)));
+
+	const view = $derived(
+		viewName({
+			route: page.route.id,
+			status: page.status,
+			error: page.error !== null,
+			notice: data.notice
+		})
+	);
 </script>
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
+	<!-- eslint-disable svelte/no-at-html-tags -- the tool's own words, written as CSS strings -->
+	{@html `<style>${pageNumbering()}</style>`}
+	<!-- eslint-enable svelte/no-at-html-tags -->
 </svelte:head>
 
 <Tooltip.Provider>
-	{#if data.notice === 'no administrator'}
-		<NotSetUp />
-	{:else if data.notice === 'several organisations'}
-		<SeveralOrganisations />
-	{:else}
-		{@render children()}
-	{/if}
+	<PrintFrame organisation={data.organisation?.name} {view} today={data.today}>
+		{#if data.notice === 'no administrator'}
+			<NotSetUp />
+		{:else if data.notice === 'several organisations'}
+			<SeveralOrganisations />
+		{:else}
+			{@render children()}
+		{/if}
+	</PrintFrame>
 </Tooltip.Provider>
 
 <!-- The toasts of every page, in a region that announces them as they come. -->

@@ -403,5 +403,8 @@
 	"chart_at_most_seven": "Högst sju konkurrenter åt gången: dölj en först.",
 	"chart_comparison_hidden": "Jämförelsekurvan är dold medan konkurrenter visas.",
 	"chart_hide_competitors": "Dölj alla konkurrenter",
-	"results_footer": "Verktyget mäter vad leverantörernas API:er svarar. Den som använder ChatGPT-, Claude- eller Gemini-apparna kan få ett annat svar."
+	"results_footer": "Verktyget mäter vad leverantörernas API:er svarar. Den som använder ChatGPT-, Claude- eller Gemini-apparna kan få ett annat svar.",
+	"printed": "Utskriven {date}",
+	"page_number": "Sida {page} av {pages}",
+	"printed_table": "{table} · {metric}"
 }

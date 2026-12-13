@@ -237,6 +237,12 @@ All data belongs to an organisation, and the answers are the only source of the 
   - **Hidden:** the page header, the filter bar, the page footer, the side sheet and every control.
   - **Tab panels** all print, each headed.
 - **Page breaks:** blocks never split, except tables. Tables break between rows, keep at least three rows on a page, and repeat their header, and a continued table is headed "(continued)".
+- **How every page prints:** the print rules are CSS alone, in `src/routes/layout.css`, so that a paged-media library can lay out the same pages.
+  - **The frame:** the root layout sets every page in a frame that is a table only in print, whose header and footer groups the browser repeats on each page. Chrome repeats such a group only where it may not break inside it, as it repeats a table's header.
+  - **The page number:** a margin box takes no text from the page, so the root layout writes "Page X of Y" in the page's language into a style element of its own.
+  - **The light theme:** Tailwind's dark variant applies on screen only.
+  - **What prints of a page** is chosen in the markup: shadcn-svelte's button and a form's fields leave themselves out, a panel not chosen is hidden by a class rather than the `hidden` attribute, and a part such as the filter bar has `print:hidden`.
+  - **The charts** are drawn to the width they measure, so from `beforeprint` to `afterprint` they are drawn to the paper's width instead.
 - **The Overview's print preview** lays out its pages with an established paged-media library, such as Paged.js, from the same print CSS, never with a paginator of the project's own, and its Print prints those pages with no page margin. In Firefox and Safari only, it shows a tip on switching off the browser's own headers and footers.
 
 ## Destinations and deliveries

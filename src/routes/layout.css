@@ -6,15 +6,18 @@
  * The theme, which the server draws from the cookie kav-theme in the <html>
  * element's data-theme: light, dark, or auto, which follows the system's
  * setting. Tailwind's dark variant, which shadcn-svelte's components use,
- * applies in the dark theme, and in auto where the system is set to dark.
+ * applies in the dark theme, and in auto where the system is set to dark,
+ * on screen only: a page always prints in the light theme.
  */
 @custom-variant dark {
-	&:where([data-theme='dark'], [data-theme='dark'] *) {
-		@slot;
-	}
-	@media (prefers-color-scheme: dark) {
-		&:where([data-theme='auto'], [data-theme='auto'] *) {
+	@media screen {
+		&:where([data-theme='dark'], [data-theme='dark'] *) {
 			@slot;
+		}
+		@media (prefers-color-scheme: dark) {
+			&:where([data-theme='auto'], [data-theme='auto'] *) {
+				@slot;
+			}
 		}
 	}
 }
@@ -333,6 +336,97 @@
 			border-bottom: 1px dashed var(--muted-foreground);
 			text-decoration: none;
 		}
+	}
+}
+
+/*
+ * Printing. Every page prints as a report, from the browser: on A4 paper,
+ * upright, on white in the light theme, within the tool's own header and
+ * footer, which the print frame repeats on every page, and with "Page X of
+ * Y" in the bottom right margin, whose words the root layout writes in the
+ * page's language. Chrome and Edge then print no footer of their own. These
+ * are rules of CSS alone, so that a paged-media library can lay out the same
+ * pages. The rules below stand in no layer, so that they win over Tailwind's
+ * classes, which do.
+ */
+@page {
+	size: A4 portrait;
+	margin: 0 14mm 10mm;
+	@bottom-right {
+		color: #52525b;
+		font-family: ui-sans-serif, system-ui, sans-serif;
+		font-size: 8pt;
+	}
+}
+
+@media print {
+	html {
+		print-color-adjust: exact;
+	}
+
+	/*
+	 * What does nothing on paper is left out: the fields of a form, with their
+	 * labels, the tabs, and what opens over the page, such as a menu, a
+	 * tooltip, a dialog, the side sheet or a toast. A button of
+	 * shadcn-svelte's, which does something, leaves itself out.
+	 */
+	:is(
+		input,
+		select,
+		textarea,
+		[data-slot='native-select-wrapper'],
+		[data-slot='field']:has(input, select, textarea),
+		[data-slot='tabs-list'],
+		[data-slot='tooltip-content'],
+		[data-slot='popover-content'],
+		[data-slot='dropdown-menu-content'],
+		[data-slot='dialog-overlay'],
+		[data-slot='dialog-content'],
+		[data-slot='sheet-overlay'],
+		[data-slot='sheet-content'],
+		[data-sonner-toaster]
+	) {
+		display: none;
+	}
+
+	/* A closed disclosure, such as the change records, prints open. */
+	details::details-content {
+		content-visibility: visible;
+	}
+
+	/*
+	 * A block never splits across pages, and a heading stays with what follows
+	 * it. A card that holds blocks of its own, such as charts or a list, breaks
+	 * between them instead, and a table between its rows.
+	 */
+	:is(figure, p, li, dl, pre, blockquote, h1, h2, h3, h4, [data-slot='alert']):not(:has(table)),
+	:is(section, [data-slot='card']):not(:has(section, figure, ul, ol, table)) {
+		break-inside: avoid;
+	}
+	:is(h1, h2, h3, h4) {
+		break-after: avoid;
+	}
+
+	/*
+	 * A table breaks between its rows only, keeps three rows at least on each
+	 * page it is on, and repeats its header on each. It takes the page's width
+	 * rather than scrolling.
+	 */
+	thead {
+		display: table-header-group;
+		break-inside: avoid;
+	}
+	tr {
+		break-inside: avoid;
+	}
+	tbody tr:nth-child(-n + 2) {
+		break-after: avoid;
+	}
+	tbody tr:nth-last-child(-n + 2) {
+		break-before: avoid;
+	}
+	[data-slot='table-container'] {
+		overflow: visible;
 	}
 }
 

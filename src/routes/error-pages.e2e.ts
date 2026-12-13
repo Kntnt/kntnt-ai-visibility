@@ -193,6 +193,35 @@ test('where the tool cannot read who is signed in, every page says that somethin
 	}
 });
 
+test('where the tool cannot read who is signed in, the page prints with the tool’s own header and footer, in the light theme', async ({
+	page,
+	context,
+	app
+}) => {
+	await context.addCookies([{ name: 'kav-theme', value: 'dark', url: app.url }]);
+	const putRight = await hide(app, 'member');
+	try {
+		await page.goto('/sign-in');
+		const header = page.locator('[data-print="header"]');
+		const footer = page.locator('[data-print="footer"]');
+		await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(34, 34, 38)');
+		await expect(header).toBeHidden();
+		await expect(footer).toBeHidden();
+
+		await page.emulateMedia({ media: 'print' });
+
+		await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+		await expect(header).toContainText('Kntnt AI Visibility');
+		await expect(header).toContainText('Something went wrong');
+		await expect(footer).toContainText(
+			'The tool measures what the providers’ APIs answer. A person using the ChatGPT, Claude or Gemini apps may get another answer.'
+		);
+		await expect(footer).toContainText(/Printed \d{1,2} \w{3} \d{4}/);
+	} finally {
+		await putRight();
+	}
+});
+
 test.describe('in Swedish', () => {
 	test.use({ locale: 'sv-SE' });
 

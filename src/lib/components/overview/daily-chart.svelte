@@ -15,6 +15,7 @@
 <script lang="ts">
 	import { Area, Axis, Chart, Layer, Spline, Text, type ChartState } from 'layerchart';
 	import * as ChartUI from '#lib/components/ui/chart/index.js';
+	import { printing } from '#lib/components/frame/printing.svelte.ts';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
@@ -30,6 +31,7 @@
 		axisTop,
 		dayTicks,
 		labelsCrowd,
+		printedWidth,
 		type ActiveDay,
 		type ChartSeries
 	} from '#lib/overview/charts.ts';
@@ -91,6 +93,8 @@
 	const own = $derived(series.find((s) => s.own) ?? series[0]);
 	let asTable = $state(false);
 	let width = $state(0);
+	// The width it is drawn to: the one it measures, or the paper's as the page prints.
+	const drawnWidth = $derived(printing.now ? printedWidth : width);
 	// LayerChart's state of the chart, with its scales and padding, once drawn.
 	let context = $state<ChartState<{ i: number }>>();
 
@@ -127,14 +131,14 @@
 			? labelGap + Math.max(...competitors.map((c) => textWidth(c.name)))
 			: 0
 	);
-	const labelled = $derived(labelMargin > 0 && labelMargin <= width / 4);
+	const labelled = $derived(labelMargin > 0 && labelMargin <= drawnWidth / 4);
 	const padding = $derived({
 		top: 10,
 		right: 14 + (labelled ? labelMargin : 0),
 		bottom: 26,
 		left: 44
 	});
-	const xTicks = $derived(dayTicks(days.length, width - padding.left - padding.right));
+	const xTicks = $derived(dayTicks(days.length, drawnWidth - padding.left - padding.right));
 	// The period's change records by their days' places, oldest first, those of a day together.
 	const marks = $derived(
 		[...new Set(records.map((r) => r.day))]
@@ -289,12 +293,15 @@
 		<!-- The table scrolls, so the keyboard must reach it. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<div
-			class="mt-2 max-h-[340px] overflow-auto rounded-lg border"
+			class="mt-2 max-h-[340px] overflow-auto rounded-lg border print:max-h-none print:overflow-visible"
 			tabindex="0"
 			role="region"
 			aria-labelledby="{id}-caption"
 		>
-			<Table.Root>
+			<!-- On paper, where it can't scroll, it takes the page's width, its cells narrower and wrapping. -->
+			<Table.Root
+				class="print:text-xs print:[&_:is(th,td)]:px-1 print:[&_:is(th,td)]:whitespace-normal print:[&_th]:h-auto print:[&_th]:py-1.5"
+			>
 				<Table.Caption id="{id}-caption" class="sr-only">
 					{m.chart_table_caption({ metric: name, brand: own?.name ?? '' })}
 				</Table.Caption>
@@ -369,6 +376,7 @@
 						yDomain={[0, top]}
 						yNice={false}
 						{padding}
+						width={printing.now ? printedWidth : undefined}
 						tooltipContext={false}
 						bind:context
 					>

@@ -140,8 +140,8 @@
 						class={[
 							'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
 							slot === undefined
-								? 'border-input text-secondary-foreground'
-								: 'border-foreground/50 font-medium text-foreground'
+								? 'border-input text-secondary-foreground print:hidden'
+								: 'border-foreground/50 font-medium text-foreground print:border-transparent print:px-0'
 						]}
 						onclick={() => toggle(competitor.trackedBrandId)}
 					>
@@ -186,7 +186,7 @@
 		<p class="mt-2 text-sm text-secondary-foreground">
 			{m.chart_comparison_hidden()}
 			<a
-				class="text-foreground underline underline-offset-2"
+				class="text-foreground underline underline-offset-2 print:hidden"
 				href={resolve(`/(tool)${overviewQuery({ ...choice, show: [] })}`)}
 				onclick={hideAll}
 			>

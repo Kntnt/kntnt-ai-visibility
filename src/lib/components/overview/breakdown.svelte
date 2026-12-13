@@ -269,14 +269,14 @@
 {/snippet}
 
 <section aria-labelledby={id} class="mt-4 rounded-xl border bg-card px-5 py-4">
-	<div class="flex flex-wrap items-start justify-between gap-x-5 gap-y-3">
+	<div class="flex flex-wrap items-start justify-between gap-x-5 gap-y-3 print:break-after-avoid">
 		<div>
 			<h2 {id} class="text-lg font-semibold">{m.breakdown()}</h2>
 			<p class="mt-1 max-w-[80ch] text-sm text-secondary-foreground">
 				{m.breakdown_text({ metric: metricName, brand: ownBrand })}
 			</p>
 		</div>
-		<div class="flex items-center gap-2">
+		<div class="flex items-center gap-2 print:hidden">
 			<span id="{id}-metric" class="text-sm text-muted-foreground">{m.breakdown_metric()}</span>
 			<div
 				role="group"
@@ -331,20 +331,24 @@
 		</div>
 
 		<Tabs.Content value="question" class="pt-3">
+			{@render printedHeading('question')}
 			{@render table('question', m.column_question(), m.column_question_means(), questionName)}
 		</Tabs.Content>
 		<Tabs.Content value="brand" class="pt-3">
+			{@render printedHeading('brand')}
 			{@render table('brand', m.column_brand(), m.column_brand_means(), brandName)}
 		</Tabs.Content>
 		<Tabs.Content value="provider" class="pt-3">
+			{@render printedHeading('provider')}
 			{@render table('provider', m.column_provider(), m.column_provider_means(), providerRowName)}
 		</Tabs.Content>
 		<Tabs.Content value="group" class="pt-3">
+			{@render printedHeading('group')}
 			{#if grouping === undefined}
 				<p class="text-sm text-muted-foreground">{m.no_groupings()}</p>
 			{:else}
 				{#if breakdown.groupings.length > 1}
-					<div class="mb-2.5 flex items-center gap-2">
+					<div class="mb-2.5 flex items-center gap-2 print:hidden">
 						<span id="{id}-grouping" class="text-sm text-muted-foreground">
 							{m.breakdown_grouping()}
 						</span>
@@ -386,6 +390,13 @@
 
 	<p class="mt-3 max-w-[90ch] text-xs text-muted-foreground">{m.breakdown_footnote()}</p>
 </section>
+
+<!-- The heading of a tab's panel, which only a printout shows, since it shows every panel and no tabs. -->
+{#snippet printedHeading(which: BreakdownTab)}
+	<h3 class="mb-2 hidden font-semibold print:block">
+		{m.printed_table({ table: tabLabels[which](), metric: metricName })}
+	</h3>
+{/snippet}
 
 {#snippet table(
 	which: BreakdownTab,
