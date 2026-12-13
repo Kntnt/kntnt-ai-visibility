@@ -39,6 +39,7 @@ import {
 	providerSetting,
 	question,
 	questionGroup,
+	questionStatus,
 	run,
 	trackedBrand,
 	type ChangeKind
@@ -65,6 +66,8 @@ export interface MetricsRequest {
 	 * grouping are joined with or, and groups of different groupings with and.
 	 */
 	groups?: string[];
+	/** The question whose answers count, by its id; all when none is given. */
+	question?: string;
 	/** Whether to give the daily values, which the charts draw. */
 	daily?: boolean;
 }
@@ -85,6 +88,8 @@ export interface Metrics {
 	total: Values;
 	/** Every tracked brand's values for all the answers counted in the period, in the order of the settings with the own brand first. */
 	brands: BrandValues[];
+	/** The own brand's values for each question's answers, for each question with answers counted in the period or in the comparison, whatever its status, in the order of the settings. */
+	byQuestion: QuestionValues[];
 	/** The own brand's values for each provider's answers, for each provider with answers counted in the period or in the comparison, in the order of the settings. */
 	byProvider: ProviderValues[];
 	/** The models that gave the answers counted in the period, provider by provider in the order of the settings, for each provider with any. */
@@ -167,6 +172,19 @@ export interface BrandValues extends Values {
 	name: string;
 	own: boolean;
 }
+
+/** The own brand's values for the answers to one question. */
+export interface QuestionValues extends Values {
+	questionId: string;
+	text: string;
+	/** Whether it is asked, paused or deleted, as the settings say now. */
+	status: QuestionStatus;
+	/** The groups it is in now, at most one of each grouping, in the order of the groupings in the settings. */
+	groups: { grouping: string; group: string }[];
+}
+
+/** Whether a question is asked, paused or deleted. */
+export type QuestionStatus = (typeof questionStatus.enumValues)[number];
 
 /** The own brand's values for one provider's answers. */
 export interface ProviderValues extends Values {
@@ -317,6 +335,9 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 				countOf<Key>(tx, scope, comparison.window, breakdown);
 
 			const total = await countBy<string>(sql`select answer_id, '' as key from counted`);
+			const byQuestion = await countBy<string>(
+				sql`select answer_id, question_id::text as key from counted`
+			);
 			const byProvider = await countBy<string>(sql`select answer_id, provider as key from counted`);
 			// Each grouping by its group, the key null for the answers to questions in none of them.
 			const byGroup: GroupingValues[] = [];
@@ -357,6 +378,10 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 					...brand,
 					...brandValuesOf(total.get('') ?? noCounts, brand.trackedBrandId)
 				})),
+				byQuestion: (await questionsOf(tx, scope.organisationId, groupings)).flatMap((q) => {
+					const counts = byQuestion.get(q.questionId);
+					return counts === undefined ? [] : [{ ...q, ...valuesOf(counts) }];
+				}),
 				byProvider: inProviderOrder([...byProvider], ([provider]) => provider).map(
 					([provider, counts]) => ({ provider, ...valuesOf(counts) })
 				),
@@ -386,6 +411,8 @@ interface Scope {
 	providers: string[];
 	/** The ids of the groups asked for, grouping by grouping: an answer counts if its question is in one group of each. None for all. */
 	groups: string[][];
+	/** The id of the question asked for, or null for all. */
+	question: string | null;
 	/** The organisation's measurement start, as `YYYY-MM-DD`, or null for none. */
 	measurementStart: string | null;
 }
@@ -404,6 +431,7 @@ async function scopeOf(
 		window: request.period,
 		providers: request.providers ?? [],
 		groups: groupsAskedFor(groupings, request.groups ?? []),
+		question: request.question ?? null,
 		measurementStart: await measurementStartOf(tx, request.organisationId)
 	};
 }
@@ -509,12 +537,20 @@ async function holdsAnswers(tx: Executor, scope: Scope): Promise<boolean> {
 }
 
 /** The condition on `answer`, `call` and `run` in a query for the answers in the scope. */
-function inScope({ organisationId, window, providers, groups, measurementStart }: Scope): SQL {
+function inScope({
+	organisationId,
+	window,
+	providers,
+	groups,
+	question,
+	measurementStart
+}: Scope): SQL {
 	return and(
 		eq(run.organisationId, organisationId),
 		between(run.day, window.first, window.last),
 		measurementStart === null ? undefined : gte(run.day, measurementStart),
 		providers.length > 0 ? inArray(call.provider, providers) : undefined,
+		question === null ? undefined : eq(call.questionId, question),
 		...groups.map(
 			(ids) =>
 				sql`${call.questionId} in (select ${questionGroup.questionId} from ${questionGroup} where ${inArray(questionGroup.groupId, ids)})`
@@ -628,6 +664,37 @@ async function modelsOf(tx: Executor, scope: Scope): Promise<ProviderModels[]> {
 		models.push({ model, first: first!, last: last! });
 	}
 	return [...byProvider].map(([provider, models]) => ({ provider, models }));
+}
+
+/**
+ * The organisation's questions, whatever their status, each with its text,
+ * status and the groups it is in now, in the order of the settings, those of
+ * the groupings given in theirs.
+ */
+async function questionsOf(
+	tx: Executor,
+	organisationId: string,
+	groupings: Grouping[]
+): Promise<Omit<QuestionValues, keyof Values>[]> {
+	const questions = await tx
+		.select({ questionId: question.id, text: question.text, status: question.status })
+		.from(question)
+		.where(eq(question.organisationId, organisationId))
+		.orderBy(asc(question.position));
+	const memberships = await tx
+		.select({ questionId: questionGroup.questionId, groupId: questionGroup.groupId })
+		.from(questionGroup)
+		.innerJoin(question, eq(question.id, questionGroup.questionId))
+		.where(eq(question.organisationId, organisationId));
+	const groupsOf = (questionId: string) =>
+		groupings.flatMap((g) => {
+			const membership = memberships.find(
+				(m) => m.questionId === questionId && g.groups.some(({ id }) => id === m.groupId)
+			);
+			const group = g.groups.find(({ id }) => id === membership?.groupId);
+			return group === undefined ? [] : [{ grouping: g.name, group: group.name }];
+		});
+	return questions.map((q) => ({ ...q, groups: groupsOf(q.questionId) }));
 }
 
 /** A grouping with its groups. */
