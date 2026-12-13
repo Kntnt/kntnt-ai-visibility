@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Command from '#lib/components/entry/command.svelte';
 	import ChangeRecords from '#lib/components/overview/change-records.svelte';
+	import ComparisonNotice from '#lib/components/overview/comparison-notice.svelte';
 	import FilterBar from '#lib/components/overview/filter-bar.svelte';
 	import MetricCard from '#lib/components/overview/metric-card.svelte';
 	import { daysFrom } from '#lib/days.ts';
@@ -47,6 +48,14 @@
 		</p>
 	{/if}
 </header>
+
+{#if overview.ownBrand !== null}
+	<ComparisonNotice
+		choice={overview.choice}
+		comparison={overview.comparison}
+		holdsAnswers={overview.comparisonsHoldAnswers}
+	/>
+{/if}
 
 {#if !overview.hasSettings && data.administrator}
 	<section
