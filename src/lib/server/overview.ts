@@ -14,13 +14,17 @@ import {
 	firstDayWithAnswers,
 	workOutMetrics,
 	type AnswersBehind,
+	type AnsweringModel,
+	type BrandValues,
 	type ChangeRecord,
 	type Comparison,
 	type ComparisonKind,
 	type DailyValues,
+	type GroupValues,
 	type Metric,
 	type Metrics,
 	type MetricsRequest,
+	type ProviderValues,
 	type Share,
 	type Values
 } from './metrics.ts';
@@ -55,6 +59,21 @@ export interface Overview {
 	changeRecords: Omit<ChangeRecord, 'inPeriod' | 'inComparison'>[];
 	/** What the charts draw, day by day. */
 	daily: OverviewDaily;
+	/** What the Breakdown card's tables hold. */
+	breakdown: OverviewBreakdown;
+}
+
+/**
+ * What the Breakdown card's tables hold: rows only for what has answers in
+ * the period or in the comparison, each in the order of the settings.
+ */
+export interface OverviewBreakdown {
+	/** Every tracked brand's values, the own brand first; none where neither window holds an answer. */
+	brands: BrandValues[];
+	/** The own brand's values for each provider chosen, with the models that answered in the period. */
+	providers: (ProviderValues & { models: AnsweringModel[] })[];
+	/** The own brand's values for each group of each grouping, the row for no group last. */
+	groupings: { grouping: string; groups: GroupValues[] }[];
 }
 
 /**
@@ -127,7 +146,28 @@ export async function workOutOverview(db: Database, asked: OverviewAsked): Promi
 			.filter((r) => r.inPeriod)
 			.map(({ day, kind, description }) => ({ day, kind, description }))
 			.sort((a, b) => b.day.localeCompare(a.day)),
-		daily: overviewDaily(metrics, choice.show)
+		daily: overviewDaily(metrics, choice.show),
+		breakdown: overviewBreakdown(metrics)
+	};
+}
+
+/**
+ * What the Breakdown card's tables hold of the metrics: the rows of what has
+ * answers in the period or in the comparison.
+ */
+function overviewBreakdown(metrics: Metrics): OverviewBreakdown {
+	const answered = (values: Values) =>
+		values.basis > 0 || (values.exposure.comparison?.basis ?? 0) > 0;
+	return {
+		brands: answered(metrics.total) ? metrics.brands : [],
+		providers: metrics.byProvider.filter(answered).map((values) => ({
+			...values,
+			models: metrics.models.find((m) => m.provider === values.provider)?.models ?? []
+		})),
+		groupings: metrics.byGroup.map(({ grouping, groups }) => ({
+			grouping,
+			groups: groups.filter(answered)
+		}))
 	};
 }
 

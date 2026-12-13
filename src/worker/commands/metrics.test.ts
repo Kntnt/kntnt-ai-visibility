@@ -69,14 +69,14 @@ describe('metrics', () => {
 			'Mention rate of Example Ltd: 50.0% (15.0–85.0%) of 4 answers',
 			'Citation rate of Example Ltd: 25.0% (4.6–69.9%) of 4 answers',
 			'Exposure rate of Example Ltd by provider:',
-			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers',
 			'  claude: 50.0% (9.5–90.5%) of 2 answers',
+			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers',
 			'Mention rate of Example Ltd by provider:',
+			'  claude: 50.0% (9.5–90.5%) of 2 answers',
 			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers',
-			'  claude: 50.0% (9.5–90.5%) of 2 answers',
 			'Citation rate of Example Ltd by provider:',
-			'  chatgpt: 0.0% (0.0–65.8%) of 2 answers',
 			'  claude: 50.0% (9.5–90.5%) of 2 answers',
+			'  chatgpt: 0.0% (0.0–65.8%) of 2 answers',
 			'Exposure rates of the tracked brands, from highest to lowest:',
 			'  Sample Group: 75.0% (30.1–95.4%) of 4 answers',
 			'  Example Ltd: 50.0% (15.0–85.0%) of 4 answers',
@@ -134,20 +134,20 @@ describe('metrics', () => {
 			'Citation rate of Example Ltd: 0.0% (0.0–49.0%) of 4 answers; ' +
 				'a year earlier 25.0% of 4 answers; change -25.0 points (-69.9 to +28.1)',
 			'Exposure rate of Example Ltd by provider:',
-			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers; ' +
-				'a year earlier 50.0% of 2 answers; change 0.0 points (-57.3 to +57.3)',
 			'  claude: 100.0% (34.2–100.0%) of 2 answers; ' +
 				'a year earlier 50.0% of 2 answers; change +50.0 points (-27.3 to +90.5)',
+			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers; ' +
+				'a year earlier 50.0% of 2 answers; change 0.0 points (-57.3 to +57.3)',
 			'Mention rate of Example Ltd by provider:',
-			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers; ' +
-				'a year earlier 50.0% of 2 answers; change 0.0 points (-57.3 to +57.3)',
 			'  claude: 100.0% (34.2–100.0%) of 2 answers; ' +
 				'a year earlier 50.0% of 2 answers; change +50.0 points (-27.3 to +90.5)',
+			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers; ' +
+				'a year earlier 50.0% of 2 answers; change 0.0 points (-57.3 to +57.3)',
 			'Citation rate of Example Ltd by provider:',
-			'  chatgpt: 0.0% (0.0–65.8%) of 2 answers; ' +
-				'a year earlier 0.0% of 2 answers; change 0.0 points (-65.8 to +65.8)',
 			'  claude: 0.0% (0.0–65.8%) of 2 answers; ' +
 				'a year earlier 50.0% of 2 answers; change -50.0 points (-90.5 to +27.3)',
+			'  chatgpt: 0.0% (0.0–65.8%) of 2 answers; ' +
+				'a year earlier 0.0% of 2 answers; change 0.0 points (-65.8 to +65.8)',
 			'Exposure rates of the tracked brands, from highest to lowest:',
 			'  Example Ltd: 75.0% (30.1–95.4%) of 4 answers; ' +
 				'a year earlier 50.0% of 4 answers; change +25.0 points (-32.0 to +65.5)',

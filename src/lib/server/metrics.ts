@@ -11,6 +11,7 @@ import {
 	eq,
 	gte,
 	inArray,
+	max,
 	min,
 	or,
 	sql,
@@ -30,6 +31,7 @@ import {
 	grouping,
 	hit,
 	organisation,
+	providerSetting,
 	question,
 	questionGroup,
 	run,
@@ -78,9 +80,11 @@ export interface Metrics {
 	total: Values;
 	/** Every tracked brand's values for all the answers counted in the period, in the order of the settings with the own brand first. */
 	brands: BrandValues[];
-	/** The own brand's values for each provider's answers, for each provider with answers counted in the period or in the comparison, in the order of their names. */
+	/** The own brand's values for each provider's answers, for each provider with answers counted in the period or in the comparison, in the order of the settings. */
 	byProvider: ProviderValues[];
-	/** The own brand's values for each group's answers, grouping by grouping, in the order of their names. */
+	/** The models that gave the answers counted in the period, provider by provider in the order of the settings, for each provider with any. */
+	models: ProviderModels[];
+	/** The own brand's values for each group's answers, grouping by grouping, in the order of the settings. */
 	byGroup: GroupingValues[];
 	/**
 	 * The first day that holds an answer that counts at all, whatever the
@@ -164,9 +168,24 @@ export interface ProviderValues extends Values {
 	provider: string;
 }
 
+/** The models that gave a provider's answers counted in the period. */
+export interface ProviderModels {
+	provider: string;
+	/** In the order they began to answer, those that began on the same day by name. */
+	models: AnsweringModel[];
+}
+
+/** A model that gave some of the answers counted in the period, with the first and last days it did, as `YYYY-MM-DD`. */
+export interface AnsweringModel {
+	/** The model that answered, as the provider reported it. */
+	model: string;
+	first: string;
+	last: string;
+}
+
 /**
  * The own brand's values broken down by the groups of a grouping: a row for
- * each of its groups, in the order of their names, and last a row for the
+ * each of its groups, in the order of the settings, and last a row for the
  * answers to questions in no group of it, so that the rows add up to the total.
  * A question counts in its current groups.
  */
@@ -280,6 +299,7 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 			};
 			const comparison = comparisonAskedFor(request.comparison, windows, comparisonsHoldAnswers);
 			const brands = await trackedBrandsOf(tx, scope.organisationId);
+			const inProviderOrder = await providerOrderOf(tx, scope.organisationId);
 			const own = brands.find((c) => c.own);
 			// The values of the own brand, or with none, values with no hits.
 			const valuesOf = (counts: Counts): Values => brandValuesOf(counts, own?.trackedBrandId);
@@ -332,9 +352,10 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 					...brand,
 					...brandValuesOf(total.get('') ?? noCounts, brand.trackedBrandId)
 				})),
-				byProvider: [...byProvider]
-					.sort(([a], [b]) => a.localeCompare(b))
-					.map(([provider, counts]) => ({ provider, ...valuesOf(counts) })),
+				byProvider: inProviderOrder([...byProvider], ([provider]) => provider).map(
+					([provider, counts]) => ({ provider, ...valuesOf(counts) })
+				),
+				models: inProviderOrder(await modelsOf(tx, scope), ({ provider }) => provider),
 				byGroup,
 				firstDayWithAnswers: await firstDayCounted(tx, scope),
 				awaitingAnalysis: awaiting,
@@ -551,6 +572,59 @@ function trackedBrandsOf(tx: Executor, organisationId: string) {
 		.orderBy(desc(trackedBrand.own), asc(trackedBrand.position));
 }
 
+/** Puts things of providers in the order of the settings. */
+type ProviderOrder = <T>(things: T[], providerOf: (thing: T) => string) => T[];
+
+/**
+ * The organisation's providers' order in the settings, as a function that
+ * puts things of providers in it, those of a provider the settings do not
+ * name last, by its name.
+ */
+async function providerOrderOf(tx: Executor, organisationId: string): Promise<ProviderOrder> {
+	const positions = new Map(
+		(
+			await tx
+				.select({ provider: providerSetting.provider, position: providerSetting.position })
+				.from(providerSetting)
+				.where(eq(providerSetting.organisationId, organisationId))
+		).map(({ provider, position }) => [provider, position])
+	);
+	const place = (provider: string) => positions.get(provider) ?? Infinity;
+	return (things, providerOf) =>
+		[...things].sort((a, b) => {
+			const [x, y] = [providerOf(a), providerOf(b)];
+			return place(x) - place(y) || (place(x) === Infinity ? x.localeCompare(y) : 0);
+		});
+}
+
+/**
+ * The models that gave the answers counted in the scope's window, by
+ * provider, each provider's in the order they began to answer.
+ */
+async function modelsOf(tx: Executor, scope: Scope): Promise<ProviderModels[]> {
+	const rows = await tx
+		.select({
+			provider: call.provider,
+			model: answer.modelThatAnswered,
+			first: min(run.day),
+			last: max(run.day)
+		})
+		.from(answer)
+		.innerJoin(call, eq(call.id, answer.callId))
+		.innerJoin(run, eq(run.id, call.runId))
+		.where(and(inScope(scope), analysisIsCurrent()))
+		.groupBy(call.provider, answer.modelThatAnswered)
+		.orderBy(asc(min(run.day)), asc(answer.modelThatAnswered));
+	const byProvider = new Map<string, AnsweringModel[]>();
+	for (const { provider, model, first, last } of rows) {
+		const models = byProvider.get(provider) ?? [];
+		byProvider.set(provider, models);
+		// Every answer has a day, so each model the group gives has a first and a last.
+		models.push({ model, first: first!, last: last! });
+	}
+	return [...byProvider].map(([provider, models]) => ({ provider, models }));
+}
+
 /** A grouping with its groups. */
 interface Grouping {
 	id: string;
@@ -558,7 +632,7 @@ interface Grouping {
 	groups: { id: string; name: string }[];
 }
 
-/** The organisation's groupings, each with its groups, all in the order of their names. */
+/** The organisation's groupings, each with its groups, all in the order of the settings. */
 async function groupingsOf(tx: Executor, organisationId: string): Promise<Grouping[]> {
 	const rows = await tx
 		.select({
@@ -569,7 +643,8 @@ async function groupingsOf(tx: Executor, organisationId: string): Promise<Groupi
 		})
 		.from(group)
 		.innerJoin(grouping, eq(grouping.id, group.groupingId))
-		.where(eq(grouping.organisationId, organisationId));
+		.where(eq(grouping.organisationId, organisationId))
+		.orderBy(asc(grouping.position), asc(group.position));
 	const groupings = new Map<string, Grouping>();
 	for (const row of rows) {
 		const g = groupings.get(row.groupingId) ?? {
@@ -580,8 +655,7 @@ async function groupingsOf(tx: Executor, organisationId: string): Promise<Groupi
 		groupings.set(g.id, g);
 		g.groups.push({ id: row.groupId, name: row.group });
 	}
-	const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
-	return [...groupings.values()].sort(byName).map((g) => ({ ...g, groups: g.groups.sort(byName) }));
+	return [...groupings.values()];
 }
 
 /**
