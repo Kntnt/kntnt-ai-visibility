@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Command from '#lib/components/entry/command.svelte';
 	import AnswersSheet from '#lib/components/overview/answers-sheet.svelte';
+	import Breakdown from '#lib/components/overview/breakdown.svelte';
 	import ChangeRecords from '#lib/components/overview/change-records.svelte';
 	import ComparisonNotice from '#lib/components/overview/comparison-notice.svelte';
 	import FilterBar from '#lib/components/overview/filter-bar.svelte';
@@ -26,12 +27,21 @@
 	// The period by its days, so that the answers are of the days the figures are, even after midnight.
 	const answersQuery = $derived(overviewQuery({ ...overview.choice, preset: null }));
 
-	/** Opens the side sheet of the answers behind a figure of the own brand's, with the period and filters that picked them. */
-	function openAnswers(figure: Pick<OpenedFigure, 'figure' | 'metric' | 'count' | 'opener'>) {
+	/**
+	 * Opens the side sheet of the answers behind a figure, of the own brand's
+	 * unless another brand is given, with what picked them: the row of a
+	 * table it is in, if any, the period and the filters.
+	 */
+	function openAnswers({
+		pill,
+		...figure
+	}: Pick<OpenedFigure, 'figure' | 'row' | 'metric' | 'count' | 'opener'> &
+		Partial<Pick<OpenedFigure, 'brand'>> & { pill?: string }) {
 		opened = {
-			...figure,
 			brand: overview.ownBrand!,
+			...figure,
 			pills: [
+				...(pill === undefined ? [] : [pill]),
 				formatDateRange(period.first, period.last),
 				...filtersOn(overview.choice).map((filter) => filter.label)
 			]
@@ -125,6 +135,8 @@
 		comparison={overview.comparison}
 		records={overview.changeRecords}
 	/>
+
+	<Breakdown {overview} onopen={openAnswers} />
 
 	<ChangeRecords records={overview.changeRecords} />
 

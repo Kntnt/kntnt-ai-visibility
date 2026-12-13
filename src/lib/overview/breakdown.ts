@@ -1,7 +1,7 @@
 // The Overview's Breakdown card: its tables of the values of the period, one
 // to a tab, each of rows that read alike, and how they sort.
 
-import type { Value } from '#lib/server/metrics.ts';
+import type { Row, Value } from '#lib/server/metrics.ts';
 
 /** A table of the Breakdown card, by what its rows break the values down by. */
 export type BreakdownTab = 'brand' | 'provider' | 'group';
@@ -102,4 +102,18 @@ function sortValue({ name, value }: SortableRow, column: Column): string | numbe
 		case 'change':
 			return value.change?.points ?? null;
 	}
+}
+
+/** A row of a table of the Breakdown card: a tracked brand's value for some answers. */
+export interface BreakdownRow extends SortableRow {
+	/** The tracked brand whose value it is. */
+	brand: { trackedBrandId: string; name: string; own: boolean };
+	/** The row of the metrics' breakdown that its answers are in; none for a brand's values for all the answers. */
+	row?: Row;
+	/** What the side sheet's pill says of the row; none where nothing but the period and the filters picked its answers. */
+	pill?: string;
+	/** Whether it is the own brand's row among other brands', marked apart. */
+	marked?: boolean;
+	/** Whether its name is in muted text, as that of the answers in no group is. */
+	muted?: boolean;
 }

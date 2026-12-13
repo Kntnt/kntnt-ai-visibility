@@ -1,0 +1,337 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import { languages } from '#lib/language.ts';
+	import { formatDayOfMonth } from '#lib/format.ts';
+	import type { OpenedFigure } from '#lib/overview/answers.ts';
+	import {
+		breakdownTabs,
+		type BreakdownRow,
+		rowsInOrder,
+		sortOnClick,
+		type BreakdownTab,
+		type Column,
+		type Sort
+	} from '#lib/overview/breakdown.ts';
+	import { showOverview } from '#lib/overview/show.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { providerName } from '#lib/providers.ts';
+	import type { Metric } from '#lib/server/metrics.ts';
+	import type { Overview } from '#lib/server/overview.ts';
+	import { cn } from '#lib/utils.js';
+	import BreakdownTable from './breakdown-table.svelte';
+
+	/**
+	 * The Breakdown card: the values of the period in tables, one to a tab,
+	 * by brand, by provider and by group, in the metric its switch chooses.
+	 * The metric, the tab and the group table's grouping go into the page's
+	 * address; each table keeps its own sort while the page is open.
+	 */
+	let {
+		overview,
+		onopen
+	}: {
+		overview: Overview;
+		/** Opens the answers behind one of a row's counts. */
+		onopen: (
+			figure: Pick<OpenedFigure, 'figure' | 'row' | 'metric' | 'count' | 'opener' | 'brand'> & {
+				pill?: string;
+			}
+		) => void;
+	} = $props();
+
+	const id = $props.id();
+	const { choice, breakdown, comparison } = $derived(overview);
+	const ownBrand = $derived(overview.ownBrand!);
+
+	// What the address chooses, changed here at once, ahead of the address, which then confirms it.
+	let metric = $derived(choice.metric);
+	let tab = $derived(choice.tab);
+	let grouping = $derived(
+		breakdown.groupings.find((g) => g.grouping === choice.grouping) ?? breakdown.groupings[0]
+	);
+
+	/** Shows another metric, tab or grouping, and keeps it in the address. */
+	function show(changed: Partial<Pick<typeof choice, 'metric' | 'tab' | 'grouping'>>) {
+		void showOverview({ ...choice, metric, tab, grouping: groupingChosen(), ...changed });
+	}
+
+	/** The grouping chosen, as the address keeps it: none for the first. */
+	const groupingChosen = () =>
+		grouping === undefined || grouping === breakdown.groupings[0] ? undefined : grouping.grouping;
+
+	const metrics: { metric: Metric; label: () => string; name: () => string }[] = [
+		{ metric: 'exposure', label: m.breakdown_exposure, name: m.exposure_rate },
+		{ metric: 'mention', label: m.breakdown_mention, name: m.mention_rate },
+		{ metric: 'citation', label: m.breakdown_citation, name: m.citation_rate }
+	];
+
+	const tabLabels: Record<BreakdownTab, () => string> = {
+		brand: m.tab_brand,
+		provider: m.tab_provider,
+		group: m.tab_group
+	};
+
+	const hitsMeans: Record<Metric, (inputs: { brand: string }) => string> = {
+		exposure: m.column_hits_exposure_means,
+		mention: m.column_hits_mention_means,
+		citation: m.column_hits_citation_means
+	};
+
+	/** The own brand, whose values the provider and group tables give. */
+	const own = $derived({ trackedBrandId: overview.ownBrandId!, name: ownBrand, own: true });
+
+	/** Each table's rows, before any sort: in the order of the settings. */
+	const rows = $derived<Record<BreakdownTab, BreakdownRow[]>>({
+		brand: breakdown.brands.map((b) => ({
+			key: `brand ${b.trackedBrandId}`,
+			name: b.name,
+			value: b[metric],
+			brand: { trackedBrandId: b.trackedBrandId, name: b.name, own: b.own },
+			pill: b.own ? undefined : m.pill_brand({ brand: b.name }),
+			marked: b.own
+		})),
+		provider: breakdown.providers.map((p) => ({
+			key: `provider ${p.provider}`,
+			name: providerName(p.provider),
+			value: p[metric],
+			brand: own,
+			row: { provider: p.provider },
+			pill: m.chip_provider({ provider: providerName(p.provider) })
+		})),
+		group: groupRows(grouping)
+	});
+
+	/** The group table's rows, of the grouping chosen; none where there is none. */
+	function groupRows(chosen: typeof grouping): BreakdownRow[] {
+		if (chosen === undefined) return [];
+		const { grouping: name, groups } = chosen;
+		return groups.map((g) => ({
+			key: `group ${JSON.stringify([name, g.group])}`,
+			name: g.group,
+			value: g[metric],
+			brand: own,
+			row: { grouping: name, group: g.group },
+			pill:
+				g.group === null
+					? m.pill_no_group({ grouping: name })
+					: m.chip_group({ grouping: name, group: g.group }),
+			muted: g.group === null
+		}));
+	}
+
+	/** The models that answered for each provider in the period, by the key of its row. */
+	const models = $derived(
+		new Map(breakdown.providers.map((p) => [`provider ${p.provider}`, p.models]))
+	);
+
+	/** Each table's sort, kept while the page is open. */
+	let sorts: Partial<Record<BreakdownTab, Sort>> = $state({});
+	/**
+	 * The order each table was last shown in, by its rows' keys, which its next
+	 * sort starts from. Showing a table changes nothing it shows, so this is
+	 * no state.
+	 */
+	const lastShown: Partial<Record<BreakdownTab, string[]>> = {};
+	const compareNames = $derived(new Intl.Collator(languages[getLocale()].tag).compare);
+
+	/** The rows of a table in the order to show, which it is then last shown in. */
+	function ordered(table: BreakdownTab, unsorted: BreakdownRow[], sort: Sort | undefined) {
+		const shown = rowsInOrder(unsorted, lastShown[table] ?? [], sort, compareNames);
+		lastShown[table] = shown.map((r) => r.key);
+		return shown;
+	}
+
+	const shown = $derived<Record<BreakdownTab, BreakdownRow[]>>({
+		brand: ordered('brand', rows.brand, sorts.brand),
+		provider: ordered('provider', rows.provider, sorts.provider),
+		group: ordered('group', rows.group, sorts.group)
+	});
+
+	const sortBy = (table: BreakdownTab) => (column: Column) => {
+		sorts[table] = sortOnClick(sorts[table], column);
+	};
+
+	const metricName = $derived(metrics.find((x) => x.metric === metric)!.name());
+</script>
+
+{#snippet brandName(row: BreakdownRow)}
+	<span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+		{row.brand.name}
+		{#if row.brand.own}
+			<span
+				class="inline-block rounded-full border border-input px-2 text-xs whitespace-nowrap text-secondary-foreground"
+			>
+				{m.own_brand()}
+			</span>
+		{/if}
+	</span>
+{/snippet}
+
+{#snippet providerRowName(row: BreakdownRow)}
+	{@const answered = models.get(row.key) ?? []}
+	<span class="font-medium">{row.name}</span>
+	{#if answered.length > 0}
+		<ul class="mt-0.5 text-xs text-secondary-foreground">
+			{#each answered as { model, first, last }, i (i)}
+				<li>
+					<code class="font-mono">{model}</code>
+					{#if answered.length > 1}
+						<span class="text-nowrap">
+							{i === 0
+								? m.model_until({ date: formatDayOfMonth(last) })
+								: m.model_from({ date: formatDayOfMonth(first) })}
+						</span>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	{/if}
+{/snippet}
+
+{#snippet groupName(row: BreakdownRow)}
+	{row.name ?? m.no_group()}
+{/snippet}
+
+<section aria-labelledby={id} class="mt-4 rounded-xl border bg-card px-5 py-4">
+	<div class="flex flex-wrap items-start justify-between gap-x-5 gap-y-3">
+		<div>
+			<h2 {id} class="text-lg font-semibold">{m.breakdown()}</h2>
+			<p class="mt-1 max-w-[80ch] text-sm text-secondary-foreground">
+				{m.breakdown_text({ metric: metricName, brand: ownBrand })}
+			</p>
+		</div>
+		<div class="flex items-center gap-2">
+			<span id="{id}-metric" class="text-sm text-muted-foreground">{m.breakdown_metric()}</span>
+			<div
+				role="group"
+				aria-labelledby="{id}-metric"
+				class="inline-flex overflow-hidden rounded-lg border border-input"
+			>
+				{#each metrics as option (option.metric)}
+					<button
+						type="button"
+						aria-pressed={metric === option.metric}
+						class={cn(
+							'h-8 cursor-pointer px-3 text-sm whitespace-nowrap not-first:border-l not-first:border-input',
+							metric === option.metric
+								? 'bg-primary text-primary-foreground'
+								: 'text-secondary-foreground hover:text-foreground'
+						)}
+						onclick={() => {
+							metric = option.metric;
+							show({ metric: option.metric });
+						}}
+					>
+						{option.label()}
+					</button>
+				{/each}
+			</div>
+		</div>
+	</div>
+
+	<Tabs.Root
+		value={tab}
+		onValueChange={(value) => {
+			tab = value as BreakdownTab;
+			show({ tab });
+		}}
+		class="mt-3 gap-0"
+	>
+		<div class="overflow-x-auto border-b">
+			<Tabs.List
+				variant="line"
+				aria-label={m.breakdown_tables()}
+				class="h-auto gap-0.5 rounded-none p-0"
+			>
+				{#each breakdownTabs as table (table)}
+					<Tabs.Trigger
+						value={table}
+						class="h-auto flex-none cursor-pointer rounded-none border-0 px-3 py-2.5 text-[15px] text-secondary-foreground after:bg-ring group-data-horizontal/tabs:after:bottom-0 hover:text-foreground dark:text-secondary-foreground data-active:text-foreground dark:data-active:text-foreground"
+					>
+						{tabLabels[table]()}
+					</Tabs.Trigger>
+				{/each}
+			</Tabs.List>
+		</div>
+
+		<Tabs.Content value="brand" class="pt-3">
+			{@render table('brand', m.column_brand(), m.column_brand_means(), brandName)}
+		</Tabs.Content>
+		<Tabs.Content value="provider" class="pt-3">
+			{@render table('provider', m.column_provider(), m.column_provider_means(), providerRowName)}
+		</Tabs.Content>
+		<Tabs.Content value="group" class="pt-3">
+			{#if grouping === undefined}
+				<p class="text-sm text-muted-foreground">{m.no_groupings()}</p>
+			{:else}
+				{#if breakdown.groupings.length > 1}
+					<div class="mb-2.5 flex items-center gap-2">
+						<span id="{id}-grouping" class="text-sm text-muted-foreground">
+							{m.breakdown_grouping()}
+						</span>
+						<div
+							role="group"
+							aria-labelledby="{id}-grouping"
+							class="inline-flex overflow-hidden rounded-lg border border-input"
+						>
+							{#each breakdown.groupings as option (option.grouping)}
+								<button
+									type="button"
+									aria-pressed={grouping === option}
+									class={cn(
+										'h-8 cursor-pointer px-3 text-sm whitespace-nowrap not-first:border-l not-first:border-input',
+										grouping === option
+											? 'bg-primary text-primary-foreground'
+											: 'text-secondary-foreground hover:text-foreground'
+									)}
+									onclick={() => {
+										grouping = option;
+										show({ grouping: groupingChosen() });
+									}}
+								>
+									{option.grouping}
+								</button>
+							{/each}
+						</div>
+					</div>
+				{/if}
+				{@render table(
+					'group',
+					grouping.grouping,
+					m.column_group_means({ grouping: grouping.grouping }),
+					groupName
+				)}
+			{/if}
+		</Tabs.Content>
+	</Tabs.Root>
+
+	<p class="mt-3 max-w-[90ch] text-xs text-muted-foreground">{m.breakdown_footnote()}</p>
+</section>
+
+{#snippet table(
+	which: BreakdownTab,
+	nameHeader: string,
+	nameMeans: string,
+	name: Snippet<[BreakdownRow]>
+)}
+	{#if shown[which].length === 0}
+		<p class="text-sm text-muted-foreground">{m.note_no_answers()}</p>
+	{:else}
+		<BreakdownTable
+			rows={shown[which]}
+			{metric}
+			{comparison}
+			sort={sorts[which]}
+			onsort={sortBy(which)}
+			{onopen}
+			{nameHeader}
+			{nameMeans}
+			hitsMeans={hitsMeans[metric]({
+				brand: which === 'brand' ? m.column_hits_brand() : ownBrand
+			})}
+			{name}
+		/>
+	{/if}
+{/snippet}
