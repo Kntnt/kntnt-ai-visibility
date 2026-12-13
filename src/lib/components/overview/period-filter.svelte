@@ -82,29 +82,31 @@
 
 <div role="group" aria-labelledby="{id}-period" class="flex flex-wrap items-center gap-2">
 	<span id="{id}-period" class="text-sm text-muted-foreground">{m.period()}</span>
-	<Input
-		type="date"
-		class="w-auto"
-		aria-label={m.first_day()}
-		min={limits.first}
-		max={limits.last}
-		bind:value={first}
-		{onkeydown}
-		{onchange}
-		onblur={chooseDays}
-	/>
-	<span aria-hidden="true" class="text-secondary-foreground">–</span>
-	<Input
-		type="date"
-		class="w-auto"
-		aria-label={m.last_day()}
-		min={limits.first}
-		max={limits.last}
-		bind:value={last}
-		{onkeydown}
-		{onchange}
-		onblur={chooseDays}
-	/>
+	<div class="flex items-center gap-2">
+		<Input
+			type="date"
+			class="w-auto"
+			aria-label={m.first_day()}
+			min={limits.first}
+			max={limits.last}
+			bind:value={first}
+			{onkeydown}
+			{onchange}
+			onblur={chooseDays}
+		/>
+		<span aria-hidden="true" class="text-secondary-foreground">–</span>
+		<Input
+			type="date"
+			class="w-auto"
+			aria-label={m.last_day()}
+			min={limits.first}
+			max={limits.last}
+			bind:value={last}
+			{onkeydown}
+			{onchange}
+			onblur={chooseDays}
+		/>
+	</div>
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}

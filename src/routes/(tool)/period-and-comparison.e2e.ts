@@ -363,3 +363,139 @@ test('a comparison that begins before the first day with answers says from which
 
 	await expect(filters(page).getByText(/^answers from/)).toHaveCount(0);
 });
+
+test.describe('by keyboard', () => {
+	test('the days are chosen by typing them, with Enter or by leaving the field', async ({
+		page
+	}) => {
+		await page.goto('/?from=2026-01-01&to=2026-03-31', { waitUntil: 'networkidle' });
+
+		// Days whose day and month are alike, whichever of the two the browser's
+		// date field takes first, and then the year.
+		await filters(page).getByLabel('First day').focus();
+		await page.keyboard.type('10102025');
+
+		// The browser changes the day at every key, but nothing is chosen until Enter.
+		await expect(filters(page).getByLabel('First day')).toHaveValue('2025-10-10');
+		await expect(page).toHaveURL(/\/\?from=2026-01-01&to=2026-03-31$/);
+		await page.keyboard.press('Enter');
+
+		await expect(page).toHaveURL(/\/\?from=2025-10-10&to=2026-03-31$/);
+		await expect(filters(page).getByLabel('First day')).toBeFocused();
+
+		await filters(page).getByLabel('Last day').focus();
+		await page.keyboard.type('12122025');
+		await expect(page).toHaveURL(/\/\?from=2025-10-10&to=2026-03-31$/);
+		await filters(page).getByLabel('Last day').blur();
+
+		await expect(page).toHaveURL(/\/\?from=2025-10-10&to=2025-12-12$/);
+		await expect(summary(page)).toContainText(`${range('10 Oct', '12 Dec 2025')} (64 days)`);
+	});
+
+	test('the presets, the comparison and the notice’s offer are chosen with the keys', async ({
+		page
+	}) => {
+		await page.goto('/?from=2026-01-01&to=2026-03-31', { waitUntil: 'networkidle' });
+
+		await filters(page).getByRole('button', { name: 'Custom' }).focus();
+		await page.keyboard.press('Enter');
+		const menu = page.getByRole('menu', { name: 'Period presets' });
+		await expect(menu.getByRole('menuitemradio', { name: /^Last 28 days/ })).toBeFocused();
+		await page.keyboard.press('ArrowDown');
+		await page.keyboard.press('ArrowDown');
+		await expect(menu.getByRole('menuitemradio', { name: /^This quarter/ })).toBeFocused();
+		await page.keyboard.press('Enter');
+
+		await expect(page).toHaveURL(/\/\?p=tq$/);
+		await expect(menu).toBeHidden();
+		await expect(filters(page).getByRole('button', { name: 'This quarter' })).toBeFocused();
+
+		await page.goto('/?from=2026-01-01&to=2026-03-31', { waitUntil: 'networkidle' });
+		// A letter chooses the option it begins, in a select that is closed.
+		await comparison(page).focus();
+		await page.keyboard.press('t');
+
+		await expect(page).toHaveURL(/\/\?from=2026-01-01&to=2026-03-31&cmp=prev$/);
+		await expect(comparison(page)).toHaveValue('previous');
+		await expect(comparison(page)).toBeFocused();
+
+		await page.goto('/?from=2025-01-06&to=2025-06-30&cmp=year', { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Compare with the previous period' }).focus();
+		await page.keyboard.press('Enter');
+
+		await expect(page).toHaveURL(/\/\?from=2025-01-06&to=2025-06-30&cmp=prev$/);
+		await expect(comparison(page)).toBeFocused();
+	});
+});
+
+test.describe('in Swedish', () => {
+	test.use({ locale: 'sv-SE' });
+
+	test('the period, its presets, the comparison, its lines and the notice are in Swedish', async ({
+		page
+	}) => {
+		await page.goto('/?from=2025-01-06&to=2025-06-30&cmp=year', { waitUntil: 'networkidle' });
+
+		const bar = page.getByRole('region', { name: 'Filter' });
+		await expect(bar.getByRole('group', { name: 'Period' })).toBeVisible();
+		await expect(bar.getByLabel('Första dagen')).toHaveValue('2025-01-06');
+		await expect(bar.getByLabel('Sista dagen')).toHaveValue('2025-06-30');
+		const select = bar.getByLabel('Jämför med');
+		await expect(select.getByRole('option')).toHaveText([
+			'Samma datum ett år tidigare',
+			'Perioden innan',
+			'Ingen'
+		]);
+		await expect(bar.getByText('7 jan.–30 juni 2024', { exact: true })).toBeVisible();
+		await expect(bar.getByText('inga svar', { exact: true })).toBeVisible();
+		await expect(
+			page.getByText(
+				'Inga svar på samma datum ett år tidigare (7 jan.–30 juni 2024), så det finns ingen förändring att visa.',
+				{ exact: true }
+			)
+		).toBeVisible();
+		await expect(page).toBeAccessible();
+
+		await page.getByRole('button', { name: 'Jämför med perioden innan' }).click();
+
+		await expect(page).toHaveURL(/\/\?from=2025-01-06&to=2025-06-30&cmp=prev$/);
+		await expect(select).toHaveValue('previous');
+
+		await page.goto('/?from=2024-10-01&to=2025-03-31', { waitUntil: 'networkidle' });
+
+		await expect(bar.getByText('2 apr.–30 sep. 2024', { exact: true })).toBeVisible();
+		await expect(bar.getByText('svar först från 1 juli 2024', { exact: true })).toBeVisible();
+		await expect(
+			bar.getByText('Standard: inga svar på samma datum ett år tidigare.', { exact: true })
+		).toBeVisible();
+
+		await bar.getByRole('button', { name: 'Egen period' }).click();
+
+		const menu = page.getByRole('menu', { name: 'Snabbval för perioden' });
+		await expect(menu.getByRole('menuitemradio')).toHaveText([
+			/Senaste 28 dagarna/,
+			/Senaste 90 dagarna/,
+			/Det här kvartalet/,
+			/Förra kvartalet/,
+			/Hittills i år/,
+			/Senaste 12 månaderna/
+		]);
+		await expect(menu).toContainText(
+			'Eller skriv in första och sista dagen: perioden går som längst till i går.'
+		);
+		await expect(page).toBeAccessible();
+		await menu.getByRole('menuitemradio', { name: /^Senaste 28 dagarna/ }).click();
+
+		await expect(page).toHaveURL(/\/\?p=28$/);
+		await expect(bar.getByRole('button', { name: 'Senaste 28 dagarna' })).toBeVisible();
+
+		await page.goto('/?from=2024-07-01&to=2024-09-30');
+
+		await expect(select).toHaveValue('none');
+		await expect(
+			bar.getByText('Standard: inga svar ett år tidigare eller under perioden innan.', {
+				exact: true
+			})
+		).toBeVisible();
+	});
+});
