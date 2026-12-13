@@ -143,6 +143,85 @@ export async function givePasswordLink(
 	});
 }
 
+/**
+ * What changing a user's role or removing them comes to: done, or refused,
+ * since the organisation keeps at least one administrator, or since the
+ * organisation has no such user, as when they have been removed.
+ */
+export type UserChange =
+	{ status: 'done' } | { status: 'last administrator' } | { status: 'user gone' };
+
+/**
+ * Gives a user of the organisation another role, which takes effect at their
+ * next request, unless they are its last administrator and the role is not
+ * that of an administrator.
+ */
+export async function changeRole(
+	db: Database,
+	{ organisationId, userId, role }: { organisationId: string; userId: string; role: Role }
+): Promise<UserChange> {
+	return db.transaction(async (tx) => {
+		const refused = await refusal(tx, organisationId, userId, role === 'administrator');
+		if (refused) return refused;
+		await tx
+			.update(member)
+			.set({ role })
+			.where(and(eq(member.userId, userId), eq(member.organizationId, organisationId)));
+		return { status: 'done' };
+	});
+}
+
+/**
+ * Removes a user of the organisation, unless they are its last administrator:
+ * deletes the user, and with them their account, sessions, membership and
+ * links, so that their next request goes to sign-in and they can sign in no
+ * more. Nothing they did is undone.
+ */
+export async function removeUser(
+	db: Database,
+	{ organisationId, userId }: { organisationId: string; userId: string }
+): Promise<UserChange> {
+	return db.transaction(async (tx) => {
+		const refused = await refusal(tx, organisationId, userId, false);
+		if (refused) return refused;
+		// The rest goes with the user, by their foreign keys.
+		await tx.delete(user).where(eq(user.id, userId));
+		return { status: 'done' };
+	});
+}
+
+/**
+ * Why a user of the organisation can't be changed, if they can't: the
+ * organisation has no such user, or the change would leave it with no
+ * administrator, since the user is the last and would not stay one.
+ *
+ * It locks the memberships of the organisation's administrators until the
+ * caller's transaction ends, so that two administrators who demote or remove
+ * each other at once can't both succeed and leave none.
+ */
+async function refusal(
+	tx: Executor,
+	organisationId: string,
+	userId: string,
+	staysAdministrator: boolean
+): Promise<UserChange | undefined> {
+	const administrators = await tx
+		.select({ userId: member.userId })
+		.from(member)
+		.where(and(eq(member.organizationId, organisationId), eq(member.role, 'administrator')))
+		.for('update');
+	const [membership] = await tx
+		.select({ id: member.id })
+		.from(member)
+		.where(and(eq(member.userId, userId), eq(member.organizationId, organisationId)));
+	if (!membership) return { status: 'user gone' };
+	const isAdministrator = administrators.some((administrator) => administrator.userId === userId);
+	if (isAdministrator && !staysAdministrator && administrators.length < 2) {
+		return { status: 'last administrator' };
+	}
+	return undefined;
+}
+
 /** The user with the email, in any case, if there is one. */
 export async function findUser(
 	db: Executor,

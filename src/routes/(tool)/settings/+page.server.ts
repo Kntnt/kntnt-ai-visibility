@@ -1,12 +1,12 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import { administratorOnly } from '#lib/server/access.ts';
-import { database } from '#lib/server/app.ts';
+import { auth, database } from '#lib/server/app.ts';
 import { publicAddress } from '#lib/server/env.ts';
 import { field } from '#lib/server/forms.ts';
 import type { Role } from '#lib/server/installation.ts';
 import { linkAddress } from '#lib/server/links.ts';
-import { addUser, givePasswordLink, listUsers } from '#lib/server/users.ts';
+import { addUser, changeRole, givePasswordLink, listUsers, removeUser } from '#lib/server/users.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -90,6 +90,50 @@ export const actions: Actions = {
 			address: passwordLinkAddress(link.token, url)
 		};
 		return { given };
+	},
+
+	/**
+	 * Gives a user another role, which takes effect at their next request. The
+	 * organisation keeps at least one administrator, so the last can't be
+	 * demoted. An administrator who demotes themselves goes to the Overview,
+	 * since Settings is no longer theirs.
+	 */
+	role: async ({ locals, request }) => {
+		const { organisation, user } = administratorOnly(locals);
+		const form = await request.formData();
+		const userId = field(form, 'user');
+		const role = field(form, 'role');
+		if (!roles.includes(role)) return fail(400, { roleUnknown: true });
+
+		const changed = await changeRole(database(), {
+			organisationId: organisation.id,
+			userId,
+			role: role as Role
+		});
+		if (changed.status === 'user gone') return fail(404, { userGone: true });
+		if (changed.status === 'last administrator') return fail(409, { lastAdministrator: true });
+		if (userId === user.id && role !== 'administrator') redirect(303, '/');
+		return { changed: true };
+	},
+
+	/**
+	 * Removes a user, after the page has asked. The organisation keeps at
+	 * least one administrator, so the last can't be removed. An administrator
+	 * who removes themselves is signed out.
+	 */
+	remove: async ({ locals, request }) => {
+		const { organisation, user } = administratorOnly(locals);
+		const userId = field(await request.formData(), 'user');
+
+		const removed = await removeUser(database(), { organisationId: organisation.id, userId });
+		if (removed.status === 'user gone') return fail(404, { userGone: true });
+		if (removed.status === 'last administrator') return fail(409, { lastAdministrator: true });
+		if (userId === user.id) {
+			// Their session is gone with them; this clears its cookie too.
+			await auth().api.signOut({ headers: request.headers });
+			redirect(303, '/sign-in');
+		}
+		return { removed: true };
 	}
 };
 
