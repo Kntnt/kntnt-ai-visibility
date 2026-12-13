@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { link as linkTable, organisation } from '#lib/server/db/schema.ts';
+import { link as linkTable, organisation, user } from '#lib/server/db/schema.ts';
 import { openSetUpLink, setUp } from '#lib/server/set-up.ts';
 import { addUser, openPasswordLink, setPassword } from '#lib/server/users.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
@@ -65,6 +65,23 @@ describe('link', () => {
 
 		expect(await opens(token)).toBe(false);
 		expect(await setUpWith(token)).toEqual({ status: 'invalid link' });
+	});
+
+	it('changes nothing when the email is in use, so that the organisation is not made and the link still works', async () => {
+		const now = new Date(collection.clock.now());
+		await collection.database.db.insert(user).values({
+			id: 'a user who is no member',
+			name: 'Ada',
+			email: 'ada@example.com',
+			emailVerified: false,
+			createdAt: now,
+			updatedAt: now
+		});
+		const token = await printLink();
+
+		expect(await setUpWith(token)).toEqual({ status: 'email in use' });
+
+		expect(await openSetUpLink(collection.database.db, token, now)).toEqual({ status: 'valid' });
 	});
 
 	it('voids the link before when it prints a new one', async () => {
