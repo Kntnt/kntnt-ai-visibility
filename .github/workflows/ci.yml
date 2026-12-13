@@ -34,9 +34,10 @@ jobs:
       - name: Test
         run: pnpm test
 
+      # The print preview's tests also run in Firefox and WebKit.
       - name: End-to-end test
         run: |
-          pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright install --with-deps chromium firefox webkit
           pnpm exec playwright test
 
   # Builds the image and starts the whole stack with Docker Compose, which the
