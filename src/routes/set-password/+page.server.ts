@@ -1,5 +1,5 @@
-import { fail, redirect } from '@sveltejs/kit';
-import { auth, database } from '#lib/server/app.ts';
+import { fail } from '@sveltejs/kit';
+import { auth, database, signInAfterwards } from '#lib/server/app.ts';
 import { longestPassword, shortestPassword } from '#lib/passwords.ts';
 import { field } from '#lib/server/forms.ts';
 import { openPasswordLink, setPassword } from '#lib/server/users.ts';
@@ -47,10 +47,6 @@ export const actions: Actions = {
 		});
 		if (result.status === 'invalid link') return fail(410, { invalidLink: true });
 
-		await auth().api.signInEmail({
-			body: { email: result.email, password },
-			headers: request.headers
-		});
-		redirect(303, '/');
+		await signInAfterwards(result.email, password);
 	}
 };

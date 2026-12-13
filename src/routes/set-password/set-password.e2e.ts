@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { user } from '#lib/server/db/schema.ts';
 import { linkAddress, makeLink, passwordLinkLifetimes } from '#lib/server/links.ts';
 import { passwordLink } from '#test/browser/commands.ts';
-import { expect, test } from '#test/browser/test.ts';
+import { expect, newClientAddress, test } from '#test/browser/test.ts';
 import { addTestUser, signIn } from '#test/browser/users.ts';
 import { administrator } from '#test/browser/templates.ts';
 
@@ -78,6 +78,29 @@ test('the page refuses a password under 12 characters, and two that differ, and 
 	await page.getByLabel('The same again').fill('a password long enough');
 	await page.getByRole('button', { name: 'Save and sign in' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
+});
+
+test('signing in with the password chosen counts with the sign-ins from the address, and once they are too many, leaves the user to sign in later', async ({
+	page,
+	app
+}) => {
+	const grace = await addTestUser(app, { name: 'Grace Hopper' });
+	await page.goto('/sign-in');
+	for (let attempt = 1; attempt <= 3; attempt++) {
+		await page.getByLabel('Email').fill(grace.email);
+		await page.getByLabel('Password').fill('not the password at all');
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		await expect(page.getByRole('alert')).toHaveText('Wrong email or password.');
+	}
+
+	await page.goto(grace.link);
+	await page.getByLabel('Password', { exact: true }).fill('a password long enough');
+	await page.getByLabel('The same again').fill('a password long enough');
+	await page.getByRole('button', { name: 'Save and sign in' }).click();
+
+	await expect(page).toHaveURL(`${app.url}/sign-in`);
+	await page.setExtraHTTPHeaders({ 'X-Forwarded-For': newClientAddress() });
+	await signIn(page, grace.email, 'a password long enough');
 });
 
 test('a new password replaces the old one, and signs the user out everywhere else', async ({

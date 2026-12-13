@@ -1,6 +1,6 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { fail } from '@sveltejs/kit';
 import { z } from 'zod';
-import { auth, database } from '#lib/server/app.ts';
+import { auth, database, signInAfterwards } from '#lib/server/app.ts';
 import { longestPassword, shortestPassword } from '#lib/passwords.ts';
 import { isTimeZone } from '#lib/server/clock.ts';
 import { field } from '#lib/server/forms.ts';
@@ -85,10 +85,6 @@ export const actions: Actions = {
 				return fail(400, { values, errors: { email: m.set_up_error_email_in_use() } });
 		}
 
-		await auth().api.signInEmail({
-			body: { email: values.email, password },
-			headers: request.headers
-		});
-		redirect(303, '/');
+		await signInAfterwards(values.email, password);
 	}
 };
