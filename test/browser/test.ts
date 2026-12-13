@@ -32,14 +32,25 @@ export interface App {
  * another client gives its page another address:
  *
  *     await page.setExtraHTTPHeaders({ 'X-Forwarded-For': newClientAddress() });
+ *
+ * A test file whose tests reach the app through Caddy, from the image and with
+ * the Caddyfile of an installation, says so at its top. Caddy serves it with
+ * HTTPS from a certificate authority of its own, which the browser must
+ * accept, and gives the client's address itself, whatever a test sends:
+ *
+ *     test.use({ behindCaddy: true, ignoreHTTPSErrors: true });
  */
-export const test = playwrightTest.extend<object, { template: Template; app: App }>({
+export const test = playwrightTest.extend<
+	object,
+	{ template: Template; behindCaddy: boolean; app: App }
+>({
 	template: ['migrated', { scope: 'worker', option: true }],
+	behindCaddy: [false, { scope: 'worker', option: true }],
 	app: [
-		async ({ template }, use) => {
+		async ({ template, behindCaddy }, use) => {
 			const run = handedOver();
 			const database = await createTestDatabase(run.serverUrl, template);
-			const app = await startApp(run.app, database.url);
+			const app = await startApp(run.app, database.url, { behindCaddy });
 			await use({ url: app.url, database });
 			await app.stop();
 			await database.drop();

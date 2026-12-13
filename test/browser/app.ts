@@ -2,10 +2,11 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, type AddressInfo } from 'node:net';
+import { startCaddy, type RunningCaddy } from './caddy.ts';
 
 /** The built app, running in a process of its own. */
 export interface RunningApp {
-	/** Its address, such as `http://127.0.0.1:52817`. */
+	/** Its address, such as `http://127.0.0.1:52817`, or Caddy's in front of it. */
 	url: string;
 	/** Stops it. */
 	stop(): Promise<void>;
@@ -17,12 +18,21 @@ const attempts = 5;
 /**
  * Runs the app built at this path with Node, as the image does, against the
  * database at this URL, on a free port of the machine's own loopback address.
+ * Behind Caddy, it is reached through Caddy, as in an installation, rather
+ * than directly.
  */
-export async function startApp(build: string, databaseUrl: string): Promise<RunningApp> {
+export async function startApp(
+	build: string,
+	databaseUrl: string,
+	{ behindCaddy = false } = {}
+): Promise<RunningApp> {
 	for (let attempt = 1; ; attempt++) {
+		const port = await freePort();
+		const caddy = behindCaddy ? await startCaddy(port) : undefined;
 		try {
-			return await startAppOn(await freePort(), build, databaseUrl);
+			return await startAppOn(port, build, databaseUrl, caddy);
 		} catch (error) {
+			await caddy?.stop();
 			if (!(error instanceof PortTaken) || attempt === attempts) throw error;
 		}
 	}
@@ -31,11 +41,17 @@ export async function startApp(build: string, databaseUrl: string): Promise<Runn
 class PortTaken extends Error {}
 
 /**
- * Starts the app on the port, and waits for it to listen. The port must be
- * known before it starts, since the app is told its own address.
+ * Starts the app on the port, and waits for it to listen. Its address, or
+ * Caddy's in front of it, must be known before it starts, since the app is
+ * told the address it is reached at.
  */
-async function startAppOn(port: number, build: string, databaseUrl: string): Promise<RunningApp> {
-	const url = `http://127.0.0.1:${port}`;
+async function startAppOn(
+	port: number,
+	build: string,
+	databaseUrl: string,
+	caddy: RunningCaddy | undefined
+): Promise<RunningApp> {
+	const url = caddy?.url ?? `http://127.0.0.1:${port}`;
 	const app = spawn(process.execPath, [build], {
 		env: {
 			...process.env,
@@ -74,6 +90,7 @@ async function startAppOn(port: number, build: string, databaseUrl: string): Pro
 	return {
 		url,
 		async stop() {
+			await caddy?.stop();
 			if (app.exitCode !== null || app.signalCode !== null) return;
 			// SIGKILL, since the app keeps running after SIGTERM for as long as its
 			// connections to the database are open, and holds nothing to save.
