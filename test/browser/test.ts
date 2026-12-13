@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect as playwrightExpect, test as playwrightTest, type Page } from '@playwright/test';
+import { themeAttribute } from '#lib/theme.ts';
 import { createTestDatabase, type TestDatabase } from '../database.ts';
 import { startApp } from './app.ts';
 import { handedOver } from './run.ts';
@@ -41,35 +42,66 @@ export const test = playwrightTest.extend<object, { template: Template; app: App
 /** The rules that the accessibility check applies: those of WCAG 2.0, 2.1 and 2.2 at levels A and AA. */
 const wcag22aa = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
+/** The themes that the accessibility check runs the page in. */
+const checkedThemes = ['light', 'dark'] as const;
+
 /**
  * Playwright's `expect`, with the accessibility check, which fails on any
- * violation of WCAG 2.2 AA that axe-core finds on the page as it is now,
- * once anything that fades or moves in, such as a menu, has come to rest:
+ * violation of WCAG 2.2 AA that axe-core finds on the page as it is now, in
+ * the light theme and in the dark, once anything that fades or moves in,
+ * such as a menu or a change of colour, has come to rest. It then gives the
+ * page back the theme it had:
  *
  *     await expect(page).toBeAccessible();
  */
 export const expect = playwrightExpect.extend({
 	async toBeAccessible(page: Page) {
-		// Text that is still fading in has too little contrast.
-		await page.evaluate(() =>
-			Promise.all(
+		const chosen = await page.locator('html').getAttribute(themeAttribute);
+		const found: string[] = [];
+		try {
+			for (const theme of checkedThemes) {
+				await drawIn(page, theme);
+				const { violations } = await new AxeBuilder({ page }).withTags(wcag22aa).analyze();
+				if (violations.length === 0) continue;
+				found.push(
+					`in the ${theme} theme:`,
+					...violations.map(
+						(v) => `- ${v.id}: ${v.help}, at ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`
+					)
+				);
+			}
+		} finally {
+			await drawIn(page, chosen);
+		}
+		return {
+			name: 'toBeAccessible',
+			pass: found.length === 0,
+			message: () =>
+				found.length === 0
+					? 'Expected a violation of WCAG 2.2 AA on the page, but axe-core found none.'
+					: `axe-core found violations of WCAG 2.2 AA on the page ${found.join('\n')}`
+		};
+	}
+});
+
+/**
+ * Draws the page in a theme, as the server would have drawn it, or with no
+ * theme, and waits until what fades or moves has come to rest: text that is
+ * still fading in, or changing colour, has too little contrast.
+ */
+async function drawIn(page: Page, theme: string | null): Promise<void> {
+	await page.evaluate(
+		async ([attribute, theme]) => {
+			const html = document.documentElement;
+			if (theme === null) html.removeAttribute(attribute);
+			else html.setAttribute(attribute, theme);
+			await Promise.all(
 				document
 					.getAnimations()
 					.filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
 					.map((animation) => animation.finished.catch(() => undefined))
-			)
-		);
-		const { violations } = await new AxeBuilder({ page }).withTags(wcag22aa).analyze();
-		const found = violations.map(
-			(v) => `- ${v.id}: ${v.help}, at ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`
-		);
-		return {
-			name: 'toBeAccessible',
-			pass: violations.length === 0,
-			message: () =>
-				violations.length === 0
-					? 'Expected a violation of WCAG 2.2 AA on the page, but axe-core found none.'
-					: `axe-core found violations of WCAG 2.2 AA on the page:\n${found.join('\n')}`
-		};
-	}
-});
+			);
+		},
+		[themeAttribute, theme] as const
+	);
+}

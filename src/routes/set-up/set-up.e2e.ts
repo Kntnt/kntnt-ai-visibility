@@ -55,6 +55,17 @@ test('the set-up link makes the first administrator and the organisation, and si
 	await expect(page.getByRole('menu')).toContainText('Administrator');
 });
 
+test('the set-up page has the theme button', async ({ page, app }) => {
+	await page.goto(await setUpLink(app));
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Set up the tool');
+
+	await page.getByRole('button', { name: 'Theme: Auto' }).click();
+	await page.getByRole('menuitemradio', { name: 'Dark' }).click();
+
+	await expect(page.getByRole('button', { name: 'Theme: Dark' })).toBeVisible();
+	await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(34, 34, 38)');
+});
+
 test('the set-up refuses a password under 12 characters, and keeps the link working', async ({
 	page,
 	app

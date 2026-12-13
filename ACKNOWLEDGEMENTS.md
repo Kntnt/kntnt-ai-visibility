@@ -14,6 +14,7 @@ Without these there would be no Kntnt AI Visibility.
 | [shadcn-svelte](https://shadcn-svelte.com) (`shadcn-svelte`), on [Bits UI](https://bits-ui.com) (`bits-ui`) | The components of the interface, copied into the project | MIT |
 | [Tailwind Variants](https://github.com/heroui-inc/tailwind-variants) (`tailwind-variants`), [cn](https://github.com/shadcn-ui/cn) (`cn`) and [tw-animate-css](https://github.com/Wombosvideo/tw-animate-css) (`tw-animate-css`) | Give shadcn-svelte's components their variants, their merged classes and their animations | MIT |
 | [Lucide](https://lucide.dev) (`@lucide/svelte`) | The icons of shadcn-svelte's components | ISC |
+| [Svelte Sonner](https://github.com/wobsoriano/svelte-sonner) (`svelte-sonner`) | The toasts, through shadcn-svelte's sonner component | MIT |
 | [Tailwind CSS](https://tailwindcss.com) (`tailwindcss`, `@tailwindcss/vite`) | The styling of the interface | MIT |
 | [LayerChart](https://layerchart.com) (`layerchart`) | The charts, through shadcn-svelte's chart component | MIT |
 | [Paraglide JS](https://github.com/generaltranslation/paraglide-js) (`@inlang/paraglide-js`), with inlang's plugins for its messages (`@inlang/plugin-message-format`, `@inlang/plugin-m-function-matcher`) | The translation of the interface | MIT |

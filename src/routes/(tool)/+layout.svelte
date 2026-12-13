@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import ThemeButton from '#lib/components/frame/theme-button.svelte';
 	import UserMenu from '#lib/components/frame/user-menu.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { LayoutProps } from './$types';
 
 	/**
 	 * The frame of the tool's own pages, for a user signed in: the product and
-	 * the organisation, the tabs and the user menu, above the content, which is
+	 * the organisation, the tabs, the theme button and the user menu, above the content, which is
 	 * at most 1,320 pixels wide.
 	 */
 	let { children, data }: LayoutProps = $props();
@@ -28,11 +29,12 @@
 				{m.overview()}
 			</a>
 		</nav>
-		{#if data.user}
-			<div class="ml-auto">
+		<div class="ml-auto flex items-center gap-2">
+			<ThemeButton />
+			{#if data.user}
 				<UserMenu user={data.user} />
-			</div>
-		{/if}
+			{/if}
+		</div>
 	</div>
 </header>
 

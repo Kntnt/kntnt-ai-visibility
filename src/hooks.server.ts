@@ -5,6 +5,7 @@ import { auth, database } from '#lib/server/app.ts';
 import { member } from '#lib/server/db/schema.ts';
 import { readInstallation, type Organisation, type Role } from '#lib/server/installation.ts';
 import { languages } from '#lib/language.ts';
+import { chosenTheme, themeCookie } from '#lib/theme.ts';
 import { getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 
@@ -63,6 +64,19 @@ async function signedIn(headers: Headers, organisation: Organisation): Promise<A
 }
 
 /**
+ * Draws the page in the theme chosen in this browser, from its cookie, so
+ * that the first response already carries it and the page never flashes in
+ * another. Auto, the default, is left to the style sheet, which follows the
+ * system's setting.
+ */
+const theme: Handle = ({ event, resolve }) => {
+	event.locals.theme = chosenTheme(event.cookies.get(themeCookie));
+	return resolve(event, {
+		transformPageChunk: ({ html }) => html.replace('%kav.theme%', event.locals.theme)
+	});
+};
+
+/**
  * Gives the request its language, which Paraglide finds in the cookie that
  * the user menu sets, else among the browser's preferred languages, else
  * British English, and writes the page in it, with the language's tag, such
@@ -81,4 +95,4 @@ const translation: Handle = ({ event, resolve }) =>
 		);
 	});
 
-export const handle = sequence(guard, translation);
+export const handle = sequence(theme, guard, translation);

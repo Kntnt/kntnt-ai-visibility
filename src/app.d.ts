@@ -1,4 +1,5 @@
 import type { Organisation, Role } from '#lib/server/installation.ts';
+import type { Theme } from '#lib/theme.ts';
 
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
@@ -16,6 +17,8 @@ declare global {
 			organisation?: Organisation;
 			/** The user signed in, with their role from the database at this request. */
 			user?: { id: string; name: string; email: string; role: Role };
+			/** The theme chosen in this browser, which the page is drawn in. */
+			theme: Theme;
 		}
 		// interface PageData {}
 		// interface PageState {}
