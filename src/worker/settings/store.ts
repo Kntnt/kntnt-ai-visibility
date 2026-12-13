@@ -13,12 +13,12 @@ import {
 	trackedBrand
 } from '#lib/server/db/schema.ts';
 import { placeQuestions } from './days.ts';
-import { sorted, type Settings } from './settings.ts';
+import { normalised, type Settings } from './settings.ts';
 
 /**
  * The settings of the organisation with the slug, as the database holds them,
- * deleted questions included. Undefined if there is no such organisation,
- * or if no settings have been imported for it.
+ * in the order of the settings, deleted questions included. Undefined if
+ * there is no such organisation, or if no settings have been imported for it.
  */
 export async function readSettings(db: Executor, slug: string): Promise<Settings | undefined> {
 	const [org] = await db.select().from(organisation).where(eq(organisation.slug, slug));
@@ -29,13 +29,15 @@ export async function readSettings(db: Executor, slug: string): Promise<Settings
 	const providers = await db
 		.select()
 		.from(providerSetting)
-		.where(eq(providerSetting.organisationId, org.id));
+		.where(eq(providerSetting.organisationId, org.id))
+		.orderBy(asc(providerSetting.position));
 
 	const groups = await db
 		.select({ id: group.id, name: group.name, grouping: grouping.name })
 		.from(grouping)
 		.leftJoin(group, eq(group.groupingId, grouping.id))
-		.where(eq(grouping.organisationId, org.id));
+		.where(eq(grouping.organisationId, org.id))
+		.orderBy(asc(grouping.position), asc(group.position));
 	const groupings = new Map<string, string[]>();
 	const groupName = new Map<string, string>();
 	for (const g of groups) {
@@ -50,7 +52,8 @@ export async function readSettings(db: Executor, slug: string): Promise<Settings
 	const brands = await db
 		.select()
 		.from(trackedBrand)
-		.where(eq(trackedBrand.organisationId, org.id));
+		.where(eq(trackedBrand.organisationId, org.id))
+		.orderBy(asc(trackedBrand.position));
 	const domains =
 		brands.length === 0
 			? []
@@ -64,7 +67,11 @@ export async function readSettings(db: Executor, slug: string): Promise<Settings
 						)
 					);
 
-	const questions = await db.select().from(question).where(eq(question.organisationId, org.id));
+	const questions = await db
+		.select()
+		.from(question)
+		.where(eq(question.organisationId, org.id))
+		.orderBy(asc(question.position));
 	const memberships =
 		questions.length === 0
 			? []
@@ -78,7 +85,7 @@ export async function readSettings(db: Executor, slug: string): Promise<Settings
 						)
 					);
 
-	return sorted({
+	return normalised({
 		organisation: {
 			slug: org.slug,
 			name: org.name,
@@ -118,8 +125,8 @@ export async function readSettings(db: Executor, slug: string): Promise<Settings
 
 /**
  * Makes the database hold the settings for the organisation, which must
- * exist. Every question the organisation has had must be among them, the
- * deleted ones too, since questions are never removed.
+ * exist, in their order. Every question the organisation has had must be
+ * among them, the deleted ones too, since questions are never removed.
  */
 export async function writeSettings(
 	tx: Executor,
@@ -137,13 +144,13 @@ export async function writeSettings(
 		.values({ organisationId, ...settings.schedule })
 		.onConflictDoUpdate({ target: schedule.organisationId, set: settings.schedule });
 
-	for (const p of settings.providers) {
+	for (const [position, p] of settings.providers.entries()) {
 		await tx
 			.insert(providerSetting)
-			.values({ organisationId, ...p })
+			.values({ organisationId, ...p, position })
 			.onConflictDoUpdate({
 				target: [providerSetting.organisationId, providerSetting.provider],
-				set: p
+				set: { ...p, position }
 			});
 	}
 
@@ -166,23 +173,23 @@ async function writeGroupings(tx: Executor, organisationId: string, settings: Se
 		);
 
 	const groupIds = new Map<string, { groupId: string; groupingId: string }>();
-	for (const g of settings.groupings) {
+	for (const [position, g] of settings.groupings.entries()) {
 		const [{ id: groupingId }] = await tx
 			.insert(grouping)
-			.values({ organisationId, name: g.name })
+			.values({ organisationId, name: g.name, position })
 			.onConflictDoUpdate({
 				target: [grouping.organisationId, grouping.name],
-				set: { name: g.name }
+				set: { position }
 			})
 			.returning({ id: grouping.id });
 		await tx
 			.delete(group)
 			.where(and(eq(group.groupingId, groupingId), notInArray(group.name, g.groups)));
-		for (const name of g.groups) {
+		for (const [position, name] of g.groups.entries()) {
 			const [{ id: groupId }] = await tx
 				.insert(group)
-				.values({ groupingId, name })
-				.onConflictDoUpdate({ target: [group.groupingId, group.name], set: { name } })
+				.values({ groupingId, name, position })
+				.onConflictDoUpdate({ target: [group.groupingId, group.name], set: { position } })
 				.returning({ id: group.id });
 			groupIds.set(name, { groupId, groupingId });
 		}
@@ -206,8 +213,8 @@ async function writeTrackedBrands(tx: Executor, organisationId: string, settings
 		.set({ own: false })
 		.where(eq(trackedBrand.organisationId, organisationId));
 
-	for (const c of settings.trackedBrands) {
-		const values = { name: c.name, own: c.own, nameVariants: c.nameVariants };
+	for (const [position, c] of settings.trackedBrands.entries()) {
+		const values = { name: c.name, own: c.own, nameVariants: c.nameVariants, position };
 		const [{ id: trackedBrandId }] = await tx
 			.insert(trackedBrand)
 			.values({ organisationId, ...values })
@@ -243,13 +250,13 @@ async function writeQuestions(
 	settings: Settings,
 	groupIds: Map<string, { groupId: string; groupingId: string }>
 ) {
-	for (const q of settings.questions) {
+	for (const [position, q] of settings.questions.entries()) {
 		const [{ id: questionId }] = await tx
 			.insert(question)
-			.values({ organisationId, text: q.text, status: q.status })
+			.values({ organisationId, text: q.text, status: q.status, position })
 			.onConflictDoUpdate({
 				target: [question.organisationId, question.text],
-				set: { status: q.status }
+				set: { status: q.status, position }
 			})
 			.returning({ id: question.id });
 		await tx.delete(questionGroup).where(eq(questionGroup.questionId, questionId));

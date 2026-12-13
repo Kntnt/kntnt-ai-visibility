@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { Provider } from '../providers.ts';
 import { isDay } from '#lib/server/clock.ts';
 import { list } from '#lib/server/words.ts';
-import { sorted, type ProviderSettings, type Settings } from './settings.ts';
+import { normalised, type ProviderSettings, type Settings } from './settings.ts';
 
 /** The settings in a file, or every error in it, each saying where it is. */
 export type ParsedFile = { settings: Settings; errors?: never } | { errors: string[] };
@@ -308,7 +308,7 @@ function checkQuestions(
 }
 
 function toSettings(file: File): Settings {
-	return sorted({
+	return normalised({
 		organisation: {
 			slug: file.organisation.slug,
 			name: file.organisation.name,

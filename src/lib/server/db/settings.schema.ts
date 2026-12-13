@@ -58,7 +58,9 @@ export const providerSetting = pgTable(
 		 * The model the provider last reported answering with. The worker keeps it,
 		 * so that it notices when the provider changes the model.
 		 */
-		reportedModel: text()
+		reportedModel: text(),
+		/** Its place in the order of the settings, among the organisation's providers, counting from 0, as the import writes it. */
+		position: integer().notNull()
 	},
 	(t) => [unique().on(t.organisationId, t.provider)]
 );
@@ -70,7 +72,9 @@ export const grouping = pgTable(
 		organisationId: text()
 			.notNull()
 			.references(() => organisation.id),
-		name: text().notNull()
+		name: text().notNull(),
+		/** Its place in the order of the settings, among the organisation's groupings, counting from 0, as the import writes it. */
+		position: integer().notNull()
 	},
 	(t) => [unique().on(t.organisationId, t.name)]
 );
@@ -82,7 +86,9 @@ export const group = pgTable(
 		groupingId: uuid()
 			.notNull()
 			.references(() => grouping.id, { onDelete: 'cascade' }),
-		name: text().notNull()
+		name: text().notNull(),
+		/** Its place in the order of the settings, among its grouping's groups, counting from 0, as the import writes it. */
+		position: integer().notNull()
 	},
 	(t) => [unique().on(t.groupingId, t.name), unique().on(t.id, t.groupingId)]
 );
@@ -110,7 +116,9 @@ export const question = pgTable(
 		 * week. A paused question keeps its days; a deleted one has none, and
 		 * gets new ones if it comes back.
 		 */
-		days: integer().array().$type<Weekday[]>()
+		days: integer().array().$type<Weekday[]>(),
+		/** Its place in the order of the settings, among the organisation's questions, the deleted ones last, counting from 0, as the import writes it. */
+		position: integer().notNull()
 	},
 	(t) => [unique().on(t.organisationId, t.text)]
 );
@@ -145,7 +153,9 @@ export const trackedBrand = pgTable(
 		name: text().notNull(),
 		own: boolean().notNull(),
 		/** The forms of the name that count as a mention. */
-		nameVariants: text().array().notNull()
+		nameVariants: text().array().notNull(),
+		/** Its place in the order of the settings, among the organisation's tracked brands, counting from 0, as the import writes it. */
+		position: integer().notNull()
 	},
 	(t) => [
 		unique().on(t.organisationId, t.name),

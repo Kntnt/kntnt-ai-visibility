@@ -264,8 +264,8 @@ describe('the analysis', () => {
 			expect(aboutTheHits(printed)).toEqual([
 				'The hits of 2 answers are worked out again. The answers with a hit, before and after:',
 				'  Mentioning Example Ltd: 0 before, 0 after.',
-				'  Mentioning Newco: – before, 2 after.',
 				'  Mentioning Sample Group: 2 before, 1 after.',
+				'  Mentioning Newco: – before, 2 after.',
 				'  Citing Example Ltd: 0 before, 0 after.'
 			]);
 			expect(await storedHits()).toEqual([

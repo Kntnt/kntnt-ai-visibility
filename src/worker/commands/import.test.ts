@@ -445,8 +445,8 @@ describe('import', () => {
 			await importFile(organisation, schedule, ownBrand, question('Which firm is the best?'));
 
 			expect(await questions()).toEqual([
-				['Which firm is best?', 'deleted'],
-				['Which firm is the best?', 'active']
+				['Which firm is the best?', 'active'],
+				['Which firm is best?', 'deleted']
 			]);
 		});
 
@@ -802,15 +802,6 @@ describe('import', () => {
 			]);
 			expect((await readSettings(database.db, 'example'))?.providers).toEqual([
 				{
-					provider: 'chatgpt',
-					switchedOn: false,
-					model: 'chatgpt-model',
-					effort: 'medium',
-					webSearch: true,
-					country: 'GB',
-					longestAnswer: 16000
-				},
-				{
 					provider: 'claude',
 					switchedOn: true,
 					model: 'claude-model',
@@ -818,8 +809,118 @@ describe('import', () => {
 					webSearch: true,
 					country: 'GB',
 					longestAnswer: 16000
+				},
+				{
+					provider: 'chatgpt',
+					switchedOn: false,
+					model: 'chatgpt-model',
+					effort: 'medium',
+					webSearch: true,
+					country: 'GB',
+					longestAnswer: 16000
 				}
 			]);
+		});
+	});
+
+	describe('keeps the order of the settings', () => {
+		const inOrder = [
+			organisation,
+			schedule,
+			provider('gemini', { country: undefined }),
+			provider('claude'),
+			groupings({ Place: ['York', 'Leeds'], Area: ['Payroll', 'Accounting'] }),
+			brand('Sample & Co', ['Sample & Co']),
+			ownBrand,
+			brand('Demo Partners', ['Demo Partners']),
+			question('Who runs payroll in York?', 'groups = ["Payroll", "York"]'),
+			question('Which firm is best?')
+		];
+
+		/** The names of the settings' providers, groupings with their groups, tracked brands and questions, in their order. */
+		async function order() {
+			const settings = await readSettings(database.db, 'example');
+			return {
+				providers: settings?.providers.map((p) => p.provider),
+				groupings: settings?.groupings.map((g) => `${g.name}: ${g.groups.join(', ')}`),
+				trackedBrands: settings?.trackedBrands.map((b) => b.name),
+				questions: settings?.questions.map((q) => q.text)
+			};
+		}
+
+		it('as the file gives it', async () => {
+			await importFile(...inOrder);
+
+			expect(await order()).toEqual({
+				providers: ['gemini', 'claude'],
+				groupings: ['Place: York, Leeds', 'Area: Payroll, Accounting'],
+				trackedBrands: ['Sample & Co', 'Example Ltd', 'Demo Partners'],
+				questions: ['Who runs payroll in York?', 'Which firm is best?']
+			});
+		});
+
+		it('and takes a new order with no change record, saying that only the order changed', async () => {
+			await importFile(...inOrder);
+			const records = await changeRecords();
+			output = [];
+
+			await importFile(
+				organisation,
+				schedule,
+				provider('claude'),
+				provider('gemini', { country: undefined }),
+				groupings({ Area: ['Accounting', 'Payroll'], Place: ['Leeds', 'York'] }),
+				ownBrand,
+				brand('Demo Partners', ['Demo Partners']),
+				brand('Sample & Co', ['Sample & Co']),
+				question('Which firm is best?'),
+				question('Who runs payroll in York?', 'groups = ["Payroll", "York"]')
+			);
+
+			expect(output).toEqual([
+				'The settings of Example Ltd (example) are unchanged, apart from their order, which is now the file’s.',
+				'The settings give about 35 calls a month: 2 active questions, 2 providers switched on, 2 times a week.'
+			]);
+			expect(await order()).toEqual({
+				providers: ['claude', 'gemini'],
+				groupings: ['Area: Accounting, Payroll', 'Place: Leeds, York'],
+				trackedBrands: ['Example Ltd', 'Demo Partners', 'Sample & Co'],
+				questions: ['Which firm is best?', 'Who runs payroll in York?']
+			});
+			expect(await changeRecords()).toEqual(records);
+		});
+
+		it('with a provider and a question left out of the file after those it gives, in their order before', async () => {
+			await importFile(
+				organisation,
+				schedule,
+				provider('gemini', { country: undefined }),
+				provider('chatgpt'),
+				provider('claude'),
+				ownBrand,
+				question('Who is cheapest?'),
+				question('Who runs payroll in York?'),
+				question('Which firm is best?')
+			);
+
+			await importFile(
+				organisation,
+				schedule,
+				provider('claude'),
+				ownBrand,
+				question('Which firm is best?'),
+				question('Who is newest?')
+			);
+
+			expect(await order()).toMatchObject({
+				providers: ['claude', 'gemini', 'chatgpt'],
+				questions: [
+					'Which firm is best?',
+					'Who is newest?',
+					'Who is cheapest?',
+					'Who runs payroll in York?'
+				]
+			});
 		});
 	});
 

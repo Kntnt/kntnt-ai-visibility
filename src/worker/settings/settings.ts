@@ -1,6 +1,8 @@
 /**
  * An organisation's settings, as the settings file gives them and the database
- * holds them. Every list is sorted, so that two sets of settings can be compared.
+ * holds them. The providers, the groupings with their groups, the tracked
+ * brands and the questions are in the order of the settings, as the file gives
+ * it. Every other list is sorted, so that two sets of settings can be compared.
  */
 export interface Settings {
 	organisation: {
@@ -68,29 +70,55 @@ export interface Question {
 	groups: string[];
 }
 
-/** Sorts every list in the settings, so that equal settings compare equal. */
-export function sorted(settings: Settings): Settings {
+/**
+ * Sorts the lists in the settings whose order means nothing, so that equal
+ * settings compare equal, and leaves those in the order of the settings as
+ * they are.
+ */
+export function normalised(settings: Settings): Settings {
 	return {
 		organisation: { ...settings.organisation, endings: [...settings.organisation.endings].sort() },
 		schedule: settings.schedule,
-		providers: sortBy(settings.providers, (p) => p.provider),
+		providers: settings.providers,
+		groupings: settings.groupings,
+		trackedBrands: settings.trackedBrands.map((c) => ({
+			...c,
+			nameVariants: [...c.nameVariants].sort(),
+			domains: sortBy(c.domains, (d) => d.name)
+		})),
+		questions: settings.questions.map((q) => ({ ...q, groups: [...q.groups].sort() }))
+	};
+}
+
+/** The settings with every list sorted by name, also those in the order of the settings. */
+export function byName(settings: Settings): Settings {
+	const normal = normalised(settings);
+	return {
+		...normal,
+		providers: sortBy(normal.providers, (p) => p.provider),
 		groupings: sortBy(
-			settings.groupings.map((g) => ({ ...g, groups: [...g.groups].sort() })),
+			normal.groupings.map((g) => ({ ...g, groups: [...g.groups].sort() })),
 			(g) => g.name
 		),
-		trackedBrands: sortBy(
-			settings.trackedBrands.map((c) => ({
-				...c,
-				nameVariants: [...c.nameVariants].sort(),
-				domains: sortBy(c.domains, (d) => d.name)
-			})),
-			(c) => c.name
-		),
-		questions: sortBy(
-			settings.questions.map((q) => ({ ...q, groups: [...q.groups].sort() })),
-			(q) => q.text
-		)
+		trackedBrands: sortBy(normal.trackedBrands, (c) => c.name),
+		questions: sortBy(normal.questions, (q) => q.text)
 	};
+}
+
+/**
+ * Whether two sets of settings hold the same providers, groupings, groups,
+ * tracked brands and questions in the same order. An order is no change to
+ * what is measured, so it makes no change record.
+ */
+export function sameOrder(a: Settings, b: Settings): boolean {
+	const order = (settings: Settings) =>
+		JSON.stringify([
+			settings.providers.map((p) => p.provider),
+			settings.groupings.map((g) => [g.name, g.groups]),
+			settings.trackedBrands.map((c) => c.name),
+			settings.questions.map((q) => q.text)
+		]);
+	return order(a) === order(b);
 }
 
 function sortBy<T>(items: T[], key: (item: T) => string): T[] {
