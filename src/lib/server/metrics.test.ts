@@ -719,19 +719,22 @@ describe('the metrics', () => {
 
 	// The worked examples in Newcombe, R. G. (1998), "Interval estimation for
 	// the difference between independent proportions: comparison of eleven
-	// methods", Statistics in Medicine 17, 873–890, table II, method 10.
+	// methods", Statistics in Medicine 17, 873–890, table II, method 10, and
+	// the second of them the other way round. A change is clear when its
+	// interval leaves out zero.
 	it.each([
-		[56, 70, 48, 80, 20, 5.24, 33.39],
-		[9, 10, 3, 10, 60, 17.05, 80.9],
-		[6, 7, 2, 7, 57.14, 5.82, 80.62],
-		[5, 56, 0, 29, 8.93, -3.81, 19.26],
-		[0, 10, 0, 20, 0, -16.11, 27.75],
-		[0, 10, 0, 10, 0, -27.75, 27.75],
-		[10, 10, 0, 20, 100, 67.91, 100],
-		[10, 10, 0, 10, 100, 60.75, 100]
+		[56, 70, 48, 80, 20, 5.24, 33.39, true],
+		[9, 10, 3, 10, 60, 17.05, 80.9, true],
+		[3, 10, 9, 10, -60, -80.9, -17.05, true],
+		[6, 7, 2, 7, 57.14, 5.82, 80.62, true],
+		[5, 56, 0, 29, 8.93, -3.81, 19.26, false],
+		[0, 10, 0, 20, 0, -16.11, 27.75, false],
+		[0, 10, 0, 10, 0, -27.75, 27.75, false],
+		[10, 10, 0, 20, 100, 67.91, 100, true],
+		[10, 10, 0, 10, 100, 60.75, 100, true]
 	])(
-		'give each value its year-on-year change in percentage points, with its 95% interval by Newcombe’s hybrid score method: %i of %i answers against %i of %i a year earlier, %f points, %f to %f',
-		async (withHit, basis, withHitAYearEarlier, basisAYearEarlier, points, low, high) => {
+		'give each value its change in percentage points, with its 95% interval by Newcombe’s hybrid score method, and whether it is clear: %i of %i answers against %i of %i a year earlier, %f points, %f to %f, clear: %s',
+		async (withHit, basis, withHitAYearEarlier, basisAYearEarlier, points, low, high, clear) => {
 			await test.store(
 				...Array.from({ length: basis }, (_, i) => ({
 					day: '2027-01-10',
@@ -750,6 +753,7 @@ describe('the metrics', () => {
 			expect(change?.marginOfError.low).toBeCloseTo(low, 2);
 			expect(change?.marginOfError.high).toBeCloseTo(high, 2);
 			expect(change?.marginOfError.high).toBeLessThanOrEqual(100);
+			expect(change?.clear).toBe(clear);
 		}
 	);
 });

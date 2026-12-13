@@ -186,6 +186,8 @@ export interface Change {
 	points: number;
 	/** The 95% interval of the difference by Newcombe's hybrid score method, in percentage points. */
 	marginOfError: Interval;
+	/** Whether the change is clear, which it is when its interval leaves out zero. */
+	clear: boolean;
 }
 
 /** The share of some answers that hold a hit. */
@@ -655,6 +657,7 @@ function changeBetween(comparison: Share, value: Share): Change | null {
 	);
 	return {
 		points: 100 * (value.rate - comparison.rate),
-		marginOfError: { low: 100 * low, high: 100 * high }
+		marginOfError: { low: 100 * low, high: 100 * high },
+		clear: low > 0 || high < 0
 	};
 }
