@@ -5,12 +5,16 @@ import * as tables from '#lib/server/db/schema.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { answer } from '#test/fake-provider.ts';
 import { brand, domain, groupings, provider, question, settingsFile } from '#test/settings-file.ts';
+import { metrics } from './commands/metrics.ts';
 import { run } from './commands/run.ts';
 import { readSettings } from './settings/store.ts';
 
 // Before the time of day of the scheduled run, so that planning starts none.
 const start = Date.parse('2027-01-05T05:00:00Z');
 const minutes = (n: number) => n * 60_000;
+
+/** The version of the rules for a hit in release 0.2.0. */
+const rulesOf020 = 5;
 
 const settings = settingsFile(
 	{},
@@ -185,6 +189,37 @@ describe('the analysis', () => {
 			]);
 			expect(await storedRecords()).toEqual([rulesVersion]);
 		});
+	});
+
+	it('analyses again, as it first starts after an upgrade to new rules, every answer analysed by the rules of 0.2.0, which await analysis until then', async () => {
+		await collection.importSettings(
+			settingsFile(
+				{},
+				provider('claude'),
+				brand('Sample Group', ['Sample Group', 'Sample']),
+				domain('sample.test'),
+				question('Which firm is best?')
+			)
+		);
+		collection.providers.claude.gives(
+			'Which firm is best?',
+			answer({ text: 'Sample Group, at https://sample.test/.' })
+		);
+		await collection.command(run);
+		await collection.work();
+		// As 0.2.0 left it, whose rules gave a competitor no citation.
+		await collection.database.db.delete(tables.hit).where(eq(tables.hit.kind, 'citation'));
+		await collection.database.db.update(tables.analysisRecord).set({ rulesVersion: rulesOf020 });
+		collection.output.length = 0;
+
+		await collection.command(metrics, '--day', '2027-01-05');
+		const awaiting = collection.output.at(-1);
+		await collection.restartWorker();
+		await collection.work();
+
+		expect(awaiting).toBe('1 answer in the window awaits analysis, and counts in no value yet.');
+		expect(await storedCitations()).toEqual(['https://sample.test/']);
+		expect(await storedRecords()).toEqual([rulesVersion]);
 	});
 
 	describe('when an import changes what counts as a hit', () => {

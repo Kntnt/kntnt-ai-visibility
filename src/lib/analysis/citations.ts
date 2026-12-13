@@ -7,12 +7,13 @@ export interface WebAddressInText {
 }
 
 /**
- * Finds the citations of the own brand's domains: each address that the
+ * Finds the citations of every tracked brand's domains: each address that the
  * pattern of one of them matches, ignoring case, out of the web addresses in
  * the text, with `https://` put before one with no scheme, and the source
  * references, a followed redirect by the address it led to. Each domain and
  * address gives one citation, with every place the address is written in the
- * text.
+ * text, so that an address that matches the domains of two brands gives each
+ * of them one.
  */
 export function findCitations(
 	webAddresses: WebAddressInText[],

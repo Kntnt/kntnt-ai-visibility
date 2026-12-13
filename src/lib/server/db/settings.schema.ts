@@ -134,7 +134,7 @@ export const questionGroup = pgTable(
 	]
 );
 
-/** A brand whose mentions are counted: the own brand, or a competitor. */
+/** A brand whose mentions and citations are counted: the own brand, or a competitor. */
 export const trackedBrand = pgTable(
 	'tracked_brand',
 	{
@@ -155,7 +155,10 @@ export const trackedBrand = pgTable(
 	]
 );
 
-/** A domain of the own brand's, with the pattern that decides which links to it are citations. */
+/**
+ * A domain of a tracked brand's, with the pattern that decides which links to
+ * it are citations. Two brands may each have the same domain.
+ */
 export const domain = pgTable(
 	'domain',
 	{
