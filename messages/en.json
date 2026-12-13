@@ -147,6 +147,48 @@
 	"notice_no_answers_previous": "No answers in the previous period ({dates}), so there is no change to show.",
 	"compare_with_year": "Compare with the same dates a year earlier",
 	"compare_with_previous": "Compare with the previous period",
+	"providers": "Providers",
+	"providers_all": "Providers: All",
+	"providers_chosen": "Providers: {providers}",
+	"select_all": "Select all",
+	"providers_models_now": "The model each provider is set to now",
+	"last_provider_stays": "At least one provider stays selected.",
+	"questions": "Questions",
+	"questions_all": "Questions: All",
+	"questions_groups": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Questions: {countText} group",
+				"countPlural=*": "Questions: {countText} groups"
+			}
+		}
+	],
+	"group_questions": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} question",
+				"countPlural=*": "{countText} questions"
+			}
+		}
+	],
+	"groups_hint": "Within a grouping, a question in any ticked group counts. Across groupings, it must be in all of them.",
+	"active_filters": "Active filters",
+	"chip_provider": "Provider: {provider}",
+	"chip_group": "{grouping}: {group}",
+	"remove_filter": "Remove the filter {filter}",
+	"clear_all": "Clear all",
 	"answers": [
 		{
 			"declarations": [
