@@ -3,6 +3,10 @@
 # file, prints what it changes, and applies the changes all at once.
 #
 # Every string is in quotes. A line that starts with # is a comment.
+#
+# The tool lists the providers, the groupings and their groups, the tracked
+# brands and the questions in the order this file gives them, with the own
+# brand first. An order alone changes nothing that is measured.
 
 # The organisation the settings belong to. The first import creates it, and the
 # import refuses a file with another slug, since an installation holds one
@@ -80,9 +84,11 @@ name = "Example Ltd"
 own = true
 name_variants = ["Example Ltd", "Example Limited", "Exampel"]
 
-# The own brand's domains. The pattern is a regular expression that decides
+# The brand's domains, which any tracked brand can have, the own brand and
+# each competitor alike. The pattern is a regular expression that decides
 # which links to the domain count as citations. Leave it out, and the domain
-# gets one that covers the domain and all its subdomains.
+# gets one that covers the domain and all its subdomains. A domain may be
+# given under more than one brand, and a link to it is then a citation of each.
 [[tracked_brands.domains]]
 domain = "example.com"
 
@@ -94,6 +100,9 @@ pattern = '^https?://(www\.)?example\.org/accounting/'
 [[tracked_brands]]
 name = "Sample & Co"
 name_variants = ["Sample & Co", "Sample and Co"]
+
+[[tracked_brands.domains]]
+domain = "sample.example"
 
 [[tracked_brands]]
 name = "Demo Partners"
