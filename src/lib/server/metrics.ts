@@ -62,7 +62,7 @@ export interface Metrics {
 	comparison: Comparison;
 	/** Whether the window of each kind of comparison holds an answer counted under the same filters. */
 	comparisonsHoldAnswers: Record<ComparisonKind, boolean>;
-	/** The change records whose day lies in the period or in the comparison, oldest first. */
+	/** The change records whose day lies in the period or in the comparison, oldest first, each marked with which. */
 	changeRecords: ChangeRecord[];
 	/**
 	 * The own brand's values for all the answers counted in the period. An
@@ -117,6 +117,10 @@ export interface ChangeRecord {
 	day: string;
 	kind: ChangeKind;
 	description: string;
+	/** Whether its day lies in the period. */
+	inPeriod: boolean;
+	/** Whether its day lies in the comparison, which a period of more than 365 days can overlap. */
+	inComparison: boolean;
 }
 
 /** What a metric counts as a hit of a tracked brand in an answer. */
@@ -279,11 +283,7 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 				period,
 				comparison,
 				comparisonsHoldAnswers,
-				changeRecords: await changeRecordsIn(
-					tx,
-					scope.organisationId,
-					comparison.window === null ? [period] : [period, comparison.window]
-				),
+				changeRecords: await changeRecordsIn(tx, scope.organisationId, period, comparison.window),
 				total: valuesOf(total.get('') ?? noCounts),
 				brands: brands.map((brand) => ({
 					...brand,
@@ -412,10 +412,16 @@ function inScope({ organisationId, window, providers, groups, measurementStart }
 	)!;
 }
 
-/** The organisation's change records whose day, in its time zone, lies in one of the windows, oldest first. */
-function changeRecordsIn(tx: Executor, organisationId: string, windows: Window[]) {
+/** The organisation's change records whose day, in its time zone, lies in the period or in the comparison, oldest first, each marked with which. */
+async function changeRecordsIn(
+	tx: Executor,
+	organisationId: string,
+	period: Window,
+	comparison: Window | null
+): Promise<ChangeRecord[]> {
+	const windows = comparison === null ? [period] : [period, comparison];
 	const day = sql`(${changeRecord.recordedAt} at time zone ${organisation.timeZone})::date`;
-	return tx
+	const records = await tx
 		.select({
 			day: sql<string>`to_char(${day}, 'YYYY-MM-DD')`,
 			kind: changeRecord.kind,
@@ -430,6 +436,13 @@ function changeRecordsIn(tx: Executor, organisationId: string, windows: Window[]
 			)
 		)
 		.orderBy(asc(changeRecord.recordedAt), asc(changeRecord.kind), asc(changeRecord.description));
+	const lies = (day: string, window: Window | null) =>
+		window !== null && window.first <= day && day <= window.last;
+	return records.map((r) => ({
+		...r,
+		inPeriod: lies(r.day, period),
+		inComparison: lies(r.day, comparison)
+	}));
 }
 
 /** The organisation's measurement start, or null if it has none. */

@@ -671,7 +671,7 @@ describe('the metrics', () => {
 		expect(metrics.total.mention.change?.points).toBe(0);
 	});
 
-	it('give the change records whose day, in the organisation’s time zone, lies in the window or in the window a year earlier', async () => {
+	it('give the change records whose day, in the organisation’s time zone, lies in the period or in the comparison, each marked with which', async () => {
 		// The import at the start, on 5 January 2027, lies in neither window.
 		let tokyo = settings.replace('Europe/London', 'Asia/Tokyo');
 		await test.importSettings(tokyo, '2026-03-03T14:30:00Z');
@@ -679,41 +679,77 @@ describe('the metrics', () => {
 			['On the first day a year earlier, in Tokyo?', '2026-03-03T15:30:00Z'],
 			['On the last day a year earlier?', '2026-03-31T14:30:00Z'],
 			['On the day after it, in Tokyo?', '2026-03-31T15:30:00Z'],
-			['On the first day of the window, in Tokyo?', '2027-03-03T15:30:00Z'],
-			['On the last day of the window?', '2027-03-31T14:30:00Z'],
+			['On the day before the previous period?', '2027-02-03T14:30:00Z'],
+			['On the first day of the previous period, in Tokyo?', '2027-02-03T15:30:00Z'],
+			['On its last day?', '2027-03-03T14:30:00Z'],
+			['On the first day of the period, in Tokyo?', '2027-03-03T15:30:00Z'],
+			['On the last day of the period?', '2027-03-31T14:30:00Z'],
 			['On the day after it, in Tokyo, too?', '2027-03-31T15:30:00Z']
 		]) {
 			tokyo += question(text);
 			await test.importSettings(tokyo, at);
 		}
+		const period = { first: '2027-03-04', last: '2027-03-31' };
+		/** The days of the change records that add the questions above, each with the windows it lies in. */
+		const marked = async (comparison: 'year' | 'previous' | 'none', first = period.first) => {
+			const metrics = await test.metrics({ period: { ...period, first }, comparison });
+			return metrics.changeRecords
+				.filter((r) => r.description.startsWith('Question added: "On '))
+				.map((r) =>
+					[r.day, r.inComparison ? 'comparison' : '', r.inPeriod ? 'period' : ''].join(' ')
+				);
+		};
 
-		const metrics = await test.metrics({
-			period: { first: '2027-03-04', last: '2027-03-31' },
-			comparison: 'year'
-		});
+		const metrics = await test.metrics({ period, comparison: 'year' });
 
 		expect(metrics.comparison.window).toEqual({ first: '2026-03-04', last: '2026-03-31' });
 		expect(metrics.changeRecords).toEqual([
 			{
 				day: '2026-03-04',
 				kind: 'question',
-				description: 'Question added: "On the first day a year earlier, in Tokyo?"'
+				description: 'Question added: "On the first day a year earlier, in Tokyo?"',
+				inPeriod: false,
+				inComparison: true
 			},
 			{
 				day: '2026-03-31',
 				kind: 'question',
-				description: 'Question added: "On the last day a year earlier?"'
+				description: 'Question added: "On the last day a year earlier?"',
+				inPeriod: false,
+				inComparison: true
 			},
 			{
 				day: '2027-03-04',
 				kind: 'question',
-				description: 'Question added: "On the first day of the window, in Tokyo?"'
+				description: 'Question added: "On the first day of the period, in Tokyo?"',
+				inPeriod: true,
+				inComparison: false
 			},
 			{
 				day: '2027-03-31',
 				kind: 'question',
-				description: 'Question added: "On the last day of the window?"'
+				description: 'Question added: "On the last day of the period?"',
+				inPeriod: true,
+				inComparison: false
 			}
+		]);
+		expect(await marked('previous')).toEqual([
+			'2027-02-04 comparison ',
+			'2027-03-03 comparison ',
+			'2027-03-04  period',
+			'2027-03-31  period'
+		]);
+		expect(await marked('none')).toEqual(['2027-03-04  period', '2027-03-31  period']);
+		// A period of more than 365 days overlaps the window a year earlier.
+		expect(await marked('year', '2026-03-04')).toEqual([
+			'2026-03-04 comparison period',
+			'2026-03-31 comparison period',
+			'2026-04-01  period',
+			'2027-02-03  period',
+			'2027-02-04  period',
+			'2027-03-03  period',
+			'2027-03-04  period',
+			'2027-03-31  period'
 		]);
 	});
 

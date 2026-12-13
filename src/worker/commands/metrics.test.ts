@@ -86,7 +86,7 @@ describe('metrics', () => {
 			'Citation rates of the tracked brands, from highest to lowest:',
 			'  Example Ltd: 25.0% (4.6–69.9%) of 4 answers',
 			'  Sample Group: 25.0% (4.6–69.9%) of 4 answers',
-			'Change records from 2026-12-09 to 2027-01-05:',
+			'Change records in the period, 2026-12-09 to 2027-01-05:',
 			'  2027-01-05 domain: Domain added to Example Ltd: example.com, ' +
 				'with the pattern ^https?://([a-z0-9-]+\\.)*example\\.com(:[0-9]+)?([/?#]|$)',
 			'  2027-01-05 domain: Domain added to Sample Group: sample.test, ' +
@@ -106,7 +106,7 @@ describe('metrics', () => {
 		]);
 	});
 
-	it('prints the value a year earlier and the year-on-year change beside each value, and the change records of both windows, comparing by default with a year earlier if it has answers', async () => {
+	it('prints the value a year earlier and the year-on-year change beside each value, and the change records of each window, comparing by default with a year earlier if it has answers', async () => {
 		await answers();
 		await collection.clock.setTime('2028-01-05T09:30:00Z');
 		await collection.importSettings(settings + question('Is it asked?', 'paused = true'));
@@ -163,7 +163,7 @@ describe('metrics', () => {
 				'a year earlier 25.0% of 4 answers; change -25.0 points (-69.9 to +28.1)',
 			'  Sample Group: 0.0% (0.0–49.0%) of 4 answers; ' +
 				'a year earlier 25.0% of 4 answers; change -25.0 points (-69.9 to +28.1)',
-			'Change records from 2026-12-09 to 2027-01-05 and from 2027-12-09 to 2028-01-05:',
+			'Change records in the comparison, 2026-12-09 to 2027-01-05:',
 			'  2027-01-05 domain: Domain added to Example Ltd: example.com, ' +
 				'with the pattern ^https?://([a-z0-9-]+\\.)*example\\.com(:[0-9]+)?([/?#]|$)',
 			'  2027-01-05 domain: Domain added to Sample Group: sample.test, ' +
@@ -180,6 +180,7 @@ describe('metrics', () => {
 				'with the name variants "Example Ltd".',
 			'  2027-01-05 tracked-brand: Tracked brand added: Sample Group, ' +
 				'with the name variants "Sample" and "Sample Group".',
+			'Change records in the period, 2027-12-09 to 2028-01-05:',
 			'  2028-01-05 question: Question added, paused: "Is it asked?"'
 		]);
 	});
@@ -381,7 +382,7 @@ describe('metrics', () => {
 			'Citation rates of the tracked brands, from highest to lowest:',
 			'  Example Ltd: – (–) of 0 answers',
 			'  Sample Group: – (–) of 0 answers',
-			'Change records from 2026-12-08 to 2027-01-04: none'
+			'Change records in the period, 2026-12-08 to 2027-01-04: none'
 		]);
 	});
 

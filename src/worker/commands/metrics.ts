@@ -2,12 +2,14 @@ import { dayBefore, dayIn, daysBefore, isDay } from '#lib/server/clock.ts';
 import {
 	UnknownGroupError,
 	workOutMetrics,
+	type ChangeRecord,
 	type Comparison,
 	type ComparisonKind,
 	type Metric,
 	type Metrics,
 	type Value,
-	type Values
+	type Values,
+	type Window
 } from '#lib/server/metrics.ts';
 import { agreeing, count, list, percent, percentRange, signed } from '#lib/server/words.ts';
 import { CommandError, findOrganisation, readOptions, type Command } from '../command.ts';
@@ -103,15 +105,20 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 		for (const c of ranked) print(`  ${c.name}: ${describe(c[metric])}`);
 	}
 
+	// The change records of each window, the comparison's first, since it begins earlier.
 	const { comparison, changeRecords } = workedOut;
-	const records =
-		'Change records from ' +
-		(comparison.window === null
-			? ''
-			: `${comparison.window.first} to ${comparison.window.last} and from `) +
-		`${period.first} to ${period.last}`;
-	print(changeRecords.length === 0 ? `${records}: none` : `${records}:`);
-	for (const r of changeRecords) print(`  ${r.day} ${r.kind}: ${r.description}`);
+	const windows: [string, Window, (record: ChangeRecord) => boolean][] = [
+		['period', period, (r) => r.inPeriod]
+	];
+	if (comparison.window !== null) {
+		windows.unshift(['comparison', comparison.window, (r) => r.inComparison]);
+	}
+	for (const [name, { first, last }, isIn] of windows) {
+		const records = changeRecords.filter(isIn);
+		const heading = `Change records in the ${name}, ${first} to ${last}`;
+		print(records.length === 0 ? `${heading}: none` : `${heading}:`);
+		for (const r of records) print(`  ${r.day} ${r.kind}: ${r.description}`);
+	}
 
 	const awaiting = workedOut.awaitingAnalysis;
 	if (awaiting > 0) {
