@@ -4,7 +4,9 @@
 #
 # Every string is in quotes. A line that starts with # is a comment.
 
-# The organisation the settings belong to. The slug names it in the commands.
+# The organisation the settings belong to. The first import creates it, and the
+# import refuses a file with another slug, since an installation holds one
+# organisation.
 [organisation]
 slug = "example"
 name = "Example Ltd"
