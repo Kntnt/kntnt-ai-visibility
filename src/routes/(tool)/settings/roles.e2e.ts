@@ -125,6 +125,21 @@ test('a demoted administrator gets 403 from Settings at their next request', asy
 	await theirs.context().close();
 });
 
+test('an administrator who makes themselves an observer goes to the Overview', async ({
+	page,
+	app
+}) => {
+	const alan = await addTestUser(app, { name: 'Alan Turing', role: 'administrator', password });
+	await openSettings(page, { email: alan.email, password });
+
+	await roleOf(page, alan).selectOption({ label: 'Observer' });
+
+	await expect(page).toHaveURL(`${app.url}/`);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
+	await expect(toasts(page)).toContainText('Alan Turing is now an observer.');
+	await expect(settingsTab(page)).toHaveCount(0);
+});
+
 test('removing a user asks first, and their next request goes to sign-in', async ({
 	page,
 	app,
