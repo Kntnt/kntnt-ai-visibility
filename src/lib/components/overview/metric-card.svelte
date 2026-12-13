@@ -3,6 +3,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { formatMargin, formatNumber, formatPercentage } from '#lib/format.ts';
+	import type { OpenedFigure } from '#lib/overview/answers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Comparison, Metric, Value } from '#lib/server/metrics.ts';
 	import ChangeText from './change.svelte';
@@ -11,15 +12,25 @@
 	/**
 	 * A card of one of the own brand's metrics in the period: its name, with
 	 * a button for its definition; its value, with half the width of its
-	 * interval; the basis and the answers with a hit; and the change from the
-	 * comparison's value.
+	 * interval; the basis and the answers with a hit, each of which opens the
+	 * answers behind it; and the change from the comparison's value.
 	 */
 	let {
 		metric,
 		value,
 		comparison,
-		brand
-	}: { metric: Metric; value: Value; comparison: Comparison; brand: string } = $props();
+		brand,
+		brandId,
+		onopen
+	}: {
+		metric: Metric;
+		value: Value;
+		comparison: Comparison;
+		brand: string;
+		brandId: string;
+		/** Opens the answers behind one of the card's counts. */
+		onopen: (figure: Pick<OpenedFigure, 'figure' | 'metric' | 'count' | 'opener'>) => void;
+	} = $props();
 
 	const texts = {
 		exposure: {
@@ -57,6 +68,22 @@
 	);
 </script>
 
+<!-- A count that opens the answers behind it, where there are any. -->
+{#snippet count(answers: number, label: string, figure: OpenedFigure['figure'])}
+	{#if answers === 0}
+		<span class="tabular-nums">{label}</span>
+	{:else}
+		<button
+			type="button"
+			aria-haspopup="dialog"
+			class="cursor-pointer rounded-sm text-foreground tabular-nums underline decoration-muted-foreground underline-offset-4 hover:decoration-foreground"
+			onclick={(event) => onopen({ figure, metric, count: answers, opener: event.currentTarget })}
+		>
+			{label}
+		</button>
+	{/if}
+{/snippet}
+
 <section aria-labelledby={id} class="flex flex-col gap-0.5 rounded-xl border bg-card px-5 py-4">
 	<div class="flex items-center gap-2">
 		<h2 {id} class="text-lg font-semibold">{text.name()}</h2>
@@ -88,9 +115,12 @@
 		{/if}
 	</Explained>
 	<p class="text-secondary-foreground">
-		{m.card_basis({ answers: m.answers({ count: value.basis }) })} ·
-		<span class="tabular-nums">{formatNumber(value.answersWithHit)}</span>
-		{text.hits()}
+		{m.card_basis_label()}
+		{@render count(value.basis, m.answers({ count: value.basis }), 'basis')} ·
+		{@render count(value.answersWithHit, `${formatNumber(value.answersWithHit)} ${text.hits()}`, {
+			metric,
+			trackedBrandId: brandId
+		})}
 	</p>
 	<p class="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
 		{#if comparison.window === null}

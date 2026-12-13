@@ -1,9 +1,43 @@
 import { describe, expect, test } from 'vitest';
-import { overviewQuery, readOverviewAddress } from './address.ts';
+import { overviewQuery, readOverviewAddress, type FilterOptions } from './address.ts';
 
 // The Overview's address: what its query string chooses, on a given day, in
 // an installation whose first day with a counted answer is given, and whose
-// settings have the competitors given.
+// settings give the providers, groups and competitors below.
+
+/** The providers and groups the filters can choose from, in the order of the settings. */
+const options: FilterOptions = {
+	providers: [
+		{ provider: 'claude', model: 'claude-sonnet-5-5' },
+		{ provider: 'chatgpt', model: 'gpt-6.2-astra' },
+		{ provider: 'gemini', model: 'gemini-3.8-flash' }
+	],
+	groupings: [
+		{
+			grouping: 'Area',
+			groups: [
+				{ group: 'Payroll', questions: 2 },
+				{ group: 'Tax', questions: 1 }
+			]
+		},
+		{
+			grouping: 'Place',
+			groups: [
+				{ group: 'Leeds', questions: 1 },
+				{ group: 'York', questions: 2 },
+				{ group: 'Whole country', questions: 1 }
+			]
+		},
+		// Names that hold the characters that separate the names in the address.
+		{
+			grouping: 'Size; staff',
+			groups: [
+				{ group: '1–9: micro', questions: 1 },
+				{ group: 'A|B, 100%', questions: 1 }
+			]
+		}
+	]
+};
 
 /** The ids of the competitors, in the order of the settings: eight of them. */
 const competitors = [
@@ -26,7 +60,12 @@ const read = (
 	today = '2026-12-13',
 	firstDayWithAnswers: string | null = '2024-07-01'
 ) =>
-	readOverviewAddress(new URLSearchParams(query), { today, firstDayWithAnswers }, { competitors });
+	readOverviewAddress(
+		new URLSearchParams(query),
+		{ today, firstDayWithAnswers },
+		options,
+		competitors
+	);
 
 describe('the period', () => {
 	test('is by default the last 90 days, up to yesterday', () => {
@@ -34,6 +73,8 @@ describe('the period', () => {
 			preset: '90',
 			period: { first: '2026-09-14', last: '2026-12-12' },
 			comparison: undefined,
+			providers: [],
+			groups: [],
 			show: []
 		});
 	});
@@ -70,6 +111,8 @@ describe('the period', () => {
 			preset: null,
 			period: { first: '2025-01-06', last: '2025-06-30' },
 			comparison: undefined,
+			providers: [],
+			groups: [],
 			show: []
 		});
 	});
@@ -136,6 +179,8 @@ describe('the period', () => {
 			preset: '28',
 			period: { first: '2026-11-15', last: '2026-12-12' },
 			comparison: undefined,
+			providers: [],
+			groups: [],
 			show: []
 		});
 		expect(read('from=2026-07-01&to=2026-09-30')).toMatchObject({ preset: 'lq' });
@@ -175,6 +220,68 @@ describe('the comparison', () => {
 	);
 });
 
+describe('the providers', () => {
+	test('are all by default', () => {
+		expect(read('').providers).toEqual([]);
+	});
+
+	test('are those prov names, in the order of the settings', () => {
+		expect(read('prov=gemini,claude').providers).toEqual(['claude', 'gemini']);
+		expect(read('prov=chatgpt').providers).toEqual(['chatgpt']);
+	});
+
+	test('are all where prov names every one', () => {
+		expect(read('prov=gemini,claude,chatgpt').providers).toEqual([]);
+	});
+
+	test.for(['prov=', 'prov=claude,openai', 'prov=claude,claude', 'prov=Claude', 'prov=claude,'])(
+		'fall back to all for the invalid %s',
+		(query) => {
+			expect(read(query).providers).toEqual([]);
+		}
+	);
+});
+
+describe('the groups', () => {
+	test('are none by default, so that every question counts', () => {
+		expect(read('').groups).toEqual([]);
+	});
+
+	test('are those g names, grouping by grouping, each in the order of the settings', () => {
+		expect(read('g=Place:Leeds;Area:Tax|Payroll').groups).toEqual([
+			{ grouping: 'Area', groups: ['Payroll', 'Tax'] },
+			{ grouping: 'Place', groups: ['Leeds'] }
+		]);
+		expect(read('g=Place:Whole+country').groups).toEqual([
+			{ grouping: 'Place', groups: ['Whole country'] }
+		]);
+	});
+
+	test.for([
+		'g=',
+		'g=Area',
+		'g=Area:',
+		'g=Area:Leeds',
+		'g=Region:Leeds',
+		'g=Area:Tax;Area:Payroll',
+		'g=Area:Tax|Tax',
+		'g=Area:Tax|',
+		'g=Area:Tax;',
+		'g=Area:Tax;Place:Nowhere'
+	])('fall back to none for the invalid %s', (query) => {
+		expect(read(query).groups).toEqual([]);
+	});
+
+	test('keep names that hold the characters that separate them', () => {
+		const choice = {
+			...read(''),
+			groups: [{ grouping: 'Size; staff', groups: ['1–9: micro', 'A|B, 100%'] }]
+		};
+
+		expect(read(overviewQuery(choice).slice(1)).groups).toEqual(choice.groups);
+	});
+});
+
 describe('the competitors shown', () => {
 	test('are by default none', () => {
 		expect(read('').show).toEqual([]);
@@ -204,8 +311,8 @@ describe('the competitors shown', () => {
 	test('fall back to none in an installation with no competitors', () => {
 		const query = new URLSearchParams(`show=${competitors[0]}`);
 		const today = { today: '2026-12-13', firstDayWithAnswers: '2024-07-01' };
-		expect(readOverviewAddress(query, today, { competitors: [] }).show).toEqual([]);
-		expect(readOverviewAddress(query, today).show).toEqual([]);
+		expect(readOverviewAddress(query, today, options, []).show).toEqual([]);
+		expect(readOverviewAddress(query, today, options).show).toEqual([]);
 	});
 });
 
@@ -221,10 +328,16 @@ describe('the address written', () => {
 		['p=12m&from=2026-01-01', '?p=ytd'],
 		['from=2026-09-14&to=2026-12-12&cmp=prev', '?cmp=prev'],
 		['p=7&from=x&cmp=y&other=z', ''],
+		['prov=gemini,claude', '?prov=claude,gemini'],
+		['prov=claude,chatgpt,gemini', ''],
+		['g=Place:Leeds;Area:Tax|Payroll', '?g=Area:Payroll|Tax;Place:Leeds'],
+		['g=Place:Whole+country', '?g=Place:Whole+country'],
+		['g=Area:Nowhere&prov=openai', ''],
+		['g=Area:Tax&prov=claude&cmp=prev&p=28', '?p=28&cmp=prev&prov=claude&g=Area:Tax'],
 		[`show=${competitors[0]}`, `?show=${competitors[0]}`],
 		[
-			`show=${competitors[4]},${competitors[1]}&p=28`,
-			`?p=28&show=${competitors[4]}%2C${competitors[1]}`
+			`show=${competitors[4]},${competitors[1]}&prov=claude&p=28`,
+			`?p=28&prov=claude&show=${competitors[4]},${competitors[1]}`
 		],
 		[`show=${ownBrand}&cmp=prev`, '?cmp=prev']
 	])('for %s is "%s", leaving out each key at its default', ([query, written]) => {

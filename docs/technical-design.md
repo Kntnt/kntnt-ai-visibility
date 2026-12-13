@@ -214,6 +214,8 @@ All data belongs to an organisation, and the answers are the only source of the 
   | `t` | the table tab: `brand`, `provider` or `group` | by question |
   | `grp` | the grouping of the group table | the first grouping |
 
+  A name in `prov` or `g` that holds a character that separates names there, `,`, `:`, `;` or `|`, or `%`, has it written as `%` and its code, such as `%3A`, so that any name the settings allow round-trips.
+
 - **Charts** are built with shadcn-svelte's chart component, on LayerChart. Each can show as a table, and be read a day at a time with the arrow keys.
 - **An answer's Markdown** is turned into a syntax tree that keeps each node's offsets in the text, with `mdast-util-from-markdown` and GFM, and the marks of the hits go in by those offsets. Where marks overlap, the longest wins. Rendering happens on the server:
   - headings move down one level;

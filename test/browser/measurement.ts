@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PgBoss } from 'pg-boss';
 import type { SourceReference } from '#lib/analysis/index.ts';
+import type { FinishReason } from '#lib/server/db/collection.schema.ts';
 import type { ChangeKind } from '#lib/server/db/schema.ts';
 import { organisation as organisationTable } from '#lib/server/db/schema.ts';
 import { attemptTimeout } from '../../src/worker/calls.ts';
@@ -42,12 +43,16 @@ import {
 //   Mondays of February 2025, when the tool was down; a scheduled run on
 //   24 June 2024, before the measurement start, whose answers count in no
 //   value; and a run by hand on Wednesday 11 March 2026.
+// - **Times.** Each run starts at noon UTC, and its answers are asked a
+//   minute apart, in the order they are stored.
 // - **Each Monday,** every provider switched on answers every active
 //   question once: Claude and ChatGPT throughout, and Gemini from 1 September
-//   2025. ChatGPT's answers on the last day, 29 June 2026, await analysis.
+//   2025, without web search, as its settings say. ChatGPT's answers on the
+//   last day, 29 June 2026, await analysis.
 // - **The texts** are the `kinds` below, each with the hits it holds. Each
 //   half-year has a pattern of kinds, which the answers take in turn, so that
-//   the rates differ from one half-year to the next.
+//   the rates differ from one half-year to the next. The run by hand gives
+//   the one answer that holds HTML, and was cut off at the length limit.
 // - **The settings** change at the imports in `imports`, each of which writes
 //   the change records in `changeRecords`.
 
@@ -81,6 +86,23 @@ export const questions = {
 	charities: 'Who handles payroll for charities in Leeds?',
 	soleTrader: 'What does an accountant cost for a sole trader?'
 };
+
+/**
+ * The groups each question is in, as the last import gives them, which a
+ * question keeps once deleted: Area's Accounting or Payroll, and Place's
+ * Leeds or York.
+ */
+export const groupsOf: Record<string, string[]> = {
+	[questions.leeds]: ['Accounting', 'Leeds'],
+	[questions.york]: ['Payroll', 'York'],
+	[questions.startUp]: ['Accounting'],
+	[questions.charities]: ['Payroll', 'Leeds'],
+	[questions.soleTrader]: []
+};
+
+/** The question with its groups, as a settings file gives it. */
+const questionIn = (text: string, more = '') =>
+	question(text, `groups = ${JSON.stringify(groupsOf[text])}\n${more}`);
 
 /** When each import happened, and so the day of its change records, in the organisation's time zone. */
 export const importDays = {
@@ -120,15 +142,10 @@ function settingsAt(day: keyof typeof importDays): string {
 		brand('Clearbook', ['Clearbook']),
 		domain('clearbook.example'),
 		...competitors.slice(3).map((name) => brand(name, [name])),
-		question(questions.leeds, 'groups = ["Accounting", "Leeds"]'),
-		question(questions.york, 'groups = ["Payroll", "York"]'),
-		question(
-			questions.startUp,
-			`groups = ["Accounting"]\n${after('paused') ? 'paused = true' : ''}`
-		),
-		after('newModel')
-			? question(questions.soleTrader)
-			: question(questions.charities, 'groups = ["Payroll", "Leeds"]')
+		questionIn(questions.leeds),
+		questionIn(questions.york),
+		questionIn(questions.startUp, after('paused') ? 'paused = true' : ''),
+		after('newModel') ? questionIn(questions.soleTrader) : questionIn(questions.charities)
 	].join('');
 }
 
@@ -241,6 +258,11 @@ export const kinds = {
 		text: 'Compare https://sample.example/payroll with https://demo.example/pricing before you choose.',
 		mentions: [],
 		citations: ['Sample & Co', 'Demo Partners']
+	},
+	html: {
+		text: '<p>Example Limited has offices across the north.</p><script>alert(1)</script><img src=x onerror=alert(2)> See https://www.example.com/offices for details.',
+		mentions: [ownBrand],
+		citations: [ownBrand]
 	}
 } satisfies Record<string, Kind>;
 
@@ -306,9 +328,17 @@ export interface StoredAnswer {
 	provider: 'claude' | 'chatgpt' | 'gemini';
 	/** The model that answered. */
 	model: string;
+	/** Whether it was asked with web search, which Gemini's settings leave out. */
+	webSearch: boolean;
+	/** The country its web search acted from, if one was set. */
+	country: string | null;
 	question: string;
 	/** How its run was started. */
 	trigger: 'schedule' | 'hand';
+	/** When it was asked, as an ISO 8601 time in UTC. */
+	askedAt: string;
+	/** Why it ended. */
+	finishReason: FinishReason;
 	text: string;
 	sourceReferences: SourceReference[];
 	/** Whether it has been analysed; one that has not awaits analysis, and counts in no value. */
@@ -333,14 +363,26 @@ export const lastDay = '2026-06-29';
 /** The answers stored in the template, in the order they were stored. */
 export const storedAnswers: StoredAnswer[] = [];
 
+/** How many answers each run has been given, by its day and how it was started. */
+const askedInRun = new Map<string, number>();
+
 function answer(
-	fields: Omit<StoredAnswer, 'text' | 'sourceReferences' | 'mentions' | 'citations' | 'model'>,
+	fields: Pick<StoredAnswer, 'day' | 'provider' | 'question' | 'trigger' | 'analysed'> &
+		Partial<Pick<StoredAnswer, 'finishReason'>>,
 	kind: KindName
 ): StoredAnswer {
 	const { text, mentions, citations, ...rest } = kinds[kind] as Kind;
+	// Its run's answers are asked a minute apart, from noon UTC, when the run starts.
+	const run = `${fields.day} ${fields.trigger}`;
+	const asked = askedInRun.get(run) ?? 0;
+	askedInRun.set(run, asked + 1);
 	return {
+		finishReason: 'stop',
 		...fields,
 		model: modelOf(fields.provider, fields.day),
+		webSearch: fields.provider !== 'gemini',
+		country: fields.provider === 'gemini' ? null : 'GB',
+		askedAt: new Date(Date.parse(`${fields.day}T12:00:00Z`) + asked * 60_000).toISOString(),
 		text,
 		sourceReferences: rest.sourceReferences ?? [],
 		mentions,
@@ -404,7 +446,7 @@ for (const [i, [start, pattern]] of patterns.entries()) {
 	}
 }
 
-// A run started by hand, on a Wednesday.
+// A run started by hand, on a Wednesday, whose first answer holds HTML and was cut off.
 storedAnswers.push(
 	answer(
 		{
@@ -412,9 +454,10 @@ storedAnswers.push(
 			provider: 'claude',
 			question: questions.leeds,
 			trigger: 'hand',
-			analysed: true
+			analysed: true,
+			finishReason: 'length'
 		},
-		'mentionsAndCites'
+		'html'
 	),
 	answer(
 		{
@@ -470,6 +513,10 @@ export async function fillMeasurement({ url, db }: Pick<TestDatabase, 'url' | 'd
 				question: a.question,
 				trigger: a.trigger,
 				model: a.model,
+				webSearch: a.webSearch,
+				country: a.country,
+				askedAt: a.askedAt,
+				finishReason: a.finishReason,
 				text: a.text,
 				sourceReferences: a.sourceReferences,
 				analysis: a.analysed ? 'current' : 'none'
@@ -500,6 +547,22 @@ export const awaitingIn =
 	({ first, last }: Days) =>
 	(a: StoredAnswer): boolean =>
 		!a.analysed && first <= a.day && a.day <= last;
+
+/** Whether an answer is from one of the providers. */
+export const fromProviders =
+	(...providers: StoredAnswer['provider'][]) =>
+	(a: StoredAnswer): boolean =>
+		providers.includes(a.provider);
+
+/**
+ * Whether an answer's question is in one of the groups of each grouping
+ * given, each as the groups chosen of it: in any group of a grouping, and in
+ * all the groupings.
+ */
+export const inGroups =
+	(...groupings: string[][]) =>
+	(a: StoredAnswer): boolean =>
+		groupings.every((groups) => groups.some((g) => groupsOf[a.question].includes(g)));
 
 /** Whether an answer mentions the brand. */
 export const mentions =

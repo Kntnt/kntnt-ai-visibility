@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Command from '#lib/components/entry/command.svelte';
+	import AnswersSheet from '#lib/components/overview/answers-sheet.svelte';
 	import ChangeRecords from '#lib/components/overview/change-records.svelte';
 	import ComparisonNotice from '#lib/components/overview/comparison-notice.svelte';
 	import FilterBar from '#lib/components/overview/filter-bar.svelte';
@@ -7,15 +8,35 @@
 	import OverTime from '#lib/components/overview/over-time.svelte';
 	import { daysFrom } from '#lib/days.ts';
 	import { formatDate, formatDateRange } from '#lib/format.ts';
+	import { overviewQuery } from '#lib/overview/address.ts';
+	import type { OpenedFigure } from '#lib/overview/answers.ts';
+	import { filtersOn } from '#lib/overview/filters.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
-	/** The Overview of the measurement, for the period and comparison its address chooses. */
+	/** The Overview of the measurement, for the period, comparison and filters its address chooses. */
 	let { data }: PageProps = $props();
 
 	// The Overview is missing only where the root layout shows a notice instead of this page.
 	const overview = $derived(data.overview!);
 	const period = $derived(overview.choice.period);
+
+	/** The figure whose answers the side sheet shows, if it is open. */
+	let opened: OpenedFigure | undefined = $state.raw();
+	// The period by its days, so that the answers are of the days the figures are, even after midnight.
+	const answersQuery = $derived(overviewQuery({ ...overview.choice, preset: null }));
+
+	/** Opens the side sheet of the answers behind a figure of the own brand's, with the period and filters that picked them. */
+	function openAnswers(figure: Pick<OpenedFigure, 'figure' | 'metric' | 'count' | 'opener'>) {
+		opened = {
+			...figure,
+			brand: overview.ownBrand!,
+			pills: [
+				formatDateRange(period.first, period.last),
+				...filtersOn(overview.choice).map((filter) => filter.label)
+			]
+		};
+	}
 </script>
 
 <svelte:head>
@@ -93,6 +114,8 @@
 				value={overview.values[metric]}
 				comparison={overview.comparison}
 				brand={overview.ownBrand}
+				brandId={overview.ownBrandId!}
+				onopen={openAnswers}
 			/>
 		{/each}
 	</div>
@@ -105,4 +128,6 @@
 	/>
 
 	<ChangeRecords records={overview.changeRecords} />
+
+	<AnswersSheet bind:opened query={answersQuery} timeZone={overview.timeZone} />
 {/if}

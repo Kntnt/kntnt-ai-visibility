@@ -30,9 +30,17 @@ export interface AnswerOptions extends CallOptions {
 	sourceReferences?: SourceReference[];
 	/** `stop` unless given. */
 	finishReason?: FinishReason;
-	/** The model asked for, which answered; `<provider>-model` unless given. */
+	/** The model asked for, which answered unless another is given; `<provider>-model` unless given. */
 	model?: string;
-	/** When the provider answered, such as `2027-01-11T00:20:00+01:00`; by default a minute after its run started, at noon UTC on its day. */
+	/** The model that answered, where it is another than the model asked for. */
+	modelThatAnswered?: string;
+	/** Whether it was asked with web search; with it unless given. */
+	webSearch?: boolean;
+	/** The country its web search acted from; GB unless given, and null for none. */
+	country?: string | null;
+	/** When it was asked, such as `2027-01-11T06:05:00Z`; by default when its run started, at noon UTC on its day. */
+	askedAt?: string;
+	/** When the provider answered, such as `2027-01-11T00:20:00+01:00`; by default a minute after it was asked. */
 	answeredAt?: string;
 	/**
 	 * Its analysis: current unless given; none, as an answer just stored has;
@@ -60,14 +68,14 @@ export async function storeAnswers(
 			answers.map((a, i) => {
 				const provider = a.provider ?? 'claude';
 				const model = a.model ?? `${provider}-model`;
-				const askedAt = startOf(a.day);
+				const askedAt = a.askedAt ? new Date(a.askedAt) : startOf(a.day);
 				return {
 					callId: callIds[i],
 					modelAskedFor: model,
-					modelThatAnswered: model,
+					modelThatAnswered: a.modelThatAnswered ?? model,
 					effort: 'medium',
-					webSearch: true,
-					country: 'GB',
+					webSearch: a.webSearch ?? true,
+					country: a.country === undefined ? 'GB' : a.country,
 					longestAnswer: 16000,
 					askedAt,
 					answeredAt: a.answeredAt ? new Date(a.answeredAt) : new Date(askedAt.getTime() + 60_000),

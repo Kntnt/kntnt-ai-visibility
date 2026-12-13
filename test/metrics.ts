@@ -4,7 +4,14 @@ import { join } from 'node:path';
 import { PgBoss } from 'pg-boss';
 import { inject } from 'vitest';
 import { organisation } from '#lib/server/db/schema.ts';
-import { workOutMetrics, type Metrics, type MetricsRequest } from '#lib/server/metrics.ts';
+import {
+	answersBehind,
+	workOutMetrics,
+	type AnswersBehind,
+	type AnswersRequest,
+	type Metrics,
+	type MetricsRequest
+} from '#lib/server/metrics.ts';
 import { attemptTimeout } from '../src/worker/calls.ts';
 import type { Context } from '../src/worker/command.ts';
 import { storeAnswers, storeFailedCalls, type AnswerOptions, type CallOptions } from './answers.ts';
@@ -40,6 +47,8 @@ export interface MetricsTest {
 	storeFailedCalls(...calls: CallOptions[]): Promise<void>;
 	/** Works out the organisation's metrics. */
 	metrics(request: Omit<MetricsRequest, 'organisationId'>): Promise<Metrics>;
+	/** Gives the answers behind one of the organisation's figures. */
+	answers(request: Omit<AnswersRequest, 'organisationId'>): Promise<AnswersBehind>;
 	/** Drops the database. */
 	drop(): Promise<void>;
 }
@@ -88,6 +97,7 @@ export async function startMetricsTest(settings: string): Promise<MetricsTest> {
 		store: (...answers) => storeAnswers(db, organisationId, answers),
 		storeFailedCalls: (...calls) => storeFailedCalls(db, organisationId, calls),
 		metrics: (request) => workOutMetrics(db, { organisationId, ...request }),
+		answers: (request) => answersBehind(db, { organisationId, ...request }),
 		async drop() {
 			await database.drop();
 			await rm(folder, { recursive: true });

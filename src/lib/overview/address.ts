@@ -1,13 +1,19 @@
 import { dayAfter, dayBefore, daysBefore, isDay } from '#lib/days.ts';
 
 // The Overview's state, which lives in its address, so that a view can be
-// bookmarked or sent: the period, the comparison and the competitors in the
-// charts, under short keys. A key is left out at its default, and an invalid
-// value falls back to it.
+// bookmarked or sent: the period, the comparison, the filters and the
+// competitors in the charts, under short keys. A key is left out at its
+// default, and an invalid value falls back to it.
 //
 // - `p`: a preset, `28`, `tq`, `lq`, `ytd` or `12m`; left out for the last 90 days.
 // - `from` and `to`: a custom period's first and last days, as `YYYY-MM-DD`.
 // - `cmp`: `year`, `prev` or `none`; left out where the fallback decides.
+// - `prov`: providers' names, comma-separated, such as `claude,gemini`; left
+//   out for all providers.
+// - `g`: groups, grouping by grouping, such as `Area:Payroll|Tax;Place:Leeds`;
+//   left out where every question counts. Within a name, each of the
+//   characters that separate names, `,`, `:`, `|` and `;`, is written as `%`
+//   and its code, as is `%` itself.
 // - `show`: the ids of the competitors whose curves the charts show,
 //   comma-separated; left out when none are.
 
@@ -48,6 +54,14 @@ export interface OverviewChoice {
 	period: Days;
 	/** The comparison chosen, or undefined where the fallback decides. */
 	comparison: ComparisonChoice | undefined;
+	/** The providers whose answers count, by name, in the order of the settings; none for all. */
+	providers: string[];
+	/**
+	 * The groups whose questions' answers count, grouping by grouping, both in
+	 * the order of the settings; none where every question counts. A question
+	 * counts where it is in one of the groups of each grouping given.
+	 */
+	groups: GroupsChosen[];
 	/** The ids of the competitors whose curves the charts show, at most `mostCompetitorsShown`; empty for none. */
 	show: string[];
 }
@@ -55,10 +69,20 @@ export interface OverviewChoice {
 /** The most competitors whose curves the charts show at once. */
 export const mostCompetitorsShown = 7;
 
-/** What the address can choose among, from the organisation's settings. */
-export interface Choosable {
-	/** The competitors' ids, which `show` can hold. */
-	competitors: readonly string[];
+/** The groups chosen of a grouping, by name, in the order of the settings. */
+export interface GroupsChosen {
+	grouping: string;
+	groups: string[];
+}
+
+/**
+ * What the filters can choose from: the organisation's providers, each with
+ * the model it is set to now, and its groupings, each with its groups and the
+ * number of questions in each, all in the order of the settings.
+ */
+export interface FilterOptions {
+	providers: { provider: string; model: string }[];
+	groupings: { grouping: string; groups: { group: string; questions: number }[] }[];
 }
 
 /** What the days a period can hold depend on. */
@@ -75,13 +99,16 @@ export interface Today {
  * one unless `p` names another, gives the period, and `from` and `to` each
  * replace its end, making it the days chosen. Each day is moved inside the
  * days a period can hold, from the first day with a counted answer up to
- * yesterday, and a reversed range is swapped. The competitors shown are
- * those `show` gives, where it gives at most seven different competitors.
+ * yesterday, and a reversed range is swapped. The providers and groups are
+ * those of the options that `prov` and `g` name, and the competitors shown
+ * those of the competitors, by their ids, that `show` gives, where it gives
+ * at most seven, none twice.
  */
 export function readOverviewAddress(
 	query: URLSearchParams,
 	today: Today,
-	choosable: Choosable = { competitors: [] }
+	options: FilterOptions,
+	competitors: readonly string[] = []
 ): OverviewChoice {
 	const p = query.get('p');
 	const preset =
@@ -98,13 +125,15 @@ export function readOverviewAddress(
 	return {
 		...period,
 		comparison: comparisonKeys[query.get('cmp') ?? ''],
-		show: competitorsShown(query.get('show'), choosable.competitors)
+		providers: providersIn(query.get('prov'), options),
+		groups: groupsIn(query.get('g'), options),
+		show: competitorsShown(query.get('show'), competitors)
 	};
 }
 
 /**
- * The competitors that `show` gives, by their ids: none unless it gives at
- * most seven, each a competitor's, none twice.
+ * The competitors that a value of `show` gives, by their ids, in its order:
+ * none unless it gives at most seven, each a competitor's, none twice.
  */
 function competitorsShown(value: string | null, competitors: readonly string[]): string[] {
 	const ids = value?.split(',') ?? [];
@@ -113,6 +142,68 @@ function competitorsShown(value: string | null, competitors: readonly string[]):
 		new Set(ids).size === ids.length &&
 		ids.every((id) => competitors.includes(id));
 	return valid ? ids : [];
+}
+
+/**
+ * The providers that a value of `prov` names, in the order of the settings;
+ * none, for all, where it names every one or any name is no provider's, or
+ * given twice.
+ */
+function providersIn(value: string | null, options: FilterOptions): string[] {
+	if (value === null) return [];
+	const names = value.split(',').map(unescaped);
+	const known = options.providers.map((p) => p.provider);
+	if (!names.every((name) => known.includes(name)) || new Set(names).size < names.length) {
+		return [];
+	}
+	return names.length === known.length ? [] : known.filter((name) => names.includes(name));
+}
+
+/**
+ * The groups that a value of `g` names, grouping by grouping, both in the
+ * order of the settings; none where any grouping or group is not the
+ * settings', or is given twice.
+ */
+function groupsIn(value: string | null, options: FilterOptions): GroupsChosen[] {
+	if (value === null) return [];
+	const chosen = new Map<string, string[]>();
+	for (const part of value.split(';')) {
+		const [grouping, names, ...more] = part.split(':');
+		const known = options.groupings.find((g) => g.grouping === unescaped(grouping));
+		const groups = names?.split('|').map(unescaped) ?? [];
+		if (
+			known === undefined ||
+			names === undefined ||
+			more.length > 0 ||
+			chosen.has(known.grouping) ||
+			new Set(groups).size < groups.length ||
+			!groups.every((name) => known.groups.some((g) => g.group === name))
+		) {
+			return [];
+		}
+		chosen.set(known.grouping, groups);
+	}
+	return options.groupings.flatMap(({ grouping, groups }) => {
+		const names = chosen.get(grouping);
+		return names === undefined
+			? []
+			: [{ grouping, groups: groups.map((g) => g.group).filter((name) => names.includes(name)) }];
+	});
+}
+
+/** The characters that separate the names in a value of the address, and `%`, which escapes them. */
+const separators = /[%,:;|]/g;
+
+/** A name as a value of the address writes it, each separator in it escaped as `%` and its code. */
+function escaped(name: string): string {
+	return name.replace(separators, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+/** A name as a value of the address writes it, with each separator in it no longer escaped. */
+function unescaped(name: string): string {
+	return name.replace(/%(25|2C|3A|3B|7C)/gi, (_, code: string) =>
+		String.fromCharCode(parseInt(code, 16))
+	);
 }
 
 /**
@@ -169,10 +260,19 @@ export type OverviewQuery = '' | `?${string}`;
 /**
  * The query string that chooses what the Overview shows, as `?…`, or empty
  * where everything is at its default: a preset by `p`, a custom period by
- * `from` and `to`, a comparison chosen by `cmp`, and the competitors shown
- * by `show`, in their order.
+ * `from` and `to`, a comparison chosen by `cmp`, the providers by `prov`,
+ * the groups by `g`, and the competitors shown by `show`, in their order.
+ * The characters that separate names are written as they
+ * are, so that the address reads as `g=Area:Payroll|Tax;Place:Leeds`.
  */
-export function overviewQuery({ preset, period, comparison, show }: OverviewChoice): OverviewQuery {
+export function overviewQuery({
+	preset,
+	period,
+	comparison,
+	providers,
+	groups,
+	show
+}: OverviewChoice): OverviewQuery {
 	const query = new URLSearchParams();
 	if (preset === null) {
 		query.set('from', period.first);
@@ -184,8 +284,18 @@ export function overviewQuery({ preset, period, comparison, show }: OverviewChoi
 		const key = Object.keys(comparisonKeys).find((k) => comparisonKeys[k] === comparison)!;
 		query.set('cmp', key);
 	}
+	if (providers.length > 0) query.set('prov', providers.map(escaped).join(','));
+	if (groups.length > 0) {
+		query.set(
+			'g',
+			groups.map((g) => `${escaped(g.grouping)}:${g.groups.map(escaped).join('|')}`).join(';')
+		);
+	}
 	if (show.length > 0) query.set('show', show.join(','));
-	const written = query.toString();
+	// A separator in a name is escaped once more, as `%253A`, and stays so.
+	const written = query
+		.toString()
+		.replace(/%(2C|3A|3B|7C)/g, (_, code: string) => String.fromCharCode(parseInt(code, 16)));
 	return written === '' ? '' : `?${written}`;
 }
 
