@@ -35,6 +35,7 @@
 		type ActiveDay,
 		type ChartSeries
 	} from '#lib/overview/charts.ts';
+	import { comparisonName } from '#lib/overview/names.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ChangeKind } from '#lib/server/db/schema.ts';
 	import type { Days } from '#lib/days.ts';
@@ -214,8 +215,6 @@
 					low: formatPercentage(share.marginOfError.low),
 					high: formatPercentage(share.marginOfError.high)
 				});
-	const comparisonName = (kind: ComparisonKind) =>
-		kind === 'year' ? m.comparison_year() : m.comparison_previous();
 
 	/** What the day under the crosshair holds, as the tooltip shows it and a screen reader reads it. */
 	function readingOf(index: number) {

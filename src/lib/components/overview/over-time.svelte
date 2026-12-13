@@ -3,6 +3,7 @@
 	import { toast } from 'svelte-sonner';
 	import { resolve } from '$app/paths';
 	import { formatDateRange } from '#lib/format.ts';
+	import { comparisonName, metricName } from '#lib/overview/names.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ChangeKind } from '#lib/server/db/schema.ts';
 	import type { Comparison, Metric } from '#lib/server/metrics.ts';
@@ -40,12 +41,6 @@
 		/** The period's change records. */
 		records: { day: string; kind: ChangeKind; description: string }[];
 	} = $props();
-
-	const names: Record<Metric, () => string> = {
-		exposure: m.exposure_rate,
-		mention: m.mention_rate,
-		citation: m.citation_rate
-	};
 
 	const id = $props.id();
 	let active: ActiveDay | null = $state(null);
@@ -169,7 +164,7 @@
 					class="inline-block w-[18px] border-t-2 border-dashed border-chart-comparison"
 				></span>
 				{m.chart_key_comparison({
-					comparison: comparison.kind === 'year' ? m.comparison_year() : m.comparison_previous(),
+					comparison: comparisonName(comparison.kind),
 					dates: formatDateRange(comparison.window.first, comparison.window.last)
 				})}
 			</li>
@@ -199,7 +194,7 @@
 		{#each ['exposure', 'mention', 'citation'] as const as metric (metric)}
 			<DailyChart
 				{metric}
-				name={names[metric]()}
+				name={metricName(metric)}
 				days={daily.days}
 				series={seriesOf(metric)}
 				comparison={comparisonOf(metric)}

@@ -4,6 +4,7 @@
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { formatMargin, formatNumber, formatPercentage } from '#lib/format.ts';
 	import type { OpenedFigure } from '#lib/overview/answers.ts';
+	import { metricName } from '#lib/overview/names.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Comparison, Metric, Value } from '#lib/server/metrics.ts';
 	import ChangeText from './change.svelte';
@@ -34,19 +35,16 @@
 
 	const texts = {
 		exposure: {
-			name: m.exposure_rate,
 			means: m.exposure_rate_means,
 			definition: m.exposure_rate_definition,
 			hits: m.card_hits_exposure
 		},
 		mention: {
-			name: m.mention_rate,
 			means: m.mention_rate_means,
 			definition: m.mention_rate_definition,
 			hits: m.card_hits_mention
 		},
 		citation: {
-			name: m.citation_rate,
 			means: m.citation_rate_means,
 			definition: m.citation_rate_definition,
 			hits: m.card_hits_citation
@@ -86,7 +84,7 @@
 
 <section aria-labelledby={id} class="flex flex-col gap-0.5 rounded-xl border bg-card px-5 py-4">
 	<div class="flex items-center gap-2">
-		<h2 {id} class="text-lg font-semibold">{text.name()}</h2>
+		<h2 {id} class="text-lg font-semibold">{metricName(metric)}</h2>
 		<Tooltip.Root>
 			<Tooltip.Trigger>
 				{#snippet child({ props })}

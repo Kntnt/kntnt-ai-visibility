@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { formatDateRange } from '#lib/format.ts';
+	import { comparisonName } from '#lib/overview/names.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { providerName } from '#lib/providers.ts';
 	import type { Overview } from '#lib/server/overview.ts';
@@ -21,8 +22,7 @@
 				comparison.window === null
 					? m.comparison_none()
 					: m.report_compared_with({
-							comparison:
-								comparison.kind === 'year' ? m.comparison_year() : m.comparison_previous(),
+							comparison: comparisonName(comparison.kind),
 							dates: formatDateRange(comparison.window.first, comparison.window.last)
 						})
 		},

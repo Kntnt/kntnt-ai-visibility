@@ -23,6 +23,7 @@
 		type Filter
 	} from '#lib/overview/filters.ts';
 	import { showOverview } from '#lib/overview/show.ts';
+	import { metricName } from '#lib/overview/names.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { providerName } from '#lib/providers.ts';
@@ -73,10 +74,10 @@
 	const groupingChosen = () =>
 		grouping === undefined || grouping === breakdown.groupings[0] ? undefined : grouping.grouping;
 
-	const metrics: { metric: Metric; label: () => string; name: () => string }[] = [
-		{ metric: 'exposure', label: m.breakdown_exposure, name: m.exposure_rate },
-		{ metric: 'mention', label: m.breakdown_mention, name: m.mention_rate },
-		{ metric: 'citation', label: m.breakdown_citation, name: m.citation_rate }
+	const metrics: { metric: Metric; label: () => string }[] = [
+		{ metric: 'exposure', label: m.breakdown_exposure },
+		{ metric: 'mention', label: m.breakdown_mention },
+		{ metric: 'citation', label: m.breakdown_citation }
 	];
 
 	const tabLabels: Record<BreakdownTab, () => string> = {
@@ -193,8 +194,6 @@
 	const sortBy = (table: BreakdownTab) => (column: Column) => {
 		sorts[table] = sortOnClick(sorts[table], column);
 	};
-
-	const metricName = $derived(metrics.find((x) => x.metric === metric)!.name());
 </script>
 
 {#snippet questionName(row: BreakdownRow)}
@@ -278,7 +277,7 @@
 		<div>
 			<h2 {id} class="text-lg font-semibold">{m.breakdown()}</h2>
 			<p class="mt-1 max-w-[80ch] text-sm text-secondary-foreground">
-				{m.breakdown_text({ metric: metricName, brand: ownBrand })}
+				{m.breakdown_text({ metric: metricName(metric), brand: ownBrand })}
 			</p>
 		</div>
 		<div class="flex items-center gap-2 print:hidden">
@@ -400,7 +399,7 @@
 					{#each breakdown.groupings as each (each.grouping)}
 						<div class={each === grouping ? undefined : 'hidden print:block'}>
 							<h3 class="mb-2 hidden font-semibold print:block">
-								{m.printed_group_table({ grouping: each.grouping, metric: metricName })}
+								{m.printed_group_table({ grouping: each.grouping, metric: metricName(metric) })}
 							</h3>
 							{@render table(
 								'group',
@@ -424,7 +423,7 @@
 <!-- The heading of a tab's panel, which only a printout shows, since it shows every panel and no tabs. -->
 {#snippet printedHeading(which: BreakdownTab)}
 	<h3 class="mb-2 hidden font-semibold print:block">
-		{m.printed_table({ table: tabLabels[which](), metric: metricName })}
+		{m.printed_table({ table: tabLabels[which](), metric: metricName(metric) })}
 	</h3>
 {/snippet}
 
