@@ -1,9 +1,14 @@
 import { eq } from 'drizzle-orm';
-import { readOverviewAddress, type OverviewChoice } from '#lib/overview/address.ts';
+import {
+	readOverviewAddress,
+	type FilterOptions,
+	type OverviewChoice
+} from '#lib/overview/address.ts';
 import type { FigureAsked } from '#lib/overview/answers.ts';
 import { dayIn } from './clock.ts';
 import type { Database } from './db/index.ts';
 import { organisation, schedule } from './db/schema.ts';
+import { filterOptionsOf } from './filter-options.ts';
 import {
 	answersBehind,
 	firstDayWithAnswers,
@@ -20,10 +25,12 @@ import {
 	type Values
 } from './metrics.ts';
 
-/** What the Overview shows, for the period and comparison its address chooses. */
+/** What the Overview shows, for the period, comparison and filters its address chooses. */
 export interface Overview {
-	/** The period and comparison, as the address chooses them. */
+	/** The period, comparison and filters, as the address chooses them. */
 	choice: OverviewChoice;
+	/** What the filters can choose from. */
+	options: FilterOptions;
 	/** Today, in the organisation's time zone, as `YYYY-MM-DD`, which the presets' days and the days a period can hold depend on. */
 	today: string;
 	/** The first day that holds a counted answer, whatever the filters, or null when none does. */
@@ -83,11 +90,12 @@ interface OverviewAsked {
 
 /**
  * Works out what the Overview shows of the organisation's measurement, from
- * the metrics module, for the period and comparison that the query string
- * chooses, on the day the instant falls on in the organisation's time zone.
+ * the metrics module, for the period, comparison and filters that the query
+ * string chooses, on the day the instant falls on in the organisation's time
+ * zone. Every figure on the page comes from the one request.
  */
 export async function workOutOverview(db: Database, asked: OverviewAsked): Promise<Overview> {
-	const { choice, today, timeZone, hasSettings } = await readChoice(db, asked);
+	const { choice, today, options, timeZone, hasSettings } = await readChoice(db, asked);
 	const metrics = await workOutMetrics(db, {
 		...metricsRequest(asked.organisationId, choice),
 		daily: true
@@ -95,6 +103,7 @@ export async function workOutOverview(db: Database, asked: OverviewAsked): Promi
 	const own = metrics.brands.find((b) => b.own);
 	return {
 		choice,
+		options,
 		...today,
 		hasSettings,
 		timeZone,
@@ -168,9 +177,9 @@ export async function answersBehindOverview(
 
 /**
  * What the Overview's query string chooses, on the day the instant falls on
- * in the organisation's time zone, with that day and the first with a
- * counted answer, which it depends on, the time zone and whether the
- * organisation has settings.
+ * in the organisation's time zone, with what it depends on: that day and the
+ * first with a counted answer, and the providers and groups the filters can
+ * choose from; and the time zone, and whether the organisation has settings.
  */
 async function readChoice(
 	db: Database,
@@ -178,6 +187,7 @@ async function readChoice(
 ): Promise<{
 	choice: OverviewChoice;
 	today: Pick<Overview, 'today' | 'firstDayWithAnswers'>;
+	options: FilterOptions;
 	timeZone: string;
 	hasSettings: boolean;
 }> {
@@ -190,15 +200,27 @@ async function readChoice(
 		today: dayIn(held.timeZone, now),
 		firstDayWithAnswers: await firstDayWithAnswers(db, organisationId)
 	};
+	const options = await filterOptionsOf(db, organisationId);
 	return {
-		choice: readOverviewAddress(query, today),
+		choice: readOverviewAddress(query, today, options),
 		today,
+		options,
 		timeZone: held.timeZone,
 		hasSettings: held.scheduled !== null
 	};
 }
 
-/** What the metrics are asked for, for what the Overview's address chooses. */
+/**
+ * What the metrics are asked for, for what the Overview's address chooses:
+ * its period and comparison, and the answers of the providers and groups
+ * chosen, all where none are.
+ */
 function metricsRequest(organisationId: string, choice: OverviewChoice): MetricsRequest {
-	return { organisationId, period: choice.period, comparison: choice.comparison };
+	return {
+		organisationId,
+		period: choice.period,
+		comparison: choice.comparison,
+		providers: choice.providers,
+		groups: choice.groups.flatMap((g) => g.groups)
+	};
 }

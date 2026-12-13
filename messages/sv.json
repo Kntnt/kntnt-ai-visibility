@@ -147,6 +147,48 @@
 	"notice_no_answers_previous": "Inga svar under perioden innan ({dates}), så det finns ingen förändring att visa.",
 	"compare_with_year": "Jämför med samma datum ett år tidigare",
 	"compare_with_previous": "Jämför med perioden innan",
+	"providers": "Leverantörer",
+	"providers_all": "Leverantörer: Alla",
+	"providers_chosen": "Leverantörer: {providers}",
+	"select_all": "Välj alla",
+	"providers_models_now": "Modellen som varje leverantör är inställd på nu",
+	"last_provider_stays": "Minst en leverantör förblir vald.",
+	"questions": "Frågor",
+	"questions_all": "Frågor: Alla",
+	"questions_groups": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Frågor: {countText} grupp",
+				"countPlural=*": "Frågor: {countText} grupper"
+			}
+		}
+	],
+	"group_questions": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} fråga",
+				"countPlural=*": "{countText} frågor"
+			}
+		}
+	],
+	"groups_hint": "Inom en gruppering räknas en fråga som finns i någon av de markerade grupperna. Mellan grupperingar måste den finnas i dem alla.",
+	"active_filters": "Aktiva filter",
+	"chip_provider": "Leverantör: {provider}",
+	"chip_group": "{grouping}: {group}",
+	"remove_filter": "Ta bort filtret {filter}",
+	"clear_all": "Rensa alla",
 	"answers": [
 		{
 			"declarations": [
