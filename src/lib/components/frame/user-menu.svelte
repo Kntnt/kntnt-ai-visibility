@@ -6,11 +6,12 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, locales, setLocale, toLocale } from '#lib/paraglide/runtime.js';
 	import type { Role } from '#lib/server/installation.ts';
+	import ChangePasswordDialog from './change-password-dialog.svelte';
 
 	/**
 	 * The user menu, under the user's initials: who they are, with their role;
 	 * the language, which changes the page at once, and is kept in a cookie for
-	 * the next visit; and Sign out.
+	 * the next visit; Change password, which opens a dialog; and Sign out.
 	 */
 	let { user }: { user: { name: string; email: string; role: Role } } = $props();
 
@@ -31,6 +32,7 @@
 		if (language) void setLocale(language);
 	}
 
+	let changingPassword = $state(false);
 	let signOut: HTMLFormElement;
 </script>
 
@@ -61,8 +63,13 @@
 			{/each}
 		</DropdownMenu.RadioGroup>
 		<DropdownMenu.Separator />
+		<DropdownMenu.Item onSelect={() => (changingPassword = true)}>
+			{m.change_password()}
+		</DropdownMenu.Item>
 		<DropdownMenu.Item onSelect={() => signOut.requestSubmit()}>{m.sign_out()}</DropdownMenu.Item>
 	</DropdownMenu.Content>
 </DropdownMenu.Root>
+
+<ChangePasswordDialog bind:open={changingPassword} email={user.email} />
 
 <form bind:this={signOut} method="POST" action="/sign-in?/signOut" hidden></form>
