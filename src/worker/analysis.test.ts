@@ -4,7 +4,16 @@ import { rulesVersion } from '#lib/analysis/index.ts';
 import * as tables from '#lib/server/db/schema.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { answer } from '#test/fake-provider.ts';
-import { brand, domain, groupings, provider, question, settingsFile } from '#test/settings-file.ts';
+import {
+	brand,
+	domain,
+	groupings,
+	organisationSettings,
+	provider,
+	question,
+	scheduleSettings,
+	settingsFile
+} from '#test/settings-file.ts';
 import { metrics } from './commands/metrics.ts';
 import { run } from './commands/run.ts';
 import { readSettings } from './settings/store.ts';
@@ -234,8 +243,9 @@ describe('the analysis', () => {
 				'The changes are applied.',
 				'The hits of 3 answers are worked out again. The answers with a hit, before and after:',
 				'  Mentioning Example Ltd: 1 before, 2 after.',
-				'  Mentioning Sample Group: 1 before, 1 after.',
 				'  Citing Example Ltd: 0 before, 0 after.',
+				'  Mentioning Sample Group: 1 before, 1 after.',
+				'  Citing Sample Group: 0 before, 0 after.',
 				'The settings give about 30 calls a month: 1 active question, 1 provider switched on, 7 times a week.'
 			]);
 			expect(await storedHits()).toEqual([
@@ -264,9 +274,11 @@ describe('the analysis', () => {
 			expect(aboutTheHits(printed)).toEqual([
 				'The hits of 2 answers are worked out again. The answers with a hit, before and after:',
 				'  Mentioning Example Ltd: 0 before, 0 after.',
+				'  Citing Example Ltd: 0 before, 0 after.',
 				'  Mentioning Sample Group: 2 before, 1 after.',
+				'  Citing Sample Group: 0 before, 0 after.',
 				'  Mentioning Newco: – before, 2 after.',
-				'  Citing Example Ltd: 0 before, 0 after.'
+				'  Citing Newco: – before, 0 after.'
 			]);
 			expect(await storedHits()).toEqual([
 				{ brand: 'Newco', kind: 'mention', nameVariant: 'Newco' },
@@ -302,8 +314,9 @@ describe('the analysis', () => {
 			expect(aboutTheHits(printed)).toEqual([
 				'The hits of 3 answers are worked out again. The answers with a hit, before and after:',
 				'  Mentioning Example Ltd: 1 before, 2 after.',
+				'  Citing Example Ltd: 0 before, 0 after.',
 				'  Mentioning Sample Group: 0 before, 0 after.',
-				'  Citing Example Ltd: 0 before, 0 after.'
+				'  Citing Sample Group: 0 before, 0 after.'
 			]);
 			expect(await storedHits()).toEqual([
 				{ brand: 'Example Ltd', kind: 'mention', nameVariant: 'Example Ltd' },
@@ -339,16 +352,53 @@ describe('the analysis', () => {
 			expect(aboutTheHits(added)).toEqual([
 				'The hits of 2 answers are worked out again. The answers with a hit, before and after:',
 				'  Mentioning Example Ltd: 1 before, 1 after.',
+				'  Citing Example Ltd: 0 before, 2 after.',
 				'  Mentioning Sample Group: 0 before, 0 after.',
-				'  Citing Example Ltd: 0 before, 2 after.'
+				'  Citing Sample Group: 0 before, 0 after.'
 			]);
 			expect(aboutTheHits(onlyWww)).toEqual([
 				'The hits of 2 answers are worked out again. The answers with a hit, before and after:',
 				'  Mentioning Example Ltd: 1 before, 1 after.',
+				'  Citing Example Ltd: 2 before, 1 after.',
 				'  Mentioning Sample Group: 0 before, 0 after.',
-				'  Citing Example Ltd: 2 before, 1 after.'
+				'  Citing Sample Group: 0 before, 0 after.'
 			]);
 			expect(await storedCitations()).toEqual(['https://www.example.com/about']);
+		});
+
+		it('works out a competitor’s citations again when it gets a domain, and prints every tracked brand’s mentions and citations, the own brand first and the others in the order of the settings', async () => {
+			collection.providers.claude.gives(
+				'Which firm is best?',
+				answer({ text: 'Sample Group, at https://sample.test/.' }),
+				answer({ text: 'Example Ltd or Newco.' })
+			);
+			await collection.command(run);
+			await collection.command(run);
+			await collection.work();
+
+			const printed = await collection.importSettings(
+				[
+					organisationSettings(),
+					scheduleSettings(),
+					provider('claude'),
+					brand('Sample Group', ['Sample Group', 'Sample']),
+					domain('sample.test'),
+					brand('Newco', ['Newco']),
+					brand('Example Ltd', ['Example Ltd'], { own: true }),
+					question('Which firm is best?')
+				].join('')
+			);
+
+			expect(aboutTheHits(printed)).toEqual([
+				'The hits of 2 answers are worked out again. The answers with a hit, before and after:',
+				'  Mentioning Example Ltd: 1 before, 1 after.',
+				'  Citing Example Ltd: 0 before, 0 after.',
+				'  Mentioning Sample Group: 1 before, 1 after.',
+				'  Citing Sample Group: 0 before, 1 after.',
+				'  Mentioning Newco: – before, 1 after.',
+				'  Citing Newco: – before, 0 after.'
+			]);
+			expect(await storedCitations()).toEqual(['https://sample.test/']);
 		});
 
 		it('works out nothing again, and prints no answers, when only the questions, groupings, schedule, providers or measurement start change', async () => {
@@ -398,8 +448,9 @@ describe('the analysis', () => {
 			expect(aboutTheHits(printed)).toEqual([
 				'The hits of 450 answers are worked out again. The answers with a hit, before and after:',
 				'  Mentioning Example Ltd: 0 before, 150 after.',
+				'  Citing Example Ltd: 0 before, 0 after.',
 				'  Mentioning Sample Group: 0 before, 300 after.',
-				'  Citing Example Ltd: 0 before, 0 after.'
+				'  Citing Sample Group: 0 before, 0 after.'
 			]);
 			expect(await storedRecords()).toEqual(Array(450).fill(rulesVersion));
 		});
