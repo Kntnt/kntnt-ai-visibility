@@ -2,9 +2,19 @@ import type { Page } from '@playwright/test';
 import { sql } from 'drizzle-orm';
 import { expect, test, type App } from '#test/browser/test.ts';
 import { administrator } from '#test/browser/templates.ts';
+import { addTestUser, signIn as signInAs } from '#test/browser/users.ts';
 
-// The example organisation, set up with one administrator.
-test.use({ template: 'administrator' });
+// The example organisation, set up with one administrator, where the tests
+// add observers.
+test.use({ template: 'users' });
+
+const observerPassword = 'an observer password';
+
+/** Adds an observer who has chosen a password, and signs them in. */
+async function signInAnObserver(page: Page, app: App): Promise<void> {
+	const observer = await addTestUser(app, { name: 'Olive Observer', password: observerPassword });
+	await signInAs(page, observer.email, observerPassword);
+}
 
 /** Signs the administrator in, on a sign-in page in either language. */
 async function signIn(page: Page): Promise<void> {
@@ -37,14 +47,15 @@ async function refuseSessions(app: App): Promise<() => Promise<void>> {
 }
 
 /**
- * Makes the table of the members unreadable, as a database that the tool
- * can't reach would be, so that the tool can't tell who is signed in. Gives
- * what puts it right again.
+ * Makes a table unreadable, as a fault inside the tool, or a database that
+ * the tool can't reach, would. Without `member`, the tool can't tell who is
+ * signed in; without `account`, Settings can't list the users. Gives what
+ * puts it right again.
  */
-async function hideMembers(app: App): Promise<() => Promise<void>> {
-	await app.database.db.execute(sql`alter table member rename to member_elsewhere`);
+async function hide(app: App, table: 'member' | 'account'): Promise<() => Promise<void>> {
+	await app.database.db.execute(sql.raw(`alter table ${table} rename to ${table}_elsewhere`));
 	return async () => {
-		await app.database.db.execute(sql`alter table member_elsewhere rename to member`);
+		await app.database.db.execute(sql.raw(`alter table ${table}_elsewhere rename to ${table}`));
 	};
 }
 
@@ -88,6 +99,25 @@ test('a user signed in sees an address that leads nowhere with the header, and a
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
 });
 
+test('an observer who asks for Settings is refused, with the header', async ({ page, app }) => {
+	await signInAnObserver(page, app);
+
+	const response = await page.goto('/settings');
+
+	expect(response?.status()).toBe(403);
+	await expect(page).toHaveTitle('Access refused · Kntnt AI Visibility');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Access refused');
+	await expect(page.getByRole('main')).toContainText(
+		'Your role does not give you access to this page. An administrator can change it.'
+	);
+	await expect(page.getByRole('main')).toContainText('Error 403');
+	const header = page.getByRole('banner');
+	await expect(header.getByRole('link', { name: 'Overview' })).toBeVisible();
+	await expect(header.getByRole('link', { name: 'Settings' })).toHaveCount(0);
+	await expect(header.getByRole('button', { name: 'Olive Observer' })).toBeVisible();
+	await expect(page).toBeAccessible();
+});
+
 test('an error in the tool gives a page that says so, and nothing of the error', async ({
 	page,
 	app
@@ -113,17 +143,43 @@ test('an error in the tool gives a page that says so, and nothing of the error',
 	}
 });
 
+test('an error in the tool shows a user signed in the page with the header', async ({
+	page,
+	app
+}) => {
+	await signIn(page);
+	const putRight = await hide(app, 'account');
+	try {
+		const response = await page.goto('/settings');
+
+		expect(response?.status()).toBe(500);
+		expect(await response?.text()).not.toContain('does not exist');
+		await expect(page).toHaveTitle('Something went wrong · Kntnt AI Visibility');
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Something went wrong');
+		await expect(page.getByRole('main')).toContainText('Error 500');
+		const header = page.getByRole('banner');
+		await expect(header.getByRole('link', { name: 'Settings' })).toHaveAttribute(
+			'aria-current',
+			'page'
+		);
+		await expect(header.getByRole('button', { name: administrator.name })).toBeVisible();
+		await expect(page).toBeAccessible();
+	} finally {
+		await putRight();
+	}
+});
+
 test('where the tool cannot read who is signed in, every page says that something went wrong', async ({
 	page,
 	app
 }) => {
 	await signIn(page);
-	const putRight = await hideMembers(app);
+	const putRight = await hide(app, 'member');
 	try {
 		const response = await page.goto('/');
 
 		expect(response?.status()).toBe(500);
-		expect(await response?.text()).not.toContain('member');
+		expect(await response?.text()).not.toContain('does not exist');
 		await expect(page.locator('html')).toHaveAttribute('lang', 'en-GB');
 		await expect(page).toHaveTitle('Something went wrong · Kntnt AI Visibility');
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Something went wrong');
@@ -168,6 +224,25 @@ test.describe('in Swedish', () => {
 		await expect(page).toBeAccessible();
 	});
 
+	test('an observer who asks for Settings is refused in Swedish, with the header', async ({
+		page,
+		app
+	}) => {
+		await signInAnObserver(page, app);
+
+		const response = await page.goto('/settings');
+
+		expect(response?.status()).toBe(403);
+		await expect(page.locator('html')).toHaveAttribute('lang', 'sv-SE');
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Åtkomst nekad');
+		await expect(page.getByRole('main')).toContainText(
+			'Din roll ger dig inte åtkomst till den här sidan. En administratör kan ändra den.'
+		);
+		await expect(page.getByRole('main')).toContainText('Felkod 403');
+		await expect(page.getByRole('banner').getByRole('link', { name: 'Översikt' })).toBeVisible();
+		await expect(page).toBeAccessible();
+	});
+
 	test('an error in the tool gives a page in Swedish, also without JavaScript', async ({
 		browser,
 		app
@@ -203,7 +278,7 @@ test.describe('in Swedish', () => {
 		app
 	}) => {
 		await context.addCookies([{ name: 'kav-theme', value: 'dark', url: app.url }]);
-		const putRight = await hideMembers(app);
+		const putRight = await hide(app, 'member');
 		try {
 			const response = await page.goto('/sign-in');
 
