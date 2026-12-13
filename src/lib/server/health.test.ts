@@ -21,7 +21,7 @@ describe('/health', () => {
 		await collection.work();
 	}
 
-	it('answers 200 when the organisation’s run for the day has been made and its calls succeeded', async () => {
+	it('responds with 200 when the organisation’s run for the day has been made and its calls succeeded', async () => {
 		await collection.importSettings(
 			settingsFile({}, provider('claude'), question('Which firm is best?'))
 		);
@@ -30,7 +30,7 @@ describe('/health', () => {
 		expect(await collection.health()).toEqual({ status: 200, text: 'The collection is running.' });
 	});
 
-	it('answers 503 when an organisation’s time of day has passed and there is no scheduled run for the day, naming it only in the log', async () => {
+	it('responds with 503 when an organisation’s time of day has passed and there is no scheduled run for the day, naming it only in the log', async () => {
 		await collection.importSettings(
 			settingsFile({}, provider('claude'), question('Which firm is best?'))
 		);
@@ -119,7 +119,7 @@ describe('/health', () => {
 
 		beforeEach(() => collection.importSettings(tenQuestions));
 
-		it('and answers 503 when it is 10% or more, naming the organisation only in the log', async () => {
+		it('and responds with 503 when it is 10% or more, naming the organisation only in the log', async () => {
 			collection.providers.claude.gives(
 				'Question 1?',
 				failure('The model claude-model is unknown.')
@@ -165,7 +165,7 @@ describe('/health', () => {
 		});
 
 		it.each(['ten', '10%', '0', '-5', '101'])(
-			'and answers 503 when AI_VISIBILITY_HEALTH_THRESHOLD is %s, so that a mistake never silences it',
+			'and responds with 503 when AI_VISIBILITY_HEALTH_THRESHOLD is %s, so that a mistake never silences it',
 			async (threshold) => {
 				await at('2027-01-04T06:00:00Z');
 
@@ -260,7 +260,7 @@ describe('/health', () => {
 		]);
 	});
 
-	it('answers 503 when the database cannot be reached, and logs why', async () => {
+	it('responds with 503 when the database cannot be reached, and logs why', async () => {
 		// Nothing listens on port 1.
 		const unreachable = connect('postgres://postgres:password@127.0.0.1:1/postgres');
 		const logged: string[] = [];

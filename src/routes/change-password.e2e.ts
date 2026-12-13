@@ -16,15 +16,15 @@ async function openChangePassword(page: Page, user: TestUser): Promise<Locator> 
 	return page.getByRole('dialog');
 }
 
-/** Fills in the dialog, and sends it, waiting for the server's answer. */
+/** Fills in the dialog, and sends it, waiting for the server's response. */
 async function change(dialog: Locator, current: string, chosen: string): Promise<void> {
 	await dialog.getByLabel(/^(Current password|Nuvarande lösenord)$/).fill(current);
 	await dialog.getByLabel(/^(New password|Nytt lösenord)$/).fill(chosen);
-	const answer = dialog
+	const responded = dialog
 		.page()
 		.waitForResponse((response) => response.request().method() === 'POST');
 	await dialog.getByRole('button', { name: /^(Change password|Byt lösenord)$/ }).click();
-	await answer;
+	await responded;
 }
 
 /** The region of the page that holds its toasts. */

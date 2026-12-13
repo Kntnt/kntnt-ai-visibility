@@ -6,15 +6,15 @@ import { administrator } from '#test/browser/templates.ts';
 // client of its own, at an address of its own, as Caddy forwards it.
 test.use({ template: 'administrator' });
 
-/** Fills in the sign-in form, in either language, sends it, and waits for the answer. */
+/** Fills in the sign-in form, in either language, sends it, and waits for the response. */
 async function signIn(page: Page, password: string): Promise<void> {
 	await page.getByLabel(/^(Email|E-postadress)$/).fill(administrator.email);
 	await page.getByLabel(/^(Password|Lösenord)$/).fill(password);
-	const answered = page.waitForResponse(
+	const responded = page.waitForResponse(
 		(response) => response.request().method() === 'POST' && response.url().includes('/sign-in')
 	);
 	await page.getByRole('button', { name: /^(Sign in|Logga in)$/ }).click();
-	await answered;
+	await responded;
 }
 
 /** Fails to sign in as often as Better Auth allows from one address in ten seconds: three times. */

@@ -10,15 +10,15 @@ import { administrator } from '#test/browser/templates.ts';
 // address, which Caddy sees.
 test.use({ template: 'administrator', behindCaddy: true, ignoreHTTPSErrors: true });
 
-/** Fills in the sign-in form, sends it, and waits for the answer. */
+/** Fills in the sign-in form, sends it, and waits for the response. */
 async function signIn(page: Page, password: string): Promise<void> {
 	await page.getByLabel('Email').fill(administrator.email);
 	await page.getByLabel('Password').fill(password);
-	const answered = page.waitForResponse(
+	const responded = page.waitForResponse(
 		(response) => response.request().method() === 'POST' && response.url().includes('/sign-in')
 	);
 	await page.getByRole('button', { name: 'Sign in' }).click();
-	await answered;
+	await responded;
 }
 
 test('behind Caddy, the administrator signs in, with a secure cookie, from the address Caddy saw rather than one the browser claims', async ({

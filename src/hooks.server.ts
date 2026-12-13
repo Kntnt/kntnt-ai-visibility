@@ -11,12 +11,12 @@ import { extractLocaleFromRequest, getTextDirection } from '#lib/paraglide/runti
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 
 /**
- * Answers a request for a page with an error page of the tool's own, 500,
+ * Responds to a request for a page with an error page of the tool's own, 500,
  * in the user's language and theme, where the hooks below fail, such as when
  * the database can't be read, rather than with SvelteKit's bare fallback
  * page. The error goes to the log, and the page says nothing of it. A request
  * for data or for JSON, such as a form sent from a page, gets SvelteKit's own
- * answer, which the page then shows on its error page.
+ * response, which the page then shows on its error page.
  */
 const failSafely: Handle = async ({ event, resolve }) => {
 	try {
@@ -44,7 +44,7 @@ const open = new Set(['/sign-in', '/set-up', '/set-password']);
  * installation holds, and the session with the user's role from the
  * database, so that a user removed or demoted loses their access at once.
  *
- * - `/health` answers whatever the installation holds.
+ * - `/health` responds whatever the installation holds.
  * - An installation with no administrator shows on every page how to make a
  *   set-up link, except on the set-up page, which the link opens; and one
  *   that holds several organisations shows on every page that it must be

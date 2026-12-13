@@ -7,7 +7,7 @@ import type { Theme } from '#lib/theme.ts';
 
 /**
  * The error page, 500, for a request that the tool could not even begin to
- * answer, such as when it cannot read from the database who is signed in, so
+ * respond to, such as when it cannot read from the database who is signed in, so
  * that no page of its own, nor its style sheet, can be drawn: a page of its
  * own that says that something went wrong, in the user's language and theme,
  * with the colours of the spec's table. Like the error page, it says nothing

@@ -352,12 +352,15 @@ test.describe('without a session', () => {
 	test.use({ storageState: { cookies: [], origins: [] } });
 
 	test('the answers are refused, and the page is told to sign in', async ({ page, app }) => {
-		const answer = await page.request.post(`/?from=${quarter.first}&to=${quarter.last}&/answers`, {
-			form: { figure: 'basis', page: '1' },
-			headers: { accept: 'application/json', 'x-sveltekit-action': 'true', origin: app.url }
-		});
+		const response = await page.request.post(
+			`/?from=${quarter.first}&to=${quarter.last}&/answers`,
+			{
+				form: { figure: 'basis', page: '1' },
+				headers: { accept: 'application/json', 'x-sveltekit-action': 'true', origin: app.url }
+			}
+		);
 
-		const result = (await answer.json()) as { type: string; location?: string; data?: unknown };
+		const result = (await response.json()) as { type: string; location?: string; data?: unknown };
 		expect(result.type).toBe('redirect');
 		expect(result.location).toMatch(/^\/sign-in\?to=/);
 		expect(result.data).toBeUndefined();

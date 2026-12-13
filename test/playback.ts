@@ -17,7 +17,7 @@ export async function recording(name: string): Promise<Recording> {
 export type PlaybackFetch = Fetch & { requests: Exchange['request'][] };
 
 /**
- * A fetch that answers each request with the next recorded response, in
+ * A fetch that responds to each request with the next recorded response, in
  * order, and never reaches the network. A request beyond the recording fails
  * the test.
  */
