@@ -6,8 +6,7 @@ import {
 	setUpLinkLifetime
 } from '#lib/server/links.ts';
 import { findUser } from '#lib/server/users.ts';
-import { list } from '#lib/server/words.ts';
-import { CommandError, type Command, type Context } from '../command.ts';
+import { CommandError, severalOrganisations, type Command, type Context } from '../command.ts';
 
 /**
  * `link [<email>]`. Without an email, it prints the set-up link of an
@@ -29,11 +28,9 @@ export const link: Command = async (context, args) => {
 
 	const installation = await readInstallation(context.db);
 	if (installation.state === 'several organisations') {
-		const held = list(installation.organisations.map((o) => `${o.name} (${o.slug})`));
-		throw new CommandError(
-			`This installation holds several organisations, ${held}, ` +
-				'and must be split, since an installation holds one. ' +
-				`It gives no ${email === undefined ? 'set-up' : 'password'} link until then.`
+		throw severalOrganisations(
+			installation.organisations,
+			`It gives no ${email === undefined ? 'set-up' : 'password'} link until then.`
 		);
 	}
 
