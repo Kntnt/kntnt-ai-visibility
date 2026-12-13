@@ -2,6 +2,7 @@
 	import Command from '#lib/components/entry/command.svelte';
 	import ChangeRecords from '#lib/components/overview/change-records.svelte';
 	import MetricCard from '#lib/components/overview/metric-card.svelte';
+	import OverTime from '#lib/components/overview/over-time.svelte';
 	import { daysFrom } from '#lib/days.ts';
 	import { formatDate, formatDateRange } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -81,6 +82,12 @@
 			/>
 		{/each}
 	</div>
+
+	<OverTime
+		daily={overview.daily}
+		comparison={overview.comparison}
+		records={overview.changeRecords}
+	/>
 
 	<ChangeRecords records={overview.changeRecords} />
 {/if}

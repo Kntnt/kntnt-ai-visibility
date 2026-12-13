@@ -27,6 +27,10 @@ const percentages = cached(
 		})
 );
 
+const wholePercentages = cached(
+	(tag) => new Intl.NumberFormat(tag, { style: 'percent', maximumFractionDigits: 0 })
+);
+
 const tenths = cached(
 	(tag) => new Intl.NumberFormat(tag, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 );
@@ -42,6 +46,10 @@ const dates = cached(
 		})
 );
 
+const daysOfMonths = cached(
+	(tag) => new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'short', timeZone: 'UTC' })
+);
+
 /** The start of a day, such as `2026-12-12`, in UTC. */
 const instantOf = (day: string) => new Date(`${day}T00:00:00Z`);
 
@@ -55,9 +63,19 @@ export function formatPercentage(share: number, language: Language = getLocale()
 	return percentages(language).format(share);
 }
 
+/** A share, such as 0.2, as a whole percentage, as an axis marks it: "20%" in English and "20 %" in Swedish. */
+export function formatWholePercentage(share: number, language: Language = getLocale()): string {
+	return wholePercentages(language).format(share);
+}
+
 /** A day, such as `2026-12-12`, as "12 Dec 2026" in English and "12 dec. 2026" in Swedish. */
 export function formatDate(day: string, language: Language = getLocale()): string {
 	return dates(language).format(instantOf(day));
+}
+
+/** A day of a month, such as `2026-12-12`, without its year: "12 Dec" in English and "12 dec." in Swedish. */
+export function formatDayOfMonth(day: string, language: Language = getLocale()): string {
+	return daysOfMonths(language).format(instantOf(day));
 }
 
 /**
