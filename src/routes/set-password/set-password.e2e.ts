@@ -178,7 +178,7 @@ test('the set-password page without a link says to ask an administrator', async 
 test('the set-password page has the theme button', async ({ page, app }) => {
 	const grace = await addTestUser(app, { name: 'Grace Hopper' });
 	await page.goto(grace.link);
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Choose a password');
+	await expect(page.getByLabel('The same again')).toBeVisible();
 
 	await page.getByRole('button', { name: 'Theme: Auto' }).click();
 	await page.getByRole('menuitemradio', { name: 'Dark' }).click();

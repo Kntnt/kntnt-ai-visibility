@@ -205,6 +205,7 @@ test('a new password link voids the earlier ones, and says that the old password
 	await other.goto('about:blank');
 	await other.goto(link);
 	await expect(other.getByRole('heading', { level: 1 })).toHaveText('Choose a password');
+	await expect(other.getByLabel('The same again')).toBeVisible();
 });
 
 test('a new observer goes from the link to the Overview, and sees no settings', async ({
