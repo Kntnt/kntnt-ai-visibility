@@ -66,5 +66,44 @@
 		}
 	],
 	"overview_summary_compared": "How often AI assistants mention or cite {brand}: {period} ({days}), compared with {comparison}.",
-	"overview_summary_alone": "How often AI assistants mention or cite {brand}: {period} ({days}), with no comparison."
+	"overview_summary_alone": "How often AI assistants mention or cite {brand}: {period} ({days}), with no comparison.",
+	"answers": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} answer",
+				"countPlural=*": "{countText} answers"
+			}
+		}
+	],
+	"exposure_rate": "Exposure rate",
+	"mention_rate": "Mention rate",
+	"citation_rate": "Citation rate",
+	"exposure_rate_means": "What the exposure rate means",
+	"mention_rate_means": "What the mention rate means",
+	"citation_rate_means": "What the citation rate means",
+	"exposure_rate_definition": "Exposure rate: the share of answers that mention or cite {brand}. Each answer counts once, however often the name occurs, and an answer that both mentions and cites counts once.",
+	"mention_rate_definition": "Mention rate: the share of answers that name {brand} in one of its name variants, outside web addresses. Answers that also cite count too.",
+	"citation_rate_definition": "Citation rate: the share of answers with a web address or source reference that points to one of {brand}’s domains. Answers that also mention count too.",
+	"value_interval": "95% interval (Wilson): {low} to {high}",
+	"value_margin": "± {margin} is half its width, in percentage points.",
+	"no_answers": "No answers",
+	"card_basis": "Basis: {answers}",
+	"card_hits_exposure": "mention or cite",
+	"card_hits_mention": "mention",
+	"card_hits_citation": "cite",
+	"card_versus_year": "vs {share} a year earlier",
+	"card_versus_previous": "vs {share} the previous period",
+	"card_no_comparison": "No comparison",
+	"card_nothing_to_compare": "No answers to compare with",
+	"comparison_year": "Same dates a year earlier",
+	"comparison_previous": "The previous period",
+	"change_comparison": "{comparison}, {dates}: {share} (basis {basis})",
+	"change_interval": "Change {change} {unit}, 95% interval {low} to {high} {unit}",
+	"change_not_clear": "The interval includes zero, so the change is not clear."
 }

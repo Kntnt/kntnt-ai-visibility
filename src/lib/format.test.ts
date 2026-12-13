@@ -3,6 +3,7 @@ import {
 	formatChange,
 	formatDate,
 	formatDateRange,
+	formatMargin,
 	formatNumber,
 	formatPercentage,
 	formatPoints
@@ -59,6 +60,20 @@ describe('a range of dates', () => {
 	] as const)('in %s, %s to %s is written %s', ([language, first, last, text]) => {
 		expect(formatDateRange(first, last, language)).toBe(text);
 	});
+});
+
+describe('a margin of error', () => {
+	test.for([
+		['en', { low: 0.349, high: 0.509 }, '8.0'],
+		['sv', { low: 0.349, high: 0.509 }, '8,0'],
+		['en', { low: 0, high: 0.0123 }, '0.6'],
+		['en', { low: 0, high: 1 }, '50.0']
+	] as const)(
+		'in %s, half the width of the interval %o is written %s, in percentage points with one decimal',
+		([language, interval, text]) => {
+			expect(formatMargin(interval, language)).toBe(text);
+		}
+	);
 });
 
 describe('a number of percentage points', () => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import MetricCard from '#lib/components/overview/metric-card.svelte';
 	import { daysFrom } from '#lib/days.ts';
 	import { formatDateRange } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -38,3 +39,16 @@
 		</p>
 	{/if}
 </header>
+
+{#if overview.ownBrand !== null}
+	<div class="grid gap-4 lg:grid-cols-3">
+		{#each ['exposure', 'mention', 'citation'] as const as metric (metric)}
+			<MetricCard
+				{metric}
+				value={overview.values[metric]}
+				comparison={overview.comparison}
+				brand={overview.ownBrand}
+			/>
+		{/each}
+	</div>
+{/if}

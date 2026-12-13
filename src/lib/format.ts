@@ -74,8 +74,20 @@ export function formatDateRange(
 }
 
 /**
+ * Half the width of an interval of shares, such as a Wilson interval, in
+ * percentage points with one decimal: "8.0" in English and "8,0" in Swedish,
+ * which a value's "± 8.0" gives.
+ */
+export function formatMargin(
+	{ low, high }: { low: number; high: number },
+	language: Language = getLocale()
+): string {
+	return tenths(language).format(50 * (high - low));
+}
+
+/**
  * A number of percentage points, such as a change or an end of its interval,
- * with one decimal and its sign: "+1.2" or "−0.8", with a true minus, and
+ * with one decimal and its sign: "+1.2" or "\u22120.8", with a true minus, and
  * "0.0" with no sign where it rounds to zero.
  */
 export function formatPoints(points: number, language: Language = getLocale()): string {
@@ -86,7 +98,7 @@ export function formatPoints(points: number, language: Language = getLocale()): 
 
 /**
  * A change in percentage points, as `{arrow} {sign}{points} pp`, such as
- * "▲ +1.2 pp" in English and "▼ −0,8 %-enh." in Swedish. The arrow points up
+ * "▲ +1.2 pp" in English and "▼ \u22120,8 %-enh." in Swedish. The arrow points up
  * or down, or across where the change rounds to zero.
  */
 export function formatChange(points: number, language: Language = getLocale()): string {
