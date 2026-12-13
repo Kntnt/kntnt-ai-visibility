@@ -1,5 +1,5 @@
 // Days as `YYYY-MM-DD`, which the pages reckon with too.
-export { dayBefore, daysBefore, isDay } from '../days.ts';
+export { dayAfter, dayBefore, daysBefore, isDay } from '../days.ts';
 
 /** Tells the time. The app, the worker and the commands take it from here, so that tests can set it. */
 export interface Clock {

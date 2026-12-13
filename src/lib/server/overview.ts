@@ -9,6 +9,10 @@ import {
 	type ChangeRecord,
 	type Comparison,
 	type ComparisonKind,
+	type DailyValues,
+	type Metric,
+	type Metrics,
+	type Share,
 	type Values
 } from './metrics.ts';
 
@@ -34,6 +38,30 @@ export interface Overview {
 	awaitingAnalysis: { answers: number; from: string | null };
 	/** The change records whose day lies in the period, newest first. */
 	changeRecords: Omit<ChangeRecord, 'inPeriod' | 'inComparison'>[];
+	/** What the charts draw, day by day. */
+	daily: OverviewDaily;
+}
+
+/**
+ * What the charts draw: for every day of the period, the values of the 28
+ * days up to it, of the brands whose curves they draw and of the own brand in
+ * the comparison.
+ */
+export interface OverviewDaily {
+	/** The period's days, oldest first, each with the comparison's day in its place, or null without a comparison. */
+	days: { day: string; comparisonDay: string | null }[];
+	/** The brands whose curves the charts draw, the own brand first, each with its shares in the order of the days. */
+	brands: DailySeries[];
+	/** The own brand's shares in the comparison, in the order of the days; null without a comparison. */
+	comparison: Record<Metric, Share[]> | null;
+}
+
+/** A tracked brand's daily shares of each metric, in the order of the days. */
+export interface DailySeries {
+	trackedBrandId: string;
+	name: string;
+	own: boolean;
+	shares: Record<Metric, Share[]>;
 }
 
 /**
@@ -58,7 +86,8 @@ export async function workOutOverview(
 	const metrics = await workOutMetrics(db, {
 		organisationId,
 		period: choice.period,
-		comparison: choice.comparison
+		comparison: choice.comparison,
+		daily: true
 	});
 	return {
 		choice,
@@ -76,6 +105,43 @@ export async function workOutOverview(
 		changeRecords: metrics.changeRecords
 			.filter((r) => r.inPeriod)
 			.map(({ day, kind, description }) => ({ day, kind, description }))
-			.sort((a, b) => b.day.localeCompare(a.day))
+			.sort((a, b) => b.day.localeCompare(a.day)),
+		daily: overviewDaily(metrics)
+	};
+}
+
+/**
+ * What the charts draw of the daily values: the own brand's curves, and its
+ * curves in the comparison.
+ */
+function overviewDaily(metrics: Metrics): OverviewDaily {
+	const daily = metrics.daily ?? [];
+	// The brands drawn, each with its place among the brands, which each day's values keep.
+	const drawn = metrics.brands.flatMap((brand, i) => (brand.own ? [{ brand, i }] : []));
+	const ownBrand = drawn.find(({ brand }) => brand.own);
+	return {
+		days: daily.map((d) => ({ day: d.day, comparisonDay: d.comparison?.day ?? null })),
+		brands: drawn.map(({ brand: { trackedBrandId, name, own }, i }) => ({
+			trackedBrandId,
+			name,
+			own,
+			shares: sharesOf(daily, (d) => d.brands[i])
+		})),
+		comparison:
+			ownBrand === undefined || metrics.comparison.window === null
+				? null
+				: sharesOf(daily, (d) => d.comparison!.brands[ownBrand.i])
+	};
+}
+
+/** The shares of each metric that `of` picks out of each day's values, in the order of the days. */
+function sharesOf(
+	daily: DailyValues[],
+	of: (day: DailyValues) => Record<Metric, Share>
+): Record<Metric, Share[]> {
+	return {
+		exposure: daily.map((d) => of(d).exposure),
+		mention: daily.map((d) => of(d).mention),
+		citation: daily.map((d) => of(d).citation)
 	};
 }
