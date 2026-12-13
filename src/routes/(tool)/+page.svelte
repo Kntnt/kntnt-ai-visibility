@@ -98,6 +98,7 @@
 	</div>
 
 	<OverTime
+		choice={overview.choice}
 		daily={overview.daily}
 		comparison={overview.comparison}
 		records={overview.changeRecords}
