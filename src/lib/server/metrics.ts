@@ -17,6 +17,7 @@ import {
 	type SQL
 } from 'drizzle-orm';
 import type { SourceReference } from '#lib/analysis/index.ts';
+import { answersPerPage } from '#lib/overview/answers.ts';
 import { dayBefore, daysBefore } from './clock.ts';
 import type { FinishReason } from './db/collection.schema.ts';
 import type { Database, Executor } from './db/index.ts';
@@ -716,9 +717,6 @@ function changeBetween(comparison: Share, value: Share): Change | null {
 }
 
 // The answers behind a figure.
-
-/** How many answers a page of the answers behind a figure holds. */
-export const answersPerPage = 25;
 
 /** What the answers behind a figure are asked for: the request of the figures, and which figure. */
 export interface AnswersRequest extends MetricsRequest {
