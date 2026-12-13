@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { and, eq, inArray } from 'drizzle-orm';
 import { PgBoss } from 'pg-boss';
+import { inject } from 'vitest';
 import { rulesVersion, type SourceReference } from '#lib/analysis/index.ts';
 import type { FinishReason } from '#lib/server/db/collection.schema.ts';
 import {
@@ -91,7 +92,7 @@ export interface AnswerOptions extends CallOptions {
  *     afterEach(() => test.drop());
  */
 export async function startMetricsTest(settings: string): Promise<MetricsTest> {
-	const database = await createTestDatabase();
+	const database = await createTestDatabase(inject('postgresUrl'));
 	const { db } = database;
 	const folder = await mkdtemp(join(tmpdir(), 'metrics-'));
 	let now = Date.parse('2027-01-05T09:30:00Z');

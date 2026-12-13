@@ -19,7 +19,9 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			// The browser tests build the app into a folder of each run's own
+			// (test/browser/global-setup.ts).
+			adapter: adapter({ out: process.env.AI_VISIBILITY_BUILD_DIR || 'build' })
 		}),
 
 		paraglideVitePlugin({

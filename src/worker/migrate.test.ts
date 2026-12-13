@@ -1,5 +1,5 @@
 import { asc, eq } from 'drizzle-orm';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, inject, it } from 'vitest';
 import { migrate } from '#lib/server/db/migrate.ts';
 import * as tables from '#lib/server/db/schema.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
@@ -65,7 +65,7 @@ describe('the migrations', () => {
 	});
 
 	it('upgrade a database of 0.2.0 to brands and countries, keeping all it holds, so that the worker collects and analyses with no new import', async () => {
-		database = await createTestDatabaseAt(release020);
+		database = await createTestDatabaseAt(inject('postgresUrl'), release020);
 		await database.db.$client.unsafe(filledBy020);
 
 		await migrate(database.url);

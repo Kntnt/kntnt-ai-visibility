@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PgBoss } from 'pg-boss';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, inject, it } from 'vitest';
 import { addOrganisation, createTestDatabase, type TestDatabase } from '#test/database.ts';
 import { FakeProvider } from '#test/fake-provider.ts';
 import {
@@ -32,7 +32,7 @@ describe('import', () => {
 	let context: Context;
 
 	beforeEach(async () => {
-		database = await createTestDatabase();
+		database = await createTestDatabase(inject('postgresUrl'));
 		folder = await mkdtemp(join(tmpdir(), 'settings-'));
 		output = [];
 		context = {

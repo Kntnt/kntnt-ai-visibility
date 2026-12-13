@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { TestClock, type PgBoss } from 'pg-boss';
+import { inject } from 'vitest';
 import { health } from '#lib/server/health.ts';
 import { attemptTimeout as defaultAttemptTimeout } from '../src/worker/calls.ts';
 import type { Command, Context } from '../src/worker/command.ts';
@@ -94,7 +95,7 @@ export async function startCollection({
 		chatgpt: new FakeProvider(),
 		gemini: new FakeProvider()
 	};
-	const database = given ?? (await createTestDatabase());
+	const database = given ?? (await createTestDatabase(inject('postgresUrl')));
 	const clock = new TestClock(now);
 	const startWorkerBoss = () => startBoss(database.url, providers, { clock, worker: true });
 	const output: string[] = [];

@@ -46,6 +46,7 @@ The images are built on those of Node.js, PostgreSQL and Caddy, and on the Linux
 | [Drizzle Kit](https://orm.drizzle.team/docs/kit-overview) (`drizzle-kit`) | Writes the database migrations from the schema | MIT |
 | [Better Auth CLI](https://better-auth.com/docs/concepts/cli) (`auth`) | Writes Better Auth's tables into the schema | MIT |
 | [Playwright](https://playwright.dev) (`@playwright/test`) | Runs the end-to-end tests in real browsers | Apache-2.0 |
+| [axe-core](https://github.com/dequelabs/axe-core) (`axe-core`), with its [Playwright integration](https://github.com/dequelabs/axe-core-npm/tree/develop/packages/playwright) (`@axe-core/playwright`) | Checks the pages for accessibility in the browser tests | MPL-2.0, used unchanged |
 | [TypeScript](https://www.typescriptlang.org) (`typescript`), with Node.js's types (`@types/node`), and [svelte-check](https://svelte.dev/docs/cli/sv-check) (`svelte-check`) | Check the types of the code | Apache-2.0 and MIT |
 | [ESLint](https://eslint.org) and [Prettier](https://prettier.io) (`eslint`, `prettier`), with their rules and plugins for JavaScript, TypeScript, Svelte and Tailwind (`@eslint/js`, `typescript-eslint`, `eslint-plugin-svelte`, `eslint-config-prettier`, `globals`, `prettier-plugin-svelte`, `prettier-plugin-tailwindcss`) | Check and format the code | MIT |
 | [Svelte CLI](https://github.com/sveltejs/cli) (`sv`) | Sets up the project | MIT |
