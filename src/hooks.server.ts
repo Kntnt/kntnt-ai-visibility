@@ -1,10 +1,10 @@
 import { isHttpError, isRedirect, redirect } from '@sveltejs/kit';
 import { sequence, type Handle } from '@sveltejs/kit/hooks';
-import { and, eq } from 'drizzle-orm';
 import { auth, database } from '#lib/server/app.ts';
 import { member } from '#lib/server/db/schema.ts';
 import { failurePage } from '#lib/server/failure-page.ts';
 import { readInstallation, type Organisation, type Role } from '#lib/server/installation.ts';
+import { membershipOf } from '#lib/server/users.ts';
 import { languages } from '#lib/language.ts';
 import { chosenTheme, themeCookie } from '#lib/theme.ts';
 import { extractLocaleFromRequest, getTextDirection } from '#lib/paraglide/runtime.js';
@@ -83,7 +83,7 @@ async function signedIn(headers: Headers, organisation: Organisation): Promise<A
 	const [membership] = await database()
 		.select({ role: member.role })
 		.from(member)
-		.where(and(eq(member.userId, session.user.id), eq(member.organizationId, organisation.id)));
+		.where(membershipOf(session.user.id, organisation.id));
 	if (!membership) return undefined;
 	const { id, name, email } = session.user;
 	return { id, name, email, role: membership.role as Role };
