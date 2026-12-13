@@ -18,7 +18,7 @@ import {
 } from 'drizzle-orm';
 import type { SourceReference } from '#lib/analysis/index.ts';
 import { answersPerPage } from '#lib/overview/answers.ts';
-import { dayBefore, daysBefore } from './clock.ts';
+import { dayAfter, dayBefore, daysBefore } from './clock.ts';
 import type { FinishReason } from './db/collection.schema.ts';
 import type { Database, Executor } from './db/index.ts';
 import {
@@ -58,6 +58,8 @@ export interface MetricsRequest {
 	 * grouping are joined with or, and groups of different groupings with and.
 	 */
 	groups?: string[];
+	/** Whether to give the daily values, which the charts draw. */
+	daily?: boolean;
 }
 
 /** The metrics of an organisation's answers in a period. */
@@ -94,6 +96,12 @@ export interface Metrics {
 	measurementStart: string | null;
 	/** Whether the period begins before the measurement start, so that its first days count in no value. */
 	beginsBeforeMeasurementStart: boolean;
+	/**
+	 * When asked for, the daily values: for every day of the period, oldest
+	 * first, the values of the 28 days up to it, with those of the
+	 * comparison's day in the same place; null when not asked for.
+	 */
+	daily: DailyValues[] | null;
 }
 
 /**
@@ -214,6 +222,40 @@ export interface Share {
 }
 
 /**
+ * How many days a daily value covers: the day and the 27 before it, which
+ * hold four of each day of the week, so that the rhythm of the week does
+ * not move the value.
+ */
+export const daysInADailyWindow = 28;
+
+/**
+ * A daily value of each tracked brand on a day of the period, with that of
+ * the comparison's day in the same place in its window, so that the
+ * comparison's values can be drawn over the period's days.
+ */
+export interface DailyValues extends DayValues {
+	/** The values of the comparison's day in the same place; null without a comparison. */
+	comparison: DayValues | null;
+}
+
+/** Every tracked brand's values for the answers counted in the 28 days up to a day. */
+export interface DayValues {
+	/** The day, as `YYYY-MM-DD`, the last of the window. */
+	day: string;
+	/** The 28 days up to the day, the day included. */
+	window: Window;
+	/** The number of answers counted in the window. */
+	basis: number;
+	/** Every tracked brand's shares in the window, in the order of `Metrics.brands`. */
+	brands: BrandShares[];
+}
+
+/** A tracked brand's share of some answers for each metric. */
+export interface BrandShares extends Record<Metric, Share> {
+	trackedBrandId: string;
+}
+
+/**
  * Works out the organisation's metrics for the period, each with the value
  * for the comparison. An answer belongs to the day of its call's run, in the
  * organisation's time zone. The answers counted are those whose day lies in
@@ -299,7 +341,8 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 				firstDayAwaitingAnalysis: firstDayAwaiting,
 				measurementStart: scope.measurementStart,
 				beginsBeforeMeasurementStart:
-					scope.measurementStart !== null && period.first < scope.measurementStart
+					scope.measurementStart !== null && period.first < scope.measurementStart,
+				daily: request.daily ? await dailyValuesOf(tx, scope, comparison.window, brands) : null
 			};
 		},
 		{ isolationLevel: 'repeatable read', accessMode: 'read only' }
@@ -583,9 +626,10 @@ const noAnswers: WindowCounts = { basis: 0, withHit: () => 0 };
  * Counts the answers in the scope whose analysis is current, in its window,
  * the period, and in the comparison's window, if there is one, broken down
  * into rows. The breakdown is a query over `counted`, the answers counted,
- * with the columns `answer_id`, `provider` and `question_id`, that gives the
- * key of the row, or rows, that each answer is in, as `answer_id` and `key`,
- * of the type `Key`. A row that holds no answer in either window is left out.
+ * with the columns `answer_id`, `day`, `provider` and `question_id`, that
+ * gives the key of the row, or rows, that each answer is in, as `answer_id`
+ * and `key`, of the type `Key`. A row that holds no answer in either window
+ * is left out.
  */
 async function countOf<Key extends string | null>(
 	tx: Executor,
@@ -626,7 +670,8 @@ async function countIn<Key extends string | null>(
 		answers: number;
 	}>(sql`
 		with counted as (
-			select ${answer.id} as answer_id, ${call.provider} as provider, ${call.questionId} as question_id
+			select ${answer.id} as answer_id, ${run.day} as day, ${call.provider} as provider,
+				${call.questionId} as question_id
 			from ${answer}
 			join ${call} on ${call.id} = ${answer.callId}
 			join ${run} on ${run.id} = ${call.runId}
@@ -648,17 +693,103 @@ async function countIn<Key extends string | null>(
 		group by keyed.key, ${hit.trackedBrandId}
 	`);
 
+	// The hits of each key, by metric and tracked brand, found at once however many keys there are.
+	const hits = new Map<Key, Map<string, number>>();
+	for (const row of rows.filter((r) => r.metric !== null)) {
+		const ofKey = hits.get(row.key) ?? new Map<string, number>();
+		hits.set(row.key, ofKey.set(`${row.metric} ${row.tracked_brand_id}`, row.answers));
+	}
 	const counts = new Map<Key, WindowCounts>();
 	for (const row of rows.filter((r) => r.metric === null)) {
-		const hits = rows.filter((r) => r.key === row.key && r.metric !== null);
+		const ofKey = hits.get(row.key);
 		counts.set(row.key, {
 			basis: row.answers,
-			withHit: (metric, trackedBrandId) =>
-				hits.find((r) => r.metric === metric && r.tracked_brand_id === trackedBrandId)?.answers ?? 0
+			withHit: (metric, trackedBrandId) => ofKey?.get(`${metric} ${trackedBrandId}`) ?? 0
 		});
 	}
 	return counts;
 }
+
+/**
+ * The daily values in the scope's window, the period, and in the
+ * comparison's window, if there is one, paired by their place in the window.
+ */
+async function dailyValuesOf(
+	tx: Executor,
+	scope: Scope,
+	comparison: Window | null,
+	brands: { trackedBrandId: string }[]
+): Promise<DailyValues[]> {
+	const inPeriod = await dayValuesIn(tx, scope, brands);
+	const inComparison =
+		comparison === null ? null : await dayValuesIn(tx, { ...scope, window: comparison }, brands);
+	return inPeriod.map((values, i) => ({ ...values, comparison: inComparison?.[i] ?? null }));
+}
+
+/**
+ * The values of the 28 days up to each day of the scope's window, oldest
+ * first, for each tracked brand. They come from the answers counted on each
+ * day, from 27 days before the window's first day on, summed as the 28 days
+ * move a day at a time, rather than from a query for each day.
+ */
+async function dayValuesIn(
+	tx: Executor,
+	scope: Scope,
+	brands: { trackedBrandId: string }[]
+): Promise<DayValues[]> {
+	const { first, last } = scope.window;
+	const days: string[] = [];
+	for (let day = daysBefore(first, daysInADailyWindow - 1); day <= last; day = dayAfter(day)) {
+		days.push(day);
+	}
+	const byDay = await countIn<string>(
+		tx,
+		{ ...scope, window: { first: days[0], last } },
+		sql`select answer_id, to_char(day, 'YYYY-MM-DD') as key from counted`
+	);
+
+	// The sums over the 28 days: the basis, and the answers with each metric's hit of each brand.
+	const sum = { basis: 0, withHit: new Map<string, number>() };
+	const add = (day: string, sign: 1 | -1) => {
+		const counts = byDay.get(day);
+		if (counts === undefined) return;
+		sum.basis += sign * counts.basis;
+		for (const { trackedBrandId } of brands) {
+			for (const metric of allMetrics) {
+				const key = `${metric} ${trackedBrandId}`;
+				sum.withHit.set(
+					key,
+					(sum.withHit.get(key) ?? 0) + sign * counts.withHit(metric, trackedBrandId)
+				);
+			}
+		}
+	};
+	const values: DayValues[] = [];
+	for (const [i, day] of days.entries()) {
+		add(day, 1);
+		if (i >= daysInADailyWindow) add(days[i - daysInADailyWindow], -1);
+		if (day < first) continue;
+		const counts: WindowCounts = {
+			basis: sum.basis,
+			withHit: (metric, trackedBrandId) => sum.withHit.get(`${metric} ${trackedBrandId}`) ?? 0
+		};
+		values.push({
+			day,
+			window: { first: days[Math.max(0, i - daysInADailyWindow + 1)], last: day },
+			basis: sum.basis,
+			brands: brands.map(({ trackedBrandId }) => ({
+				trackedBrandId,
+				exposure: shareOf(counts, (c) => c.withHit('exposure', trackedBrandId)),
+				mention: shareOf(counts, (c) => c.withHit('mention', trackedBrandId)),
+				citation: shareOf(counts, (c) => c.withHit('citation', trackedBrandId))
+			}))
+		});
+	}
+	return values;
+}
+
+/** The metrics, in the order the interface shows them. */
+const allMetrics: Metric[] = ['exposure', 'mention', 'citation'];
 
 /**
  * The tracked brand's values in the counts, in the period and the comparison;

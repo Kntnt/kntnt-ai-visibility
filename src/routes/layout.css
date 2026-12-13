@@ -33,7 +33,11 @@
  *   --muted-foreground.
  * - Accent: --ring, the focus ring, and --chart-1, the own brand's colour.
  * - Up and down: --up and --down, the colours of a rise and a fall.
- * - The charts: --chart-1 to --chart-8, the own brand first.
+ * - The charts: --chart-1 to --chart-8, the own brand first; the own brand's
+ *   band, --chart-band, with its edges, --chart-band-edge; the comparison,
+ *   --chart-comparison; and the grid and the axis, --chart-grid and
+ *   --chart-axis. Every mark has a contrast of at least 3:1 on a card, and
+ *   on the band where it crosses it.
  *
  * Primary buttons are of the text's colour, and errors are red.
  */
@@ -67,6 +71,11 @@
 	--chart-6: #008a17;
 	--chart-7: #6a4ce2;
 	--chart-8: #00b894;
+	--chart-band: rgb(37 125 224 / 0.14);
+	--chart-band-edge: #5687cc;
+	--chart-comparison: #83838d;
+	--chart-grid: #efeff1;
+	--chart-axis: #c2c2c7;
 	--radius: 0.625rem;
 
 	@variant dark {
@@ -99,10 +108,20 @@
 		--chart-6: #0aac23;
 		--chart-7: #9887ef;
 		--chart-8: #00a888;
+		--chart-band: rgb(51 140 237 / 0.22);
+		--chart-band-edge: #6a8fbd;
+		--chart-comparison: #8e8e98;
+		--chart-grid: #36363c;
+		--chart-axis: #5f5f68;
 	}
 }
 
 @theme inline {
+	--color-chart-axis: var(--chart-axis);
+	--color-chart-grid: var(--chart-grid);
+	--color-chart-comparison: var(--chart-comparison);
+	--color-chart-band-edge: var(--chart-band-edge);
+	--color-chart-band: var(--chart-band);
 	--color-chart-8: var(--chart-8);
 	--color-chart-7: var(--chart-7);
 	--color-chart-6: var(--chart-6);

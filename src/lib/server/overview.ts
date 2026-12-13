@@ -11,7 +11,12 @@ import {
 	type AnswersBehind,
 	type ChangeRecord,
 	type Comparison,
+	type ComparisonKind,
+	type DailyValues,
+	type Metric,
+	type Metrics,
 	type MetricsRequest,
+	type Share,
 	type Values
 } from './metrics.ts';
 
@@ -19,6 +24,10 @@ import {
 export interface Overview {
 	/** The period and comparison, as the address chooses them. */
 	choice: OverviewChoice;
+	/** Today, in the organisation's time zone, as `YYYY-MM-DD`, which the presets' days and the days a period can hold depend on. */
+	today: string;
+	/** The first day that holds a counted answer, whatever the filters, or null when none does. */
+	firstDayWithAnswers: string | null;
 	/** Whether the organisation has settings, which an import gives it. */
 	hasSettings: boolean;
 	/** The organisation's time zone, which the times of its answers are written in. */
@@ -29,12 +38,38 @@ export interface Overview {
 	ownBrandId: string | null;
 	/** What the values are compared with. */
 	comparison: Comparison;
+	/** Whether the window of each kind of comparison holds an answer counted under the same filters. */
+	comparisonsHoldAnswers: Record<ComparisonKind, boolean>;
 	/** The own brand's values in the period. */
 	values: Values;
 	/** How many answers in the period await analysis, and the first day they are from. */
 	awaitingAnalysis: { answers: number; from: string | null };
 	/** The change records whose day lies in the period, newest first. */
 	changeRecords: Omit<ChangeRecord, 'inPeriod' | 'inComparison'>[];
+	/** What the charts draw, day by day. */
+	daily: OverviewDaily;
+}
+
+/**
+ * What the charts draw: for every day of the period, the values of the 28
+ * days up to it, of the brands whose curves they draw and of the own brand in
+ * the comparison.
+ */
+export interface OverviewDaily {
+	/** The period's days, oldest first, each with the comparison's day in its place, or null without a comparison. */
+	days: { day: string; comparisonDay: string | null }[];
+	/** The brands whose curves the charts draw, the own brand first, each with its shares in the order of the days. */
+	brands: DailySeries[];
+	/** The own brand's shares in the comparison, in the order of the days; null without a comparison. */
+	comparison: Record<Metric, Share[]> | null;
+}
+
+/** A tracked brand's daily shares of each metric, in the order of the days. */
+export interface DailySeries {
+	trackedBrandId: string;
+	name: string;
+	own: boolean;
+	shares: Record<Metric, Share[]>;
 }
 
 /** What the Overview is asked for: its organisation, its query string, and when. */
@@ -52,16 +87,21 @@ interface OverviewAsked {
  * chooses, on the day the instant falls on in the organisation's time zone.
  */
 export async function workOutOverview(db: Database, asked: OverviewAsked): Promise<Overview> {
-	const { choice, timeZone, hasSettings } = await readChoice(db, asked);
-	const metrics = await workOutMetrics(db, metricsRequest(asked.organisationId, choice));
+	const { choice, today, timeZone, hasSettings } = await readChoice(db, asked);
+	const metrics = await workOutMetrics(db, {
+		...metricsRequest(asked.organisationId, choice),
+		daily: true
+	});
 	const own = metrics.brands.find((b) => b.own);
 	return {
 		choice,
+		...today,
 		hasSettings,
 		timeZone,
 		ownBrand: own?.name ?? null,
 		ownBrandId: own?.trackedBrandId ?? null,
 		comparison: metrics.comparison,
+		comparisonsHoldAnswers: metrics.comparisonsHoldAnswers,
 		values: metrics.total,
 		awaitingAnalysis: {
 			answers: metrics.awaitingAnalysis,
@@ -71,7 +111,44 @@ export async function workOutOverview(db: Database, asked: OverviewAsked): Promi
 		changeRecords: metrics.changeRecords
 			.filter((r) => r.inPeriod)
 			.map(({ day, kind, description }) => ({ day, kind, description }))
-			.sort((a, b) => b.day.localeCompare(a.day))
+			.sort((a, b) => b.day.localeCompare(a.day)),
+		daily: overviewDaily(metrics)
+	};
+}
+
+/**
+ * What the charts draw of the daily values: the own brand's curves, and its
+ * curves in the comparison.
+ */
+function overviewDaily(metrics: Metrics): OverviewDaily {
+	const daily = metrics.daily ?? [];
+	// The brands drawn, each with its place among the brands, which each day's values keep.
+	const drawn = metrics.brands.flatMap((brand, i) => (brand.own ? [{ brand, i }] : []));
+	const ownBrand = drawn.find(({ brand }) => brand.own);
+	return {
+		days: daily.map((d) => ({ day: d.day, comparisonDay: d.comparison?.day ?? null })),
+		brands: drawn.map(({ brand: { trackedBrandId, name, own }, i }) => ({
+			trackedBrandId,
+			name,
+			own,
+			shares: sharesOf(daily, (d) => d.brands[i])
+		})),
+		comparison:
+			ownBrand === undefined || metrics.comparison.window === null
+				? null
+				: sharesOf(daily, (d) => d.comparison!.brands[ownBrand.i])
+	};
+}
+
+/** The shares of each metric that `of` picks out of each day's values, in the order of the days. */
+function sharesOf(
+	daily: DailyValues[],
+	of: (day: DailyValues) => Record<Metric, Share>
+): Record<Metric, Share[]> {
+	return {
+		exposure: daily.map((d) => of(d).exposure),
+		mention: daily.map((d) => of(d).mention),
+		citation: daily.map((d) => of(d).citation)
 	};
 }
 
@@ -91,23 +168,34 @@ export async function answersBehindOverview(
 
 /**
  * What the Overview's query string chooses, on the day the instant falls on
- * in the organisation's time zone, with the time zone and whether the
+ * in the organisation's time zone, with that day and the first with a
+ * counted answer, which it depends on, the time zone and whether the
  * organisation has settings.
  */
 async function readChoice(
 	db: Database,
 	{ organisationId, query, now }: OverviewAsked
-): Promise<{ choice: OverviewChoice; timeZone: string; hasSettings: boolean }> {
+): Promise<{
+	choice: OverviewChoice;
+	today: Pick<Overview, 'today' | 'firstDayWithAnswers'>;
+	timeZone: string;
+	hasSettings: boolean;
+}> {
 	const [held] = await db
 		.select({ timeZone: organisation.timeZone, scheduled: schedule.organisationId })
 		.from(organisation)
 		.leftJoin(schedule, eq(schedule.organisationId, organisation.id))
 		.where(eq(organisation.id, organisationId));
-	const choice = readOverviewAddress(query, {
+	const today = {
 		today: dayIn(held.timeZone, now),
 		firstDayWithAnswers: await firstDayWithAnswers(db, organisationId)
-	});
-	return { choice, timeZone: held.timeZone, hasSettings: held.scheduled !== null };
+	};
+	return {
+		choice: readOverviewAddress(query, today),
+		today,
+		timeZone: held.timeZone,
+		hasSettings: held.scheduled !== null
+	};
 }
 
 /** What the metrics are asked for, for what the Overview's address chooses. */

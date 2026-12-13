@@ -11,10 +11,14 @@ import {
 	scheduleSettings,
 	settingsFile
 } from '#test/settings-file.ts';
+import { dayAfter } from '#lib/days.ts';
+import { wilson } from './intervals.ts';
 import {
 	firstDayWithAnswers,
 	UnknownGroupError,
+	type Metric,
 	type Metrics,
+	type Share,
 	type Value,
 	type Values
 } from './metrics.ts';
@@ -863,6 +867,240 @@ function mentionsInTheComparison(metrics: Metrics): Record<string, string> {
 			comparison === null ? [] : [[name, `${comparison.answersWithHit} of ${comparison.basis}`]]
 		)
 	);
+}
+
+describe('the daily values', () => {
+	let test: MetricsTest;
+
+	beforeEach(async () => (test = await startMetricsTest(settings)));
+	afterEach(() => test.drop());
+
+	/** The first three days of February 2027. */
+	const february = { first: '2027-02-01', last: '2027-02-03' };
+
+	it('are given only when asked for', async () => {
+		await test.store({ day: '2027-01-10', text: 'Example Ltd.' });
+
+		expect((await test.metrics({ period: january })).daily).toBeNull();
+		expect((await test.metrics({ period: january, daily: true })).daily).toHaveLength(28);
+	});
+
+	it('give for every day of the period every tracked brand’s values in the 28 days up to that day, the day included', async () => {
+		await test.store(
+			{ day: '2027-01-04', text: 'Example Ltd, the day before the first day’s window.' },
+			{ day: '2027-01-05', text: 'Example Ltd and Sample, on the first day’s window’s first day.' },
+			{ day: '2027-01-20', text: 'See https://example.com/.' },
+			{ day: '2027-01-20', text: 'Nobody.' },
+			{ day: '2027-02-02', text: 'Sample Group, on the second day.' },
+			{ day: '2027-02-04', text: 'Example Ltd, the day after the period.' }
+		);
+
+		const metrics = await test.metrics({ period: february, daily: true });
+
+		expect(dailyHitsIn(metrics)).toEqual([
+			{
+				day: '2027-02-01',
+				window: { first: '2027-01-05', last: '2027-02-01' },
+				basis: 3,
+				hits: {
+					'Example Ltd': { exposure: '2 of 3', mention: '1 of 3', citation: '1 of 3' },
+					'Sample Group': { exposure: '1 of 3', mention: '1 of 3', citation: '0 of 3' }
+				}
+			},
+			{
+				day: '2027-02-02',
+				window: { first: '2027-01-06', last: '2027-02-02' },
+				basis: 3,
+				hits: {
+					'Example Ltd': { exposure: '1 of 3', mention: '0 of 3', citation: '1 of 3' },
+					'Sample Group': { exposure: '1 of 3', mention: '1 of 3', citation: '0 of 3' }
+				}
+			},
+			{
+				day: '2027-02-03',
+				window: { first: '2027-01-07', last: '2027-02-03' },
+				basis: 3,
+				hits: {
+					'Example Ltd': { exposure: '1 of 3', mention: '0 of 3', citation: '1 of 3' },
+					'Sample Group': { exposure: '1 of 3', mention: '1 of 3', citation: '0 of 3' }
+				}
+			}
+		]);
+		const [first] = metrics.daily!;
+		expect(first.brands[0].exposure).toEqual({
+			answersWithHit: 2,
+			basis: 3,
+			rate: 2 / 3,
+			marginOfError: wilson(2, 3)
+		});
+	});
+
+	it('give a day whose 28 days hold no answers no rate and no interval', async () => {
+		await test.store({ day: '2027-01-05', text: 'Example Ltd.' });
+
+		const { daily } = await test.metrics({
+			period: { first: '2027-01-04', last: '2027-02-02' },
+			daily: true
+		});
+
+		const days = ['2027-01-05'];
+		while (days.length < 28) days.push(dayAfter(days.at(-1)!));
+		expect(daily!.map((d) => [d.day, d.basis, d.brands[0].exposure.rate])).toEqual([
+			['2027-01-04', 0, null],
+			...days.map((day) => [day, 1, 1]),
+			['2027-02-02', 0, null]
+		]);
+		expect(days.at(-1)).toBe('2027-02-01');
+		expect(daily![0].brands[0].exposure.marginOfError).toBeNull();
+	});
+
+	it('count in a day’s 28 days only the answers from the measurement start on', async () => {
+		await test.importSettings(startingOn('2027-01-20'));
+		await test.store(
+			{ day: '2027-01-10', text: 'Example Ltd, before the measurement start.' },
+			{ day: '2027-01-19', text: 'Example Ltd, the day before it.' },
+			{ day: '2027-01-20', text: 'Sample, on the measurement start.' },
+			{ day: '2027-01-25', text: 'Nobody.' }
+		);
+
+		const metrics = await test.metrics({
+			period: { first: '2027-01-19', last: '2027-01-25' },
+			daily: true
+		});
+
+		expect(
+			dailyHitsIn(metrics)?.map((d) => [d.day, d.basis, d.hits['Example Ltd'].mention])
+		).toEqual([
+			['2027-01-19', 0, '0 of 0'],
+			['2027-01-20', 1, '0 of 1'],
+			['2027-01-21', 1, '0 of 1'],
+			['2027-01-22', 1, '0 of 1'],
+			['2027-01-23', 1, '0 of 1'],
+			['2027-01-24', 1, '0 of 1'],
+			['2027-01-25', 2, '0 of 2']
+		]);
+	});
+
+	it('give for every day of the period the values of the comparison’s day in the same place in its window, a year earlier or the previous period', async () => {
+		await test.store(
+			{
+				day: '2026-01-05',
+				text: 'Example Ltd, on the year-earlier first day’s window’s first day.'
+			},
+			{ day: '2026-02-02', text: 'Sample, on the year-earlier second day.' },
+			{ day: '2027-01-02', text: 'Example Ltd, in the previous period’s windows.' },
+			{ day: '2027-01-31', text: 'See https://example.com/, on the previous period’s last day.' },
+			{ day: '2027-02-01', text: 'Nobody, in the period.' }
+		);
+
+		const yearEarlier = await test.metrics({
+			period: february,
+			comparison: 'year',
+			daily: true
+		});
+		const previous = await test.metrics({
+			period: february,
+			comparison: 'previous',
+			daily: true
+		});
+		const none = await test.metrics({ period: february, comparison: 'none', daily: true });
+
+		expect(yearEarlier.daily?.map((d) => [d.day, d.basis])).toEqual([
+			['2027-02-01', 2],
+			['2027-02-02', 2],
+			['2027-02-03', 2]
+		]);
+		expect(comparisonHitsIn(yearEarlier)).toEqual([
+			{
+				day: '2026-02-01',
+				window: { first: '2026-01-05', last: '2026-02-01' },
+				basis: 1,
+				hits: {
+					'Example Ltd': { exposure: '1 of 1', mention: '1 of 1', citation: '0 of 1' },
+					'Sample Group': { exposure: '0 of 1', mention: '0 of 1', citation: '0 of 1' }
+				}
+			},
+			{
+				day: '2026-02-02',
+				window: { first: '2026-01-06', last: '2026-02-02' },
+				basis: 1,
+				hits: {
+					'Example Ltd': { exposure: '0 of 1', mention: '0 of 1', citation: '0 of 1' },
+					'Sample Group': { exposure: '1 of 1', mention: '1 of 1', citation: '0 of 1' }
+				}
+			},
+			{
+				day: '2026-02-03',
+				window: { first: '2026-01-07', last: '2026-02-03' },
+				basis: 1,
+				hits: {
+					'Example Ltd': { exposure: '0 of 1', mention: '0 of 1', citation: '0 of 1' },
+					'Sample Group': { exposure: '1 of 1', mention: '1 of 1', citation: '0 of 1' }
+				}
+			}
+		]);
+		expect(
+			comparisonHitsIn(previous)?.map((d) => [
+				d.day,
+				d.window.first,
+				d.hits['Example Ltd'].exposure,
+				d.hits['Example Ltd'].citation
+			])
+		).toEqual([
+			['2027-01-29', '2027-01-02', '1 of 1', '0 of 1'],
+			['2027-01-30', '2027-01-03', '0 of 0', '0 of 0'],
+			['2027-01-31', '2027-01-04', '1 of 1', '1 of 1']
+		]);
+		expect(none.daily?.map((d) => d.comparison)).toEqual([null, null, null]);
+	});
+
+	it('count in each day’s 28 days only the answers that pass the filters', async () => {
+		await test.store(
+			{ day: '2027-01-20', text: 'Example Ltd.', provider: 'claude' },
+			{ day: '2027-01-20', text: 'Nobody.', provider: 'chatgpt' },
+			{ day: '2027-01-21', text: 'Sample.', provider: 'chatgpt' }
+		);
+
+		const metrics = await test.metrics({
+			period: { first: '2027-01-20', last: '2027-01-21' },
+			providers: ['chatgpt'],
+			daily: true
+		});
+
+		expect(dailyHitsIn(metrics)?.map((d) => [d.day, d.hits['Example Ltd'].mention])).toEqual([
+			['2027-01-20', '0 of 1'],
+			['2027-01-21', '0 of 2']
+		]);
+		expect(dailyHitsIn(metrics)?.[1].hits['Sample Group'].mention).toBe('1 of 2');
+	});
+});
+
+/** The daily values of the comparison's days, as `dailyHitsIn` gives those of the period's. */
+function comparisonHitsIn(metrics: Metrics) {
+	return dailyHitsIn({
+		...metrics,
+		daily: metrics.daily?.map((d) => ({ ...d.comparison!, comparison: null })) ?? null
+	});
+}
+
+/**
+ * The daily values, day by day: each day's window and basis, and how many of
+ * its answers hold each metric's hit of each tracked brand, by its name.
+ */
+function dailyHitsIn(metrics: Metrics) {
+	const names = new Map(metrics.brands.map((b) => [b.trackedBrandId, b.name]));
+	const of = (share: Share) => `${share.answersWithHit} of ${share.basis}`;
+	return metrics.daily?.map(({ day, window, basis, brands }) => ({
+		day,
+		window,
+		basis,
+		hits: Object.fromEntries(
+			brands.map((b): [string, Record<Metric, string>] => [
+				names.get(b.trackedBrandId)!,
+				{ exposure: of(b.exposure), mention: of(b.mention), citation: of(b.citation) }
+			])
+		)
+	}));
 }
 
 describe('the metrics by group', () => {
