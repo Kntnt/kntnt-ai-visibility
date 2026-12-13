@@ -43,7 +43,7 @@
 			pills: [
 				...(pill === undefined ? [] : [pill]),
 				formatDateRange(period.first, period.last),
-				...filtersOn(overview.choice).map((filter) => filter.label)
+				...filtersOn(overview.choice, overview.options).map((filter) => filter.label)
 			]
 		};
 	}

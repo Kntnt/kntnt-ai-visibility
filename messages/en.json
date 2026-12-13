@@ -184,9 +184,18 @@
 		}
 	],
 	"groups_hint": "Within a grouping, a question in any ticked group counts. Across groupings, it must be in all of them.",
+	"questions_mode": "Filter the questions by",
+	"questions_by_groups": "By groups",
+	"questions_one": "One question",
+	"question_search": "Search the questions",
+	"question_no_match": "No question matches.",
+	"question_chosen": "chosen",
+	"question_paused": "paused",
+	"question_deleted": "deleted",
 	"active_filters": "Active filters",
 	"chip_provider": "Provider: {provider}",
 	"chip_group": "{grouping}: {group}",
+	"chip_question": "Question: {question}",
 	"remove_filter": "Remove the filter {filter}",
 	"clear_all": "Clear all",
 	"answers": [

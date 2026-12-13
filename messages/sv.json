@@ -184,9 +184,18 @@
 		}
 	],
 	"groups_hint": "Inom en gruppering räknas en fråga som finns i någon av de markerade grupperna. Mellan grupperingar måste den finnas i dem alla.",
+	"questions_mode": "Filtrera frågorna efter",
+	"questions_by_groups": "Grupper",
+	"questions_one": "En fråga",
+	"question_search": "Sök bland frågorna",
+	"question_no_match": "Ingen fråga matchar.",
+	"question_chosen": "vald",
+	"question_paused": "pausad",
+	"question_deleted": "borttagen",
 	"active_filters": "Aktiva filter",
 	"chip_provider": "Leverantör: {provider}",
 	"chip_group": "{grouping}: {group}",
+	"chip_question": "Fråga: {question}",
 	"remove_filter": "Ta bort filtret {filter}",
 	"clear_all": "Rensa alla",
 	"answers": [
