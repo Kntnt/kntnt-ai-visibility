@@ -2,6 +2,7 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import { addressOf } from '#lib/analysis/citations.ts';
 	import { formatDateTime, formatNumber } from '#lib/format.ts';
+	import { linkable } from '#lib/linkable.ts';
 	import type { AnswerShown } from '#lib/overview/answers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { providerName } from '#lib/providers.ts';
@@ -92,9 +93,6 @@
 
 	/** An address as the list shows it, without its scheme. */
 	const withoutScheme = (address: string) => address.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
-
-	/** Whether an address is one that a link may lead to: a web page, never a script. */
-	const linkable = (address: string) => /^https?:\/\//i.test(address);
 
 	/** The ways of showing the text, each with its name. */
 	const views: [AnswerView, () => string][] = [
