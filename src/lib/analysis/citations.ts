@@ -26,8 +26,8 @@ export function findCitations(
 		const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(address) ? address : `https://${address}`;
 		addresses.set(withScheme, [...(addresses.get(withScheme) ?? []), position]);
 	}
-	for (const { url, redirect } of sourceReferences) {
-		const address = redirect?.followed ? redirect.finalUrl : url;
+	for (const reference of sourceReferences) {
+		const address = addressOf(reference);
 		if (!addresses.has(address)) addresses.set(address, []);
 	}
 
@@ -44,4 +44,12 @@ export function findCitations(
 				}));
 		})
 	);
+}
+
+/**
+ * The address of a source reference that a citation is of: where a redirect
+ * of the provider's own led, if it could be followed, and else its own.
+ */
+export function addressOf({ url, redirect }: SourceReference): string {
+	return redirect?.followed ? redirect.finalUrl : url;
 }

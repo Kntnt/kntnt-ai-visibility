@@ -1,9 +1,12 @@
 <script lang="ts">
 	import Command from '#lib/components/entry/command.svelte';
+	import AnswersSheet from '#lib/components/overview/answers-sheet.svelte';
 	import ChangeRecords from '#lib/components/overview/change-records.svelte';
 	import MetricCard from '#lib/components/overview/metric-card.svelte';
 	import { daysFrom } from '#lib/days.ts';
 	import { formatDate, formatDateRange } from '#lib/format.ts';
+	import { overviewQuery } from '#lib/overview/address.ts';
+	import type { OpenedFigure } from '#lib/overview/answers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
@@ -13,6 +16,20 @@
 	// The Overview is missing only where the root layout shows a notice instead of this page.
 	const overview = $derived(data.overview!);
 	const period = $derived(overview.choice.period);
+
+	/** The figure whose answers the side sheet shows, if it is open. */
+	let opened: OpenedFigure | undefined = $state.raw();
+	// The period by its days, so that the answers are of the days the figures are, even after midnight.
+	const answersQuery = $derived(overviewQuery({ ...overview.choice, preset: null }));
+
+	/** Opens the side sheet of the answers behind a figure of the own brand's, with the period and filters that picked them. */
+	function openAnswers(figure: Pick<OpenedFigure, 'figure' | 'metric' | 'count' | 'opener'>) {
+		opened = {
+			...figure,
+			brand: overview.ownBrand!,
+			pills: [formatDateRange(period.first, period.last)]
+		};
+	}
 </script>
 
 <svelte:head>
@@ -78,9 +95,13 @@
 				value={overview.values[metric]}
 				comparison={overview.comparison}
 				brand={overview.ownBrand}
+				brandId={overview.ownBrandId!}
+				onopen={openAnswers}
 			/>
 		{/each}
 	</div>
 
 	<ChangeRecords records={overview.changeRecords} />
+
+	<AnswersSheet bind:opened query={answersQuery} timeZone={overview.timeZone} />
 {/if}
