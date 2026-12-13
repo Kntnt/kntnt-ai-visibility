@@ -2,7 +2,10 @@ import { dayBefore, dayIn, daysBefore, isDay } from '#lib/server/clock.ts';
 import {
 	UnknownGroupError,
 	workOutMetrics,
+	type Comparison,
+	type ComparisonKind,
 	type Metric,
+	type Metrics,
 	type Value,
 	type Values
 } from '#lib/server/metrics.ts';
@@ -10,20 +13,22 @@ import { agreeing, count, list, percent, percentRange, signed } from '#lib/serve
 import { CommandError, findOrganisation, readOptions, type Command } from '../command.ts';
 
 const usage =
-	'metrics [--day YYYY-MM-DD] [--window <days>] [--provider <name>]… [--group <name>]… [--organisation <slug>]';
+	'metrics [--day YYYY-MM-DD] [--window <days>] [--compare year|previous|none] [--provider <name>]… [--group <name>]… [--organisation <slug>]';
 
 /**
- * `metrics [--day YYYY-MM-DD] [--window <days>] [--provider <name>]… [--group <name>]… [--organisation <slug>]`:
- * prints the metrics of the installation's organisation for the window that ends with the day,
- * by default yesterday in its time zone, and holds the number of days given,
- * by default 28, narrowed to the providers and the groups given, if any. It
- * prints the window and its basis; the own brand's exposure rate, mention
- * rate and citation rate, in all, by provider and by the groups of each
- * grouping; the three rates of all the tracked brands, each from highest to
- * lowest, each value with the value a year earlier and the year-on-year
- * change; the change records of the window and of the window a year earlier;
- * how many answers in the window await analysis, if any do; and whether the
- * window begins before the measurement start.
+ * `metrics [--day YYYY-MM-DD] [--window <days>] [--compare year|previous|none] [--provider <name>]… [--group <name>]… [--organisation <slug>]`:
+ * prints the metrics of the installation's organisation for the period, the
+ * window that ends with the day, by default yesterday in its time zone, and
+ * holds the number of days given, by default 28, narrowed to the providers
+ * and the groups given, if any, and compared with a year earlier, the previous
+ * period or nothing, by default as the fallback chooses. It prints the period,
+ * the comparison, saying why where the fallback chose it, and the basis; the
+ * own brand's exposure rate, mention rate and citation rate, in all, by
+ * provider and by the groups of each grouping; the three rates of all the
+ * tracked brands, each from highest to lowest, each value with the
+ * comparison's value and the change; the change records of the period and of
+ * the comparison; how many answers in the period await analysis, if any do;
+ * and whether the period begins before the measurement start.
  */
 export const metrics: Command = async ({ db, clock, providers, print }, args) => {
 	const options = parseOptions(args);
@@ -41,6 +46,7 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 	const workedOut = await workOutMetrics(db, {
 		organisationId: organisation.id,
 		period,
+		comparison: options.comparison,
 		providers: options.providers,
 		groups: options.groups
 	}).catch((error: unknown) => {
@@ -49,10 +55,13 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 
 	print(`Organisation: ${organisation.name} (${organisation.slug})`);
 	print(`Day: ${day}`);
-	print(`Window: ${period.first} to ${period.last}`);
+	print(`Period: ${period.first} to ${period.last}`);
+	print(`Comparison: ${describeComparison(workedOut)}`);
 	print(`Basis: ${count(workedOut.total.basis, 'answer')}`);
 	print(`Providers: ${options.providers.length === 0 ? 'all' : list(options.providers)}`);
 	print(`Groups: ${options.groups.length === 0 ? 'all' : list(options.groups)}`);
+
+	const describe = (value: Value) => describeValue(value, workedOut.comparison);
 
 	// The own brand's metrics, each in all, and then by each breakdown of the
 	// answers, so that a metric or a breakdown added to its list is printed in
@@ -94,23 +103,26 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 		for (const c of ranked) print(`  ${c.name}: ${describe(c[metric])}`);
 	}
 
-	const { windowAYearEarlier, changeRecords } = workedOut;
+	const { comparison, changeRecords } = workedOut;
 	const records =
-		`Change records from ${windowAYearEarlier.first} to ${windowAYearEarlier.last} ` +
-		`and from ${period.first} to ${period.last}`;
+		'Change records from ' +
+		(comparison.window === null
+			? ''
+			: `${comparison.window.first} to ${comparison.window.last} and from `) +
+		`${period.first} to ${period.last}`;
 	print(changeRecords.length === 0 ? `${records}: none` : `${records}:`);
 	for (const r of changeRecords) print(`  ${r.day} ${r.kind}: ${r.description}`);
 
 	const awaiting = workedOut.awaitingAnalysis;
 	if (awaiting > 0) {
 		print(
-			`${count(awaiting, 'answer')} in the window ${agreeing(awaiting, 'await')} analysis, ` +
+			`${count(awaiting, 'answer')} in the period ${agreeing(awaiting, 'await')} analysis, ` +
 				`and ${agreeing(awaiting, 'count')} in no value yet.`
 		);
 	}
 	if (workedOut.beginsBeforeMeasurementStart) {
 		print(
-			`The window begins before the measurement start, ${workedOut.measurementStart}, ` +
+			`The period begins before the measurement start, ${workedOut.measurementStart}, ` +
 				'and its answers from before then count in no value.'
 		);
 	}
@@ -121,6 +133,7 @@ function parseOptions(args: string[]) {
 	const values = readOptions(args, usage, {
 		day: { type: 'string' },
 		window: { type: 'string' },
+		compare: { type: 'string' },
 		provider: { type: 'string', multiple: true },
 		group: { type: 'string', multiple: true }
 	});
@@ -134,10 +147,15 @@ function parseOptions(args: string[]) {
 			`The window must be a whole number of days, at least 1, such as 28, not "${values.window}".`
 		);
 	}
+	const { compare } = values;
+	if (compare !== undefined && !isComparison(compare)) {
+		throw new CommandError(`The comparison must be year, previous or none, not "${compare}".`);
+	}
 	return {
 		organisation: values.organisation,
 		day: values.day,
 		windowLength: values.window === undefined ? 28 : Number(values.window),
+		comparison: compare,
 		providers: [...new Set(values.provider ?? [])].sort(),
 		groups: [...new Set(values.group ?? [])].sort()
 	};
@@ -150,16 +168,51 @@ const metricNames: [Metric, string][] = [
 	['citation', 'Citation rate']
 ];
 
+/** Whether the text is a comparison that `--compare` takes. */
+function isComparison(text: string): text is ComparisonKind | 'none' {
+	return ['year', 'previous', 'none'].includes(text);
+}
+
 /**
- * A value as the command prints it, with the value a year earlier and the
- * year-on-year change, such as `12.3% (10.6–14.3%) of 1,234 answers; a year
- * earlier 10.1% of 1,180 answers; change +2.2 points (-0.3 to +4.8)`.
+ * The comparison as the heading gives it, with its days, saying where the
+ * fallback chose it and why, such as `the previous period, 2026-12-09 to
+ * 2027-01-05, by default, since there are no answers a year earlier`.
  */
-function describe(value: Value): string {
-	const { yearEarlier, yearOnYearChange: change } = value;
+function describeComparison({ comparison }: Metrics): string {
+	const what =
+		comparison.window === null
+			? 'none'
+			: `${comparisonNames[comparison.kind]}, ${comparison.window.first} to ${comparison.window.last}`;
+	if (!comparison.chosenByFallback) return what;
+	const why = {
+		year: '',
+		previous: ', since there are no answers a year earlier',
+		none: ', since there are no answers a year earlier or in the previous period'
+	}[comparison.kind];
+	return `${what}, by default${why}`;
+}
+
+/** Each kind of comparison as the heading names it. */
+const comparisonNames: Record<ComparisonKind, string> = {
+	year: 'a year earlier',
+	previous: 'the previous period'
+};
+
+/**
+ * A value as the command prints it, with the comparison's value and the
+ * change, if there is a comparison, such as `12.3% (10.6–14.3%) of 1,234
+ * answers; a year earlier 10.1% of 1,180 answers; change +2.2 points (-0.3 to
+ * +4.8)`, or with the previous period, `…; in the previous period 10.1% of
+ * 1,180 answers; …`.
+ */
+function describeValue(value: Value, { kind }: Comparison): string {
+	const { comparison, change } = value;
+	const described = `${percent(value.rate)} (${percentRange(value.marginOfError)}) of ${count(value.basis, 'answer')}`;
+	if (kind === 'none' || comparison === null) return described;
 	return (
-		`${percent(value.rate)} (${percentRange(value.marginOfError)}) of ${count(value.basis, 'answer')}; ` +
-		`a year earlier ${percent(yearEarlier.rate)} of ${count(yearEarlier.basis, 'answer')}; ` +
+		`${described}; ` +
+		`${kind === 'year' ? 'a year earlier' : 'in the previous period'} ` +
+		`${percent(comparison.rate)} of ${count(comparison.basis, 'answer')}; ` +
 		`change ${
 			change === null
 				? '–'

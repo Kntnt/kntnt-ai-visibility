@@ -142,9 +142,9 @@ status="$(cli status 2>&1)" || fail "status failed: $status"
 step 'The worker prints the metrics of the example organisation, which has no answers'
 metrics="$(cli metrics 2>&1)" || fail "metrics failed: $metrics"
 [[ $metrics == $'Organisation: Example Ltd (example)\nDay: '* ]] || fail "metrics printed: $metrics"
-[[ $metrics == *$'\nBasis: 0 answers\n'* ]] || fail "metrics printed: $metrics"
-[[ $metrics == *$'\nExposure rate of Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –\n'* ]] ||
+[[ $metrics == *$'\nComparison: none, by default, since there are no answers a year earlier or in the previous period\nBasis: 0 answers\n'* ]] ||
 	fail "metrics printed: $metrics"
+[[ $metrics == *$'\nExposure rate of Example Ltd: – (–) of 0 answers\n'* ]] || fail "metrics printed: $metrics"
 
 step 'bin/backup writes a dump in custom format to standard output, and nothing else'
 bin/backup >"$work/backup.dump" 2>"$work/backup.err" || fail "bin/backup failed: $(<"$work/backup.err")"
