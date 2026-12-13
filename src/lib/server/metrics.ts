@@ -102,13 +102,13 @@ export interface BrandValues extends Values {
 	own: boolean;
 }
 
-/** The values of one provider's answers. */
+/** The own brand's values for one provider's answers. */
 export interface ProviderValues extends Values {
 	provider: string;
 }
 
 /**
- * The values of the answers broken down by the groups of a grouping: a row for
+ * The own brand's values broken down by the groups of a grouping: a row for
  * each of its groups, in the order of their names, and last a row for the
  * answers to questions in no group of it, so that the rows add up to the total.
  * A question counts in its current groups.
@@ -118,7 +118,7 @@ export interface GroupingValues {
 	groups: GroupValues[];
 }
 
-/** The values of the answers to the questions in one group, or with `group` null, in no group of the grouping. */
+/** The own brand's values for the answers to the questions in one group, or with `group` null, in no group of the grouping. */
 export interface GroupValues extends Values {
 	group: string | null;
 }
