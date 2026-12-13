@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import { Toggle } from '#lib/components/ui/toggle/index.js';
+	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { languages } from '#lib/language.ts';
 	import { formatDayOfMonth } from '#lib/format.ts';
@@ -32,6 +34,7 @@
 	import { cn } from '#lib/utils.js';
 	import BreakdownTable from './breakdown-table.svelte';
 	import QuestionStatus from './question-status.svelte';
+	import { switchItem } from './switch.ts';
 
 	/**
 	 * The Breakdown card: the values of the period in tables, one to a tab,
@@ -79,6 +82,22 @@
 		{ metric: 'mention', label: m.breakdown_mention },
 		{ metric: 'citation', label: m.breakdown_citation }
 	];
+
+	/** Shows the metric chosen in the switch; a metric is never unchosen. */
+	function showMetric(chosen: string) {
+		const option = metrics.find((o) => o.metric === chosen);
+		if (!option) return;
+		metric = option.metric;
+		show({ metric });
+	}
+
+	/** Shows the group table of the grouping chosen in the switch; a grouping is never unchosen. */
+	function showGrouping(chosen: string) {
+		const option = breakdown.groupings.find((g) => g.grouping === chosen);
+		if (!option) return;
+		grouping = option;
+		show({ grouping: groupingChosen() });
+	}
 
 	const tabLabels: Record<BreakdownTab, () => string> = {
 		question: m.tab_question,
@@ -208,20 +227,18 @@
 				<Tooltip.Root>
 					<Tooltip.Trigger>
 						{#snippet child({ props })}
-							<button
+							<Toggle
 								{...props}
-								type="button"
-								aria-pressed={on}
+								bind:pressed={() => on, () => toggleGroup({ grouping, group })}
 								class={cn(
-									'cursor-pointer rounded-full border px-2 text-xs leading-5 whitespace-nowrap',
+									'h-auto min-w-0 cursor-pointer rounded-full border px-2 text-xs leading-5 font-normal hover:bg-transparent',
 									on
-										? 'border-ring bg-own-row text-foreground'
+										? 'border-ring bg-own-row text-foreground aria-pressed:bg-own-row'
 										: 'border-input text-secondary-foreground hover:border-muted-foreground hover:text-foreground'
 								)}
-								onclick={() => toggleGroup({ grouping, group })}
 							>
 								{group}
-							</button>
+							</Toggle>
 						{/snippet}
 					</Tooltip.Trigger>
 					<Tooltip.Content>
@@ -284,30 +301,18 @@
 		</div>
 		<div class="flex items-center gap-2 print:hidden">
 			<span id="{id}-metric" class="text-sm text-muted-foreground">{m.breakdown_metric()}</span>
-			<div
-				role="group"
+			<ToggleGroup.Root
+				type="single"
+				variant="outline"
 				aria-labelledby="{id}-metric"
-				class="inline-flex overflow-hidden rounded-lg border border-input"
+				bind:value={() => metric, showMetric}
 			>
 				{#each metrics as option (option.metric)}
-					<button
-						type="button"
-						aria-pressed={metric === option.metric}
-						class={cn(
-							'h-8 cursor-pointer px-3 text-sm whitespace-nowrap not-first:border-l not-first:border-input',
-							metric === option.metric
-								? 'bg-primary text-primary-foreground'
-								: 'text-secondary-foreground hover:text-foreground'
-						)}
-						onclick={() => {
-							metric = option.metric;
-							show({ metric: option.metric });
-						}}
-					>
+					<ToggleGroup.Item value={option.metric} class={switchItem}>
 						{option.label()}
-					</button>
+					</ToggleGroup.Item>
 				{/each}
-			</div>
+			</ToggleGroup.Root>
 		</div>
 	</div>
 
@@ -370,30 +375,18 @@
 						<span id="{id}-grouping" class="text-sm text-muted-foreground">
 							{m.breakdown_grouping()}
 						</span>
-						<div
-							role="group"
+						<ToggleGroup.Root
+							type="single"
+							variant="outline"
 							aria-labelledby="{id}-grouping"
-							class="inline-flex overflow-hidden rounded-lg border border-input"
+							bind:value={() => grouping?.grouping ?? '', showGrouping}
 						>
 							{#each breakdown.groupings as option (option.grouping)}
-								<button
-									type="button"
-									aria-pressed={grouping === option}
-									class={cn(
-										'h-8 cursor-pointer px-3 text-sm whitespace-nowrap not-first:border-l not-first:border-input',
-										grouping === option
-											? 'bg-primary text-primary-foreground'
-											: 'text-secondary-foreground hover:text-foreground'
-									)}
-									onclick={() => {
-										grouping = option;
-										show({ grouping: groupingChosen() });
-									}}
-								>
+								<ToggleGroup.Item value={option.grouping} class={switchItem}>
 									{option.grouping}
-								</button>
+								</ToggleGroup.Item>
 							{/each}
-						</div>
+						</ToggleGroup.Root>
 					</div>
 				{/if}
 				<!-- A printout shows the table of each grouping, the one chosen in its order. -->

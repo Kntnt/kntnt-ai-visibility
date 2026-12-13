@@ -45,13 +45,13 @@ const metrics = [
 
 /** A button of the metric switch, by its label. */
 const metricButton = (page: Page, label: string) =>
-	breakdownCard(page).getByRole('group', { name: 'Metric' }).getByRole('button', { name: label });
+	breakdownCard(page).getByRole('group', { name: 'Metric' }).getByRole('radio', { name: label });
 
 /** A button of the group table's switch of groupings, by the grouping's name. */
 const groupingButton = (page: Page, grouping: string) =>
 	breakdownCard(page)
 		.getByRole('group', { name: 'Grouping' })
-		.getByRole('button', { name: grouping });
+		.getByRole('radio', { name: grouping });
 
 /** The table of the tab shown. */
 const table = (page: Page) => breakdownCard(page).getByRole('tabpanel').getByRole('table');
@@ -140,7 +140,7 @@ test('the card is headed Breakdown, with a text that names the metric and the ow
 	await expect(breakdownCard(page)).toContainText(
 		'Exposure rate of Example Ltd, and in the brand table of every tracked brand. Click a count to see the answers behind it.'
 	);
-	await expect(metricButton(page, 'Exposure')).toHaveAttribute('aria-pressed', 'true');
+	await expect(metricButton(page, 'Exposure')).toHaveAttribute('aria-checked', 'true');
 	await expect(breakdownCard(page).getByRole('tab')).toHaveText([
 		'By question',
 		'By brand',
@@ -178,7 +178,7 @@ test('the brand table holds every tracked brand’s figures for each metric, the
 
 	for (const { label, hit } of metrics) {
 		await metricButton(page, label).click();
-		await expect(metricButton(page, label)).toHaveAttribute('aria-pressed', 'true');
+		await expect(metricButton(page, label)).toHaveAttribute('aria-checked', 'true');
 		await expectRows(
 			page,
 			[ownBrand, ...competitors].map((brand) => ({
@@ -258,7 +258,7 @@ test('the provider table holds the providers chosen in the order of the settings
 		['Place', ['Leeds', 'York']]
 	] as const) {
 		if (grouping === 'Place') await groupingButton(page, 'Place').click();
-		await expect(groupingButton(page, grouping)).toHaveAttribute('aria-pressed', 'true');
+		await expect(groupingButton(page, grouping)).toHaveAttribute('aria-checked', 'true');
 		await expect(table(page).getByRole('columnheader').first()).toHaveText(grouping);
 		const none = (a: StoredAnswer) => !inGroup([...groups])(a);
 		await expectRows(page, [
@@ -443,12 +443,12 @@ test('the address keeps the metric, the tab and the grouping, each left out at i
 	await expect(page).toHaveURL(new RegExp(`${escape(here)}&m=M&t=group&grp=Place$`));
 
 	await page.reload({ waitUntil: 'networkidle' });
-	await expect(metricButton(page, 'Mention')).toHaveAttribute('aria-pressed', 'true');
+	await expect(metricButton(page, 'Mention')).toHaveAttribute('aria-checked', 'true');
 	await expect(breakdownCard(page).getByRole('tab', { name: 'By group' })).toHaveAttribute(
 		'aria-selected',
 		'true'
 	);
-	await expect(groupingButton(page, 'Place')).toHaveAttribute('aria-pressed', 'true');
+	await expect(groupingButton(page, 'Place')).toHaveAttribute('aria-checked', 'true');
 	await expect(breakdownCard(page)).toContainText('Mention rate of Example Ltd');
 
 	await groupingButton(page, 'Area').click();
@@ -546,7 +546,7 @@ test.describe('in Swedish', () => {
 		await expect(breakdown).toContainText(
 			'Exponeringsgrad för Example Ltd, och i varumärkestabellen för varje bevakat varumärke. Klicka på ett antal för att se svaren bakom det.'
 		);
-		await expect(breakdown.getByRole('group', { name: 'Mätetal' }).getByRole('button')).toHaveText([
+		await expect(breakdown.getByRole('group', { name: 'Mätetal' }).getByRole('radio')).toHaveText([
 			'Exponering',
 			'Omnämnande',
 			'Hänvisning'

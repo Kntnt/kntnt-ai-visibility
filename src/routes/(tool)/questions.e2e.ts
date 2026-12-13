@@ -284,14 +284,14 @@ test('One question, the menu’s second mode, searches the questions’ texts an
 	await open(page, inQuarter);
 	await questionsButton(page).click();
 
-	await expect(menu(page).getByRole('button', { name: 'By groups' })).toHaveAttribute(
-		'aria-pressed',
+	await expect(menu(page).getByRole('radio', { name: 'By groups' })).toHaveAttribute(
+		'aria-checked',
 		'true'
 	);
-	await menu(page).getByRole('button', { name: 'One question' }).click();
+	await menu(page).getByRole('radio', { name: 'One question' }).click();
 
-	await expect(menu(page).getByRole('button', { name: 'One question' })).toHaveAttribute(
-		'aria-pressed',
+	await expect(menu(page).getByRole('radio', { name: 'One question' })).toHaveAttribute(
+		'aria-checked',
 		'true'
 	);
 	const search = menu(page).getByRole('combobox', { name: 'Search the questions' });
@@ -372,14 +372,14 @@ test('one question and groups exclude each other, and the address keeps the ques
 	await expectBases(page, to(questions.leeds));
 
 	await questionsButton(page).click();
-	await expect(menu(page).getByRole('button', { name: 'One question' })).toHaveAttribute(
-		'aria-pressed',
+	await expect(menu(page).getByRole('radio', { name: 'One question' })).toHaveAttribute(
+		'aria-checked',
 		'true'
 	);
 	await expect(
 		menu(page).getByRole('option', { name: new RegExp(`^${questions.leeds.replace('?', '\\?')}`) })
-	).toContainText(/chosen$/);
-	await menu(page).getByRole('button', { name: 'By groups' }).click();
+	).toContainText(/, chosen\s*$/);
+	await menu(page).getByRole('radio', { name: 'By groups' }).click();
 	await menu(page)
 		.getByRole('checkbox', { name: /^Payroll/ })
 		.check();
@@ -388,7 +388,7 @@ test('one question and groups exclude each other, and the address keeps the ques
 	await expect(questionsButton(page)).toHaveText('Questions: 1 group');
 	await expect(chips(page).getByRole('listitem')).toHaveText(['Area: Payroll']);
 
-	await menu(page).getByRole('button', { name: 'One question' }).click();
+	await menu(page).getByRole('radio', { name: 'One question' }).click();
 	await menu(page).getByRole('combobox').fill('bookkeeping');
 	await menu(page).getByRole('option').click();
 
@@ -402,7 +402,7 @@ test('one question and groups exclude each other, and the address keeps the ques
 	}
 });
 
-test('by keyboard, the arrow keys move through the questions found, Enter chooses one, and Escape closes the menu', async ({
+test('by keyboard, the arrow keys move to One question and through the questions found, Enter chooses one, and Escape closes the menu', async ({
 	page,
 	app
 }) => {
@@ -412,8 +412,11 @@ test('by keyboard, the arrow keys move through the questions found, Enter choose
 	await questionsButton(page).focus();
 	await page.keyboard.press('Enter');
 	await expect(menu(page).getByRole('checkbox').first()).toBeFocused();
+	// The switch of modes is one stop for Tab, at the mode shown; the arrow keys move along it.
 	await page.keyboard.press('Shift+Tab');
-	await expect(menu(page).getByRole('button', { name: 'One question' })).toBeFocused();
+	await expect(menu(page).getByRole('radio', { name: 'By groups' })).toBeFocused();
+	await page.keyboard.press('ArrowRight');
+	await expect(menu(page).getByRole('radio', { name: 'One question' })).toBeFocused();
 	await page.keyboard.press('Enter');
 	const search = menu(page).getByRole('combobox');
 	await expect(search).toBeFocused();
@@ -470,7 +473,7 @@ test.describe('in Swedish', () => {
 
 		await questionsButton(page).click();
 		await expect(menu(page).getByRole('group', { name: 'Filtrera frågorna efter' })).toBeVisible();
-		await menu(page).getByRole('button', { name: 'En fråga' }).click();
+		await menu(page).getByRole('radio', { name: 'En fråga' }).click();
 		const search = menu(page).getByRole('combobox', { name: 'Sök bland frågorna' });
 		await search.fill('ingenting');
 		await expect(menu(page)).toContainText('Ingen fråga matchar.');

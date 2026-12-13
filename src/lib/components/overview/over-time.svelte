@@ -2,6 +2,7 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { toast } from 'svelte-sonner';
 	import { resolve } from '$app/paths';
+	import { Toggle } from '#lib/components/ui/toggle/index.js';
 	import { formatDateRange } from '#lib/format.ts';
 	import { comparisonName, metricName } from '#lib/overview/names.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -129,16 +130,14 @@
 			>
 				{#each daily.competitors as competitor (competitor.trackedBrandId)}
 					{@const slot = slots[competitor.trackedBrandId]}
-					<button
-						type="button"
-						aria-pressed={slot !== undefined}
+					<Toggle
+						bind:pressed={() => slot !== undefined, () => toggle(competitor.trackedBrandId)}
 						class={[
-							'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+							'h-7 min-w-0 gap-1.5 rounded-full border px-2.5 aria-pressed:bg-transparent aria-pressed:hover:bg-muted',
 							slot === undefined
 								? 'border-input text-secondary-foreground print:hidden'
 								: 'border-foreground/50 font-medium text-foreground print:border-transparent print:px-0'
 						]}
-						onclick={() => toggle(competitor.trackedBrandId)}
 					>
 						{#if slot === undefined}
 							<PlusIcon aria-hidden="true" class="size-3.5" />
@@ -150,7 +149,7 @@
 							></span>
 						{/if}
 						{competitor.name}
-					</button>
+					</Toggle>
 				{/each}
 			</div>
 		{/if}
