@@ -78,7 +78,7 @@
 	</EntryPage>
 {:else if view === 'opening'}
 	<EntryPage title={m.set_up_title()}>
-		<p role="status">{m.set_up_opening()}</p>
+		<p role="status">{m.link_opening()}</p>
 	</EntryPage>
 {:else}
 	<EntryPage title={m.set_up_title()}>

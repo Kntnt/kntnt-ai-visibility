@@ -36,6 +36,23 @@ const importExample: Fill = (database) =>
 		[fileURLToPath(new URL('../../settings.example.toml', import.meta.url))]
 	);
 
+/** Imports the example organisation, and sets it up with one administrator, `administrator`. */
+const importExampleWithAdministrator: Fill = async (database) => {
+	await importExample(database);
+	const now = new Date();
+	const token = await makeLink(database.db, {
+		purpose: 'set-up',
+		now,
+		lifetime: setUpLinkLifetime
+	});
+	await setUp(database.db, now, {
+		token,
+		name: administrator.name,
+		email: administrator.email,
+		passwordHash: await hashPassword(administrator.password)
+	});
+};
+
 /**
  * The databases that a browser test can start from, besides `migrated`, by
  * name: each fills a copy of the migrated database, once per run, in the
@@ -59,21 +76,12 @@ export const templates = {
 	 * The example organisation, imported, and set up through a set-up link
 	 * with one administrator, `administrator`.
 	 */
-	administrator: async (database) => {
-		await importExample(database);
-		const now = new Date();
-		const token = await makeLink(database.db, {
-			purpose: 'set-up',
-			now,
-			lifetime: setUpLinkLifetime
-		});
-		await setUp(database.db, now, {
-			token,
-			name: administrator.name,
-			email: administrator.email,
-			passwordHash: await hashPassword(administrator.password)
-		});
-	},
+	administrator: importExampleWithAdministrator,
+	/**
+	 * As `administrator`, for the tests that add users and choose passwords,
+	 * which would disturb the tests of other files.
+	 */
+	users: importExampleWithAdministrator,
 	/**
 	 * An installation from before 0.3.0 that holds two organisations, with no
 	 * settings and no users.

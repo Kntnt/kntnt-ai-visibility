@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { formatDate, formatDateRange, formatNumber, formatPercentage } from './format.ts';
+import {
+	formatDate,
+	formatDateRange,
+	formatDateTime,
+	formatNumber,
+	formatPercentage
+} from './format.ts';
 
 // Intl writes a no-break space (\u00a0) and a thin space (\u2009) where a
 // language wants a space that never breaks a line.
@@ -51,6 +57,17 @@ describe('a range of dates', () => {
 		['sv', '2026-12-12', '2026-12-12', '12 dec. 2026']
 	] as const)('in %s, %s to %s is written %s', ([language, first, last, text]) => {
 		expect(formatDateRange(first, last, language)).toBe(text);
+	});
+});
+
+describe('a time', () => {
+	test.for([
+		['en', 'Europe/Stockholm', '2099-01-01T12:00:00Z', '1 Jan 2099, 13:00'],
+		['sv', 'Europe/Stockholm', '2099-01-01T12:00:00Z', '1 jan. 2099 13:00'],
+		['en', 'America/New_York', '2099-01-01T12:00:00Z', '1 Jan 2099, 07:00'],
+		['en', 'Asia/Tokyo', '2026-12-31T15:30:00Z', '1 Jan 2027, 00:30']
+	] as const)('in %s and %s, %s is written %s', ([language, timeZone, instant, text]) => {
+		expect(formatDateTime(new Date(instant), timeZone, language)).toBe(text);
 	});
 });
 

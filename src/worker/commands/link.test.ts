@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { link as linkTable } from '#lib/server/db/schema.ts';
+import { link as linkTable, organisation } from '#lib/server/db/schema.ts';
 import { openSetUpLink, setUp } from '#lib/server/set-up.ts';
+import { addUser, openPasswordLink, setPassword } from '#lib/server/users.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { addOrganisation } from '#test/database.ts';
 import { provider, question, settingsFile } from '#test/settings-file.ts';
@@ -131,9 +132,119 @@ describe('link', () => {
 		);
 	});
 
-	it('takes no arguments', async () => {
-		await expect(collection.command(link, 'example')).rejects.toThrow(
-			new CommandError('Write the command as link')
+	it('takes one email at most', async () => {
+		await expect(collection.command(link, 'ada@example.com', 'example')).rejects.toThrow(
+			new CommandError('Write the command as link [<email>]')
+		);
+	});
+});
+
+describe('link <email>', () => {
+	let collection: Collection;
+	let grace: string;
+
+	beforeEach(async () => {
+		collection = await startCollection({ now: '2027-01-05T09:30:00Z' });
+		await collection.importSettings(settingsFile());
+		await collection.command(link);
+		await setUp(collection.database.db, new Date(collection.clock.now()), {
+			token: new URL(collection.output.at(-1)!).hash.slice(1),
+			name: 'Ada Lovelace',
+			email: 'ada@example.com',
+			passwordHash: 'a hash of the password'
+		});
+		const [{ id: organisationId }] = await collection.database.db
+			.select({ id: organisation.id })
+			.from(organisation);
+		const added = await addUser(collection.database.db, new Date(collection.clock.now()), {
+			organisationId,
+			name: 'Grace Hopper',
+			email: 'grace@example.com',
+			role: 'observer'
+		});
+		if (added.status !== 'added') throw new Error('Grace Hopper was not added.');
+		grace = added.token;
+	});
+	afterEach(() => collection.stop());
+
+	/** Runs `link` with the email, and gives the token in the fragment of the link it printed. */
+	async function printLink(email: string): Promise<string> {
+		collection.output.length = 0;
+		await collection.command(link, email);
+		return new URL(collection.output.at(-1)!).hash.slice(1);
+	}
+
+	/** Whether the set-password page would take the token at this many hours from now, and for whom. */
+	async function opens(token: string, hoursLater = 0): Promise<string | undefined> {
+		const now = new Date(collection.clock.now() + hoursLater * hour);
+		const opened = await openPasswordLink(collection.database.db, token, now);
+		return opened.status === 'valid' ? opened.email : undefined;
+	}
+
+	it('prints a set-password link for the user, to the installation’s public address', async () => {
+		collection.output.length = 0;
+		await collection.command(link, 'ada@example.com');
+
+		expect(collection.output).toEqual([
+			'Open this link to choose a new password for Ada Lovelace (ada@example.com). ' +
+				'It works once, for 24 hours, and replaces any link made for them before:',
+			expect.stringMatching(/^https:\/\/visibility\.example\.com\/set-password#[A-Za-z0-9_-]{43}$/)
+		]);
+	});
+
+	it('gives a link that works for 24 hours, for that user', async () => {
+		const token = await printLink('ada@example.com');
+
+		expect(await opens(token)).toBe('ada@example.com');
+		expect(await opens(token, 24 - 1 / 3600)).toBe('ada@example.com');
+		expect(await opens(token, 24)).toBeUndefined();
+	});
+
+	it('takes the email in any case', async () => {
+		const token = await printLink('Grace@Example.COM');
+
+		expect(await opens(token)).toBe('grace@example.com');
+	});
+
+	it('gives a link that works once', async () => {
+		const token = await printLink('ada@example.com');
+
+		const chosen = () =>
+			setPassword(collection.database.db, new Date(collection.clock.now()), {
+				token,
+				passwordHash: 'a hash of the new password'
+			});
+		expect(await chosen()).toEqual({ status: 'done', email: 'ada@example.com' });
+
+		expect(await opens(token)).toBeUndefined();
+		expect(await chosen()).toEqual({ status: 'invalid link' });
+	});
+
+	it('voids the user’s earlier links, the one an administrator gave too, but no other user’s', async () => {
+		const first = await printLink('grace@example.com');
+		const ada = await printLink('ada@example.com');
+		const second = await printLink('grace@example.com');
+
+		expect(await opens(grace)).toBeUndefined();
+		expect(await opens(first)).toBeUndefined();
+		expect(await opens(second)).toBe('grace@example.com');
+		expect(await opens(ada)).toBe('ada@example.com');
+	});
+
+	it('refuses an email that no user has', async () => {
+		await expect(collection.command(link, 'nobody@example.com')).rejects.toThrow(
+			new CommandError('There is no user with the email "nobody@example.com".')
+		);
+	});
+
+	it('refuses in an installation that holds several organisations, from before 0.3.0', async () => {
+		await addOrganisation(collection.database.db, 'demo');
+
+		await expect(collection.command(link, 'ada@example.com')).rejects.toThrow(
+			new CommandError(
+				'This installation holds several organisations, demo (demo) and Example Ltd (example), ' +
+					'and must be split, since an installation holds one. It gives no password link until then.'
+			)
 		);
 	});
 });

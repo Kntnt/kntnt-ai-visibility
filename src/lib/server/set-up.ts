@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import type { Database } from './db/index.ts';
-import { account, member, organisation, user } from './db/schema.ts';
+import { organisation } from './db/schema.ts';
 import { readInstallation } from './installation.ts';
 import { findWorkingLink, useLink } from './links.ts';
+import { createUser } from './users.ts';
 
 /** What the set-up page learns from a set-up link before it asks for anything. */
 export type SetUpLink =
@@ -46,15 +47,10 @@ export type SetUpResult =
 
 /**
  * Sets the tool up through a set-up link: creates the first administrator,
- * a user of Better Auth's with a password, a member of the organisation; and
- * the organisation too, where no import has made one. Uses the link, so that
- * it works no more, and changes nothing unless all of it succeeds.
- *
- * Better Auth's sign-up is switched off, and it offers no other way to create
- * a user on the server without its admin plugin, so the set-up writes the user
- * and its credential account into Better Auth's tables itself, as its sign-up
- * would: the email in lower case, and the account with the provider id
- * `credential` and the user's id as its account id.
+ * a user of Better Auth's with a password, a member of the organisation, as
+ * `createUser` in `users.ts` does; and the organisation too, where no import
+ * has made one. Uses the link, so that it works no more, and changes nothing
+ * unless all of it succeeds.
  *
  * An organisation made here has a slug made from its name, the endings
  * `["s"]`, no measurement start, and no schedule, providers, brands or
@@ -82,35 +78,14 @@ export async function setUp(db: Database, now: Date, request: SetUpRequest): Pro
 			});
 		}
 
-		const email = request.email.toLowerCase();
-		const [inUse] = await tx.select({ id: user.id }).from(user).where(eq(user.email, email));
-		if (inUse) return { status: 'email in use' };
-
-		const userId = randomUUID();
-		await tx.insert(user).values({
-			id: userId,
+		const created = await createUser(tx, now, {
+			organisationId,
 			name: request.name,
-			email,
-			emailVerified: false,
-			createdAt: now,
-			updatedAt: now
-		});
-		await tx.insert(account).values({
-			id: randomUUID(),
-			accountId: userId,
-			providerId: 'credential',
-			userId,
-			password: request.passwordHash,
-			createdAt: now,
-			updatedAt: now
-		});
-		await tx.insert(member).values({
-			id: randomUUID(),
-			organizationId: organisationId,
-			userId,
+			email: request.email,
 			role: 'administrator',
-			createdAt: now
+			passwordHash: request.passwordHash
 		});
+		if (created.status !== 'created') return created;
 		await useLink(tx, found.id, now);
 		return { status: 'done' };
 	});
