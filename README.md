@@ -1,27 +1,28 @@
 # Kntnt AI Visibility
 
-A web app that puts the same questions to Claude, Gemini and ChatGPT, week after week, and measures how often their answers mention your company and your competitors, and how often they cite your website. You run it yourself, with your own API keys. It keeps every answer word for word, so that every metric can be traced to the answers behind it and worked out again.
+A web app that puts the same questions to Claude, Gemini and ChatGPT, week after week, and measures how often their answers mention your brand and your competitors, and how often they cite your websites and theirs. You run it yourself, with your own API keys. It keeps every answer word for word, so that every metric can be traced to the answers behind it and worked out again.
 
 ## Status
 
-**Under construction.** The work goes in five stages: collecting answers, measuring them, the interface, export and deliveries, and hardening. The first two are built. The tool puts the questions to the providers on a schedule, keeps every answer, finds the hits in it, and prints the metrics with a command. The interface is under way: the first administrator sets the tool up with a link and signs in, but the Overview shows nothing yet. An administrator writes the settings in a file and imports them with a command, as [Usage](#usage) describes. Where this README describes the roles, the views, the exports, the deliveries and the report, it describes what is planned. [`CHANGELOG.md`](CHANGELOG.md) says what each release holds.
+**Under construction.** The work goes in five stages: collecting answers, measuring them, the interface, export and deliveries, and hardening. The first two are built, and so is the first half of the third, the interface for reading. The tool puts the questions to the providers on a schedule, keeps every answer and finds the hits in it. Users sign in as administrators or observers, follow the metrics on the Overview, read the answers behind every figure, and print any page, in British English or Swedish. The second half of the third stage is not built yet: in it, an administrator changes the settings and the API keys in the interface, and Status shows the runs and the use. Until then, an administrator writes the settings in a file and imports them with a command, keeps the API keys in `.env`, and follows the runs with commands, as [Usage](#usage) describes. Where this README describes Settings beyond the users, Status, the exports and the deliveries, it describes what is planned. [`CHANGELOG.md`](CHANGELOG.md) says what each release holds.
 
 ## Description
 
-Kntnt AI Visibility asks a fixed set of questions through the providers' APIs on a schedule, stores each answer as it came, and finds in the answers the mentions of the companies you track and the citations of your own website. It reports the share of answers that hold such a hit over a moving window, compared with the same window a year earlier.
+Kntnt AI Visibility asks a fixed set of questions through the providers' APIs on a schedule, stores each answer as it came, and finds in the answers the mentions of the brands you track and the citations of their domains. It reports the share of answers that hold such a hit over a period you choose, compared with the same dates a year earlier or with the period before.
 
 ### Key features
 
 - **Claude, Gemini and ChatGPT, your own keys.** Each through its API with a key of yours, so that the calls are charged to your own accounts. You choose the model for each, and whether it searches the web, and both are stored with every answer. Other providers can be added.
-- **Asked the same way every time.** Each question is asked word for word, in a new conversation, with the provider's own web search switched on by default and, where the provider allows it, a country set as the location of the search.
+- **Asked the same way every time.** Each question is asked word for word, in a new conversation, with the provider's own web search switched on by default and, where the provider allows it, a country set for the search to act from.
 - **Mentions and citations.** A mention is a tracked brand named in an answer. A citation is a web address or source reference in an answer that points to one of a tracked brand's domains, yours or a competitor's. The two are counted apart, and once together, as exposure: an answer that mentions or cites a brand, or both.
-- **Competitors in the same answers.** Your company and any number of competitors are measured in the same answers, so that their metrics compare directly.
+- **Competitors in the same answers.** Your brand and any number of competitors are measured in the same answers, so that their metrics compare directly.
 - **Metrics you can judge.** Every value comes with the number of answers behind it and a 95% confidence interval, so that a change resting on few answers looks as uncertain as it is.
-- **Over time, and against last year.** A value covers 28 days by default, with one value per day, and is compared with the value for the window that ended 365 days earlier, the change given in percentage points with a margin of error of its own. Every metric can be broken down by provider, by company and by group of questions.
-- **Answers kept as they came.** Answers never change. Hits and metrics are worked out from them, and are worked out again when you add a name variant or an ending or change what counts as your website.
+- **Any period, against last year or the period before.** A value covers the period you choose, such as a quarter, and a chart shows the value of the 28 days up to each of its days. Each value is compared with the same dates a year earlier or with the previous period, and in the first year, before there is a year to compare with, the tool turns to the previous period by itself. The change is given in percentage points, with a margin of error of its own. Every metric can be broken down by question, by brand, by provider and by group of questions.
+- **The answers behind every figure.** Every count of answers on the Overview's cards and tables opens the answers it counts, with the mentions and citations marked in them.
+- **Answers kept as they came.** Answers never change. Hits and metrics are worked out from them, and are worked out again when you add a name variant or an ending or change what counts as a brand's website.
 - **A customer can watch.** Administrators set everything up. Observers see all results, read the answers, download and print, but change nothing and never see the keys.
 - **Your data, out when you want it.** Raw and processed data download as CSV and JSON, can be delivered automatically to stores of your own, and can be taken out in full.
-- **A report on paper.** The report page prints cleanly from the browser, which can also save it as a PDF.
+- **A report on paper.** Every page prints cleanly from the browser, which can also save it as a PDF, and the Overview prints as a report that stands on its own, after a preview of its pages.
 - **In English and Swedish.** The interface is in British English with a Swedish translation, and can be translated into other languages.
 
 ### The problem
@@ -30,17 +31,17 @@ When someone asks an AI assistant which supplier to choose, or how to solve a pr
 
 ### How this tool helps
 
-The tool turns the answers into a share that can be followed over time. It asks every question of every provider as many times a week as the schedule says, spread over the days of the week, and finds a mention of a company in each answer that names it. Over a window of 28 days the share of answers with a hit becomes a metric that moves when the visibility does, not when one answer happens to differ. Because the answers are stored as they came, the metrics can be checked against them, worked out again when the rules for a hit change, and handed over in full to whoever takes over the measurement.
+The tool turns the answers into a share that can be followed over time. It asks every question of every provider as many times a week as the schedule says, spread over the days of the week, and finds a mention of a brand in each answer that names it. Over 28 days or more the share of answers with a hit becomes a metric that moves when the visibility does, not when one answer happens to differ. Because the answers are stored as they came, the metrics can be checked against them, worked out again when the rules for a hit change, and handed over in full to whoever takes over the measurement.
 
 ### Limitations
 
 - **What the APIs answer, not what people see.** The tool asks through the providers' APIs. The ChatGPT, Claude and Gemini apps add instructions, memory and personalisation of their own, so a person in an app may get another answer. The interface and the printed report say so.
-- **Text matching, not understanding.** A mention is a name variant found as a whole word, on its own or with one of the organisation's endings, such as the genitive s, directly after it. A name that is also an ordinary word gives false hits, and so does a name that lies inside another tracked company's, since both companies are then mentioned. A spelling that is not on the list of name variants is missed, and so is a form that no ending gives, such as an irregular one, unless it goes on the list as a name variant of its own. A mention counts whether the answer praises the company or warns against it. The tone of a mention and its position in the answer are not measured.
-- **A web address is not a mention.** A company named only inside a web address, a link's target or an email address is not mentioned, while the text of a link counts, unless it is itself a web address. A company whose name is a domain name, such as Example.com, is mentioned where the answer writes that name on its own, if it is one of the company's name variants, but the name is then not a web address, and so no citation. Written with `www.`, `https://` or a path, it is a web address and no mention.
+- **Text matching, not understanding.** A mention is a name variant found as a whole word, on its own or with one of the organisation's endings, such as the genitive s, directly after it. A name that is also an ordinary word gives false hits, and so does a name that lies inside another tracked brand's, since both brands are then mentioned. A spelling that is not on the list of name variants is missed, and so is a form that no ending gives, such as an irregular one, unless it goes on the list as a name variant of its own. A mention counts whether the answer praises the brand or warns against it. The tone of a mention and its position in the answer are not measured.
+- **A web address is not a mention.** A brand named only inside a web address, a link's target or an email address is not mentioned, while the text of a link counts, unless it is itself a web address. A brand whose name is a domain name, such as Example.com, is mentioned where the answer writes that name on its own, if it is one of the brand's name variants, but the name is then not a web address, and so no citation. Written with `www.`, `https://` or a path, it is a web address and no mention.
 - **The past cannot be collected.** An answer not asked for today cannot be had later, and a reworded question is a new question, with no history.
 - **The cost is yours.** Every call to a provider is paid for, and the questions, the providers and the schedule decide how many calls there are. The import shows how many calls a month the settings give.
 - **Not a search-engine tracker.** The tool measures neither positions in search engines nor traffic from AI assistants, and it is not a full AI analytics tool.
-- **No PDF file.** The report is printed from the browser, which can save it as a PDF.
+- **No PDF file.** The Overview is printed as a report from the browser, which can save it as a PDF.
 
 ## Requirements
 
@@ -113,7 +114,7 @@ docker compose exec worker node src/worker/cli.ts metrics       # print the metr
 docker compose exec worker node src/worker/cli.ts check         # make one short call to each provider switched on
 ```
 
-An installation holds one organisation, and whoever measures several runs one installation for each. The first import creates the organisation, and a settings file for another one is refused. Until the first import, the other commands say that there is no organisation yet. An installation from before 0.3.0 may hold several organisations until it is split. The worker goes on collecting for all of them, and the import updates the one its file is for but creates none. The other commands refuse to run there, listing the organisations, unless `--organisation <slug>` names the one to work on, as in `status --organisation acme`.
+An installation holds one organisation, and whoever measures several runs one installation for each. The first import creates the organisation, and a settings file for another one is refused. Until the first import, the other commands say that there is no organisation yet. An installation from before 0.3.0 may hold several organisations until it is split, as [Splitting an installation](#splitting-an-installation) describes. The worker goes on collecting for all of them, and the import updates the one its file is for but creates none. The other commands refuse to run there, listing the organisations, unless `--organisation <slug>` names the one to work on, as in `status --organisation acme`.
 
 To set up the organisation, copy [`settings.example.toml`](settings.example.toml) into `settings/` under a name of your own, change it as [The settings file](#the-settings-file) describes, and import it. Then run `check`, to test the keys, the models and the web search before the first run. Check each provider's terms before you switch it on, as the warning under [Setting it up](#setting-it-up) says.
 
@@ -130,7 +131,7 @@ It prints a link to the installation's public address, such as `https://visibili
 - **The link works once, for 24 hours,** and a new one replaces the one before. A link that has been used, has run out or has been replaced says so, and how to get a new one.
 - **The token stays out of the logs.** It is the part of the link after `#`, which the browser never sends to a server, and the database keeps only its hash.
 - **Once the tool has an administrator,** `link` makes no set-up link, since the tool is set up. Given a user's email, it makes a password link instead, as [Users](#users) describes.
-- **An installation that holds several organisations** makes none either, and every page says that it must be split, until it is.
+- **An installation that holds several organisations** makes none either, and every page says that it must be split, until it is, as [Splitting an installation](#splitting-an-installation) describes.
 
 Then sign in at the tool's address with your email and password. Nobody can sign themselves up. A page asked for without signing in leads to sign-in, and back to the page afterwards. The user menu, under your initials, shows who you are signed in as, with your role, changes your password and signs you out. Changing it takes your current password too, and signs you out everywhere else, but not where you changed it.
 
@@ -202,7 +203,7 @@ Run the backup on a schedule, such as every night with cron. **Test a restore no
 
 ### Upgrading
 
-Each release is on the [releases page](https://github.com/Kntnt/kntnt-ai-visibility/releases), and [`CHANGELOG.md`](CHANGELOG.md) says what it changes. To upgrade, back up the database, check out the new release's files, set its version in `.env`, and start the tool again:
+Each release is on the [releases page](https://github.com/Kntnt/kntnt-ai-visibility/releases), and [`CHANGELOG.md`](CHANGELOG.md) says what it changes, with notes on upgrading where a release needs a step of your own, as 0.3.0 does. To upgrade, back up the database, check out the new release's files, set its version in `.env`, and start the tool again:
 
 ```bash
 bin/backup > before-upgrade.dump    # in case you need to go back
@@ -282,7 +283,7 @@ At each run the tool puts questions to the providers and stores every answer: it
 
 A web address is the target of a link, an address that begins with `http://`, `https://` or `www.`, or a domain name whose last part is a top-level domain in the [Public Suffix List](https://publicsuffix.org), such as `example.com`. An abbreviation such as "t.ex." is therefore not one, and nor is a name followed by a full stop and another word with no space between them, unless that word is a top-level domain. Nor is a domain name with no path that is one of a tracked brand's name variants, such as Example.com, also in a link's text: it is a mention instead.
 
-From the hits it works out three metrics for every tracked brand, on the same answers, each a share of the answers in a window:
+From the hits it works out three metrics for every tracked brand, on the same answers, each a share of the answers in a window of days:
 
 | Metric | The share of answers that |
 | --- | --- |
@@ -290,15 +291,17 @@ From the hits it works out three metrics for every tracked brand, on the same an
 | Mention rate | mention the brand |
 | Citation rate | cite the brand's domains at least once |
 
-- **Window:** a value covers the days that end on a given day, 28 by default. That gives one value per day, as a moving average.
-- **Year-on-year change:** a value is compared with the value for the window that ended 365 days earlier, and the difference is given in percentage points. An exposure rate that goes from 2% to 4% has risen by 2 percentage points. The change comes with its own 95% confidence interval by Newcombe's hybrid score method, so that a change resting on few answers looks as uncertain as it is. Where either window has no answers, there is no change.
+- **Period:** a value covers a period, the days you choose, pooled as one window, so that a quarter gives one value with a narrow margin of error.
+- **Daily values:** for each day of a period, the value of the 28 days up to that day, as a moving average, so that a curve shows how the visibility develops. 28 days hold four of each day of the week, so the rhythm of the week does not move the value.
+- **Comparison:** a value is compared with the value for the same dates a year earlier, the window of the same length that ended 365 days earlier; with the value for the previous period, the window of the same length that ended the day before the period began; or with nothing. The difference is the year-on-year or the period-on-period change, in percentage points: an exposure rate that goes from 2% to 4% has risen by 2 percentage points. The change comes with its own 95% confidence interval by Newcombe's hybrid score method, so that a change resting on few answers looks as uncertain as it is, and it is clear when the interval leaves out zero. Where either window has no answers, there is no change.
+- **The fallback:** unless you choose, the comparison is a year earlier where that window has answers, otherwise the previous period where it has, and otherwise none, so that the first year still shows a change.
 - **Basis and margin of error:** every value is shown with the number of answers it rests on and with a 95% confidence interval by Wilson's method, which holds even for few answers and for shares close to zero. There is no minimum number of answers; the interval shows how far to trust the value.
 - **Measurement start:** the answers from before the organisation's measurement start, if it has one, are kept but count in no metric.
 - **Failed calls:** a call that fails is tried again a few times and then logged. It gives no answer and counts in no metric.
 
 ### Setting it up
 
-An administrator sets up the following. Until the interface comes, it is written in a settings file, as the next section describes, and the API keys are kept in `.env`.
+An administrator sets up the following. Until the interface can change it, it is written in a settings file, as the next section describes, and the API keys are kept in `.env`.
 
 - **Providers:** which providers to ask, and for each an API key, the model, how much it reasons, whether web search is on, and the country for the search where the provider allows it. In the interface, a saved key will be stored encrypted and never shown in plain text again.
 - **Questions:** plain text, asked word for word. A question can be paused and deleted. Reword it, and it becomes a new question; the old answers belong to the old wording.
@@ -314,7 +317,7 @@ An administrator sets up the following. Until the interface comes, it is written
 
 ### The settings file
 
-Until the interface comes, an administrator writes the organisation's settings in a TOML file, kept in the folder of settings files, `settings/` unless `AI_VISIBILITY_SETTINGS` names another, which Git ignores, and imports it with the `import` command, as [The commands](#the-commands) shows. [`settings.example.toml`](settings.example.toml) shows every setting, with a comment on each. Every string is in quotes.
+Until the interface can change them, an administrator writes the organisation's settings in a TOML file, kept in the folder of settings files, `settings/` unless `AI_VISIBILITY_SETTINGS` names another, which Git ignores, and imports it with the `import` command, as [The commands](#the-commands) shows. [`settings.example.toml`](settings.example.toml) shows every setting, with a comment on each. Every string is in quotes.
 
 | Part | Holds |
 | --- | --- |
@@ -348,7 +351,7 @@ The runs read the settings from the database alone, so a broken file, or one not
 
 ### Runs and calls
 
-The worker starts each organisation's scheduled run once a day, when the time of day has come in the organisation's time zone, also across a change to or from summer time. The run puts every active question whose days include the day to every provider switched on. The worker looks for runs that are due every minute, so a time of day as late as 23:59 works, and at once when it is back after being down, so a run missed while it was down starts then, on the same day. A day that has passed is never made up. The database holds at most one scheduled run per organisation and day.
+The worker starts the organisation's scheduled run once a day, when the time of day has come in the organisation's time zone, also across a change to or from summer time. The run puts every active question whose days include the day to every provider switched on. The worker looks for runs that are due every minute, so a time of day as late as 23:59 works, and at once when it is back after being down, so a run missed while it was down starts then, on the same day. A day that has passed is never made up. The database holds at most one scheduled run a day.
 
 `run` starts a run by hand: it puts every active question to every provider switched on, once, and its answers count like any others. Paused and deleted questions, and providers switched off, are left out. A run by hand neither replaces nor stops the day's scheduled run.
 
@@ -418,7 +421,7 @@ The tool reads each key from its own variable, never from the providers' usual o
 
 `/health` tells a monitor outside the server whether the collection is running, so that it can raise an alarm when it is not. Anyone can reach it, so its answer names no organisation. The app's log, on standard output, says which one.
 
-It answers 200, with `The collection is running.`, when every organisation passes two checks:
+It answers 200, with `The collection is running.`, when the organisation passes two checks, and every organisation does in an installation that still holds several:
 
 - **The day's run:** the scheduled run has been made for the latest day whose time of day has come. The worker looks for runs every minute, and gets ten minutes to make a run that has become due. Until the next day's run is due, the latest day is the day before, so a run due late in the evening that is missing still counts after midnight. A run that an import makes due at once, for a new organisation or an earlier time of day, gets ten minutes from the import, and a day that ended before the import counts for nothing.
 - **Failed calls:** under 10% of the calls in its latest scheduled run failed. A call waiting for a retry has not failed. `AI_VISIBILITY_HEALTH_THRESHOLD` in the environment sets another share, in per cent, such as `5`.
@@ -437,8 +440,8 @@ The answers collected while the settings were still being tried out can be kept 
 
 ### Roles
 
-- **Administrator:** does everything: the providers and their keys, the questions, the tracked brands, the schedule, the destinations and the users.
-- **Observer:** sees all results, filters them, reads the answers, downloads exports and prints the report. An observer changes nothing, and sees neither the settings, the API keys nor the destinations' secrets.
+- **Administrator:** does everything: the providers and their keys, the questions, the tracked brands, the schedule, the destinations and the users. For now, the interface has only the users, and the rest is set in the settings file and in `.env`.
+- **Observer:** sees all results, filters them, reads the answers, prints, and will download exports. An observer changes nothing, and sees neither the settings, the API keys nor the destinations' secrets.
 
 The user menu shows each user's role. An observer sees no Settings tab, and the server refuses an observer who asks for its address, or sends it a form, so that access never rests on a hidden link.
 
@@ -446,32 +449,45 @@ The user menu shows each user's role. An observer sees no Settings tab, and the 
 
 | View | Shows |
 | --- | --- |
-| Overview | The mention rate over time, compared with the year before, in total and by provider |
-| Competitors | The share of answers that mention each of the tracked companies |
-| Questions | All questions with their groups, and the metrics by group |
-| Answers | Each answer in plain text, with the hits marked |
-| Report and export | A report for a chosen period, ready to print, and downloads of the data |
-| Settings | Providers and keys, tracked companies, your website, the schedule, destinations and users. For administrators only |
+| Overview | The own brand's exposure rate, mention rate and citation rate for a period, compared with a year earlier or with the previous period: in cards, in charts of the daily values with any competitor's curve a click away, and in tables by question, brand, provider and group, with the answers behind every count |
+| Settings | The users. Later also the providers and keys, the questions and groupings, the tracked brands with their name variants and domains, the endings, the measurement start, the schedule and the destinations. For administrators only |
+| Status | Planned: the runs, the failed calls, the analysis, the use of calls, tokens and searches, every change record, and a button that starts a run. Until then, `status` and `run` do it |
 
-The views with results can be filtered by period, provider, group and company.
+### The Overview
+
+The Overview is the tool's first page, the same for administrators and observers. It works out everything it shows from the answers when it is asked for, so it is always up to date.
+
+- **The filter bar,** at the top, chooses what the page shows. The period is chosen by its first and last day, up to yesterday, or from presets: the last 28 or 90 days, the default being 90, this or last quarter, the year to date, or the last 12 months. The comparison is the same dates a year earlier, the previous period or none. Until you choose it, the fallback does, and a line says why. A menu of the providers, and a menu of the questions, by their groups or one question alone, narrow every figure on the page, and a chip for each choice removes it.
+- **The address** keeps every choice, so a view can be bookmarked, or sent to anyone who can sign in.
+- **The cards** give the own brand's exposure rate, mention rate and citation rate, each with its margin of error, its basis and the change. A clear rise is bold and blue, a clear fall bold and orange, and a change that is not clear is grey and in parentheses. A tooltip gives the interval, and the comparison's days, value and basis.
+- **Over time** draws each metric's daily values, the share of the answers in the 28 days up to each day, with the margin of error as a band and the comparison as a dashed curve, and marks the change records on their days. The legend adds any competitor's curve, up to seven at once. Each chart can be read by keyboard, a day at a time, and shown as a table.
+- **Breakdown** gives the period's values in tables, by question, by brand, by provider and by group, in the metric chosen, and each sorts by any column. The brand table holds every tracked brand, with the own brand first, so that it compares directly with the competitors, and the provider table names the models that answered.
+- **The answers behind a count.** Every count of answers on the cards and in the tables, the basis among them, opens exactly the answers it counts in a side sheet, newest first. An answer opens in place, formatted as the provider's app would show it or as raw text, with its mentions and citations marked, the own brand's apart from the competitors', and with the model, the settings it was asked with, how it ended and its source references. HTML in an answer shows as text, and nothing in an answer runs.
+- **Notes** say how many answers in the period await analysis, list the period's change records, and tell an administrator of an installation with no settings how to import them. The foot of the page says that the tool measures what the providers' APIs answer.
 
 ### Export
 
+Export and deliveries are planned for the fourth stage.
+
 - **Raw data:** every answer with its question, provider, model, time, text and source references.
-- **Processed data:** the hits in each answer, and daily metric values by company, provider and group.
-- **As files:** CSV and JSON, from the report and export view.
+- **Processed data:** the hits in each answer, and daily metric values by brand, provider and group.
+- **As files:** CSV and JSON, and the Overview's figures as CSV, with a button on the Overview.
 - **To destinations:** new answers and hits are delivered automatically to stores of your own, as described under [Extending](#extending).
-- **In full:** all the data collected can be taken out, so that someone else can take over the measurement.
+- **In full:** all the data collected can be taken out, so that someone else can take over the measurement. Since an installation holds one organisation, a backup of its database is such an extraction.
 
-### Printing a report
+### Printing
 
-Choose a period on the report page and print it from the browser, which can also save it as a PDF. The report holds the mention rate in total, by provider and by group, how it has developed over time, and the comparison with the competitors. It prints on white, with colour only as an accent, and without navigation or buttons.
+Every page prints from the browser, which can also save it as a PDF. It prints on A4, upright, on white and in the light theme whatever theme is chosen, with the tool's own header and footer on every page, the page number in the corner, and none of the page's controls, such as the filter bar, the buttons and the tabs. A table breaks only between its rows, keeps at least three rows on each page, and repeats its header.
+
+The Overview prints as a report that stands on its own. **Print**, beside its heading, first shows its pages in a preview, whose own Print prints them: the filters it shows, the cards, the charts, every table in the metric and sort shown, the period's change records, and a short guide to reading it.
+
+**Switch off the browser's own headers and footers.** Chrome and Edge leave them out by themselves. Firefox and Safari add lines of their own, such as the page's title, address and date, unless they are switched off in the print dialog: "Headers and footers" in Firefox, and "Print headers and footers" in Safari. The print preview reminds you of it in those browsers.
 
 ## Frequently asked questions (FAQ)
 
 #### Why do the answers differ from what I get in ChatGPT?
 
-The tool asks through the API, and the app adds instructions, memory and personalisation of its own, so the two do not always give the same answer or name the same companies. The tool measures what the API answers, asked the same way every time, which is what makes the metrics comparable over time.
+The tool asks through the API, and the app adds instructions, memory and personalisation of its own, so the two do not always give the same answer or name the same brands. The tool measures what the API answers, asked the same way every time, which is what makes the metrics comparable over time.
 
 #### Why is the margin of error so wide?
 
@@ -479,11 +495,11 @@ Few answers lie behind the value. A mention rate of 25% from 20 answers could as
 
 #### Does a link to my website count as a mention?
 
-Not the link itself, but its text can. A link to your website is a citation, and is counted in the citation rate. A mention is your company's name in the text of the answer, with or without one of the endings: a name inside a web address, a link's target or an email address does not count, but the text of a link does, unless it is itself a web address. So `[Examples tjänster](https://example.com)` is a mention of Example, and a citation if example.com is your domain, while `([example.com](https://example.com/page))` is a citation alone, unless Example.com is one of your name variants.
+Not the link itself, but its text can. A link to your website is a citation, and is counted in the citation rate. A mention is your brand's name in the text of the answer, with or without one of the endings: a name inside a web address, a link's target or an email address does not count, but the text of a link does, unless it is itself a web address. So `[Examples tjänster](https://example.com)` is a mention of Example, and a citation if example.com is your domain, while `([example.com](https://example.com/page))` is a citation alone, unless Example.com is one of your name variants.
 
 #### What happens to old metrics when I add a name variant?
 
-They change. Hits are worked out from the stored answers, so `import` looks for a new name variant in every answer the tool has gathered, back to the first, and so it does for a new ending, a new tracked company or a new domain or pattern. It prints how many answers mentioned each tracked company before and after, and saves the change as a change record, so that a report can state it.
+They change. Hits are worked out from the stored answers, so `import` looks for a new name variant in every answer the tool has gathered, back to the first, and so it does for a new ending, a new tracked brand or a new domain or pattern. It prints how many answers mentioned and cited each tracked brand before and after, and saves the change as a change record, so that a report can state it.
 
 #### Why not let a language model find the mentions?
 
@@ -491,11 +507,11 @@ Text matching is repeatable and cheap: the same answer always gives the same hit
 
 #### Can a customer follow the results without being able to change anything?
 
-Yes. Give them the observer role. They see every result and every answer, download exports and print reports, but change nothing and see neither the settings nor the keys.
+Yes. Give them the observer role, as [Users](#users) describes. They see every result and every answer and print the Overview, and will download exports, but change nothing and see neither the settings nor the keys.
 
 #### Where is my data, and can I take it with me?
 
-In your own PostgreSQL database, in the Compose project that runs the tool. Destinations you connect get copies. Everything the tool has collected can be exported in full.
+In your own PostgreSQL database, in the Compose project that runs the tool. Destinations you connect will get copies. Since an installation holds one organisation, a backup of its database, made with `bin/backup`, holds everything the tool has collected for it, and can be restored elsewhere, as [Backups](#backups) describes.
 
 ## Extending
 
@@ -507,7 +523,7 @@ The tool has one mechanism for destinations: signed deliveries over HTTP to an a
 
 What a receiver can count on:
 
-- **Content:** new answers and their hits, together with the questions, the groups and the tracked companies, so that the receiver can work out metrics by group.
+- **Content:** new answers and their hits, together with the questions, the groups and the tracked brands, so that the receiver can work out metrics by group.
 - **Signed:** each delivery is signed with the destination's own secret, so that the receiver can tell that it comes from the tool.
 - **At least once:** every record has a stable id and is delivered at least once, so the receiver discards duplicates.
 - **Independent:** zero, one or several destinations can be connected, each with its own progress and its own retries. A destination that is down holds up neither the collection nor the other destinations.
@@ -544,9 +560,9 @@ pnpm cli check               # make one short call to each provider switched on
 
 The tests of an adapter play back HTTP responses recorded from the provider, and never call it. To record one, put a key in `.env`, import a settings file with the provider settings you need, run `pnpm cli check --save <folder>`, and copy `<folder>/<provider>.json` to `test/recordings/<provider>/<name>.json`. Check the file before you commit it: it must hold no key and nothing about the account. A response that cannot be provoked on purpose, such as a rate limit, is built by hand from the provider's documented format, and says so in its `built` field.
 
-`pnpm lint`, `pnpm check` and `pnpm test` lint, type-check and test the code, and GitHub Actions runs them for every pull request. The tests start a PostgreSQL of their own in Docker, and each test gets a fresh, migrated database. `pnpm test:e2e` runs the end-to-end tests in a browser. The analysis and the metrics are covered by automated tests, since they are the core of the tool.
+`pnpm lint`, `pnpm check` and `pnpm test` lint, type-check and test the code, and GitHub Actions runs them for every pull request. The tests start a PostgreSQL of their own in Docker, and each test gets a fresh, migrated database. `pnpm test:e2e` runs the browser tests, with Playwright, against the built app and a PostgreSQL of their own, as [`CONTRIBUTING.md`](CONTRIBUTING.md) describes. The analysis and the metrics are covered by automated tests, since they are the core of the tool.
 
-`test/smoke-test.sh` tests the Compose stack as a whole, and GitHub Actions runs it for every pull request too. It builds the image under the name that `compose.yaml` runs, with a version of its own, and starts the stack from it in a Compose project of its own, as an installation runs a release. It waits for the migrations and for `/health` through Caddy, imports the example settings file in the worker's container, and prints the example organisation's metrics there with `metrics`. It sets the tool up with the link that `link` prints, and checks that the app signs the administrator in behind Caddy. Then it backs the database up with `bin/backup`, restores the dump with `bin/restore` into a fresh database, and checks that it holds the same data. It sets no API key, so no provider is asked, and it removes the stack, its volumes and its image when it is done. Locally, Caddy takes the ports 18080 and 18443 on 127.0.0.1, or those in `SMOKE_TEST_HTTP_PORT` and `SMOKE_TEST_HTTPS_PORT`.
+`test/smoke-test.sh` tests the Compose stack as a whole, and GitHub Actions runs it for every pull request too. It builds the image under the name that `compose.yaml` runs, with a version of its own, and starts the stack from it in a Compose project of its own, as an installation runs a release. It waits for the migrations and for `/health` through Caddy, imports the example settings file in the worker's container, and prints the example organisation's metrics there with `metrics`. It runs `link`, checks that the page its set-up link leads to answers through Caddy and opens the link, sets the tool up with it, and checks that the app signs the administrator in. It runs `link` with the administrator's email, and checks the page of that password link the same way. Then it backs the database up with `bin/backup`, restores the dump with `bin/restore` into a fresh database, and checks that it holds the same data. It sets no API key, so no provider is asked, and it removes the stack, its volumes and its image when it is done. Locally, Caddy takes the ports 18080 and 18443 on 127.0.0.1, or those in `SMOKE_TEST_HTTP_PORT` and `SMOKE_TEST_HTTPS_PORT`.
 
 To run the code you have checked out with Compose, build the image under a version of your own, such as `docker build --tag ghcr.io/kntnt/kntnt-ai-visibility:dev .`, and set `AI_VISIBILITY_VERSION="dev"` in `.env`. Compose uses an image it already has rather than fetch one.
 
@@ -554,7 +570,7 @@ Each release gets a tag, `vX.Y.Z`, once `package.json` holds its version and `CH
 
 ### Layout
 
-- `src/routes/` holds the app's pages: `(tool)/` those in the frame, for users signed in, such as `settings/`; `sign-in/`, `set-up/` and `set-password/` those outside it; and `health/` the `/health` that `src/lib/server/health.ts` answers. `src/hooks.server.ts` decides, at every request, whether the installation is set up and who is signed in, and `src/lib/server/app.ts` starts the app's database and Better Auth, which `src/lib/server/auth.ts` sets up. The components are in `src/lib/components/`, those of [shadcn-svelte](https://www.shadcn-svelte.com) in `ui/`, and the texts in `messages/`.
+- `src/routes/` holds the app's pages: `(tool)/` those in the frame, for users signed in, such as `settings/`; `sign-in/`, `set-up/` and `set-password/` those outside it; and `health/` the `/health` that `src/lib/server/health.ts` answers. `src/hooks.server.ts` decides, at every request, whether the installation is set up and who is signed in, and `src/lib/server/app.ts` starts the app's database and Better Auth, which `src/lib/server/auth.ts` sets up. The components are in `src/lib/components/`, those of [shadcn-svelte](https://www.shadcn-svelte.com) in `ui/` and the Overview's in `overview/`, and the texts in `messages/`, `en.json` in British English and `sv.json` in Swedish, which Paraglide turns into code in `src/lib/paraglide/`.
 - `src/lib/server/installation.ts` reads whether the installation has an administrator and how many organisations it holds, `src/lib/server/links.ts` makes and checks the links that `link` and the administrators make, `src/lib/server/set-up.ts` is the set-up that a set-up link opens, and `src/lib/server/users.ts` adds, changes and removes the users and sets the passwords that the password links choose. `src/lib/server/access.ts` refuses anyone but an administrator the settings.
 - `src/lib/server/` holds the server code that the app and the worker share, such as the database schema in `db/`. It is imported as `#lib/server/…` with file extensions, and reads its configuration from `process.env`.
 - `src/worker/main.ts` is the worker, which runs the background jobs apart from the app. `jobs.ts` starts the jobs on the job queue, which `queue.ts` starts: [pg-boss](https://github.com/timgit/pg-boss), kept in the same database. `migrate.ts` applies the migrations, for the `migrate` service.
@@ -562,13 +578,14 @@ Each release gets a tag, `vX.Y.Z`, once `package.json` holds its version and `CH
 - `src/worker/settings/` reads a settings file, compares it with the settings in the database and writes them there, for `import`.
 - `src/worker/planner.ts` starts the scheduled runs that are due, `src/worker/runs.ts` starts a run with its calls, and `src/worker/calls.ts` makes a call and stores its answer. `src/worker/settings/days.ts` works out the days of the week each question is asked on.
 - `src/lib/analysis/` is the analysis, which finds the hits in an answer by the rules for a hit. It is pure, with no database and no clock, so that the worker and the app can share it, and `rulesVersion` names the version of the rules. `src/lib/server/hits.ts` writes the hits it finds, and `src/worker/analysis.ts` is the worker's job that analyses the answers awaiting analysis.
-- `src/lib/server/metrics.ts` works out the metrics from the hits in the database, for `metrics` now and for the interface, the report and the exports later, with the margins of error from `src/lib/server/intervals.ts`.
+- `src/lib/server/metrics.ts` works out the metrics from the hits in the database, and the answers behind each figure, for `metrics` and the Overview now and for the exports later, with the margins of error from `src/lib/server/intervals.ts`. `src/lib/overview/` reads the Overview's choices from its address and shapes what it shows, `src/lib/server/overview.ts` asks the metrics for it, and `src/lib/server/answer-text.ts` renders an answer's text with its hits marked.
+- `src/lib/print.ts` holds what printing needs, such as the page numbers, and `src/lib/print-preview.ts` lays out the Overview's print preview with Paged.js. The print rules themselves are in `src/routes/layout.css`.
 - `src/worker/providers.ts` holds the interface that every provider's adapter implements, and names the providers the tool can ask. The adapters are in `src/worker/providers/`, one file each, such as `claude.ts`, with what they share in `http.ts`: the fetch through which they reach their provider, the saving of exchanges for `check`, the sorting of failures, and the check of the effort.
 - `drizzle/` holds the migrations, which `pnpm db:generate` writes from the schema. A migration of SQL written by hand, such as the triggers that refuse to change or remove answers, is made with `pnpm db:generate --custom --name <name>`.
 - `Dockerfile` builds the one image that `migrate`, `app` and `worker` run, and `compose.yaml` runs them with PostgreSQL and Caddy, which `Caddyfile` sets up.
 - `bin/` holds `backup` and `restore`, which back up and restore the database from the host.
 - `.github/workflows/` holds what GitHub Actions runs: `ci.yml` checks every pull request and every push to `main`, and `release.yml` publishes the image of each release.
-- `test/` holds what the tests share, such as the throwaway database, and the smoke test of the Compose stack. The tests themselves sit beside the code, as `*.test.ts`. Tests of the collection as a whole start it with `test/collection.ts`, with a clock they set and fake providers from `test/fake-provider.ts` that give the answers and failures the test scripts. Tests of an adapter give it a fetch from `test/playback.ts`, which plays back a recording from `test/recordings/`. Tests of the metrics store answers on the days, from the providers and to the questions they choose with `test/metrics.ts`, and analyse them with the real analysis. The tests of the analysis need no database: they give it answers made up in the forms the providers write.
+- `test/` holds what the tests share, such as the throwaway database, and the smoke test of the Compose stack. The tests themselves sit beside the code, as `*.test.ts`, and so do the browser tests, as `*.e2e.ts`, with what they share in `test/browser/`. Tests of the collection as a whole start it with `test/collection.ts`, with a clock they set and fake providers from `test/fake-provider.ts` that give the answers and failures the test scripts. Tests of an adapter give it a fetch from `test/playback.ts`, which plays back a recording from `test/recordings/`. Tests of the metrics store answers on the days, from the providers and to the questions they choose with `test/metrics.ts`, and analyse them with the real analysis. The tests of the analysis need no database: they give it answers made up in the forms the providers write.
 
 The worker and the commands run with Node straight from the TypeScript sources, with no build step of their own.
 

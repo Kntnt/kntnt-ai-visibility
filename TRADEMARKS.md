@@ -37,7 +37,7 @@ The licence lets anyone change the tool and share the result. The name does not 
 
 A version is changed when its code is. These are no changes:
 
-- setting the tool up through its settings, such as its questions, tracked companies, schedule and destinations;
+- setting the tool up through its settings, such as its questions, tracked brands, schedule and destinations;
 - connecting receivers to it.
 
 The name inside the code may stay. A changed version need not rename files, commands, packages or addresses, since installations and tools rely on them. This policy is about what people are told they get.
