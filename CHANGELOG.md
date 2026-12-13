@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- For developers: the browser tests run against the built app and a real PostgreSQL, which they start in Docker themselves. Each Playwright worker runs the app on a free port of its own, against a copy of a template database, and a test can start from another template than an empty installation. A shared check fails a page on any violation of WCAG 2.2 AA that axe-core finds. `CONTRIBUTING.md` says how to run them.
+
 ## [0.2.0] – 2026-12-12
 
 ### Added
