@@ -25,6 +25,8 @@ Without these there would be no Kntnt AI Visibility.
 | [AI SDK](https://ai-sdk.dev) (`ai`, `@ai-sdk/anthropic`, `@ai-sdk/google`, `@ai-sdk/openai`) | Puts the questions to Claude, Gemini and ChatGPT, with their web search | Apache-2.0 |
 | [Zod](https://zod.dev) (`zod`) | Checks data where it enters the tool | MIT |
 | [smol-toml](https://github.com/squirrelchat/smol-toml) (`smol-toml`) | Reads the settings files | BSD-3-Clause |
+| [mdast-util-from-markdown](https://github.com/syntax-tree/mdast-util-from-markdown) (`mdast-util-from-markdown`), with its GFM extension (`micromark-extension-gfm`, `mdast-util-gfm`) and the types of its syntax tree (`@types/mdast`) | Reads an answer's Markdown as GitHub writes it into a syntax tree that keeps where each part is in the text, so that the hits are marked where the analysis found them | MIT |
+| [sanitize-html](https://github.com/apostrophecms/sanitize-html) (`sanitize-html`), with its types (`@types/sanitize-html`) | Cleans the HTML of an answer's formatted text before the page shows it, keeping only the elements and attributes the tool writes | MIT |
 | [tldts](https://github.com/remusao/tldts) (`tldts`) | Tells a domain name in an answer from other words with a full stop in them, by the top-level domains in the [Public Suffix List](https://publicsuffix.org) | MIT, with the Public Suffix List under MPL-2.0 |
 | [Node.js](https://nodejs.org) | Runs the tool | MIT, with parts under licences of their own |
 
