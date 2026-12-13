@@ -10,7 +10,8 @@
 	}: WithElementRef<HTMLTableAttributes> = $props();
 </script>
 
-<div data-slot="table-container" class="relative w-full overflow-x-auto">
+<!-- On paper the table doesn't scroll, so that it can break between pages. -->
+<div data-slot="table-container" class="relative w-full overflow-x-auto print:overflow-visible">
 	<table
 		bind:this={ref}
 		data-slot="table"
