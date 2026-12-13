@@ -18,7 +18,7 @@ const settings = settingsFile(
 
 /** The error for options that are not written as the command takes them. */
 const usage =
-	'Write the command as metrics <organisation> [--day YYYY-MM-DD] [--window <days>] [--provider <name>]… [--group <name>]…';
+	'Write the command as metrics [--day YYYY-MM-DD] [--window <days>] [--provider <name>]… [--group <name>]… [--organisation <slug>]';
 
 describe('metrics', () => {
 	let collection: Collection;
@@ -42,7 +42,7 @@ describe('metrics', () => {
 		claude.gives('Who runs payroll for a café?', answer({ text: 'Sample Group.' }));
 		chatgpt.gives('Which firm is best?', answer({ text: 'Example Ltd.' }));
 		chatgpt.gives('Who runs payroll for a café?', answer({ text: 'Sample.' }));
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 		collection.output.length = 0;
 	}
@@ -51,7 +51,7 @@ describe('metrics', () => {
 		await answers();
 		await collection.clock.setTime('2027-01-06T09:30:00Z');
 
-		await collection.command(metrics, 'example');
+		await collection.command(metrics);
 
 		expect(collection.output).toEqual([
 			'Organisation: Example Ltd (example)',
@@ -98,11 +98,11 @@ describe('metrics', () => {
 		claude.gives('Who runs payroll for a café?', answer({ text: 'Example Ltd.' }));
 		chatgpt.gives('Which firm is best?', answer({ text: 'Example Ltd.' }));
 		chatgpt.gives('Who runs payroll for a café?', answer({ text: 'Nobody.' }));
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 		collection.output.length = 0;
 
-		await collection.command(metrics, 'example', '--day', '2028-01-05');
+		await collection.command(metrics, '--day', '2028-01-05');
 
 		expect(collection.output.slice(2)).toEqual([
 			'Window: 2027-12-09 to 2028-01-05',
@@ -152,7 +152,7 @@ describe('metrics', () => {
 		// 00:30 on 6 January in Tokyo, and still 5 January in London.
 		await collection.clock.setTime('2027-01-05T15:30:00Z');
 
-		await collection.command(metrics, 'example');
+		await collection.command(metrics);
 
 		expect(collection.output.slice(1, 3)).toEqual([
 			'Day: 2027-01-05',
@@ -165,7 +165,6 @@ describe('metrics', () => {
 
 		await collection.command(
 			metrics,
-			'example',
 			'--day',
 			'2027-01-05',
 			'--window',
@@ -193,7 +192,6 @@ describe('metrics', () => {
 		collection.output.length = 0;
 		await collection.command(
 			metrics,
-			'example',
 			'--provider=gemini',
 			'--day=2027-01-05',
 			'--provider',
@@ -221,7 +219,7 @@ describe('metrics', () => {
 		);
 		await answers();
 
-		await collection.command(metrics, 'example', '--day', '2027-01-05');
+		await collection.command(metrics, '--day', '2027-01-05');
 
 		expect(collection.output.slice(5, 30)).toEqual([
 			'Groups: all',
@@ -254,7 +252,6 @@ describe('metrics', () => {
 		collection.output.length = 0;
 		await collection.command(
 			metrics,
-			'example',
 			'--day=2027-01-05',
 			'--group',
 			'Payroll',
@@ -269,7 +266,7 @@ describe('metrics', () => {
 			'Groups: Accounting, Leeds and Payroll',
 			'Mention rate of Example Ltd: 100.0% (34.2–100.0%) of 2 answers; a year earlier – of 0 answers; change –'
 		]);
-		await expect(collection.command(metrics, 'example', '--group', 'Hull')).rejects.toThrow(
+		await expect(collection.command(metrics, '--group', 'Hull')).rejects.toThrow(
 			new CommandError(
 				'There is no group "Hull". The groups are: Accounting, Leeds, Payroll, York.'
 			)
@@ -277,7 +274,7 @@ describe('metrics', () => {
 	});
 
 	it('prints a dash for each value of an empty window', async () => {
-		await collection.command(metrics, 'example');
+		await collection.command(metrics);
 
 		expect(collection.output.slice(3)).toEqual([
 			'Basis: 0 answers',
@@ -297,11 +294,11 @@ describe('metrics', () => {
 	it('says how many answers in the window await analysis', async () => {
 		await collection.breakAnalysis();
 		collection.providers.claude.gives('Which firm is best?', answer({ text: 'Example Ltd.' }));
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 		collection.output.length = 0;
 
-		await collection.command(metrics, 'example', '--day', '2027-01-05');
+		await collection.command(metrics, '--day', '2027-01-05');
 
 		expect(collection.output).toContain('Basis: 0 answers');
 		expect(collection.output.at(-1)).toBe(
@@ -314,9 +311,9 @@ describe('metrics', () => {
 			settings.replace(/^time_zone = .*$/m, (line) => `${line}\nmeasurement_start = "2027-01-01"`)
 		);
 
-		await collection.command(metrics, 'example', '--day', '2027-01-05');
+		await collection.command(metrics, '--day', '2027-01-05');
 		const before = collection.output.splice(0);
-		await collection.command(metrics, 'example', '--day', '2027-01-28');
+		await collection.command(metrics, '--day', '2027-01-28');
 		const after = collection.output.splice(0);
 
 		expect(before.at(-1)).toBe(
@@ -326,36 +323,38 @@ describe('metrics', () => {
 	});
 
 	it.each([
-		[['nobody'], 'There is no organisation with the slug "nobody".'],
-		[[], 'Name the organisation, by the slug in its settings file.'],
 		[
-			['example', '--provider', 'claud'],
+			['--organisation', 'nobody'],
+			'There is no organisation with the slug "nobody". This installation holds Example Ltd (example).'
+		],
+		[
+			['--provider', 'claud'],
 			'There is no provider "claud". The providers are: claude, chatgpt, gemini.'
 		],
-		[['example', '--group', 'Leeds'], 'There is no group "Leeds". The organisation has no groups.'],
+		[['--group', 'Leeds'], 'There is no group "Leeds". The organisation has no groups.'],
 		[
-			['example', '--day', '2027-02-30'],
+			['--day', '2027-02-30'],
 			'The day must be a date as YYYY-MM-DD, such as 2027-01-31, not "2027-02-30".'
 		],
 		[
-			['example', '--day', '5 January'],
+			['--day', '5 January'],
 			'The day must be a date as YYYY-MM-DD, such as 2027-01-31, not "5 January".'
 		],
 		[
-			['example', '--window', '0'],
+			['--window', '0'],
 			'The window must be a whole number of days, at least 1, such as 28, not "0".'
 		],
 		[
-			['example', '--window=-7'],
+			['--window=-7'],
 			'The window must be a whole number of days, at least 1, such as 28, not "-7".'
 		],
 		[
-			['example', '--window', '1.5'],
+			['--window', '1.5'],
 			'The window must be a whole number of days, at least 1, such as 28, not "1.5".'
 		],
-		[['example', '--colour', 'red'], usage],
-		[['example', '--day'], usage],
-		[['example', 'another'], usage]
+		[['--colour', 'red'], usage],
+		[['--day'], usage],
+		[['example'], usage]
 	])('refuses %j with a clear error', async (args, message) => {
 		await expect(collection.command(metrics, ...args)).rejects.toThrow(new CommandError(message));
 	});

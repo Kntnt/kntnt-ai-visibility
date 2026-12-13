@@ -148,7 +148,7 @@ describe('the migrations', () => {
 			'Which firm is best?',
 			answer({ text: 'Sample Group, or Example Ltd.' })
 		);
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 
 		expect(collection.providers.claude.asked).toEqual([

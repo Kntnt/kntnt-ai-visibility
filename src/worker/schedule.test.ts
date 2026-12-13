@@ -63,10 +63,10 @@ describe('the schedule', () => {
 			);
 
 			await collection.clock.setTime('2027-01-04T05:00:00Z');
-			await collection.command(run, 'example');
+			await collection.command(run);
 			await collection.work();
 			await at('2027-01-04T06:00:00Z');
-			await collection.command(run, 'example');
+			await collection.command(run);
 			await collection.work();
 
 			expect(await scheduledRuns()).toEqual([

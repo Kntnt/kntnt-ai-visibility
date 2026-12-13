@@ -1,23 +1,23 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { count } from '#lib/server/words.ts';
-import { CommandError, findOrganisation, type Command } from '../command.ts';
+import { CommandError, findOrganisation, readOptions, type Command } from '../command.ts';
 import type { Answer, Recording, SourceReference } from '../providers.ts';
 import { readSettings } from '../settings/store.ts';
 
 /**
- * `check <organisation> [--save <folder>]`: makes one short call to each
- * provider switched on, to test the key, the model and the web search, and
- * prints what came back. It stores nothing. With `--save`, it writes each
- * call's raw responses to a file of its own in the folder, for recording
- * test data.
+ * `check [--save <folder>] [--organisation <slug>]`: makes one short call to
+ * each provider switched on for the installation's organisation, to test the
+ * key, the model and the web search, and prints what came back. It stores
+ * nothing. With `--save`, it writes each call's raw responses to a file of
+ * its own in the folder, for recording test data.
  */
-export const check: Command = async (
-	{ db, clock, providers, print, attemptTimeout },
-	[slug, ...options]
-) => {
-	const folder = saveFolder(options);
-	const organisation = await findOrganisation(db, slug);
+export const check: Command = async ({ db, clock, providers, print, attemptTimeout }, args) => {
+	const options = readOptions(args, 'check [--save <folder>] [--organisation <slug>]', {
+		save: { type: 'string' }
+	});
+	const folder = options.save;
+	const organisation = await findOrganisation(db, options.organisation);
 	const settings = await readSettings(db, organisation.slug);
 	const switchedOn = settings?.providers.filter((p) => p.switchedOn) ?? [];
 	const name = `${organisation.name} (${organisation.slug})`;
@@ -64,16 +64,6 @@ export const check: Command = async (
 		throw new CommandError(`The check failed for ${failed} of ${switchedOn.length} providers.`);
 	}
 };
-
-/** The folder that `--save <folder>` names, if any. */
-function saveFolder(options: string[]): string | undefined {
-	if (options.length === 0) return undefined;
-	const [option, folder, ...rest] = options;
-	if (option !== '--save' || !folder || rest.length > 0) {
-		throw new CommandError('Give the folder to save the raw responses in, as --save <folder>.');
-	}
-	return folder;
-}
 
 /** What `check` prints about an answer. */
 function describe(answer: Answer): string[] {

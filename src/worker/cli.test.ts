@@ -31,7 +31,7 @@ describe('the command line', () => {
 		});
 
 	it('runs status from the sources and reaches the database', () => {
-		const result = run('status', 'example');
+		const result = run('status');
 
 		expect(result.stderr).toBe('');
 		expect(result.stdout).toBe('Organisation: Example Ltd (example)\nNo runs yet.\n');
@@ -39,9 +39,11 @@ describe('the command line', () => {
 	});
 
 	it('prints a failure and exits with 1', () => {
-		const result = run('status', 'unknown');
+		const result = run('status', '--organisation', 'unknown');
 
-		expect(result.stderr).toBe('There is no organisation with the slug "unknown".\n');
+		expect(result.stderr).toBe(
+			'There is no organisation with the slug "unknown". This installation holds Example Ltd (example).\n'
+		);
 		expect(result.status).toBe(1);
 	});
 
@@ -76,14 +78,14 @@ describe('the command line', () => {
 	it('starts a run, whose calls wait in the queue for the worker', () => {
 		run('import', exampleSettings);
 
-		const started = run('run', 'example');
+		const started = run('run');
 
 		expect(started.stderr).toBe('');
 		expect(started.stdout).toBe(
 			'Started a run by hand for Example Ltd (example): 6 calls, 3 active questions to 2 providers switched on.\n'
 		);
 		expect(started.status).toBe(0);
-		expect(run('status', 'example').stdout).toMatch(
+		expect(run('status').stdout).toMatch(
 			/\n {2}\d{4}-\d\d-\d\d \d\d:\d\d, by hand, running: 0 succeeded, 0 failed, 6 still waiting\.\n/
 		);
 	});
@@ -91,7 +93,7 @@ describe('the command line', () => {
 	it('prints the metrics of the example organisation, which has no answers yet', () => {
 		run('import', exampleSettings);
 
-		const printed = run('metrics', 'example', '--day', '2027-01-31');
+		const printed = run('metrics', '--day', '2027-01-31');
 
 		expect(printed.stderr).toBe('');
 		expect(printed.stdout).toMatch(
@@ -103,7 +105,7 @@ describe('the command line', () => {
 	it('checks the providers with the real adapters, and says which key is missing', () => {
 		run('import', exampleSettings);
 
-		const checked = run('check', 'example');
+		const checked = run('check');
 
 		expect(checked.stdout).toMatch(
 			/^Checking the providers switched on for Example Ltd \(example\):\n/

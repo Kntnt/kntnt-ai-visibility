@@ -192,7 +192,7 @@ describe('/health', () => {
 			for (const text of texts(10)) {
 				collection.providers.claude.gives(text, failure('The model claude-model is unknown.'));
 			}
-			await collection.command(run, 'example');
+			await collection.command(run);
 			await collection.work();
 			expect((await collection.health()).status).toBe(200);
 		});

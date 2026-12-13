@@ -1,4 +1,3 @@
-import { parseArgs } from 'node:util';
 import { dayBefore, dayIn, isDay } from '#lib/server/clock.ts';
 import {
 	UnknownGroupError,
@@ -8,14 +7,14 @@ import {
 	type Values
 } from '#lib/server/metrics.ts';
 import { agreeing, count, list, percent, percentRange, signed } from '#lib/server/words.ts';
-import { CommandError, findOrganisation, type Command } from '../command.ts';
+import { CommandError, findOrganisation, readOptions, type Command } from '../command.ts';
 
 const usage =
-	'metrics <organisation> [--day YYYY-MM-DD] [--window <days>] [--provider <name>]… [--group <name>]…';
+	'metrics [--day YYYY-MM-DD] [--window <days>] [--provider <name>]… [--group <name>]… [--organisation <slug>]';
 
 /**
- * `metrics <organisation> [--day YYYY-MM-DD] [--window <days>] [--provider <name>]… [--group <name>]…`:
- * prints the organisation's metrics for the window that ends with the day,
+ * `metrics [--day YYYY-MM-DD] [--window <days>] [--provider <name>]… [--group <name>]… [--organisation <slug>]`:
+ * prints the metrics of the installation's organisation for the window that ends with the day,
  * by default yesterday in its time zone, and holds the number of days given,
  * by default 28, narrowed to the providers and the groups given, if any. It
  * prints the window and its basis; the own brand's mention rate and
@@ -28,7 +27,7 @@ const usage =
  */
 export const metrics: Command = async ({ db, clock, providers, print }, args) => {
 	const options = parseOptions(args);
-	const organisation = await findOrganisation(db, options.slug);
+	const organisation = await findOrganisation(db, options.organisation);
 	const unknown = options.providers.find((p) => !(p in providers));
 	if (unknown !== undefined) {
 		const known = Object.keys(providers).join(', ');
@@ -111,26 +110,14 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 	}
 };
 
-/** What the command is asked for: the organisation's slug, and the options, checked. */
+/** What the command is asked for: the options, checked. */
 function parseOptions(args: string[]) {
-	let parsed;
-	try {
-		parsed = parseArgs({
-			args,
-			allowPositionals: true,
-			strict: true,
-			options: {
-				day: { type: 'string' },
-				window: { type: 'string' },
-				provider: { type: 'string', multiple: true },
-				group: { type: 'string', multiple: true }
-			}
-		});
-	} catch {
-		throw new CommandError(`Write the command as ${usage}`);
-	}
-	const { values, positionals } = parsed;
-	if (positionals.length > 1) throw new CommandError(`Write the command as ${usage}`);
+	const values = readOptions(args, usage, {
+		day: { type: 'string' },
+		window: { type: 'string' },
+		provider: { type: 'string', multiple: true },
+		group: { type: 'string', multiple: true }
+	});
 	if (values.day !== undefined && !isDay(values.day)) {
 		throw new CommandError(
 			`The day must be a date as YYYY-MM-DD, such as 2027-01-31, not "${values.day}".`
@@ -142,7 +129,7 @@ function parseOptions(args: string[]) {
 		);
 	}
 	return {
-		slug: positionals[0],
+		organisation: values.organisation,
 		day: values.day,
 		windowLength: values.window === undefined ? undefined : Number(values.window),
 		providers: [...new Set(values.provider ?? [])].sort(),

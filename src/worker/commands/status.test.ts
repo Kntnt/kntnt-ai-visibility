@@ -3,7 +3,6 @@ import { rulesVersion } from '#lib/analysis/index.ts';
 import * as tables from '#lib/server/db/schema.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { answer, failure } from '#test/fake-provider.ts';
-import { CommandError } from '../command.ts';
 import { run } from './run.ts';
 import { status } from './status.ts';
 
@@ -18,13 +17,13 @@ describe('status', () => {
 
 	it('prints the latest runs, newest first, with when and how they started, their status and how their calls went', async () => {
 		collection.providers.claude.gives('Who runs payroll for a café?', failure('Overloaded.'));
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 		await collection.clock.setTime('2027-01-06T14:05:00Z');
-		await collection.command(run, 'example');
+		await collection.command(run);
 		collection.output.length = 0;
 
-		await collection.command(status, 'example');
+		await collection.command(status);
 
 		expect(collection.output[0]).toBe('Organisation: Example Ltd (example)');
 		expect(section('The latest runs, with times in Asia/Tokyo:')).toEqual([
@@ -40,7 +39,7 @@ describe('status', () => {
 			'Which accounting firm is best?',
 			...[1, 2, 3, 4, 5].map((n) => failure(`Rate limited ${n}.`, { retryable: true }))
 		);
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 		for (const after of [8, 24, 56, 120]) {
 			await collection.clock.setTime(Date.parse('2027-01-05T09:30:00Z') + after * 60_000);
@@ -49,11 +48,11 @@ describe('status', () => {
 		// A call waiting for a retry has not failed.
 		await collection.clock.setTime('2027-01-06T14:05:00Z');
 		claude.gives('Which accounting firm is best?', failure('Overloaded.', { retryable: true }));
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 		collection.output.length = 0;
 
-		await collection.command(status, 'example');
+		await collection.command(status);
 
 		expect(section('The calls that failed in these runs:')).toEqual([
 			'  2027-01-05 18:30, chatgpt, "Which accounting firm is best?", failed after 5 attempts: Rate limited 5.',
@@ -62,11 +61,11 @@ describe('status', () => {
 	});
 
 	it('says when no call failed in those runs', async () => {
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 		collection.output.length = 0;
 
-		await collection.command(status, 'example');
+		await collection.command(status);
 
 		expect(collection.output).toContain('No calls failed in these runs.');
 	});
@@ -87,18 +86,18 @@ describe('status', () => {
 		);
 		// 23:30 on 31 December in Tokyo.
 		await collection.clock.setTime('2026-12-31T14:30:00Z');
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 		// 00:30 on 1 January in Tokyo.
 		await collection.clock.setTime('2026-12-31T15:30:00Z');
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 		await collection.clock.setTime('2027-01-05T09:30:00Z');
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 		collection.output.length = 0;
 
-		await collection.command(status, 'example');
+		await collection.command(status);
 
 		expect(section('Use in January 2027, per provider:')).toEqual([
 			'  chatgpt: 4 calls, 40 input tokens, 400 output tokens, 0 searches.',
@@ -113,13 +112,13 @@ describe('status', () => {
 			answer({ text: '', usage: { inputTokens: 300, outputTokens: 0, searches: 2 } }),
 			answer({ usage: { inputTokens: 500, outputTokens: 2000, searches: 1 } })
 		);
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 		await collection.clock.setTime(Date.parse('2027-01-05T09:30:00Z') + 8 * 60_000);
 		await collection.work();
 		collection.output.length = 0;
 
-		await collection.command(status, 'example');
+		await collection.command(status);
 
 		expect(section('Use in January 2027, per provider:')).toEqual([
 			'  chatgpt: 2 calls, 20 input tokens, 200 output tokens, 0 searches.',
@@ -129,12 +128,12 @@ describe('status', () => {
 
 	it('says when the month has no calls yet', async () => {
 		await collection.clock.setTime('2026-12-31T14:30:00Z');
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 		await collection.clock.setTime('2027-01-05T09:30:00Z');
 		collection.output.length = 0;
 
-		await collection.command(status, 'example');
+		await collection.command(status);
 
 		expect(collection.output.at(-1)).toBe('No calls in January 2027.');
 	});
@@ -142,11 +141,11 @@ describe('status', () => {
 	it('prints the ten latest runs', async () => {
 		for (let hour = 10; hour <= 20; hour++) {
 			await collection.clock.setTime(`2027-01-05T${hour}:00:00Z`);
-			await collection.command(run, 'example');
+			await collection.command(run);
 		}
 		collection.output.length = 0;
 
-		await collection.command(status, 'example');
+		await collection.command(status);
 
 		const runs = section('The latest runs, with times in Asia/Tokyo:');
 		expect(runs).toHaveLength(10);
@@ -164,11 +163,11 @@ describe('status', () => {
 	}
 
 	it('says when no answers await analysis', async () => {
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 		collection.output.length = 0;
 
-		await collection.command(status, 'example');
+		await collection.command(status);
 
 		expect(collection.output).toContain('No answers await analysis.');
 		expect(collection.output.join('\n')).not.toContain('The analysis keeps failing');
@@ -176,11 +175,11 @@ describe('status', () => {
 
 	it('shows how many answers await analysis, and the analysis’s latest error while it keeps failing', async () => {
 		await collection.breakAnalysis();
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 		collection.output.length = 0;
 
-		await collection.command(status, 'example');
+		await collection.command(status);
 
 		const analysis = collection.output.indexOf('4 answers await analysis.');
 		expect(collection.output.slice(analysis, analysis + 2)).toEqual([
@@ -195,7 +194,7 @@ describe('status', () => {
 		await collection.work();
 		collection.output.length = 0;
 
-		await collection.command(status, 'example');
+		await collection.command(status);
 
 		expect(collection.output).toContain('No answers await analysis.');
 		expect(collection.output.join('\n')).not.toContain('The analysis keeps failing');
@@ -203,7 +202,7 @@ describe('status', () => {
 
 	it('no longer shows the analysis’s error once an import has worked out the hits again', async () => {
 		await collection.breakAnalysis();
-		await collection.command(run, 'example');
+		await collection.command(run);
 		await collection.work();
 		await collection.mendAnalysis();
 		await collection.importSettings(
@@ -218,28 +217,16 @@ describe('status', () => {
 			.set({ rulesVersion: rulesVersion - 1 });
 		collection.output.length = 0;
 
-		await collection.command(status, 'example');
+		await collection.command(status);
 
 		expect(collection.output).toContain('4 answers await analysis.');
 		expect(collection.output.join('\n')).not.toContain('The analysis keeps failing');
 	});
 
 	it('says when there are no runs yet', async () => {
-		await collection.command(status, 'example');
+		await collection.command(status);
 
 		expect(collection.output).toEqual(['Organisation: Example Ltd (example)', 'No runs yet.']);
-	});
-
-	it('refuses an organisation that is not in the database', async () => {
-		await expect(collection.command(status, 'unknown')).rejects.toThrow(
-			new CommandError('There is no organisation with the slug "unknown".')
-		);
-	});
-
-	it('asks for the organisation when none is named', async () => {
-		await expect(collection.command(status)).rejects.toThrow(
-			new CommandError('Name the organisation, by the slug in its settings file.')
-		);
 	});
 });
 
