@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import { auth, database } from '#lib/server/app.ts';
 import { member } from '#lib/server/db/schema.ts';
 import { readInstallation, type Organisation, type Role } from '#lib/server/installation.ts';
+import { languages } from '#lib/language.ts';
 import { getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 
@@ -61,6 +62,12 @@ async function signedIn(headers: Headers, organisation: Organisation): Promise<A
 	return { id, name, email, role: membership.role as Role };
 }
 
+/**
+ * Gives the request its language, which Paraglide finds in the cookie that
+ * the user menu sets, else among the browser's preferred languages, else
+ * British English, and writes the page in it, with the language's tag, such
+ * as `sv-SE`, as its `lang`.
+ */
 const translation: Handle = ({ event, resolve }) =>
 	paraglideMiddleware(event.request, ({ request, locale }) => {
 		return resolve(
@@ -68,7 +75,7 @@ const translation: Handle = ({ event, resolve }) =>
 			{
 				transformPageChunk: ({ html }) =>
 					html
-						.replace('%paraglide.lang%', locale)
+						.replace('%paraglide.lang%', languages[locale].tag)
 						.replace('%paraglide.dir%', getTextDirection(locale))
 			}
 		);
