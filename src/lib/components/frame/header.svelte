@@ -28,7 +28,7 @@
 		'py-2 text-sm font-medium underline-offset-8 aria-[current=page]:underline aria-[current=page]:decoration-2';
 </script>
 
-<header class="border-b">
+<header class="border-b print:hidden">
 	<div class="mx-auto flex max-w-[1320px] items-center gap-8 px-4 py-2">
 		<div class="leading-tight">
 			<a href={resolve('/(tool)')} class="font-semibold">{m.product()}</a>

@@ -21,11 +21,11 @@
 	<title>{m.page_title({ page: title })}</title>
 </svelte:head>
 
-<header class="absolute top-4 right-4">
+<header class="absolute top-4 right-4 print:hidden">
 	<ThemeButton />
 </header>
 
-<main class="flex min-h-svh items-center justify-center p-4">
+<main class="flex min-h-svh items-center justify-center p-4 print:block print:min-h-0 print:p-0">
 	<Card.Root class="w-full max-w-md">
 		<Card.Header>
 			<p class="text-sm text-muted-foreground">

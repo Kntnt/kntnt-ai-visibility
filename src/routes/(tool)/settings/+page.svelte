@@ -154,7 +154,8 @@
 		</section>
 	</Card.Root>
 
-	<Card.Root>
+	<!-- A form, which does nothing on paper. -->
+	<Card.Root class="print:hidden">
 		<section aria-labelledby="add-user" class="flex flex-col gap-4 px-6">
 			<h2 id="add-user" class="text-base font-medium">{m.add_user_title()}</h2>
 			<form method="POST" action="?/add" novalidate use:enhance={givingLink}>

@@ -4,6 +4,7 @@
 	import EntryPage from '#lib/components/entry/entry-page.svelte';
 	import Header from '#lib/components/frame/header.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { errorPage } from '#lib/views.ts';
 	import type { LayoutData } from './$types';
 
 	/**
@@ -17,13 +18,7 @@
 	 */
 	const data = $derived(page.data as LayoutData);
 	const status = $derived(page.status);
-	const error = $derived(
-		status === 404
-			? { title: m.error_not_found(), text: m.error_not_found_text() }
-			: status === 403
-				? { title: m.error_refused(), text: m.error_refused_text() }
-				: { title: m.error_failed(), text: m.error_failed_text() }
-	);
+	const error = $derived(errorPage(status));
 </script>
 
 <svelte:head>
@@ -41,7 +36,7 @@
 {#if data.user}
 	<Header organisation={data.organisation} user={data.user} />
 
-	<main class="mx-auto flex max-w-[1320px] flex-col gap-4 px-4 py-6">
+	<main class="mx-auto flex max-w-[1320px] flex-col gap-4 px-4 py-6 print:p-0">
 		<h1 class="text-2xl font-semibold">{error.title}</h1>
 		{@render explanation()}
 		<p><a href={resolve('/(tool)')} class="underline">{m.go_to_overview()}</a></p>

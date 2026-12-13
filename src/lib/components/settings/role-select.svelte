@@ -44,4 +44,8 @@
 		<NativeSelect.Option value="administrator">{m.role_administrator()}</NativeSelect.Option>
 		<NativeSelect.Option value="observer">{m.role_observer()}</NativeSelect.Option>
 	</NativeSelect.Root>
+	<!-- On paper, where the select leaves itself out, the role is text. -->
+	<span class="hidden print:inline">
+		{chosen === 'administrator' ? m.role_administrator() : m.role_observer()}
+	</span>
 </form>

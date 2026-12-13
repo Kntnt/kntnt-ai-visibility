@@ -22,12 +22,12 @@
 
 <Header organisation={data.organisation} user={data.user} {overviewQuery} />
 
-<main class="mx-auto max-w-[1320px] px-4 py-6">
+<main class="mx-auto max-w-[1320px] px-4 py-6 print:p-0">
 	{@render children()}
 </main>
 
 {#if page.data.results}
-	<footer class="border-t px-4 pt-4 pb-7 text-sm text-muted-foreground">
+	<footer class="border-t px-4 pt-4 pb-7 text-sm text-muted-foreground print:hidden">
 		<p class="mx-auto max-w-[1320px]">{m.results_footer()}</p>
 	</footer>
 {/if}
