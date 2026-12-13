@@ -9,15 +9,37 @@ export type Filters = Pick<OverviewChoice, 'providers' | 'question' | 'groups'>;
 /** No filter: every provider and every question. */
 export const noFilters: Filters = { providers: [], question: undefined, groups: [] };
 
-/** A filter that is on, a provider, the question or a group chosen, as the chips of the filter bar and the side sheet's pills name it. */
-export interface FilterOn {
-	/** What sets it apart from the other filters on. */
+/** A filter on a provider, a question or a group, as the chips of the filter bar, the side sheet's pills and the rows of the Breakdown card's tables know it. */
+export interface Filter {
+	/** What sets it apart from the other filters. */
 	key: string;
 	/** Its name, such as "Provider: Claude", "Question: Which firm is best?" or "Area: Payroll". */
 	label: string;
+}
+
+/** A filter that is on, a provider, the question or a group chosen. */
+export interface FilterOn extends Filter {
 	/** The filters that remain without it. */
 	without: Filters;
 }
+
+/** The filter on a provider, by the name the settings give it. */
+export const providerFilter = (provider: string): Filter => ({
+	key: `provider ${provider}`,
+	label: m.chip_provider({ provider: providerName(provider) })
+});
+
+/** The filter on one question, by its id, named by the start of its text. */
+export const questionFilter = (id: string, text: string): Filter => ({
+	key: `question ${id}`,
+	label: m.chip_question({ question: startOf(text, questionInChip) })
+});
+
+/** The filter on a group. */
+export const groupFilter = ({ grouping, group }: Group): Filter => ({
+	key: `group ${JSON.stringify([grouping, group])}`,
+	label: m.chip_group({ grouping, group })
+});
 
 /** How long the start of a question's text in a chip or a pill is, at most. */
 export const questionInChip = 60;
@@ -34,23 +56,20 @@ export function filtersOn(
 	const text = questions.find((q) => q.id === question)?.text;
 	return [
 		...providers.map((provider) => ({
-			key: `provider ${provider}`,
-			label: m.chip_provider({ provider: providerName(provider) }),
+			...providerFilter(provider),
 			without: { providers: providers.filter((p) => p !== provider), question, groups }
 		})),
 		...(text === undefined
 			? []
 			: [
 					{
-						key: `question ${question}`,
-						label: m.chip_question({ question: startOf(text, questionInChip) }),
+						...questionFilter(question!, text),
 						without: { providers, question: undefined, groups }
 					}
 				]),
 		...groups.flatMap(({ grouping, groups: names }) =>
 			names.map((group) => ({
-				key: `group ${JSON.stringify([grouping, group])}`,
-				label: m.chip_group({ grouping, group }),
+				...groupFilter({ grouping, group }),
 				without: {
 					providers,
 					question,

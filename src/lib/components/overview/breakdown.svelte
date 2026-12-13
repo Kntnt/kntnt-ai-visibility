@@ -14,7 +14,14 @@
 		type Column,
 		type Sort
 	} from '#lib/overview/breakdown.ts';
-	import { isChosen, questionInChip, startOf, toggledGroups } from '#lib/overview/filters.ts';
+	import {
+		groupFilter,
+		isChosen,
+		providerFilter,
+		questionFilter,
+		toggledGroups,
+		type Filter
+	} from '#lib/overview/filters.ts';
 	import { showOverview } from '#lib/overview/show.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -91,12 +98,11 @@
 	/** Each table's rows, before any sort: in the order of the settings. */
 	const rows = $derived<Record<BreakdownTab, BreakdownRow[]>>({
 		question: breakdown.questions.map((q) => ({
-			key: `question ${q.questionId}`,
+			...rowOf(questionFilter(q.questionId, q.text)),
 			name: q.text,
 			value: q[metric],
 			brand: own,
-			row: { question: q.questionId },
-			pill: m.chip_question({ question: startOf(q.text, questionInChip) })
+			row: { question: q.questionId }
 		})),
 		brand: breakdown.brands.map((b) => ({
 			key: `brand ${b.trackedBrandId}`,
@@ -107,12 +113,11 @@
 			marked: b.own
 		})),
 		provider: breakdown.providers.map((p) => ({
-			key: `provider ${p.provider}`,
+			...rowOf(providerFilter(p.provider)),
 			name: providerName(p.provider),
 			value: p[metric],
 			brand: own,
-			row: { provider: p.provider },
-			pill: m.chip_provider({ provider: providerName(p.provider) })
+			row: { provider: p.provider }
 		})),
 		group: groupRows(grouping)
 	});
@@ -122,22 +127,26 @@
 		if (chosen === undefined) return [];
 		const { grouping: name, groups } = chosen;
 		return groups.map((g) => ({
-			key: `group ${JSON.stringify([name, g.group])}`,
+			...(g.group === null
+				? {
+						key: `group ${JSON.stringify([name, null])}`,
+						pill: m.pill_no_group({ grouping: name })
+					}
+				: rowOf(groupFilter({ grouping: name, group: g.group }))),
 			name: g.group,
 			value: g[metric],
 			brand: own,
 			row: { grouping: name, group: g.group },
-			pill:
-				g.group === null
-					? m.pill_no_group({ grouping: name })
-					: m.chip_group({ grouping: name, group: g.group }),
 			muted: g.group === null
 		}));
 	}
 
+	/** A row's key, and its pill, of the filter that picks its answers. */
+	const rowOf = ({ key, label }: Filter) => ({ key, pill: label });
+
 	/** Each question's status and groups, by the key of its row. */
 	const questions = $derived(
-		new Map(breakdown.questions.map((q) => [`question ${q.questionId}`, q]))
+		new Map(breakdown.questions.map((q) => [questionFilter(q.questionId, q.text).key, q]))
 	);
 
 	/** Toggles the filter on the group, which leaves out the one question, if one is chosen. */
