@@ -1,9 +1,22 @@
-// The metrics: the share of the answers in a window that hold a hit, worked out
+// The metrics: the share of the answers in a period that hold a hit, worked out
 // in the database from the hits, calls and runs whenever they are asked for.
 // The `metrics` command, and later the interface, the report and the exports,
 // all take them from here, so that they never disagree.
-import { and, asc, between, count, desc, eq, gte, inArray, or, sql, type SQL } from 'drizzle-orm';
-import { daysBefore } from './clock.ts';
+import {
+	and,
+	asc,
+	between,
+	count,
+	desc,
+	eq,
+	gte,
+	inArray,
+	min,
+	or,
+	sql,
+	type SQL
+} from 'drizzle-orm';
+import { dayBefore, daysBefore } from './clock.ts';
 import type { Database, Executor } from './db/index.ts';
 import {
 	answer,
@@ -21,16 +34,17 @@ import {
 import { analysisIsCurrent, awaitingAnalysis } from './hits.ts';
 import { newcombe, wilson, type Interval } from './intervals.ts';
 
-/** How many days a window holds unless another length is asked for. */
-export const defaultWindowLength = 28;
-
 /** What the metrics are asked for. */
 export interface MetricsRequest {
 	organisationId: string;
-	/** The window's last day, as `YYYY-MM-DD`, in the organisation's time zone. */
-	day: string;
-	/** How many days the window holds; 28 unless given. */
-	windowLength?: number;
+	/** The period, whose answers the values are worked out over as one window. */
+	period: Window;
+	/**
+	 * What the values are compared with. By default, the fallback: a year
+	 * earlier if that window holds an answer counted under the same filters,
+	 * else the previous period if that one does, and else none.
+	 */
+	comparison?: ComparisonKind | 'none';
 	/** The providers whose answers count, by name; all when none are given. */
 	providers?: string[];
 	/**
@@ -41,33 +55,57 @@ export interface MetricsRequest {
 	groups?: string[];
 }
 
-/** The metrics of an organisation's answers in a window. */
+/** The metrics of an organisation's answers in a period. */
 export interface Metrics {
-	window: Window;
-	/** The window of the same length that ended 365 days before the window. */
-	windowAYearEarlier: Window;
-	/** The change records whose day lies in the window or in the window a year earlier, oldest first. */
+	period: Window;
+	/** What the values are compared with. */
+	comparison: Comparison;
+	/** Whether the window of each kind of comparison holds an answer counted under the same filters. */
+	comparisonsHoldAnswers: Record<ComparisonKind, boolean>;
+	/** The change records whose day lies in the period or in the comparison, oldest first, each marked with which. */
 	changeRecords: ChangeRecord[];
 	/**
-	 * The own brand's values for all the answers counted in the window. An
+	 * The own brand's values for all the answers counted in the period. An
 	 * organisation with no own brand, and so no answers, has values with no hits.
 	 */
 	total: Values;
-	/** Every tracked brand's values for all the answers counted in the window, in the order of the settings with the own brand first. */
+	/** Every tracked brand's values for all the answers counted in the period, in the order of the settings with the own brand first. */
 	brands: BrandValues[];
-	/** The own brand's values for each provider's answers, for each provider with answers counted in the window or in the window a year earlier, in the order of their names. */
+	/** The own brand's values for each provider's answers, for each provider with answers counted in the period or in the comparison, in the order of their names. */
 	byProvider: ProviderValues[];
 	/** The own brand's values for each group's answers, grouping by grouping, in the order of their names. */
 	byGroup: GroupingValues[];
-	/** How many answers in the window await analysis, and so count in no value yet. */
+	/**
+	 * The first day that holds an answer that counts at all, whatever the
+	 * period and the filters: one on or after the measurement start whose
+	 * analysis is current, as `YYYY-MM-DD`; null when none does.
+	 */
+	firstDayWithAnswers: string | null;
+	/** How many answers in the period await analysis, and so count in no value yet. */
 	awaitingAnalysis: number;
 	/** The organisation's measurement start, as `YYYY-MM-DD`, or null for none. */
 	measurementStart: string | null;
-	/** Whether the window begins before the measurement start, so that its first days count in no value. */
+	/** Whether the period begins before the measurement start, so that its first days count in no value. */
 	beginsBeforeMeasurementStart: boolean;
 }
 
-/** A window, by its first and last days, as `YYYY-MM-DD`. */
+/**
+ * A kind of comparison: a year earlier, the window of the same length that
+ * ended 365 days before the period ended, which the interface calls the same
+ * dates a year earlier; or the previous period, the window of the same length
+ * that ended the day before the period began.
+ */
+export type ComparisonKind = 'year' | 'previous';
+
+/** What the values are compared with: a kind of comparison and its window, or none. */
+export type Comparison = (
+	{ kind: ComparisonKind; window: Window } | { kind: 'none'; window: null }
+) & {
+	/** Whether the fallback chose it, since none was asked for. */
+	chosenByFallback: boolean;
+};
+
+/** A window, by its first and last days, as `YYYY-MM-DD`, in the organisation's time zone. */
 export interface Window {
 	first: string;
 	last: string;
@@ -79,13 +117,17 @@ export interface ChangeRecord {
 	day: string;
 	kind: ChangeKind;
 	description: string;
+	/** Whether its day lies in the period. */
+	inPeriod: boolean;
+	/** Whether its day lies in the comparison, which a period of more than 365 days can overlap. */
+	inComparison: boolean;
 }
 
 /** What a metric counts as a hit of a tracked brand in an answer. */
 export type Metric = 'exposure' | 'mention' | 'citation';
 
 /**
- * A tracked brand's values for some answers, all those counted in the window,
+ * A tracked brand's values for some answers, all those counted in the period,
  * or one row of a breakdown of them: its exposure rate, the share of the
  * answers that mention or cite it, each answer counted once; its mention rate;
  * and its citation rate.
@@ -95,7 +137,7 @@ export interface Values extends Record<Metric, Value> {
 	basis: number;
 }
 
-/** A tracked brand's values for all the answers counted in the window. */
+/** A tracked brand's values for all the answers counted in the period. */
 export interface BrandValues extends Values {
 	trackedBrandId: string;
 	name: string;
@@ -127,23 +169,29 @@ export interface GroupValues extends Values {
 export class UnknownGroupError extends Error {}
 
 /**
- * A metric value: the share of some answers in the window that hold a hit,
- * with the value for the same answers in the window a year earlier, and the
- * year-on-year change between them.
+ * A metric value: the share of some answers in the period that hold a hit,
+ * with the value for the same answers in the comparison, and the change
+ * between them.
  */
 export interface Value extends Share {
-	/** The value for the answers in the window a year earlier with the same filters. */
-	yearEarlier: Share;
-	/** The year-on-year change; null when either window has no answers. */
-	yearOnYearChange: YearOnYearChange | null;
+	/** The value for the answers in the comparison with the same filters; null without a comparison. */
+	comparison: Share | null;
+	/**
+	 * The change from the comparison's value, the year-on-year or the
+	 * period-on-period change; null without a comparison, or where either
+	 * window has no answers.
+	 */
+	change: Change | null;
 }
 
-/** The difference between a value and the value a year earlier. */
-export interface YearOnYearChange {
+/** The difference between a value and the comparison's. */
+export interface Change {
 	/** The difference in percentage points, such as 2 for a rate that rose from 2% to 4%. */
 	points: number;
 	/** The 95% interval of the difference by Newcombe's hybrid score method, in percentage points. */
 	marginOfError: Interval;
+	/** Whether the change is clear, which it is when its interval leaves out zero. */
+	clear: boolean;
 }
 
 /** The share of some answers that hold a hit. */
@@ -159,16 +207,18 @@ export interface Share {
 }
 
 /**
- * Works out the organisation's metrics for the window that ends with the day,
- * each with the value for the window of the same length that ended 365 days
- * earlier. An answer belongs to the day of its call's run, in the
+ * Works out the organisation's metrics for the period, each with the value
+ * for the comparison. An answer belongs to the day of its call's run, in the
  * organisation's time zone. The answers counted are those whose day lies in
- * the window, or in the window a year earlier, on or after the organisation's
+ * the period, or in the comparison, on or after the organisation's
  * measurement start, if it has one, and whose analysis is current.
  */
 export async function workOutMetrics(db: Database, request: MetricsRequest): Promise<Metrics> {
-	const window = windowEnding(request.day, request.windowLength ?? defaultWindowLength);
-	const windowAYearEarlier = aYearEarlier(window);
+	const { period } = request;
+	const windows: Record<ComparisonKind, Window> = {
+		year: aYearEarlier(period),
+		previous: thePreviousPeriod(period)
+	};
 
 	// In one snapshot, so that the values add up even while the analysis writes.
 	return db.transaction(
@@ -176,28 +226,34 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 			const groupings = await groupingsOf(tx, request.organisationId);
 			const scope: Scope = {
 				organisationId: request.organisationId,
-				window,
+				window: period,
 				providers: request.providers ?? [],
 				groups: groupsAskedFor(groupings, request.groups ?? []),
 				measurementStart: await measurementStartOf(tx, request.organisationId)
 			};
+			const comparisonsHoldAnswers: Record<ComparisonKind, boolean> = {
+				year: await holdsAnswers(tx, { ...scope, window: windows.year }),
+				previous: await holdsAnswers(tx, { ...scope, window: windows.previous })
+			};
+			const comparison = comparisonAskedFor(request.comparison, windows, comparisonsHoldAnswers);
 			const brands = await trackedBrandsOf(tx, scope.organisationId);
 			const own = brands.find((c) => c.own);
 			// The values of the own brand, or with none, values with no hits.
 			const valuesOf = (counts: Counts): Values => brandValuesOf(counts, own?.trackedBrandId);
+			// What is counted of a row of a breakdown with no answers in either window.
+			const noCounts: Counts = {
+				period: noAnswers,
+				comparison: comparison.window === null ? null : noAnswers
+			};
+			const countBy = <Key extends string | null>(breakdown: SQL) =>
+				countOf<Key>(tx, scope, comparison.window, breakdown);
 
-			const total = await countBy<string>(tx, scope, sql`select answer_id, '' as key from counted`);
-			const byProvider = await countBy<string>(
-				tx,
-				scope,
-				sql`select answer_id, provider as key from counted`
-			);
+			const total = await countBy<string>(sql`select answer_id, '' as key from counted`);
+			const byProvider = await countBy<string>(sql`select answer_id, provider as key from counted`);
 			// Each grouping by its group, the key null for the answers to questions in none of them.
 			const byGroup: GroupingValues[] = [];
 			for (const g of groupings) {
 				const counts = await countBy<string | null>(
-					tx,
-					scope,
 					sql`
 						select counted.answer_id, ${questionGroup.groupId} as key
 						from counted
@@ -224,12 +280,10 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 				.innerJoin(run, eq(run.id, call.runId))
 				.where(and(inScope(scope), awaitingAnalysis()));
 			return {
-				window,
-				windowAYearEarlier,
-				changeRecords: await changeRecordsIn(tx, scope.organisationId, [
-					window,
-					windowAYearEarlier
-				]),
+				period,
+				comparison,
+				comparisonsHoldAnswers,
+				changeRecords: await changeRecordsIn(tx, scope.organisationId, period, comparison.window),
 				total: valuesOf(total.get('') ?? noCounts),
 				brands: brands.map((brand) => ({
 					...brand,
@@ -239,10 +293,11 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 					.sort(([a], [b]) => a.localeCompare(b))
 					.map(([provider, counts]) => ({ provider, ...valuesOf(counts) })),
 				byGroup,
+				firstDayWithAnswers: await firstDayWithAnswers(tx, scope),
 				awaitingAnalysis: awaiting,
 				measurementStart: scope.measurementStart,
 				beginsBeforeMeasurementStart:
-					scope.measurementStart !== null && window.first < scope.measurementStart
+					scope.measurementStart !== null && period.first < scope.measurementStart
 			};
 		},
 		{ isolationLevel: 'repeatable read', accessMode: 'read only' }
@@ -265,20 +320,82 @@ interface Scope {
 }
 
 /**
- * The window of the length that ends with the day. One that would reach back
- * before the year 1, which no day as `YYYY-MM-DD` can name, begins then.
+ * The window of the same length that ended 365 days before the period ended.
+ * One that would reach back before the year 1, which no day as `YYYY-MM-DD` can
+ * name, begins then, and one that would end before it holds that day alone,
+ * from which no answer is.
  */
-function windowEnding(day: string, length: number): Window {
-	return { first: daysBefore(day, length - 1), last: day };
+function aYearEarlier(period: Window): Window {
+	return { first: daysBefore(period.first, 365), last: daysBefore(period.last, 365) };
 }
 
 /**
- * The window of the same length that ended 365 days before the window. One
- * that would reach back before the year 1 begins then, as the window does, and
- * one that would end before it holds that day alone, from which no answer is.
+ * The window of the same length that ended the day before the period began.
+ * One that would reach back before the year 1 begins then, and one that would
+ * end before it holds that day alone, as a year earlier does.
  */
-function aYearEarlier(window: Window): Window {
-	return { first: daysBefore(window.first, 365), last: daysBefore(window.last, 365) };
+function thePreviousPeriod(period: Window): Window {
+	const last = dayBefore(period.first);
+	return { first: daysBefore(last, lengthOf(period) - 1), last };
+}
+
+/** How many days the window holds. */
+function lengthOf({ first, last }: Window): number {
+	const time = (day: string) => Date.parse(`${day}T00:00:00Z`);
+	return Math.round((time(last) - time(first)) / (24 * 60 * 60_000)) + 1;
+}
+
+/**
+ * The comparison asked for, or with none asked for, the one the fallback
+ * chooses: a year earlier if that window holds answers, else the previous
+ * period if that one does, and else none.
+ */
+function comparisonAskedFor(
+	asked: ComparisonKind | 'none' | undefined,
+	windows: Record<ComparisonKind, Window>,
+	holdAnswers: Record<ComparisonKind, boolean>
+): Comparison {
+	const chosenByFallback = asked === undefined;
+	const kind = asked ?? (['year', 'previous'] as const).find((k) => holdAnswers[k]) ?? 'none';
+	return kind === 'none'
+		? { kind, window: null, chosenByFallback }
+		: { kind, window: windows[kind], chosenByFallback };
+}
+
+/**
+ * The first day that holds an answer of the organisation that counts, on or
+ * after its measurement start and with a current analysis, whatever the
+ * window and the filters; null when none does.
+ */
+async function firstDayWithAnswers(
+	tx: Executor,
+	{ organisationId, measurementStart }: Scope
+): Promise<string | null> {
+	const [{ day }] = await tx
+		.select({ day: min(run.day) })
+		.from(answer)
+		.innerJoin(call, eq(call.id, answer.callId))
+		.innerJoin(run, eq(run.id, call.runId))
+		.where(
+			and(
+				eq(run.organisationId, organisationId),
+				measurementStart === null ? undefined : gte(run.day, measurementStart),
+				analysisIsCurrent()
+			)
+		);
+	return day;
+}
+
+/** Whether the scope's window holds an answer that counts, one whose analysis is current. */
+async function holdsAnswers(tx: Executor, scope: Scope): Promise<boolean> {
+	const rows = await tx
+		.select({ id: answer.id })
+		.from(answer)
+		.innerJoin(call, eq(call.id, answer.callId))
+		.innerJoin(run, eq(run.id, call.runId))
+		.where(and(inScope(scope), analysisIsCurrent()))
+		.limit(1);
+	return rows.length > 0;
 }
 
 /** The condition on `answer`, `call` and `run` in a query for the answers in the scope. */
@@ -295,10 +412,16 @@ function inScope({ organisationId, window, providers, groups, measurementStart }
 	)!;
 }
 
-/** The organisation's change records whose day, in its time zone, lies in one of the windows, oldest first. */
-function changeRecordsIn(tx: Executor, organisationId: string, windows: Window[]) {
+/** The organisation's change records whose day, in its time zone, lies in the period or in the comparison, oldest first, each marked with which. */
+async function changeRecordsIn(
+	tx: Executor,
+	organisationId: string,
+	period: Window,
+	comparison: Window | null
+): Promise<ChangeRecord[]> {
+	const windows = comparison === null ? [period] : [period, comparison];
 	const day = sql`(${changeRecord.recordedAt} at time zone ${organisation.timeZone})::date`;
-	return tx
+	const records = await tx
 		.select({
 			day: sql<string>`to_char(${day}, 'YYYY-MM-DD')`,
 			kind: changeRecord.kind,
@@ -313,6 +436,13 @@ function changeRecordsIn(tx: Executor, organisationId: string, windows: Window[]
 			)
 		)
 		.orderBy(asc(changeRecord.recordedAt), asc(changeRecord.kind), asc(changeRecord.description));
+	const lies = (day: string, window: Window | null) =>
+		window !== null && window.first <= day && day <= window.last;
+	return records.map((r) => ({
+		...r,
+		inPeriod: lies(r.day, period),
+		inComparison: lies(r.day, comparison)
+	}));
 }
 
 /** The organisation's measurement start, or null if it has none. */
@@ -392,10 +522,10 @@ function groupsAskedFor(groupings: Grouping[], names: string[]): string[][] {
 		.filter((ids) => ids.length > 0);
 }
 
-/** What is counted of some answers in the window, and of the same answers in the window a year earlier. */
+/** What is counted of some answers in the period, and of the same answers in the comparison, if there is one. */
 interface Counts {
-	window: WindowCounts;
-	yearEarlier: WindowCounts;
+	period: WindowCounts;
+	comparison: WindowCounts | null;
 }
 
 /** What is counted of some answers in one window. */
@@ -407,37 +537,39 @@ interface WindowCounts {
 }
 
 const noAnswers: WindowCounts = { basis: 0, withHit: () => 0 };
-const noCounts: Counts = { window: noAnswers, yearEarlier: noAnswers };
 
 /**
- * Counts the answers in the scope whose analysis is current, in the window and
- * in the window a year earlier, broken down into rows. The breakdown is a
- * query over `counted`, the answers counted, with the columns `answer_id`,
- * `provider` and `question_id`, that gives the key of the row, or rows, that
- * each answer is in, as `answer_id` and `key`, of the type `Key`. A row that
- * holds no answer in either window is left out.
+ * Counts the answers in the scope whose analysis is current, in its window,
+ * the period, and in the comparison's window, if there is one, broken down
+ * into rows. The breakdown is a query over `counted`, the answers counted,
+ * with the columns `answer_id`, `provider` and `question_id`, that gives the
+ * key of the row, or rows, that each answer is in, as `answer_id` and `key`,
+ * of the type `Key`. A row that holds no answer in either window is left out.
  */
-async function countBy<Key extends string | null>(
+async function countOf<Key extends string | null>(
 	tx: Executor,
 	scope: Scope,
+	comparison: Window | null,
 	breakdown: SQL
 ): Promise<Map<Key, Counts>> {
-	const inWindow = await countIn<Key>(tx, scope, breakdown);
-	const yearEarlier = await countIn<Key>(
-		tx,
-		{ ...scope, window: aYearEarlier(scope.window) },
-		breakdown
-	);
-	const keys = new Set([...inWindow.keys(), ...yearEarlier.keys()]);
+	const inPeriod = await countIn<Key>(tx, scope, breakdown);
+	const inComparison =
+		comparison === null
+			? null
+			: await countIn<Key>(tx, { ...scope, window: comparison }, breakdown);
+	const keys = new Set([...inPeriod.keys(), ...(inComparison?.keys() ?? [])]);
 	return new Map(
 		[...keys].map((key) => [
 			key,
-			{ window: inWindow.get(key) ?? noAnswers, yearEarlier: yearEarlier.get(key) ?? noAnswers }
+			{
+				period: inPeriod.get(key) ?? noAnswers,
+				comparison: inComparison && (inComparison.get(key) ?? noAnswers)
+			}
 		])
 	);
 }
 
-/** Counts the answers in the scope's window, broken down as `countBy` does. */
+/** Counts the answers in the scope's window, broken down as `countOf` does. */
 async function countIn<Key extends string | null>(
 	tx: Executor,
 	scope: Scope,
@@ -488,14 +620,14 @@ async function countIn<Key extends string | null>(
 }
 
 /**
- * The tracked brand's values in the counts, in the window and a year earlier;
+ * The tracked brand's values in the counts, in the period and the comparison;
  * with no brand, values with no hits.
  */
 function brandValuesOf(counts: Counts, trackedBrandId: string | undefined): Values {
 	const valueFor = (metric: Metric) =>
 		valueOf(counts, (c) => (trackedBrandId === undefined ? 0 : c.withHit(metric, trackedBrandId)));
 	return {
-		basis: counts.window.basis,
+		basis: counts.period.basis,
 		exposure: valueFor('exposure'),
 		mention: valueFor('mention'),
 		citation: valueFor('citation')
@@ -504,12 +636,13 @@ function brandValuesOf(counts: Counts, trackedBrandId: string | undefined): Valu
 
 /**
  * The value of the counts for the answers that `withHit` picks out of them,
- * in the window and a year earlier.
+ * in the period and the comparison.
  */
 function valueOf(counts: Counts, withHit: (counts: WindowCounts) => number): Value {
-	const value = shareOf(counts.window, withHit);
-	const yearEarlier = shareOf(counts.yearEarlier, withHit);
-	return { ...value, yearEarlier, yearOnYearChange: changeBetween(yearEarlier, value) };
+	const value = shareOf(counts.period, withHit);
+	if (counts.comparison === null) return { ...value, comparison: null, change: null };
+	const comparison = shareOf(counts.comparison, withHit);
+	return { ...value, comparison, change: changeBetween(comparison, value) };
 }
 
 /** The share of the counted answers that `withHit` picks out of them. */
@@ -526,17 +659,18 @@ function shareOf(counts: WindowCounts, withHit: (counts: WindowCounts) => number
 			};
 }
 
-/** The year-on-year change from the value a year earlier to the value; none when either rests on no answers. */
-function changeBetween(yearEarlier: Share, value: Share): YearOnYearChange | null {
-	if (value.rate === null || yearEarlier.rate === null) return null;
+/** The change from the comparison's value to the value; none when either rests on no answers. */
+function changeBetween(comparison: Share, value: Share): Change | null {
+	if (value.rate === null || comparison.rate === null) return null;
 	const { low, high } = newcombe(
 		value.answersWithHit,
 		value.basis,
-		yearEarlier.answersWithHit,
-		yearEarlier.basis
+		comparison.answersWithHit,
+		comparison.basis
 	);
 	return {
-		points: 100 * (value.rate - yearEarlier.rate),
-		marginOfError: { low: 100 * low, high: 100 * high }
+		points: 100 * (value.rate - comparison.rate),
+		marginOfError: { low: 100 * low, high: 100 * high },
+		clear: low > 0 || high < 0
 	};
 }

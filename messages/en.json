@@ -40,6 +40,7 @@
 	"views": "Views",
 	"role_administrator": "Administrator",
 	"role_observer": "Observer",
+	"language": "Language",
 	"sign_out": "Sign out",
 	"theme": "Theme",
 	"theme_button": "Theme: {theme}",

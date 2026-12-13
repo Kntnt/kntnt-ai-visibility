@@ -2,10 +2,16 @@
 	import * as Avatar from '#lib/components/ui/avatar/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import { languages } from '#lib/language.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale, locales, setLocale, toLocale } from '#lib/paraglide/runtime.js';
 	import type { Role } from '#lib/server/installation.ts';
 
-	/** The user menu, under the user's initials: who they are, with their role, and Sign out. */
+	/**
+	 * The user menu, under the user's initials: who they are, with their role;
+	 * the language, which changes the page at once, and is kept in a cookie for
+	 * the next visit; and Sign out.
+	 */
 	let { user }: { user: { name: string; email: string; role: Role } } = $props();
 
 	/** The first letters of the first and the last word of the name, such as AL for Ada Lovelace. */
@@ -18,6 +24,12 @@
 		administrator: m.role_administrator,
 		observer: m.role_observer
 	};
+
+	/** Keeps the language chosen in the cookie, and loads the page again in it. */
+	function chooseLanguage(value: string) {
+		const language = toLocale(value);
+		if (language) void setLocale(language);
+	}
 
 	let signOut: HTMLFormElement;
 </script>
@@ -39,6 +51,15 @@
 			<span class="font-normal text-muted-foreground">{user.email}</span>
 			<span class="font-normal text-muted-foreground">{roles[user.role]()}</span>
 		</DropdownMenu.Label>
+		<DropdownMenu.Separator />
+		<DropdownMenu.RadioGroup value={getLocale()} onValueChange={chooseLanguage}>
+			<DropdownMenu.GroupHeading>{m.language()}</DropdownMenu.GroupHeading>
+			{#each locales as language (language)}
+				<DropdownMenu.RadioItem value={language} lang={languages[language].tag}>
+					{languages[language].name}
+				</DropdownMenu.RadioItem>
+			{/each}
+		</DropdownMenu.RadioGroup>
 		<DropdownMenu.Separator />
 		<DropdownMenu.Item onSelect={() => signOut.requestSubmit()}>{m.sign_out()}</DropdownMenu.Item>
 	</DropdownMenu.Content>

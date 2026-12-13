@@ -92,6 +92,27 @@ test('the tooltip of the theme button shows on keyboard focus, as on hover', asy
 	await expect(page.getByRole('tooltip')).toHaveText('Theme: Auto');
 });
 
+test.describe('in Swedish', () => {
+	test.use({ locale: 'sv-SE' });
+
+	test('the theme button and its menu are in Swedish', async ({ page }) => {
+		await page.goto('/sign-in');
+
+		await page.getByRole('button', { name: 'Tema: Auto' }).click();
+
+		const menu = page.getByRole('menu', { name: 'Tema' });
+		await expect(menu.getByRole('menuitemradio')).toHaveText([
+			'Ljust',
+			'Mörkt',
+			'Auto följer systemet'
+		]);
+		await expect(menu).toContainText('Sparas i den här webbläsaren.');
+		await expect(page).toBeAccessible();
+		await menu.getByRole('menuitemradio', { name: 'Mörkt' }).click();
+		await expect(page.getByRole('button', { name: 'Tema: Mörkt' })).toBeVisible();
+	});
+});
+
 test('the choice is kept in the cookie kav-theme for a year', async ({ page, context }) => {
 	await page.goto('/sign-in');
 

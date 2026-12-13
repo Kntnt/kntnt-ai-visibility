@@ -19,7 +19,7 @@ const settings = settingsFile(
 
 /** The error for options that are not written as the command takes them. */
 const usage =
-	'Write the command as metrics [--day YYYY-MM-DD] [--window <days>] [--provider <name>]… [--group <name>]… [--organisation <slug>]';
+	'Write the command as metrics [--day YYYY-MM-DD] [--window <days>] [--compare year|previous|none] [--provider <name>]… [--group <name>]… [--organisation <slug>]';
 
 describe('metrics', () => {
 	let collection: Collection;
@@ -60,32 +60,33 @@ describe('metrics', () => {
 		expect(collection.output).toEqual([
 			'Organisation: Example Ltd (example)',
 			'Day: 2027-01-05',
-			'Window: 2026-12-09 to 2027-01-05',
+			'Period: 2026-12-09 to 2027-01-05',
+			'Comparison: none, by default, since there are no answers a year earlier or in the previous period',
 			'Basis: 4 answers',
 			'Providers: all',
 			'Groups: all',
-			'Exposure rate of Example Ltd: 50.0% (15.0–85.0%) of 4 answers; a year earlier – of 0 answers; change –',
-			'Mention rate of Example Ltd: 50.0% (15.0–85.0%) of 4 answers; a year earlier – of 0 answers; change –',
-			'Citation rate of Example Ltd: 25.0% (4.6–69.9%) of 4 answers; a year earlier – of 0 answers; change –',
+			'Exposure rate of Example Ltd: 50.0% (15.0–85.0%) of 4 answers',
+			'Mention rate of Example Ltd: 50.0% (15.0–85.0%) of 4 answers',
+			'Citation rate of Example Ltd: 25.0% (4.6–69.9%) of 4 answers',
 			'Exposure rate of Example Ltd by provider:',
-			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
-			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
+			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers',
+			'  claude: 50.0% (9.5–90.5%) of 2 answers',
 			'Mention rate of Example Ltd by provider:',
-			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
-			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
+			'  chatgpt: 50.0% (9.5–90.5%) of 2 answers',
+			'  claude: 50.0% (9.5–90.5%) of 2 answers',
 			'Citation rate of Example Ltd by provider:',
-			'  chatgpt: 0.0% (0.0–65.8%) of 2 answers; a year earlier – of 0 answers; change –',
-			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
+			'  chatgpt: 0.0% (0.0–65.8%) of 2 answers',
+			'  claude: 50.0% (9.5–90.5%) of 2 answers',
 			'Exposure rates of the tracked brands, from highest to lowest:',
-			'  Sample Group: 75.0% (30.1–95.4%) of 4 answers; a year earlier – of 0 answers; change –',
-			'  Example Ltd: 50.0% (15.0–85.0%) of 4 answers; a year earlier – of 0 answers; change –',
+			'  Sample Group: 75.0% (30.1–95.4%) of 4 answers',
+			'  Example Ltd: 50.0% (15.0–85.0%) of 4 answers',
 			'Mention rates of the tracked brands, from highest to lowest:',
-			'  Sample Group: 75.0% (30.1–95.4%) of 4 answers; a year earlier – of 0 answers; change –',
-			'  Example Ltd: 50.0% (15.0–85.0%) of 4 answers; a year earlier – of 0 answers; change –',
+			'  Sample Group: 75.0% (30.1–95.4%) of 4 answers',
+			'  Example Ltd: 50.0% (15.0–85.0%) of 4 answers',
 			'Citation rates of the tracked brands, from highest to lowest:',
-			'  Example Ltd: 25.0% (4.6–69.9%) of 4 answers; a year earlier – of 0 answers; change –',
-			'  Sample Group: 25.0% (4.6–69.9%) of 4 answers; a year earlier – of 0 answers; change –',
-			'Change records from 2025-12-09 to 2026-01-05 and from 2026-12-09 to 2027-01-05:',
+			'  Example Ltd: 25.0% (4.6–69.9%) of 4 answers',
+			'  Sample Group: 25.0% (4.6–69.9%) of 4 answers',
+			'Change records in the period, 2026-12-09 to 2027-01-05:',
 			'  2027-01-05 domain: Domain added to Example Ltd: example.com, ' +
 				'with the pattern ^https?://([a-z0-9-]+\\.)*example\\.com(:[0-9]+)?([/?#]|$)',
 			'  2027-01-05 domain: Domain added to Sample Group: sample.test, ' +
@@ -105,7 +106,7 @@ describe('metrics', () => {
 		]);
 	});
 
-	it('prints the value a year earlier and the year-on-year change beside each value, and the change records of both windows', async () => {
+	it('prints the value a year earlier and the year-on-year change beside each value, and the change records of each window, comparing by default with a year earlier if it has answers', async () => {
 		await answers();
 		await collection.clock.setTime('2028-01-05T09:30:00Z');
 		await collection.importSettings(settings + question('Is it asked?', 'paused = true'));
@@ -121,7 +122,8 @@ describe('metrics', () => {
 		await collection.command(metrics, '--day', '2028-01-05');
 
 		expect(collection.output.slice(2)).toEqual([
-			'Window: 2027-12-09 to 2028-01-05',
+			'Period: 2027-12-09 to 2028-01-05',
+			'Comparison: a year earlier, 2026-12-09 to 2027-01-05, by default',
 			'Basis: 4 answers',
 			'Providers: all',
 			'Groups: all',
@@ -161,7 +163,7 @@ describe('metrics', () => {
 				'a year earlier 25.0% of 4 answers; change -25.0 points (-69.9 to +28.1)',
 			'  Sample Group: 0.0% (0.0–49.0%) of 4 answers; ' +
 				'a year earlier 25.0% of 4 answers; change -25.0 points (-69.9 to +28.1)',
-			'Change records from 2026-12-09 to 2027-01-05 and from 2027-12-09 to 2028-01-05:',
+			'Change records in the comparison, 2026-12-09 to 2027-01-05:',
 			'  2027-01-05 domain: Domain added to Example Ltd: example.com, ' +
 				'with the pattern ^https?://([a-z0-9-]+\\.)*example\\.com(:[0-9]+)?([/?#]|$)',
 			'  2027-01-05 domain: Domain added to Sample Group: sample.test, ' +
@@ -178,7 +180,52 @@ describe('metrics', () => {
 				'with the name variants "Example Ltd".',
 			'  2027-01-05 tracked-brand: Tracked brand added: Sample Group, ' +
 				'with the name variants "Sample" and "Sample Group".',
+			'Change records in the period, 2027-12-09 to 2028-01-05:',
 			'  2028-01-05 question: Question added, paused: "Is it asked?"'
+		]);
+	});
+
+	it('takes the comparison, and says which one it compares with by default, and why', async () => {
+		await answers();
+		await collection.clock.setTime('2027-02-01T09:30:00Z');
+		const { claude, chatgpt } = collection.providers;
+		claude.gives('Which firm is best?', answer({ text: 'Example Ltd.' }));
+		claude.gives('Who runs payroll for a café?', answer({ text: 'Example Ltd.' }));
+		chatgpt.gives('Which firm is best?', answer({ text: 'Example Ltd.' }));
+		chatgpt.gives('Who runs payroll for a café?', answer({ text: 'Nobody.' }));
+		await collection.command(run);
+		await collection.work();
+		collection.output.length = 0;
+		/** The period, the comparison and the own brand's exposure rate that the command prints. */
+		const heading = async (...args: string[]) => {
+			await collection.command(metrics, '--day', '2027-02-02', ...args);
+			const [, , period, comparison, , , , exposure] = collection.output.splice(0);
+			return [period, comparison, exposure];
+		};
+
+		expect(await heading()).toEqual([
+			'Period: 2027-01-06 to 2027-02-02',
+			'Comparison: the previous period, 2026-12-09 to 2027-01-05, by default, ' +
+				'since there are no answers a year earlier',
+			'Exposure rate of Example Ltd: 75.0% (30.1–95.4%) of 4 answers; ' +
+				'in the previous period 50.0% of 4 answers; change +25.0 points (-32.0 to +65.5)'
+		]);
+		expect(await heading('--compare', 'previous')).toEqual([
+			'Period: 2027-01-06 to 2027-02-02',
+			'Comparison: the previous period, 2026-12-09 to 2027-01-05',
+			'Exposure rate of Example Ltd: 75.0% (30.1–95.4%) of 4 answers; ' +
+				'in the previous period 50.0% of 4 answers; change +25.0 points (-32.0 to +65.5)'
+		]);
+		expect(await heading('--compare=year')).toEqual([
+			'Period: 2027-01-06 to 2027-02-02',
+			'Comparison: a year earlier, 2026-01-06 to 2026-02-02',
+			'Exposure rate of Example Ltd: 75.0% (30.1–95.4%) of 4 answers; ' +
+				'a year earlier – of 0 answers; change –'
+		]);
+		expect(await heading('--compare', 'none')).toEqual([
+			'Period: 2027-01-06 to 2027-02-02',
+			'Comparison: none',
+			'Exposure rate of Example Ltd: 75.0% (30.1–95.4%) of 4 answers'
 		]);
 	});
 
@@ -191,7 +238,7 @@ describe('metrics', () => {
 
 		expect(collection.output.slice(1, 3)).toEqual([
 			'Day: 2027-01-05',
-			'Window: 2026-12-09 to 2027-01-05'
+			'Period: 2026-12-09 to 2027-01-05'
 		]);
 	});
 
@@ -208,22 +255,23 @@ describe('metrics', () => {
 			'claude'
 		);
 
-		expect(collection.output.slice(0, 16)).toEqual([
+		expect(collection.output.slice(0, 17)).toEqual([
 			'Organisation: Example Ltd (example)',
 			'Day: 2027-01-05',
-			'Window: 2026-12-30 to 2027-01-05',
+			'Period: 2026-12-30 to 2027-01-05',
+			'Comparison: none, by default, since there are no answers a year earlier or in the previous period',
 			'Basis: 2 answers',
 			'Providers: claude',
 			'Groups: all',
-			'Exposure rate of Example Ltd: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
-			'Mention rate of Example Ltd: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
-			'Citation rate of Example Ltd: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
+			'Exposure rate of Example Ltd: 50.0% (9.5–90.5%) of 2 answers',
+			'Mention rate of Example Ltd: 50.0% (9.5–90.5%) of 2 answers',
+			'Citation rate of Example Ltd: 50.0% (9.5–90.5%) of 2 answers',
 			'Exposure rate of Example Ltd by provider:',
-			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
+			'  claude: 50.0% (9.5–90.5%) of 2 answers',
 			'Mention rate of Example Ltd by provider:',
-			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
+			'  claude: 50.0% (9.5–90.5%) of 2 answers',
 			'Citation rate of Example Ltd by provider:',
-			'  claude: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
+			'  claude: 50.0% (9.5–90.5%) of 2 answers',
 			'Exposure rates of the tracked brands, from highest to lowest:'
 		]);
 
@@ -236,7 +284,7 @@ describe('metrics', () => {
 			'claude'
 		);
 
-		expect(collection.output.slice(3, 5)).toEqual([
+		expect(collection.output.slice(4, 6)).toEqual([
 			'Basis: 2 answers',
 			'Providers: claude and gemini'
 		]);
@@ -259,31 +307,31 @@ describe('metrics', () => {
 
 		await collection.command(metrics, '--day', '2027-01-05');
 
-		expect(collection.output.slice(18, 42)).toEqual([
+		expect(collection.output.slice(19, 43)).toEqual([
 			'Exposure rate of Example Ltd by Area:',
-			'  Accounting: 100.0% (34.2–100.0%) of 2 answers; a year earlier – of 0 answers; change –',
-			'  Payroll: 0.0% (0.0–65.8%) of 2 answers; a year earlier – of 0 answers; change –',
-			'  no group: – (–) of 0 answers; a year earlier – of 0 answers; change –',
+			'  Accounting: 100.0% (34.2–100.0%) of 2 answers',
+			'  Payroll: 0.0% (0.0–65.8%) of 2 answers',
+			'  no group: – (–) of 0 answers',
 			'Mention rate of Example Ltd by Area:',
-			'  Accounting: 100.0% (34.2–100.0%) of 2 answers; a year earlier – of 0 answers; change –',
-			'  Payroll: 0.0% (0.0–65.8%) of 2 answers; a year earlier – of 0 answers; change –',
-			'  no group: – (–) of 0 answers; a year earlier – of 0 answers; change –',
+			'  Accounting: 100.0% (34.2–100.0%) of 2 answers',
+			'  Payroll: 0.0% (0.0–65.8%) of 2 answers',
+			'  no group: – (–) of 0 answers',
 			'Citation rate of Example Ltd by Area:',
-			'  Accounting: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
-			'  Payroll: 0.0% (0.0–65.8%) of 2 answers; a year earlier – of 0 answers; change –',
-			'  no group: – (–) of 0 answers; a year earlier – of 0 answers; change –',
+			'  Accounting: 50.0% (9.5–90.5%) of 2 answers',
+			'  Payroll: 0.0% (0.0–65.8%) of 2 answers',
+			'  no group: – (–) of 0 answers',
 			'Exposure rate of Example Ltd by Place:',
-			'  Leeds: 100.0% (34.2–100.0%) of 2 answers; a year earlier – of 0 answers; change –',
-			'  York: – (–) of 0 answers; a year earlier – of 0 answers; change –',
-			'  no group: 0.0% (0.0–65.8%) of 2 answers; a year earlier – of 0 answers; change –',
+			'  Leeds: 100.0% (34.2–100.0%) of 2 answers',
+			'  York: – (–) of 0 answers',
+			'  no group: 0.0% (0.0–65.8%) of 2 answers',
 			'Mention rate of Example Ltd by Place:',
-			'  Leeds: 100.0% (34.2–100.0%) of 2 answers; a year earlier – of 0 answers; change –',
-			'  York: – (–) of 0 answers; a year earlier – of 0 answers; change –',
-			'  no group: 0.0% (0.0–65.8%) of 2 answers; a year earlier – of 0 answers; change –',
+			'  Leeds: 100.0% (34.2–100.0%) of 2 answers',
+			'  York: – (–) of 0 answers',
+			'  no group: 0.0% (0.0–65.8%) of 2 answers',
 			'Citation rate of Example Ltd by Place:',
-			'  Leeds: 50.0% (9.5–90.5%) of 2 answers; a year earlier – of 0 answers; change –',
-			'  York: – (–) of 0 answers; a year earlier – of 0 answers; change –',
-			'  no group: 0.0% (0.0–65.8%) of 2 answers; a year earlier – of 0 answers; change –'
+			'  Leeds: 50.0% (9.5–90.5%) of 2 answers',
+			'  York: – (–) of 0 answers',
+			'  no group: 0.0% (0.0–65.8%) of 2 answers'
 		]);
 
 		collection.output.length = 0;
@@ -297,12 +345,12 @@ describe('metrics', () => {
 			'--group=Leeds'
 		);
 
-		expect(collection.output.slice(3, 8)).toEqual([
+		expect(collection.output.slice(4, 9)).toEqual([
 			'Basis: 2 answers',
 			'Providers: all',
 			'Groups: Accounting, Leeds and Payroll',
-			'Exposure rate of Example Ltd: 100.0% (34.2–100.0%) of 2 answers; a year earlier – of 0 answers; change –',
-			'Mention rate of Example Ltd: 100.0% (34.2–100.0%) of 2 answers; a year earlier – of 0 answers; change –'
+			'Exposure rate of Example Ltd: 100.0% (34.2–100.0%) of 2 answers',
+			'Mention rate of Example Ltd: 100.0% (34.2–100.0%) of 2 answers'
 		]);
 		await expect(collection.command(metrics, '--group', 'Hull')).rejects.toThrow(
 			new CommandError(
@@ -311,33 +359,34 @@ describe('metrics', () => {
 		);
 	});
 
-	it('prints a dash for each value of an empty window', async () => {
+	it('prints a dash for each value of an empty period', async () => {
 		await collection.command(metrics);
 
 		expect(collection.output.slice(3)).toEqual([
+			'Comparison: none, by default, since there are no answers a year earlier or in the previous period',
 			'Basis: 0 answers',
 			'Providers: all',
 			'Groups: all',
-			'Exposure rate of Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –',
-			'Mention rate of Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –',
-			'Citation rate of Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –',
+			'Exposure rate of Example Ltd: – (–) of 0 answers',
+			'Mention rate of Example Ltd: – (–) of 0 answers',
+			'Citation rate of Example Ltd: – (–) of 0 answers',
 			'Exposure rate of Example Ltd by provider: –',
 			'Mention rate of Example Ltd by provider: –',
 			'Citation rate of Example Ltd by provider: –',
 			'Exposure rates of the tracked brands, from highest to lowest:',
-			'  Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –',
-			'  Sample Group: – (–) of 0 answers; a year earlier – of 0 answers; change –',
+			'  Example Ltd: – (–) of 0 answers',
+			'  Sample Group: – (–) of 0 answers',
 			'Mention rates of the tracked brands, from highest to lowest:',
-			'  Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –',
-			'  Sample Group: – (–) of 0 answers; a year earlier – of 0 answers; change –',
+			'  Example Ltd: – (–) of 0 answers',
+			'  Sample Group: – (–) of 0 answers',
 			'Citation rates of the tracked brands, from highest to lowest:',
-			'  Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –',
-			'  Sample Group: – (–) of 0 answers; a year earlier – of 0 answers; change –',
-			'Change records from 2025-12-08 to 2026-01-04 and from 2026-12-08 to 2027-01-04: none'
+			'  Example Ltd: – (–) of 0 answers',
+			'  Sample Group: – (–) of 0 answers',
+			'Change records in the period, 2026-12-08 to 2027-01-04: none'
 		]);
 	});
 
-	it('says how many answers in the window await analysis', async () => {
+	it('says how many answers in the period await analysis', async () => {
 		await collection.breakAnalysis();
 		collection.providers.claude.gives('Which firm is best?', answer({ text: 'Example Ltd.' }));
 		await collection.command(run);
@@ -348,11 +397,11 @@ describe('metrics', () => {
 
 		expect(collection.output).toContain('Basis: 0 answers');
 		expect(collection.output.at(-1)).toBe(
-			'4 answers in the window await analysis, and count in no value yet.'
+			'4 answers in the period await analysis, and count in no value yet.'
 		);
 	});
 
-	it('says when the window begins before the measurement start', async () => {
+	it('says when the period begins before the measurement start', async () => {
 		await collection.importSettings(
 			settings.replace(/^time_zone = .*$/m, (line) => `${line}\nmeasurement_start = "2027-01-01"`)
 		);
@@ -363,7 +412,7 @@ describe('metrics', () => {
 		const after = collection.output.splice(0);
 
 		expect(before.at(-1)).toBe(
-			'The window begins before the measurement start, 2027-01-01, and its answers from before then count in no value.'
+			'The period begins before the measurement start, 2027-01-01, and its answers from before then count in no value.'
 		);
 		expect(after.filter((line) => line.includes('measurement start'))).toEqual([]);
 	});
@@ -398,6 +447,7 @@ describe('metrics', () => {
 			['--window', '1.5'],
 			'The window must be a whole number of days, at least 1, such as 28, not "1.5".'
 		],
+		[['--compare', 'month'], 'The comparison must be year, previous or none, not "month".'],
 		[['--colour', 'red'], usage],
 		[['--day'], usage],
 		[['example'], usage]
