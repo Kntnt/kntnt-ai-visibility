@@ -1,7 +1,7 @@
 // The metrics: the share of the answers in a period that hold a hit, worked out
 // in the database from the hits, calls and runs whenever they are asked for.
-// The `metrics` command, and later the interface, the report and the exports,
-// all take them from here, so that they never disagree.
+// The `metrics` command and the interface, and later the exports, all take
+// them from here, so that they never disagree.
 import {
 	and,
 	asc,
@@ -23,7 +23,6 @@ import {
 	type Position,
 	type SourceReference
 } from '#lib/analysis/index.ts';
-import { answersPerPage } from '#lib/overview/answers.ts';
 import { dayAfter, dayBefore, daysBefore } from '#lib/days.ts';
 import type { FinishReason } from './db/collection.schema.ts';
 import type { Database, Executor } from './db/index.ts';
@@ -1001,8 +1000,10 @@ export interface AnswersRequest extends MetricsRequest {
 	figure: Figure;
 	/** The row of a breakdown that the figure is in; none for a figure of all the answers counted. */
 	row?: Row;
-	/** The page of the answers, counting from 1, each of `answersPerPage` answers. */
+	/** The page of the answers, counting from 1. */
 	page: number;
+	/** How many answers a page holds. */
+	perPage: number;
 }
 
 /** A figure of the metrics, which counts some of the answers in the period. */
@@ -1159,8 +1160,8 @@ export async function answersBehind(db: Database, request: AnswersRequest): Prom
 				.where(behind)
 				// The answers of one moment in the order of their ids, so that the pages never overlap.
 				.orderBy(desc(run.day), desc(answer.askedAt), desc(answer.id))
-				.limit(answersPerPage)
-				.offset(Math.max(0, request.page - 1) * answersPerPage);
+				.limit(request.perPage)
+				.offset(Math.max(0, request.page - 1) * request.perPage);
 			const hits = await hitsOf(
 				tx,
 				page.map((a) => a.id)

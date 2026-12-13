@@ -4,7 +4,7 @@ import {
 	type FilterOptions,
 	type OverviewChoice
 } from '#lib/overview/address.ts';
-import type { AnswersShown, FigureAsked } from '#lib/overview/answers.ts';
+import { answersPerPage, type AnswersShown, type FigureAsked } from '#lib/overview/answers.ts';
 import { answerText } from './answer-text.ts';
 import { dayIn } from './clock.ts';
 import type { Database } from './db/index.ts';
@@ -232,7 +232,8 @@ export async function answersBehindOverview(
 		...metricsRequest(asked.organisationId, choice),
 		figure,
 		row,
-		page
+		page,
+		perPage: answersPerPage
 	});
 	return {
 		count,

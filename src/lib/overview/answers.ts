@@ -7,7 +7,7 @@ import type { OverviewQuery } from './address.ts';
 // its row, if it is in one, and the page. The Overview's address gives the
 // period and the filters, as it gives them to the figures.
 
-/** How many answers a page holds: the metrics module gives them, and the side sheet shows them, a page at a time. */
+/** How many answers a page holds: the Overview asks the metrics module for them, and the side sheet shows them, a page at a time. */
 export const answersPerPage = 25;
 
 /** A page of the answers behind a figure, as the side sheet gets them, with their number, which is the figure. */
