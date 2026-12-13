@@ -320,8 +320,8 @@ interface Scope {
 }
 
 /**
- * The window of the same length that ended 365 days before the period. One
- * that would reach back before the year 1, which no day as `YYYY-MM-DD` can
+ * The window of the same length that ended 365 days before the period ended.
+ * One that would reach back before the year 1, which no day as `YYYY-MM-DD` can
  * name, begins then, and one that would end before it holds that day alone,
  * from which no answer is.
  */

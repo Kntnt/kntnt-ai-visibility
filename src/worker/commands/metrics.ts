@@ -14,6 +14,9 @@ import {
 import { agreeing, count, list, percent, percentRange, signed } from '#lib/server/words.ts';
 import { CommandError, findOrganisation, readOptions, type Command } from '../command.ts';
 
+/** How many days the period holds unless `--window` gives another number. */
+const defaultWindowLength = 28;
+
 const usage =
 	'metrics [--day YYYY-MM-DD] [--window <days>] [--compare year|previous|none] [--provider <name>]… [--group <name>]… [--organisation <slug>]';
 
@@ -161,7 +164,7 @@ function parseOptions(args: string[]) {
 	return {
 		organisation: values.organisation,
 		day: values.day,
-		windowLength: values.window === undefined ? 28 : Number(values.window),
+		windowLength: values.window === undefined ? defaultWindowLength : Number(values.window),
 		comparison: compare,
 		providers: [...new Set(values.provider ?? [])].sort(),
 		groups: [...new Set(values.group ?? [])].sort()
