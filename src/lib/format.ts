@@ -67,3 +67,22 @@ export function formatDateRange(
 ): string {
 	return dates(language).formatRange(instantOf(first), instantOf(last));
 }
+
+/**
+ * A moment, as its day and time in the time zone, such as "1 Jan 2099, 13:00"
+ * in English and "1 jan. 2099 13:00" in Swedish.
+ */
+export function formatDateTime(
+	instant: Date,
+	timeZone: string,
+	language: Language = getLocale()
+): string {
+	return new Intl.DateTimeFormat(languages[language].tag, {
+		day: 'numeric',
+		month: 'short',
+		year: 'numeric',
+		hour: '2-digit',
+		minute: '2-digit',
+		timeZone
+	}).format(instant);
+}

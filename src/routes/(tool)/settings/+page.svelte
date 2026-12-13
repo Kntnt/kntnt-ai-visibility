@@ -1,0 +1,163 @@
+<script lang="ts">
+	import { toast } from 'svelte-sonner';
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import FormField from '#lib/components/entry/form-field.svelte';
+	import PasswordLinkDialog from '#lib/components/settings/password-link-dialog.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { Role } from '#lib/server/installation.ts';
+	import type { GivenLink } from './+page.server.ts';
+	import type { PageProps } from './$types';
+
+	/**
+	 * Settings, for administrators, which in this pass holds the users alone:
+	 * who they are, with their roles and whether they await a password, a new
+	 * password link for any of them, and a form for adding one.
+	 */
+	let { data, form }: PageProps = $props();
+
+	const roles: Record<Role, () => string> = {
+		administrator: m.role_administrator,
+		observer: m.role_observer
+	};
+
+	/** The link that the dialog shows, and whether it is open. */
+	let given = $state<GivenLink>();
+	let showing = $state(false);
+
+	/** Shows the link that an action gives, once the page has the users as they now are. */
+	const givingLink: SubmitFunction = () => {
+		return async ({ result, update }) => {
+			await update();
+			if (result.type === 'success' && result.data?.given) {
+				given = result.data.given as GivenLink;
+				showing = true;
+			} else if (result.type === 'failure' && result.data?.userGone) {
+				toast(m.user_gone());
+			}
+		};
+	};
+
+	const values = $derived(form && 'values' in form ? form.values : undefined);
+	const errors = $derived<Record<string, string | undefined>>(
+		(form && 'errors' in form && form.errors) || {}
+	);
+</script>
+
+<svelte:head>
+	<title>{m.page_title({ page: m.settings() })}</title>
+</svelte:head>
+
+<h1 class="text-2xl font-semibold">{m.settings()}</h1>
+
+<div class="mt-6 flex max-w-[900px] flex-col gap-6">
+	<Card.Root>
+		<section aria-labelledby="users" class="flex flex-col gap-4 px-6">
+			<div class="flex flex-col gap-1">
+				<h2 id="users" class="text-base font-medium">{m.users()}</h2>
+				<p class="text-secondary-foreground">{m.users_intro()}</p>
+			</div>
+			<Table.Root>
+				<Table.Header>
+					<Table.Row>
+						<Table.Head>{m.name()}</Table.Head>
+						<Table.Head>{m.email()}</Table.Head>
+						<Table.Head>{m.role()}</Table.Head>
+						<Table.Head><span class="sr-only">{m.actions()}</span></Table.Head>
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
+					{#each data.users as user (user.id)}
+						<Table.Row>
+							<Table.Cell>
+								<span class="font-medium">{user.name}</span>
+								{#if user.awaitingPassword}
+									<span
+										class="ml-2 rounded-full border px-2 py-0.5 text-xs whitespace-nowrap text-secondary-foreground"
+									>
+										{m.awaiting_password()}
+									</span>
+								{/if}
+							</Table.Cell>
+							<Table.Cell>{user.email}</Table.Cell>
+							<Table.Cell>{roles[user.role]()}</Table.Cell>
+							<Table.Cell class="text-right">
+								<form method="POST" action="?/newLink" use:enhance={givingLink}>
+									<input type="hidden" name="user" value={user.id} />
+									<Button
+										type="submit"
+										variant="outline"
+										size="sm"
+										aria-label={m.new_password_link_for({ name: user.name })}
+									>
+										{m.new_password_link()}
+									</Button>
+								</form>
+							</Table.Cell>
+						</Table.Row>
+					{/each}
+				</Table.Body>
+			</Table.Root>
+		</section>
+	</Card.Root>
+
+	<Card.Root>
+		<section aria-labelledby="add-user" class="flex flex-col gap-4 px-6">
+			<h2 id="add-user" class="text-base font-medium">{m.add_user_title()}</h2>
+			<form method="POST" action="?/add" novalidate use:enhance={givingLink}>
+				<Field.Group>
+					<div class="grid gap-4 sm:grid-cols-3">
+						<FormField
+							id="name"
+							name="name"
+							label={m.name()}
+							autocomplete="off"
+							value={values?.name ?? ''}
+							error={errors.name}
+						/>
+						<FormField
+							id="email"
+							name="email"
+							type="email"
+							label={m.email()}
+							autocomplete="off"
+							value={values?.email ?? ''}
+							error={errors.email}
+						/>
+						<Field.Field data-invalid={errors.role ? true : undefined}>
+							<Field.Label for="role">{m.role()}</Field.Label>
+							<NativeSelect.Root
+								id="role"
+								name="role"
+								class="w-full"
+								value={values?.role ?? 'observer'}
+								aria-invalid={errors.role ? true : undefined}
+								aria-describedby={errors.role ? 'role-error' : undefined}
+							>
+								<NativeSelect.Option value="observer">{m.role_observer()}</NativeSelect.Option>
+								<NativeSelect.Option value="administrator">
+									{m.role_administrator()}
+								</NativeSelect.Option>
+							</NativeSelect.Root>
+							{#if errors.role}
+								<Field.Error id="role-error">{errors.role}</Field.Error>
+							{/if}
+						</Field.Field>
+					</div>
+					<div class="flex flex-wrap items-center gap-3">
+						<Button type="submit">{m.add_user_button()}</Button>
+						<p id="add-user-help" class="text-sm text-secondary-foreground">
+							{m.add_user_help()}
+						</p>
+					</div>
+				</Field.Group>
+			</form>
+		</section>
+	</Card.Root>
+</div>
+
+<PasswordLinkDialog bind:open={showing} {given} />
