@@ -26,3 +26,9 @@ export async function setUpLink(app: App): Promise<string> {
 	const printed = await command(app, 'link');
 	return printed.trimEnd().split('\n').at(-1)!;
 }
+
+/** Runs `link <email>`, and gives the set-password link it printed. */
+export async function passwordLink(app: App, email: string): Promise<string> {
+	const printed = await command(app, 'link', email);
+	return printed.trimEnd().split('\n').at(-1)!;
+}

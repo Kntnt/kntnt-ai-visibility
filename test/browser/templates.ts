@@ -37,6 +37,12 @@ const importExample: Fill = (database) =>
 		[fileURLToPath(new URL('../../settings.example.toml', import.meta.url))]
 	);
 
+/** Imports the example organisation, and sets it up with one administrator, `administrator`. */
+const importExampleWithAdministrator: Fill = async (database) => {
+	await importExample(database);
+	await setUpAdministrator(database);
+};
+
 /**
  * Sets the tool up through a set-up link, as its first administrator does,
  * with `administrator`, making the organisation given where no import has.
@@ -79,10 +85,12 @@ export const templates = {
 	 * The example organisation, imported, and set up through a set-up link
 	 * with one administrator, `administrator`.
 	 */
-	administrator: async (database) => {
-		await importExample(database);
-		await setUpAdministrator(database);
-	},
+	administrator: importExampleWithAdministrator,
+	/**
+	 * As `administrator`, for the tests that add users and choose passwords,
+	 * which would disturb the tests of other files.
+	 */
+	users: importExampleWithAdministrator,
 	/**
 	 * The measurement that `measurement.ts` describes, with answers over two
 	 * years, set up through a set-up link with one administrator,

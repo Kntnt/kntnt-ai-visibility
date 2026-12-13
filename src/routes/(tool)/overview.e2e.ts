@@ -469,6 +469,25 @@ test.describe('the address', () => {
 		await expect(tab).toHaveAttribute('href', '/');
 	});
 
+	test('is kept by the Overview tab while another view is shown', async ({ page }) => {
+		const banner = page.getByRole('banner');
+		const tab = banner.getByRole('link', { name: 'Overview' });
+		// Once the page has hydrated, which it has when the browser has loaded all it needs.
+		await page.goto('/?from=2026-01-01&to=2026-03-31&cmp=prev', { waitUntil: 'networkidle' });
+
+		await banner.getByRole('link', { name: 'Settings' }).click();
+		await expect(banner.getByRole('link', { name: 'Settings' })).toHaveAttribute(
+			'aria-current',
+			'page'
+		);
+		await expect(tab).toHaveAttribute('href', '/?from=2026-01-01&to=2026-03-31&cmp=prev');
+
+		await tab.click();
+		await expect(summary(page)).toContainText(
+			`${range('1 Jan', '31 Mar 2026')} (90 days), compared with ${range('3 Oct', '31 Dec 2025')}.`
+		);
+	});
+
 	// The one test that reads today's date, since the presets move with it.
 	test('gives by default the last 90 days up to yesterday, and with p=28 the last 28, each compared as the fallback chooses', async ({
 		page

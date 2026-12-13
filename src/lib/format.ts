@@ -74,6 +74,25 @@ export function formatDateRange(
 }
 
 /**
+ * A moment, as its day and time in the time zone, such as "1 Jan 2099, 13:00"
+ * in English and "1 jan. 2099 13:00" in Swedish.
+ */
+export function formatDateTime(
+	instant: Date,
+	timeZone: string,
+	language: Language = getLocale()
+): string {
+	return new Intl.DateTimeFormat(languages[language].tag, {
+		day: 'numeric',
+		month: 'short',
+		year: 'numeric',
+		hour: '2-digit',
+		minute: '2-digit',
+		timeZone
+	}).format(instant);
+}
+
+/**
  * Half the width of an interval of shares, such as a Wilson interval, in
  * percentage points with one decimal: "8.0" in English and "8,0" in Swedish,
  * which a value's "± 8.0" gives.

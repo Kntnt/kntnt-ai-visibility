@@ -15,10 +15,12 @@
 	<form method="POST" action="?/signIn" novalidate use:enhance>
 		<input type="hidden" name="to" value={data.to} />
 		<Field.Group>
-			{#if form?.wrong}
+			{#if form?.wrong || form?.tooMany}
 				<!-- The destructive variant's paler text has too little contrast. -->
 				<Alert.Root class="border-destructive/50">
-					<Alert.Description class="text-destructive">{m.sign_in_wrong()}</Alert.Description>
+					<Alert.Description class="text-destructive">
+						{form.tooMany ? m.sign_in_too_many() : m.sign_in_wrong()}
+					</Alert.Description>
 				</Alert.Root>
 			{/if}
 			<FormField

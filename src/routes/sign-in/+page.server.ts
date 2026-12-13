@@ -1,6 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { isAPIError } from 'better-auth/api';
-import { auth } from '#lib/server/app.ts';
+import { auth, throughHandler } from '#lib/server/app.ts';
 import { field } from '#lib/server/forms.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -15,22 +14,20 @@ export const actions: Actions = {
 	/**
 	 * Signs a user in with Better Auth, and returns them to the page they asked
 	 * for. An unknown email and a wrong password give the same answer, so that
-	 * nobody learns who has an account.
+	 * nobody learns who has an account. Sign-in goes through Better Auth's
+	 * handler, whose rate limiting refuses a fourth attempt from one address
+	 * within ten seconds, whether the password is right or not.
 	 */
 	signIn: async ({ request }) => {
 		const form = await request.formData();
 		const email = field(form, 'email').trim();
 		const password = field(form, 'password');
-		try {
-			await auth().api.signInEmail({ body: { email, password }, headers: request.headers });
-		} catch (error) {
-			// Better Auth refuses a wrong email or password with 401, and one that is
-			// no email or too long a password with 400.
-			if (isAPIError(error) && (error.statusCode === 400 || error.statusCode === 401)) {
-				return fail(400, { email, wrong: true });
-			}
-			throw error;
-		}
+		const answer = await throughHandler('/sign-in/email', { email, password });
+		// Better Auth refuses a wrong email or password with 401, and one that is
+		// no email or too long a password with 400.
+		if (answer.status === 400 || answer.status === 401) return fail(400, { email, wrong: true });
+		if (answer.status === 429) return fail(429, { email, tooMany: true });
+		if (!answer.ok) throw new Error(`Better Auth answered a sign-in with ${answer.status}.`);
 		redirect(303, returnPath(field(form, 'to')));
 	},
 

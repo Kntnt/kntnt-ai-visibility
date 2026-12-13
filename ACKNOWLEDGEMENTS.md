@@ -44,7 +44,7 @@ The images are built on those of Node.js, PostgreSQL and Caddy, and on the Linux
 | Tool | What it does | Licence |
 |---|---|---|
 | [Vitest](https://vitest.dev) (`vitest`) | Runs the unit tests | MIT |
-| [Testcontainers](https://node.testcontainers.org) (`@testcontainers/postgresql`) | Starts a throwaway PostgreSQL in Docker for the tests | MIT |
+| [Testcontainers](https://node.testcontainers.org) (`testcontainers`, `@testcontainers/postgresql`) | Starts a throwaway PostgreSQL in Docker for the tests, and Caddy in front of the app for the browser tests | MIT |
 | [Drizzle Kit](https://orm.drizzle.team/docs/kit-overview) (`drizzle-kit`) | Writes the database migrations from the schema | MIT |
 | [Better Auth CLI](https://better-auth.com/docs/concepts/cli) (`auth`) | Writes Better Auth's tables into the schema | MIT |
 | [Playwright](https://playwright.dev) (`@playwright/test`) | Runs the end-to-end tests in real browsers | Apache-2.0 |

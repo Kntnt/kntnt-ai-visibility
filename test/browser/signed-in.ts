@@ -1,5 +1,5 @@
 import type { BrowserContext } from '@playwright/test';
-import { test as base } from './test.ts';
+import { test as base, newClientAddress } from './test.ts';
 import { administrator } from './templates.ts';
 
 export { expect } from './test.ts';
@@ -11,15 +11,22 @@ type Session = Awaited<ReturnType<BrowserContext['storageState']>>;
  * The browser tests' `test`, with every page opened by the administrator of
  * a template that has one, `administrator`, signed in: each worker signs in
  * once, through the sign-in page, and its tests start with that session, so
- * that they sign in no more often than the rate limiting allows. A test file
- * names its template at its top, as with `test.ts`:
+ * that a file of many tests of what a signed-in user sees spends no time
+ * signing in. A test file names its template at its top, as with `test.ts`:
  *
  *     test.use({ template: 'measurement' });
+ *
+ * A test that is to start signed out, to sign in as another user, says so:
+ *
+ *     test.use({ storageState: { cookies: [], origins: [] } });
  */
 export const test = base.extend<object, { session: Session }>({
 	session: [
 		async ({ app, browser }, use) => {
-			const page = await browser.newPage({ baseURL: app.url });
+			const page = await browser.newPage({
+				baseURL: app.url,
+				extraHTTPHeaders: { 'X-Forwarded-For': newClientAddress() }
+			});
 			await page.goto('/sign-in');
 			await page.getByLabel('Email').fill(administrator.email);
 			await page.getByLabel('Password').fill(administrator.password);
