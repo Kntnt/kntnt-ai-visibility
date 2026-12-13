@@ -1,5 +1,6 @@
 import { and, count, desc, eq, max, sql } from 'drizzle-orm';
-import { dayBefore, dayIn, timeOfDayHasCome, type Clock } from './clock.ts';
+import { dayBefore } from '#lib/days.ts';
+import { dayIn, timeOfDayHasCome, type Clock } from './clock.ts';
 import type { Database } from './db/index.ts';
 import { call, changeRecord, organisation, run, schedule } from './db/schema.ts';
 import { count as countOf } from './words.ts';

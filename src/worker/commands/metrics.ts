@@ -1,4 +1,5 @@
-import { dayBefore, dayIn, daysBefore, isDay } from '#lib/server/clock.ts';
+import { dayBefore, daysBefore, isDay } from '#lib/days.ts';
+import { dayIn } from '#lib/server/clock.ts';
 import {
 	UnknownGroupError,
 	workOutMetrics,

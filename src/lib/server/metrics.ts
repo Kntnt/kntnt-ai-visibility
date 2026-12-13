@@ -24,7 +24,7 @@ import {
 	type SourceReference
 } from '#lib/analysis/index.ts';
 import { answersPerPage } from '#lib/overview/answers.ts';
-import { dayAfter, dayBefore, daysBefore } from './clock.ts';
+import { dayAfter, dayBefore, daysBefore } from '#lib/days.ts';
 import type { FinishReason } from './db/collection.schema.ts';
 import type { Database, Executor } from './db/index.ts';
 import {
