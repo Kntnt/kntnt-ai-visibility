@@ -1,8 +1,11 @@
 import { dayAfter, dayBefore, daysBefore, isDay } from '#lib/days.ts';
+import type { Metric } from '#lib/server/metrics.ts';
+import { breakdownTabs, defaultTab, type BreakdownTab } from './breakdown.ts';
 
 // The Overview's state, which lives in its address, so that a view can be
-// bookmarked or sent: the period, the comparison and the filters, under short
-// keys. A key is left out at its default, and an invalid value falls back to it.
+// bookmarked or sent: the period, the comparison, the filters and the
+// competitors in the charts, under short keys. A key is left out at its
+// default, and an invalid value falls back to it.
 //
 // - `p`: a preset, `28`, `tq`, `lq`, `ytd` or `12m`; left out for the last 90 days.
 // - `from` and `to`: a custom period's first and last days, as `YYYY-MM-DD`.
@@ -13,6 +16,13 @@ import { dayAfter, dayBefore, daysBefore, isDay } from '#lib/days.ts';
 //   left out where every question counts. Within a name, each of the
 //   characters that separate names, `,`, `:`, `|` and `;`, is written as `%`
 //   and its code, as is `%` itself.
+// - `show`: the ids of the competitors whose curves the charts show,
+//   comma-separated; left out when none are.
+// - `m`: the metric of the Breakdown card's tables, `M` or `C`; left out for
+//   exposure.
+// - `t`: the Breakdown card's tab, `provider` or `group`; left out for the
+//   brand table.
+// - `grp`: the grouping of the group table; left out for the first grouping.
 
 /**
  * A period that moves with the days: the last 28 days; the last 90 days,
@@ -59,7 +69,21 @@ export interface OverviewChoice {
 	 * counts where it is in one of the groups of each grouping given.
 	 */
 	groups: GroupsChosen[];
+	/** The ids of the competitors whose curves the charts show, at most `mostCompetitorsShown`; empty for none. */
+	show: string[];
+	/** The metric of the Breakdown card's tables. */
+	metric: Metric;
+	/** The Breakdown card's tab. */
+	tab: BreakdownTab;
+	/** The grouping of the group table, by name, or undefined for the first grouping. */
+	grouping: string | undefined;
 }
+
+/** The most competitors whose curves the charts show at once. */
+export const mostCompetitorsShown = 7;
+
+/** The metrics of the Breakdown card's tables, by the value of `m` that chooses each; exposure, the default, has none. */
+const metricKeys: Record<string, Metric> = { M: 'mention', C: 'citation' };
 
 /** The groups chosen of a grouping, by name, in the order of the settings. */
 export interface GroupsChosen {
@@ -92,12 +116,15 @@ export interface Today {
  * replace its end, making it the days chosen. Each day is moved inside the
  * days a period can hold, from the first day with a counted answer up to
  * yesterday, and a reversed range is swapped. The providers and groups are
- * those of the options that `prov` and `g` name.
+ * those of the options that `prov` and `g` name, and the competitors shown
+ * those of the competitors, by their ids, that `show` gives, where it gives
+ * at most seven, none twice.
  */
 export function readOverviewAddress(
 	query: URLSearchParams,
 	today: Today,
-	options: FilterOptions
+	options: FilterOptions,
+	competitors: readonly string[] = []
 ): OverviewChoice {
 	const p = query.get('p');
 	const preset =
@@ -115,8 +142,31 @@ export function readOverviewAddress(
 		...period,
 		comparison: comparisonKeys[query.get('cmp') ?? ''],
 		providers: providersIn(query.get('prov'), options),
-		groups: groupsIn(query.get('g'), options)
+		groups: groupsIn(query.get('g'), options),
+		show: competitorsShown(query.get('show'), competitors),
+		metric: metricKeys[query.get('m') ?? ''] ?? 'exposure',
+		tab: breakdownTabs.find((tab) => tab === query.get('t')) ?? defaultTab,
+		grouping: groupingIn(query.get('grp'), options)
 	};
+}
+
+/** The grouping that a value of `grp` names, unless it is the first, or no grouping of the settings. */
+function groupingIn(value: string | null, options: FilterOptions): string | undefined {
+	const index = options.groupings.findIndex((g) => g.grouping === value);
+	return index > 0 ? options.groupings[index].grouping : undefined;
+}
+
+/**
+ * The competitors that a value of `show` gives, by their ids, in its order:
+ * none unless it gives at most seven, each a competitor's, none twice.
+ */
+function competitorsShown(value: string | null, competitors: readonly string[]): string[] {
+	const ids = value?.split(',') ?? [];
+	const valid =
+		ids.length <= mostCompetitorsShown &&
+		new Set(ids).size === ids.length &&
+		ids.every((id) => competitors.includes(id));
+	return valid ? ids : [];
 }
 
 /**
@@ -235,8 +285,10 @@ export type OverviewQuery = '' | `?${string}`;
 /**
  * The query string that chooses what the Overview shows, as `?…`, or empty
  * where everything is at its default: a preset by `p`, a custom period by
- * `from` and `to`, a comparison chosen by `cmp`, the providers by `prov` and
- * the groups by `g`. The characters that separate names are written as they
+ * `from` and `to`, a comparison chosen by `cmp`, the providers by `prov`,
+ * the groups by `g`, the competitors shown by `show`, in their order, and
+ * the Breakdown card's metric, tab and grouping by `m`, `t` and `grp`. The
+ * characters that separate names are written as they
  * are, so that the address reads as `g=Area:Payroll|Tax;Place:Leeds`.
  */
 export function overviewQuery({
@@ -244,7 +296,11 @@ export function overviewQuery({
 	period,
 	comparison,
 	providers,
-	groups
+	groups,
+	show,
+	metric,
+	tab,
+	grouping
 }: OverviewChoice): OverviewQuery {
 	const query = new URLSearchParams();
 	if (preset === null) {
@@ -264,6 +320,11 @@ export function overviewQuery({
 			groups.map((g) => `${escaped(g.grouping)}:${g.groups.map(escaped).join('|')}`).join(';')
 		);
 	}
+	if (show.length > 0) query.set('show', show.join(','));
+	const metricKey = Object.keys(metricKeys).find((k) => metricKeys[k] === metric);
+	if (metricKey !== undefined) query.set('m', metricKey);
+	if (tab !== defaultTab) query.set('t', tab);
+	if (grouping !== undefined) query.set('grp', grouping);
 	// A separator in a name is escaped once more, as `%253A`, and stays so.
 	const written = query
 		.toString()

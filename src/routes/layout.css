@@ -38,6 +38,8 @@
  *   --chart-comparison; and the grid and the axis, --chart-grid and
  *   --chart-axis. Every mark has a contrast of at least 3:1 on a card, and
  *   on the band where it crosses it.
+ * - The own brand's row in a table: --own-row, a light tint of the accent, on
+ *   which muted text still has a contrast of 4.5:1.
  * - The marks of the hits in an answer's text: a mention of the own brand on
  *   --mark-own, a competitor's and its citation on --mark-competitor, the own
  *   brand's citation on --mark-own-soft, with its "cited" in --mark-own-ink.
@@ -79,6 +81,7 @@
 	--chart-comparison: #83838d;
 	--chart-grid: #efeff1;
 	--chart-axis: #c2c2c7;
+	--own-row: #f3f8fe;
 	--mark-own: #cfe2fa;
 	--mark-own-soft: #e7f0fc;
 	--mark-own-ink: #1b64be;
@@ -120,6 +123,7 @@
 		--chart-comparison: #8e8e98;
 		--chart-grid: #36363c;
 		--chart-axis: #5f5f68;
+		--own-row: #263547;
 		--mark-own: #274b74;
 		--mark-own-soft: #1f3552;
 		--mark-own-ink: #8cc0f5;
@@ -128,6 +132,7 @@
 }
 
 @theme inline {
+	--color-own-row: var(--own-row);
 	--color-chart-axis: var(--chart-axis);
 	--color-chart-grid: var(--chart-grid);
 	--color-chart-comparison: var(--chart-comparison);

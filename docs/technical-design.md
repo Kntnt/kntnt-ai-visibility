@@ -209,7 +209,7 @@ All data belongs to an organisation, and the answers are the only source of the 
   | `prov` | provider names, comma-separated | all providers |
   | `q` | a question's id | no single question |
   | `g` | groups, as `Area:Payroll\|Tax;Place:Leeds` | `q` is set |
-  | `show` | the ids of the competitors shown in the charts | none |
+  | `show` | the ids of the competitors shown in the charts, comma-separated, in the order of their colours | none |
   | `m` | the tables' metric: `M` or `C` | exposure |
   | `t` | the table tab: `brand`, `provider` or `group` | by question |
   | `grp` | the grouping of the group table | the first grouping |

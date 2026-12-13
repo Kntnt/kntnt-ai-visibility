@@ -354,7 +354,7 @@ describe('the metrics', () => {
 		expect(await beginsBefore('2027-01-09', '2027-02-06')).toEqual([null, false]);
 	});
 
-	it('break the own brand’s values down by provider, for each provider with answers in the period or in the comparison', async () => {
+	it('break the own brand’s values down by provider, for each provider with answers in the period or in the comparison, in the order of the settings', async () => {
 		await test.store(
 			{ day: '2027-01-10', text: 'Example Ltd, at example.com.', provider: 'claude' },
 			{ day: '2027-01-10', text: 'Sample.', provider: 'claude' },
@@ -369,12 +369,42 @@ describe('the metrics', () => {
 		expect(
 			metrics.byProvider.map((p) => ({ provider: p.provider, basis: p.basis, ...hitsIn(p) }))
 		).toEqual([
-			{ provider: 'chatgpt', basis: 0, exposure: '0 of 0', mention: '0 of 0', citation: '0 of 0' },
 			{ provider: 'claude', basis: 2, exposure: '1 of 2', mention: '1 of 2', citation: '1 of 2' },
+			{ provider: 'chatgpt', basis: 0, exposure: '0 of 0', mention: '0 of 0', citation: '0 of 0' },
 			{ provider: 'gemini', basis: 2, exposure: '2 of 2', mention: '1 of 2', citation: '1 of 2' }
 		]);
-		expect(metrics.byProvider[0].mention.comparison).toMatchObject({ answersWithHit: 1, basis: 1 });
+		expect(metrics.byProvider[1].mention.comparison).toMatchObject({ answersWithHit: 1, basis: 1 });
 		expect(withNone.byProvider.map((p) => p.provider)).toEqual(['claude', 'gemini']);
+	});
+
+	it('give each provider’s models that answered in the period, each with its first and last day, in the order they began', async () => {
+		await test.store(
+			{ day: '2027-01-03', provider: 'chatgpt', model: 'gpt-old' },
+			{ day: '2027-01-04', provider: 'chatgpt', model: 'gpt-old' },
+			{ day: '2027-01-12', provider: 'chatgpt', model: 'gpt-old' },
+			{ day: '2027-01-14', provider: 'chatgpt', model: 'gpt-new' },
+			{ day: '2027-01-31', provider: 'chatgpt', model: 'gpt-new' },
+			{ day: '2027-01-10', provider: 'claude', modelThatAnswered: 'claude-dated' },
+			{ day: '2027-01-20', provider: 'claude', modelThatAnswered: 'claude-dated' },
+			{ day: '2027-01-25', provider: 'claude', model: 'claude-other', analysis: 'none' },
+			{ day: '2027-02-01', provider: 'claude', model: 'claude-later' }
+		);
+
+		const metrics = await test.metrics({ period: january, comparison: 'previous' });
+
+		expect(metrics.models).toEqual([
+			{
+				provider: 'claude',
+				models: [{ model: 'claude-dated', first: '2027-01-10', last: '2027-01-20' }]
+			},
+			{
+				provider: 'chatgpt',
+				models: [
+					{ model: 'gpt-old', first: '2027-01-04', last: '2027-01-12' },
+					{ model: 'gpt-new', first: '2027-01-14', last: '2027-01-31' }
+				]
+			}
+		]);
 	});
 
 	it('narrow every value to the providers asked for', async () => {
@@ -392,7 +422,7 @@ describe('the metrics', () => {
 			'Example Ltd': '1 of 2',
 			'Sample Group': '1 of 2'
 		});
-		expect(metrics.byProvider.map((p) => p.provider)).toEqual(['chatgpt', 'claude']);
+		expect(metrics.byProvider.map((p) => p.provider)).toEqual(['claude', 'chatgpt']);
 		expect(metrics.awaitingAnalysis).toBe(1);
 	});
 
@@ -708,8 +738,8 @@ describe('the metrics', () => {
 				mention.change?.points ?? null
 			])
 		).toEqual([
-			['chatgpt', 1, null, null],
 			['claude', 1, 1, 0],
+			['chatgpt', 1, null, null],
 			['gemini', null, 1, null]
 		]);
 		expect(metrics.total.mention.change?.points).toBe(0);
@@ -1121,6 +1151,27 @@ describe('the metrics by group', () => {
 	beforeEach(async () => (test = await startMetricsTest(settings)));
 	afterEach(() => test.drop());
 
+	it('give the groupings and their groups in the order of the settings, with the row for no group last', async () => {
+		await test.importSettings(
+			settingsFile(
+				{},
+				provider('claude'),
+				groupings({ Place: ['York', 'Leeds'], Area: ['Payroll', 'Accounting'] }),
+				question('Who does the books in Leeds?', 'groups = ["Accounting", "Leeds"]')
+			)
+		);
+		await test.store({ day: '2027-01-10', question: 'Who does the books in Leeds?' });
+
+		const metrics = await test.metrics({ period: january });
+
+		expect(
+			metrics.byGroup.map(({ grouping, groups }) => [grouping, groups.map((g) => g.group)])
+		).toEqual([
+			['Place', ['York', 'Leeds', null]],
+			['Area', ['Payroll', 'Accounting', null]]
+		]);
+	});
+
 	it('break the values down by each group of each grouping, with a row for the answers in no group of it, and the rows add up to the total', async () => {
 		await test.store(
 			{ day: '2027-01-10', text: 'Example Ltd.', question: 'Who does the books in Leeds?' },
@@ -1144,9 +1195,9 @@ describe('the metrics by group', () => {
 			[
 				'Place',
 				[
-					['Hull', '0 of 0'],
 					['Leeds', '1 of 2'],
 					['York', '1 of 1'],
+					['Hull', '0 of 0'],
 					[null, '1 of 2']
 				]
 			]
@@ -1200,9 +1251,9 @@ describe('the metrics by group', () => {
 			[
 				'Place',
 				[
-					['Hull', '0 of 0'],
 					['Leeds', '1 of 2'],
 					['York', '0 of 0'],
+					['Hull', '0 of 0'],
 					[null, '1 of 1']
 				]
 			]
@@ -1236,9 +1287,9 @@ describe('the metrics by group', () => {
 			[
 				'Place',
 				[
-					['Hull', '1 of 2'],
 					['Leeds', '0 of 0'],
 					['York', '0 of 0'],
+					['Hull', '1 of 2'],
 					[null, '0 of 0']
 				]
 			]
@@ -1272,9 +1323,9 @@ describe('the metrics by group', () => {
 		expect(byGroup(eitherAndBoth)[1]).toEqual([
 			'Place',
 			[
-				['Hull', '0 of 0'],
 				['Leeds', '1 of 1'],
 				['York', '0 of 0'],
+				['Hull', '0 of 0'],
 				[null, '0 of 0']
 			]
 		]);
@@ -1310,9 +1361,9 @@ describe('the metrics by group', () => {
 			[
 				'Place',
 				[
-					['Hull', '0 of 0'],
 					['Leeds', '1 of 1'],
 					['York', '0 of 0'],
+					['Hull', '0 of 0'],
 					[null, '0 of 1']
 				]
 			]

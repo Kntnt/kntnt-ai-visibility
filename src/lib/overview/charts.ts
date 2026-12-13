@@ -52,3 +52,40 @@ export function dayTicks(days: number, width: number): number[] {
 	const count = Math.min(days, Math.max(2, Math.min(8, Math.floor(width / 110))));
 	return Array.from({ length: count }, (_, k) => Math.round((k * (days - 1)) / (count - 1)));
 }
+
+/**
+ * A brand's colour in the charts, by its slot: the own brand's is slot 0,
+ * and each competitor shown has a slot from 1 to 7, the same in all three
+ * charts, which the theme gives a colour of its own in light and dark.
+ */
+export function brandColour(slot: number): string {
+	return `var(--chart-${slot + 1})`;
+}
+
+/**
+ * The colour slots of the competitors shown, by their ids. A competitor keeps
+ * the slot it had until it is hidden, and each competitor switched on takes
+ * the lowest free slot, in the order they are given.
+ */
+export function colourSlots(
+	before: Readonly<Record<string, number>>,
+	shown: readonly string[]
+): Record<string, number> {
+	const slots: Record<string, number> = {};
+	for (const id of shown) if (before[id] !== undefined) slots[id] = before[id];
+	const taken = new Set(Object.values(slots));
+	for (const id of shown) {
+		if (slots[id] !== undefined) continue;
+		let slot = 1;
+		while (taken.has(slot)) slot++;
+		slots[id] = slot;
+		taken.add(slot);
+	}
+	return slots;
+}
+
+/** Whether labels at these heights, in pixels, would crowd: whether any two lie closer than a label's height. */
+export function labelsCrowd(heights: readonly number[], labelHeight: number): boolean {
+	const sorted = heights.toSorted((a, b) => a - b);
+	return sorted.some((y, i) => i > 0 && y - sorted[i - 1] < labelHeight);
+}
