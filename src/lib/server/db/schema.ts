@@ -3,3 +3,4 @@ export * from './auth.schema.ts';
 export * from './settings.schema.ts';
 export * from './collection.schema.ts';
 export * from './analysis.schema.ts';
+export * from './links.schema.ts';

@@ -9,6 +9,12 @@ import type { Services } from './services.ts';
 export interface Context extends Services {
 	/** Prints a line for the administrator. */
 	print: (line: string) => void;
+	/**
+	 * The installation's public address, such as `https://visibility.example.com`,
+	 * from which `link` makes its links: `ORIGIN` in the environment, which
+	 * Compose gives the worker as it gives the app.
+	 */
+	publicAddress?: string;
 }
 
 /** A command takes the arguments that follow its name on the command line. */

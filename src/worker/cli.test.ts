@@ -27,7 +27,7 @@ describe('the command line', () => {
 	const run = (...args: string[]) =>
 		spawnSync(process.execPath, [cli, ...args], {
 			encoding: 'utf8',
-			env: { ...env, DATABASE_URL: database.url }
+			env: { ...env, DATABASE_URL: database.url, ORIGIN: 'https://visibility.example.com:443' }
 		});
 
 	it('runs status from the sources and reaches the database', () => {
@@ -51,9 +51,19 @@ describe('the command line', () => {
 		const result = run('nonsense');
 
 		expect(result.stderr).toBe(
-			'There is no command "nonsense". The commands are: check, import, metrics, run, status.\n'
+			'There is no command "nonsense". The commands are: check, import, link, metrics, run, status.\n'
 		);
 		expect(result.status).toBe(1);
+	});
+
+	it('prints a set-up link to the installation’s public address, which ORIGIN gives', () => {
+		const result = run('link');
+
+		expect(result.stderr).toBe('');
+		expect(result.stdout).toMatch(
+			/:\nhttps:\/\/visibility\.example\.com\/set-up#[A-Za-z0-9_-]{43}\n$/
+		);
+		expect(result.status).toBe(0);
 	});
 
 	it('imports the example settings file cleanly, and again with no changes', () => {
