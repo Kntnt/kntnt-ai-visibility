@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import { ChartGroup } from 'layerchart';
 	import { toast } from 'svelte-sonner';
 	import { resolve } from '$app/paths';
 	import { Toggle } from '#lib/components/ui/toggle/index.js';
@@ -14,12 +15,7 @@
 		overviewQuery,
 		type OverviewChoice
 	} from '#lib/overview/address.ts';
-	import {
-		brandColour,
-		colourSlots,
-		type ActiveDay,
-		type ChartSeries
-	} from '#lib/overview/charts.ts';
+	import { brandColour, colourSlots, type ChartSeries } from '#lib/overview/charts.ts';
 	import { showOverview } from '#lib/overview/show.ts';
 	import DailyChart from './daily-chart.svelte';
 
@@ -44,7 +40,6 @@
 	} = $props();
 
 	const id = $props.id();
-	let active: ActiveDay | null = $state(null);
 	const own = $derived(daily.brands.find((b) => b.own));
 
 	// The competitors shown, as the address gives them until a toggle changes
@@ -189,17 +184,24 @@
 		</p>
 	{/if}
 
+	<!-- Hovering a day in one chart, or reaching it with the keyboard, shows it in
+	     all three: their crosshairs, and the tooltip of the one it is in. -->
 	<div class="mt-3 grid gap-2">
-		{#each ['exposure', 'mention', 'citation'] as const as metric (metric)}
-			<DailyChart
-				{metric}
-				name={metricName(metric)}
-				days={daily.days}
-				series={seriesOf(metric)}
-				comparison={comparisonOf(metric)}
-				{records}
-				bind:active
-			/>
-		{/each}
+		<ChartGroup
+			pointer={{ match: 'index', tooltip: false }}
+			brush={false}
+			domain={false}
+			series={false}
+		>
+			{#each ['exposure', 'mention', 'citation'] as const as metric (metric)}
+				<DailyChart
+					name={metricName(metric)}
+					days={daily.days}
+					series={seriesOf(metric)}
+					comparison={comparisonOf(metric)}
+					{records}
+				/>
+			{/each}
+		</ChartGroup>
 	</div>
 </section>

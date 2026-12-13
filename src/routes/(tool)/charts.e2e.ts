@@ -399,8 +399,8 @@ test('every mark of the charts has a contrast of at least 3:1 with the card and 
 				own: 'stroke',
 				'band-edge': 'stroke',
 				comparison: 'stroke',
-				crosshair: 'background-color',
-				dot: 'background-color'
+				crosshair: 'stroke',
+				dot: 'fill'
 			};
 			return {
 				card: getComputedStyle(figure.closest('section')!).backgroundColor,
@@ -472,6 +472,7 @@ test.describe('in Swedish', () => {
 		);
 
 		await page.keyboard.press('Tab');
+		await expect(page.getByRole('tooltip')).toHaveCount(1);
 		await expect(page.getByRole('tooltip')).toContainText(
 			'5 jan. 2026 · Leverantör: Provider chatgpt: model changed from gpt-6.1 to gpt-6.2-astra.'
 		);

@@ -330,7 +330,7 @@ test('with one to three competitors shown, each curve has its name at its end, u
 	const figure = chart(page, 'Exposure rate');
 	await figure.getByRole('application').focus();
 	const dot = await figure.locator('[data-mark="dot"]').evaluateAll((dots, colour) => {
-		const found = dots.find((d) => getComputedStyle(d).backgroundColor === colour)!;
+		const found = dots.find((d) => getComputedStyle(d).fill === colour)!;
 		const box = found.getBoundingClientRect();
 		return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 	}, rgb(colours.light[0]));
