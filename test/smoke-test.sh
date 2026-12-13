@@ -3,8 +3,9 @@
 # image from this folder, under the name and version that compose.yaml runs,
 # starts the stack as `docker compose up` does with a published version, waits
 # for the migrations and for /health, imports the example settings file in the
-# worker's container, and prints the example organisation's metrics there. Then
-# it backs the database up with bin/backup, restores the dump with bin/restore
+# worker's container, and prints the example organisation's metrics there. It
+# sets the tool up with the link that `link` prints, and checks that the app
+# signs the administrator in behind Caddy. Then it backs the database up with bin/backup, restores the dump with bin/restore
 # into a fresh database, and checks that it holds the same data. It sets no API
 # key, so no provider is asked.
 #
@@ -145,6 +146,27 @@ metrics="$(cli metrics 2>&1)" || fail "metrics failed: $metrics"
 [[ $metrics == *$'\nBasis: 0 answers\n'* ]] || fail "metrics printed: $metrics"
 [[ $metrics == *$'\nExposure rate of Example Ltd: – (–) of 0 answers; a year earlier – of 0 answers; change –\n'* ]] ||
 	fail "metrics printed: $metrics"
+
+step 'The tool says that it is not set up, and the worker prints a set-up link to the public address'
+page="$(curl --silent --show-error --fail --cacert "$work/root.crt" "https://localhost:$https_port/" 2>&1)" ||
+	fail "/ answered: $page"
+[[ $page == *'The tool is not set up yet'* ]] || fail '/ does not say that the tool is not set up'
+linked="$(cli link 2>&1)" || fail "link failed: $linked"
+[[ $linked == *$'\n'"https://localhost:$https_port/set-up#"* ]] || fail "link printed: $linked"
+
+step 'The set-up link makes the first administrator, whom the app signs in behind Caddy'
+# As a browser sends the form: from the page's origin, which the app checks
+# against the public address, and for HTML, or SvelteKit answers with JSON.
+set_up="$(curl --silent --show-error --cacert "$work/root.crt" --cookie-jar "$work/cookies" \
+	--header "Origin: https://localhost:$https_port" --header 'Accept: text/html' --output /dev/null \
+	--write-out '%{http_code} %{redirect_url}' \
+	--form-string "token=${linked##*#}" --form-string 'name=Ada Lovelace' \
+	--form-string 'email=ada@example.com' --form-string 'password=a password long enough' \
+	"https://localhost:$https_port/set-up?/setUp" 2>&1)" || fail "the set-up failed: $set_up"
+[[ $set_up == "303 https://localhost:$https_port/" ]] || fail "the set-up answered: $set_up"
+page="$(curl --silent --show-error --fail --cacert "$work/root.crt" --cookie "$work/cookies" \
+	"https://localhost:$https_port/" 2>&1)" || fail "/ answered the administrator: $page"
+[[ $page == *'Ada Lovelace'* ]] || fail '/ does not show the administrator signed in'
 
 step 'bin/backup writes a dump in custom format to standard output, and nothing else'
 bin/backup >"$work/backup.dump" 2>"$work/backup.err" || fail "bin/backup failed: $(<"$work/backup.err")"

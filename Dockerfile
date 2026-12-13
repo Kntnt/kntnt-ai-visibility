@@ -28,4 +28,5 @@ COPY src/lib src/lib
 COPY src/worker src/worker
 USER node
 # The app; compose.yaml gives the worker and the migrations their own commands.
-CMD ["node", "build"]
+# origin.ts gives SvelteKit the installation's public address before it starts.
+CMD ["node", "--import", "./src/lib/server/origin.ts", "build"]

@@ -43,12 +43,22 @@ const wcag22aa = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 /**
  * Playwright's `expect`, with the accessibility check, which fails on any
- * violation of WCAG 2.2 AA that axe-core finds on the page as it is now:
+ * violation of WCAG 2.2 AA that axe-core finds on the page as it is now,
+ * once anything that fades or moves in, such as a menu, has come to rest:
  *
  *     await expect(page).toBeAccessible();
  */
 export const expect = playwrightExpect.extend({
 	async toBeAccessible(page: Page) {
+		// Text that is still fading in has too little contrast.
+		await page.evaluate(() =>
+			Promise.all(
+				document
+					.getAnimations()
+					.filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+					.map((animation) => animation.finished.catch(() => undefined))
+			)
+		);
 		const { violations } = await new AxeBuilder({ page }).withTags(wcag22aa).analyze();
 		const found = violations.map(
 			(v) => `- ${v.id}: ${v.help}, at ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`

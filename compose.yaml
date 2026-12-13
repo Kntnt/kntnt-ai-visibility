@@ -20,6 +20,14 @@ x-tool: &tool
 
 x-database-url: &database-url postgres://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/postgres
 
+# What the app and the worker make the installation's public address of, such
+# as https://visibility.example.com, for the links that `link` prints and the
+# checks of a request's origin. The code makes it, since the port may have the
+# host's IP before it, which Compose cannot take off.
+x-public-address: &public-address
+  AI_VISIBILITY_ADDRESS: ${AI_VISIBILITY_ADDRESS:?Set AI_VISIBILITY_ADDRESS in .env}
+  AI_VISIBILITY_HTTPS_PORT: ${AI_VISIBILITY_HTTPS_PORT:-443}
+
 services:
   # Applies the migrations the database has not had yet, and exits. The app and
   # the worker start only once it has succeeded, so an upgrade needs no extra step.
@@ -32,10 +40,11 @@ services:
       postgres:
         condition: service_healthy
 
-  # The SvelteKit server, which answers /health.
+  # The SvelteKit server: the interface, and /health.
   app:
     <<: *tool
     environment:
+      <<: *public-address
       DATABASE_URL: *database-url
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env}
       AI_VISIBILITY_HEALTH_THRESHOLD: ${AI_VISIBILITY_HEALTH_THRESHOLD:-}
@@ -63,6 +72,7 @@ services:
     <<: *tool
     command: [node, src/worker/main.ts]
     environment:
+      <<: *public-address
       DATABASE_URL: *database-url
       AI_VISIBILITY_CLAUDE_API_KEY: ${AI_VISIBILITY_CLAUDE_API_KEY:-}
       AI_VISIBILITY_CHATGPT_API_KEY: ${AI_VISIBILITY_CHATGPT_API_KEY:-}

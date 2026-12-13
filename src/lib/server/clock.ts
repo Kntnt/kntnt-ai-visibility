@@ -20,6 +20,18 @@ export function isDay(text: string): boolean {
 	return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === text;
 }
 
+/** Whether the text names a time zone, such as `Europe/London`. */
+export function isTimeZone(name: string): boolean {
+	// Intl also takes offsets such as "+01:00", which are not time zones.
+	if (!/^[A-Za-z][\w+-]*(\/[\w+-]+)*$/.test(name)) return false;
+	try {
+		new Intl.DateTimeFormat('en', { timeZone: name });
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 /** The day before a day, both as `YYYY-MM-DD`. */
 export function dayBefore(day: string): string {
 	return daysBefore(day, 1);
