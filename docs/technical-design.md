@@ -1,6 +1,6 @@
 # Kntnt AI Visibility – technical design
 
-Version 0.8 · 9 December 2026 · Thomas Barregren
+Version 0.9 · 13 December 2026 · Thomas Barregren
 
 This document says how the first version of Kntnt AI Visibility is to be built. [The product requirements](product-requirements.md) say what it is to do and why, and [the glossary](../GLOSSARY.md) defines the words both use. The technical choices are proposals that whoever builds the tool may revisit in the light of the project's actual state.
 
@@ -10,12 +10,12 @@ The stored answers are the only source of what the tool shows, exports, prints a
 
 ```mermaid
 flowchart LR
-    settings["Settings:<br>questions, tracked companies,<br>endings, domains, schedule,<br>provider settings"]
+    settings["Settings, from the<br>interface or a file:<br>questions, tracked brands,<br>endings, domains, schedule,<br>provider settings"]
     run["Run"]
     providers["Providers, such as<br>Claude, Gemini, ChatGPT"]
     answers[("Answers,<br>stored unchanged")]
     analysis["Analysis:<br>hits and metrics"]
-    output["Interface, report<br>and exports"]
+    output["Interface, printouts<br>and exports"]
     deliveries["Deliveries<br>to destinations"]
 
     settings --> run
@@ -36,7 +36,7 @@ The code should follow YAGNI, KISS, DRY and SOLID. The table shows what they mea
 | --- | --- |
 | YAGNI | Build what the product requirements describe. Nothing is added for needs that nobody has expressed |
 | KISS | One app, one database and one background process. The framework's conventions are followed |
-| DRY | Metrics are calculated in one place. The report reuses the interface's components |
+| DRY | Metrics are calculated in one place, and the counts on a page and the answers behind them come from it. A printout is the page itself, under print CSS |
 | SOLID | The providers sit behind a common interface, and the receivers behind a single delivery format. Collection, analysis and presentation are kept apart |
 
 - **Ready-made components:** established components are chosen over solutions of the project's own. The interface is built from an established component library, not from components of its own.
@@ -53,22 +53,35 @@ The proposal is SvelteKit 3 with Svelte 5 on Node.js, with PostgreSQL as the onl
 | Interface | [shadcn-svelte](https://shadcn-svelte.com) with Tailwind 4 | The components are copied into the project and can be given a look of their own |
 | Charts | shadcn-svelte's chart component, built on LayerChart | The same look as the other components |
 | Translation | Paraglide | The command-line tool's ready-made choice for translation |
-| Database | PostgreSQL with [Drizzle ORM](https://orm.drizzle.team) | Handles several organisations and also carries the job queue |
-| Sign-in and roles | [Better Auth](https://better-auth.com/docs/plugins/organization) | Has ready-made modules for organisations with members and roles, and for Stripe |
+| Database | PostgreSQL with [Drizzle ORM](https://orm.drizzle.team) | Holds the installation's data and also carries the job queue |
+| Sign-in and roles | [Better Auth](https://better-auth.com) with its [organisation plugin](https://better-auth.com/docs/plugins/organization) | Has sign-in with email and password, sessions and rate limiting ready-made, and members with roles. The plugin is kept with one organisation, as [ADR 0002](adr/0002-hold-one-organisation-per-installation.md) says |
 | Scheduled runs | [pg-boss](https://github.com/timgit/pg-boss) | A job queue with cron schedules and automatic retries, stored in the same PostgreSQL |
 | Calls to providers | [AI SDK 7](https://vercel.com/blog/ai-sdk-7) | One call for every provider, with their own web search tools and [the source references as a list](https://ai-sdk.dev/docs/ai-sdk-core/generating-text), and ready-made packages for many more providers |
-| Settings file | TOML, read with [smol-toml](https://github.com/squirrelchat/smol-toml) | Every string is quoted and indentation means nothing, so a name variant never turns into a number. Used until the interface comes |
+| Settings file | TOML, read with [smol-toml](https://github.com/squirrelchat/smol-toml) | Every string is quoted and indentation means nothing, so a name variant never turns into a number. Read by `import`, beside the interface's Settings |
 | Top-level domains | [tldts](https://github.com/remusao/tldts), with the [Public Suffix List](https://publicsuffix.org) inside it | Tells a domain name in an answer from an abbreviation with a full stop in it, by a list that others maintain rather than one of the project's own |
-| Printing | Print CSS | The report page is printed from the browser, with no PDF engine on the server |
-| Validation, tests, code style | Zod, Vitest, Playwright, ESLint, Prettier | The command-line tool's default choices |
+| An answer's Markdown | [mdast-util-from-markdown](https://github.com/syntax-tree/mdast-util-from-markdown) with GFM | Gives a syntax tree that keeps each node's offsets in the text, so that the hits can be marked where the analysis found them |
+| Printing | Print CSS, and an established paged-media library, such as [Paged.js](https://pagedjs.org), for the print preview | Every page is printed from the browser, with no PDF engine on the server. The preview lays the pages out from the same print CSS |
+| Validation, tests, code style | Zod, Vitest, Playwright, ESLint, Prettier, and axe-core for accessibility | The command-line tool's default choices |
 | Package manager | pnpm | The most common in the Svelte world |
 | Web server | Caddy | The same web server as in Konzilo |
 | Operation | A Docker image, published on GitHub's container registry, run with Docker Compose together with PostgreSQL and Caddy | The same set-up locally and on a server of one's own |
 
+## One organisation per installation
+
+An installation holds one organisation, as [ADR 0002](adr/0002-hold-one-organisation-per-installation.md) records. Whoever measures several runs one installation for each.
+
+- **Where the organisation comes from:** the app and the commands work on the installation's one organisation, the only row of the organisation table. `import` creates it the first time, or the set-up page does, if no import has.
+- **Kept for later:** `organisation_id` stays on every row, and so does Better Auth's organisation plugin, so that several organisations could come later by changing where a request finds its organisation, not every query.
+- **An installation with several,** from before release 0.3.0, keeps its data until it is split:
+  - the worker goes on planning and running all of them;
+  - the commands take `--organisation <slug>`, and refuse without it, listing the slugs;
+  - `link` refuses;
+  - the app shows only a page saying that the installation holds several organisations and must be split, with a pointer to the upgrade notes.
+
 ## Providers and calls
 
-- **A common interface:** every provider is an adapter behind a common interface, so that another can be added without changing other code. The AI SDK is used behind it, as [the known catches](#known-catches) say. The first version has adapters for Claude, ChatGPT and Gemini. The settings switch providers on, and set the model, web search, location and effort of each, one model per provider at a time.
-- **How a question is asked:** the question text alone, with no system prompt, in a new conversation. The provider's web search is offered but not forced, so the model decides whether to search, as in the apps. A location is given where the provider takes a country. The reasoning effort is set explicitly, never left to the provider's default, and the longest answer allowed is generous, so that answers are not cut off.
+- **A common interface:** every provider is an adapter behind a common interface, so that another can be added without changing other code. The AI SDK is used behind it, as [the known catches](#known-catches) say. The first version has adapters for Claude, ChatGPT and Gemini. The settings switch providers on, and set the model, web search, country and effort of each, one model per provider at a time.
+- **How a question is asked:** the question text alone, with no system prompt, in a new conversation. The provider's web search is offered but not forced, so the model decides whether to search, as in the apps. A country is given where the provider takes one. The reasoning effort is set explicitly, never left to the provider's default, and the longest answer allowed is generous, so that answers are not cut off.
 - **A call is a job of its own:** at a run, every question is put to every provider that is switched on, and each such call is a job in pg-boss with retries of its own: up to five attempts with growing pauses, over about two hours. A call fails on an error from the API, a timeout, a rate limit that outlasts the attempts, or an empty answer. An answer that was cut off, or a refusal, is stored as an answer, with the reason it ended, since that is what the provider answered. A failed call is never made up on another day.
 - **Complete answers:** when a provider pauses its turn in the middle of a search, as Claude can, the call continues it until it is done, up to five times. The answer's raw response is the list of every response from the provider that the answer was made of.
 - **The model that answered:** every answer stores the model asked for and the model the provider reports. When the reported model changes, the worker writes a change record by itself, so that a provider that quietly replaces a model is noticed. The call sends the note of the model as a job, in the transaction that stores its answer, and returns; the worker makes the notes one at a time, in a queue of their own. A note that cannot be made is logged, and the provider's next answer makes it.
@@ -79,24 +92,47 @@ The proposal is SvelteKit 3 with Svelte 5 on Node.js, with PostgreSQL as the onl
 
 The analysis finds the hits in each answer by the rules that [the product requirements](product-requirements.md#measurement-and-metrics) set out.
 
-- **A pure module:** the analysis takes an answer's text and source references, and the organisation's tracked companies with their name variants, the own company's domains with their patterns, and the endings. It uses no database and no clock, and does nothing else. It gives the hits, and where in the text each mention and each web address is, so that the answers view of the third stage can mark them by the same rules. It lies outside the server code, so that the app can use it too.
+- **A pure module:** the analysis takes an answer's text and source references, and the organisation's tracked brands with their name variants and their domains with their patterns, and the endings. It uses no database and no clock, and does nothing else. It gives the hits, and where in the text each mention, each web address and each email address is, so that the answers behind a figure are marked by the same rules. The email addresses add to what it reports but change no hit. It lies outside the server code, so that the app can use it too.
 - **Preparing the text:** the text and the name variants are compared in Unicode normal form NFC, without the invisible formatting characters, which are Unicode's default-ignorable ones. The positions still refer to the text as stored, counted as JavaScript counts a string.
-- **Web addresses first:** the analysis finds the web addresses and the email addresses in the text and masks them before it looks for mentions, but leaves a link's text, unless it is itself a web address. A domain name written on its own is a web address only where its last label is a top-level domain in the ICANN part of the Public Suffix List, which tldts holds. One with no port or path that is, all of it, a tracked company's name variant, with or without an ending, by the rules for a mention, is no web address either, also in a link's text: it is left in the text for the search for mentions.
-- **Citations:** each web address in the text, with `https://` put before one that has no scheme, and each source reference, a followed redirect by the address it led to, is tested against the pattern of each of the own company's domains, compiled as the import checks it but ignoring case. The patterns are JavaScript's regular expressions, so they are tested in the analysis, never in PostgreSQL, whose regular expressions differ.
-- **The version of the rules:** a constant names it, and it is raised with every change to what the analysis finds. Each answer has an analysis record of the version its hits were found by. An answer with no record, or with a record of another version, awaits analysis.
+- **Web addresses first:** the analysis finds the web addresses and the email addresses in the text and masks them before it looks for mentions, but leaves a link's text, unless it is itself a web address. A domain name written on its own is a web address only where its last label is a top-level domain in the ICANN part of the Public Suffix List, which tldts holds. One with no port or path that is, all of it, a tracked brand's name variant, with or without an ending, by the rules for a mention, is no web address either, also in a link's text: it is left in the text for the search for mentions.
+- **Citations:** each web address in the text, with `https://` put before one that has no scheme, and each source reference, a followed redirect by the address it led to, is tested against the pattern of each domain of every tracked brand, compiled as the import checks it but ignoring case. A citation belongs to the brand whose domain matched, so an address that matches the domains of two brands is a citation of each. The patterns are JavaScript's regular expressions, so they are tested in the analysis, never in PostgreSQL, whose regular expressions differ.
+- **The version of the rules:** a constant names it, and it is raised with every change to what the analysis finds. Each answer has an analysis record of the version its hits were found by. An answer with no record, or with a record of another version, awaits analysis. Release 0.3.0 raises it, for the competitors' citations, so that the worker analyses every stored answer again at its first start, beside the collection, as at 0.2.0.
 - **The worker's analysis:** a job in a queue of its own works through the answers that await analysis, organisation by organisation, the oldest first, 200 at a time. Each batch is a transaction of its own, which replaces the answers' hits and writes their records. The queue holds at most one job waiting to start and runs one at a time. A call sends the job once its answer is stored and its transaction has committed, and the worker sends it when it starts and every minute, when it plans the runs. So a new answer gets its hits within moments, an analysis that failed is tried again within a minute, and the answers stored before the analysis existed, or analysed by older rules, are analysed as soon as the worker starts.
-- **The calls never wait for it:** a call is done, and its answer stored, whatever the analysis does. The analysis only reads the answers, and writes hits and records. One that fails is logged, its latest error is kept for `status` until a batch of the organisation's answers succeeds, or an import works out the hits of all of them again, and the other organisations go on.
+- **The calls never wait for it:** a call is done, and its answer stored, whatever the analysis does. The analysis only reads the answers, and writes hits and records. One that fails is logged, its latest error is kept for `status` until a batch of the organisation's answers succeeds, or an import works out the hits of all of them again, and the other organisations, in an installation that still holds several, go on.
 - **One lock:** each batch takes the organisation's row lock, the one the import takes, in the same mode, `for no key update`, so that a batch and an import take turns, as two imports do. So no answer is analysed by settings that an import is replacing. The mode still lets a run start and a call store its answer while a batch or an import holds the lock, as [the known catches](#known-catches) say.
-- **Recalculation on import:** when an import changes the tracked companies, the name variants, the endings, the domains or their patterns, it works out the hits of every answer of the organisation again, in batches as the worker does, inside the import's own transaction and after the settings and the change records are written. The settings and the hits therefore never disagree, and a failure changes neither. It then prints how many answers held a mention of each tracked company before and after, and how many a citation of the own company. Other changes recalculate nothing, nor does the import of a new organisation, which has no answers.
+- **Recalculation on import:** when an import changes the tracked brands, the name variants, the endings, the domains or their patterns, it works out the hits of every answer of the organisation again, in batches as the worker does, inside the import's own transaction and after the settings and the change records are written. The settings and the hits therefore never disagree, and a failure changes neither. It then prints how many answers held a mention and a citation of each tracked brand before and after. Other changes recalculate nothing, nor does the import of a new organisation, which has no answers.
 
 ## Metrics
 
-- **One module:** the metrics are worked out in one module of the server code, which the `metrics` command uses now and the interface, the report and the exports will use later, so that they never disagree. Their values are never stored. They are worked out in PostgreSQL from the hits, calls and runs when they are asked for, without loading the answers' texts, in one read-only transaction at the isolation level repeatable read, so that they add up even while the analysis writes.
-- **What it is asked for:** an organisation, a day, a window length in days, 28 unless another is given, and optionally some providers and some groups. Groups of the same grouping are joined with *or*, and groups of different groupings with *and*.
+- **One module:** the metrics are worked out in one module of the server code, which the `metrics` command and the interface use, and the exports will, so that they never disagree. Their values are never stored. They are worked out in PostgreSQL from the hits, calls and runs when they are asked for, without loading the answers' texts, in one read-only transaction at the isolation level repeatable read, so that they add up even while the analysis writes.
+- **What it is asked for:**
+  - the organisation, and the period's first and last days;
+  - the comparison: a year earlier, the previous period, none, or by default the fallback;
+  - optionally some providers, some groups and one question, where groups of the same grouping are joined with *or*, and groups of different groupings with *and*;
+  - whether to give the daily values.
+- **The windows:**
+  - The period is the window of its values.
+  - A year earlier is the window of the same length that ended 365 days earlier, as the glossary defines the year-on-year change, though the interface calls it "the same dates a year earlier". In a period that spans 29 February, it is one day off the calendar.
+  - The previous period is the window of the same length that ended the day before the period began.
+  - **The fallback** is a year earlier if that window holds at least one answer counted under the same filters, otherwise the previous period if that one does, and otherwise none.
 - **The answers counted:** an answer belongs to the day of its run, which the run stores in the organisation's time zone when it starts, so no time arithmetic is done on the answers. The answers counted are those whose day lies in the window, on or after the measurement start, whose analysis is current, and that pass the filters, however they ended and whoever started their run. A question counts in its current groups.
-- **What it gives,** for the window and for the window of the same length that ended 365 days earlier, with the same filters: the basis; for every tracked company the number of answers with a mention, and for the own company also with a citation; and the same by provider, for each provider with answers in either window, and by group, for each group of each grouping and for the answers to questions in no group of it. It also gives the number of answers in the window that await analysis, whether the window begins before the measurement start, and the change records whose day, in the organisation's time zone, lies in either window.
+- **What it gives about the windows:** the period; the comparison, with its kind and days and whether the fallback chose it; whether each of the two kinds of comparison holds any answers; the first day that holds a counted answer at all; the measurement start; and the number of answers in the period that await analysis.
+- **The values:**
+  - Every tracked brand, in the order of the settings with the own brand first, gets its exposure, mention and citation values.
+  - The own brand's three values are also broken down by question, by provider and by group. Questions and providers get a row each when they have answers in the period or in the comparison, and a question's row holds its text, status and groups. Each grouping gets a row per group, and one for the answers in none of its groups.
+  - **Each value** holds the answers with a hit and the basis; the rate with its Wilson interval; the comparison's share; and the change, with its Newcombe interval and whether it is clear, which it is when its interval leaves out zero. There is no change without a comparison, or where either window has no answers.
+  - **Exposure** counts an answer once when it holds a mention or a citation of the brand, or both.
+- **The rest it gives:**
+  - each provider's models that answered in the period, each with its first and last day;
+  - the change records whose day, in the organisation's time zone, lies in the period or in the comparison, each marked with which;
+  - when asked for, the daily values: for every day of the period, the 28-day window ending that day, with its basis and, for every brand and metric, the answers with a hit, the rate and the Wilson interval; and the same for the comparison's days, paired with the period's days by their place in the window. They come from counts per day with a moving sum, not from a query per day.
+- **The answers behind a figure** come from a second function of the same module, so that their number always equals the figure.
+  - **It is asked for** what the metrics are, and also the figure, a metric and a tracked brand or the basis; optionally its row, a question, a provider, a group or the answers in none of a grouping's groups; and a page.
+  - **It gives** the number of answers, and up to 25 answers of the page, newest first by day and time.
+  - **Each answer** holds its day and time, provider, the model asked for and the model that answered; the settings it was asked with, how it ended and how its run was started; its question, text and source references, with the addresses that redirects led to; and its hits, with positions for marking: the mentions with their brand and name variant, the web addresses with the brand and domain they cite, or none, and the email addresses.
+  - **The positions** come from running the analysis on the answer again with the current settings. Since only answers with a current analysis count, that gives the hits that are stored.
 - **Margin of error:** a 95% confidence interval by Wilson's score method, which holds even with few answers and with shares close to zero: method 3 in Newcombe, "Two-sided confidence intervals for the single proportion: comparison of seven methods", *Statistics in Medicine* 17 (1998). A value with no answers has none.
-- **Year-on-year change:** the difference in percentage points between a value and the value a year earlier, with a 95% interval by Newcombe's hybrid score method, worked out from the two values' Wilson intervals: method 10 in Newcombe, "Interval estimation for the difference between independent proportions: comparison of eleven methods", *Statistics in Medicine* 17 (1998). There is none where either window has no answers. The tests check both methods against the worked examples in the two papers.
+- **The change:** the difference in percentage points between a value and the comparison's, that is, the year-on-year or the period-on-period change, with a 95% interval by Newcombe's hybrid score method, worked out from the two values' Wilson intervals: method 10 in Newcombe, "Interval estimation for the difference between independent proportions: comparison of eleven methods", *Statistics in Medicine* 17 (1998). There is none without a comparison, or where either window has no answers. The tests check both methods against the worked examples in the two papers.
 
 ## Data model
 
@@ -104,26 +140,101 @@ All data belongs to an organisation, and the answers are the only source of the 
 
 | Object | Holds | Belongs to |
 | --- | --- | --- |
-| Organisation | The body whose measurement the tool holds, and which owns all other data, with its time zone, endings and measurement start. Its table is Better Auth's | Top of the model |
-| User | Sign-in, name and role | Organisation |
-| Provider setting | Provider, encrypted API key, model, web search on or off, location and effort | Organisation |
-| Tracked company | Name, name variants and whether it is the own company. The own company also has domains, each with its pattern | Organisation |
+| Organisation | The body whose measurement the installation holds, and which owns all other data, with its time zone, endings and measurement start. An installation holds one. Its table is Better Auth's | Top of the model |
+| User | Name, email and password, in Better Auth's tables for users and accounts | Organisation, as a member with the role `administrator` or `observer` |
+| Session | A user's sign-in, in Better Auth's table, for 30 days and renewed with use | User |
+| Link | A set-up or password link, in a table of the tool's own: its purpose, the user for a password link, a hash of its token, its expiry and when it was used. The token itself is never stored | The installation, and a password link its user |
+| Provider setting | Provider, model, web search on or off, country and effort, and from pass 3b an encrypted API key | Organisation |
+| Tracked brand | Name, name variants and whether it is the own brand, and its domains, each with its pattern | Organisation |
 | Grouping | Name and its groups | Organisation |
 | Question | Question text, status (active, paused or deleted), groups, and the days of the week it is asked on | Organisation |
 | Schedule | How many times a week every question is put to every provider, and the time of day of the runs | Organisation |
 | Run | Day, start time, status and whether it was started by the schedule or by hand | Organisation |
 | Call | Question, provider, status, number of attempts, last error, times and use of tokens and searches | Run |
 | Answer | The model asked for and the model that answered, the settings it was asked with, time, answer text, source references, the reason it ended and the provider's raw responses | Call |
-| Hit | Kind (mention or citation) and tracked company; for a mention the name variant found, and for a citation the domain and the address. One per answer, tracked company and name variant, or per answer, domain and address. It goes when its tracked company or domain goes | Answer |
+| Hit | Kind (mention or citation) and tracked brand; for a mention the name variant found, and for a citation the domain and the address. One per answer, tracked brand and name variant, or per answer, domain and address. It goes when its tracked brand or domain goes | Answer |
 | Analysis record | The version of the rules the answer's hits were found by | Answer |
-| Change record | Date, kind and description of a change to the settings that can affect the metrics | Organisation |
+| Change record | Date, kind and description of a change to the settings that can affect the metrics. A change to any brand's domains or patterns is of the kind `domain`, and one to the tracked brands of the kind `tracked-brand` | Organisation |
 | Destination | Name, address, signing secret and progress | Organisation |
 
 - **Answers never change** once they have been stored. The database refuses to update or remove them, and the analysis only reads them.
-- **Hits are derived** from the answers. Writing an answer's hits replaces those it had, in one transaction with its analysis record, so they can be worked out again whenever the settings for hits or the rules change. A delivery of the fourth stage should therefore know a hit by what it is, not by the id of its row: the answer, the kind, and the company and name variant or the domain and address.
+- **Hits are derived** from the answers. Writing an answer's hits replaces those it had, in one transaction with its analysis record, so they can be worked out again whenever the settings for hits or the rules change. A delivery of the fourth stage should therefore know a hit by what it is, not by the id of its row: the answer, the kind, and the brand and name variant or the domain and address.
 - **Metric values are not stored.** They are worked out from the hits when they are asked for.
-- **The settings at the time of the call**, that is, model, web search, location and effort, are stored with every answer. Old and new answers can then be compared.
+- **The settings at the time of the call**, that is, model, web search, country and effort, are stored with every answer. Old and new answers can then be compared.
 - **Times** are stored in UTC. The organisation's time zone decides only when the runs start and which day an answer belongs to.
+- **The renames of release 0.3.0:** the table of tracked companies, with its columns, foreign keys and index, takes the name of tracked brands; the location columns of the provider settings and of the answers take the name country; and the change records of the kind `tracked-company` become `tracked-brand`. New descriptions say brand and country, and old records keep their wording. Renaming a column changes no stored value, so the rule that answers never change is unaffected, and collection goes on without a new import.
+
+## Sign-in, users and roles
+
+- **Accounts:** Better Auth with email and password, and public sign-up switched off. Users are made only on the server, by the set-up page and by administrators. Better Auth's tables for users, sessions, accounts and members are used as they are, and a member's role is `administrator` or `observer`.
+- **Passwords** have at least 12 characters and no other rules, and Better Auth hashes them.
+- **Sessions** last 30 days and are renewed at most once a day when used. Better Auth's secure cookies are used as they are, and `BETTER_AUTH_SECRET` signs them.
+- **Rate limiting:** Better Auth's rate limiting is on, with its stricter limits for sign-in, keyed by the client's address as Caddy forwards it.
+- **One message:** signing in with an unknown email or a wrong password gives the same message, "Wrong email or password.", so that nobody can find out who is a user.
+- **Every request:** the server hook resolves the session, and the user's role from the database, so that a user removed or demoted loses their access at their next request.
+  - Every page except sign-in, set-up, set-password, `/health` and the error pages sends a visitor without a session to sign-in, which then returns them to the page they asked for, if it is a path of the tool's own.
+  - The Settings page and its actions answer 403 to observers.
+  - The answers behind a figure need a session, as every page does.
+- **Behind Caddy:** SvelteKit and Better Auth are given the installation's public address, so that their checks of a request's origin hold behind Caddy.
+- **Users** are managed in the Users section of Settings, for administrators. In pass 3a it is the only section of Settings.
+  - **Adding a user** takes their name, email and role, observer by default, and gives a link for choosing a password, valid once and for 7 days, which the administrator passes on, since the tool sends no email. An email already in use, in any case, is an error.
+  - **A new password link** for any user is made the same way.
+  - **A change of role** takes effect at once.
+  - **Removing a user** deletes their account, sessions and membership. An administrator may remove themselves while another administrator remains, and is then signed out.
+  - **The last administrator** can be neither removed nor demoted, and the server refuses both.
+- **Choosing a password:** the set-password page, reached by a password link, asks for the password twice, signs out the user's other sessions, signs them in and lands on the Overview. A used or expired link gives a page that says to ask an administrator for a new one. Changing one's own password, from the user menu, takes the current one and also signs out the user's other sessions.
+
+## Setting up with `link`
+
+- **`link`** prints the set-up link of an installation with no administrator. It is valid once, for 24 hours, and a new one voids the one before. Once an administrator exists, the command refuses and says to name a user's email.
+- **`link <email>`** prints a set-password link for that user. It is valid once, for 24 hours, and voids the user's earlier links. An unknown email is an error.
+- **The address:** the links are built from the installation's public address, which Compose gives the worker as it gives the app.
+- **The token** is 32 random bytes in the link's fragment, as in `/set-up#…` and `/set-password#…`, so that it never reaches a server log or a referrer. The page posts it, and the database holds only its hash.
+- **The set-up page** asks for the user's name, email and password and, when there is no organisation yet, for the organisation's name and time zone, from a list of every time zone that defaults to the browser's. It creates the user, their membership as administrator and, if needed, the organisation, then signs the user in and lands on the Overview.
+- **An organisation made there** gets a slug from its name, the endings `["s"]` and no measurement start. It has no schedule, providers, brands or questions, and the worker plans no runs for it until an import gives it some.
+- **Before set-up,** a fresh installation shows only a page that says to run `link` on the server.
+
+## The interface
+
+- **Server code** is built on load functions and form actions, as [the known catches](#known-catches) say.
+- **Routes:** `/`, the Overview; `/settings`, the users in pass 3a; `/sign-in`; `/set-up` and `/set-password`, the link pages; and `/health`, as before. Error pages, for an address that doesn't exist (404), access refused (403) and an error (500), are in both languages, and a signed-in user sees them with the page header.
+- **The Overview** takes everything it shows from the metrics module. Its state lives in its query string, with short keys, so that a view can be bookmarked or sent. A key is left out at its default, and an invalid value falls back to the default. The sort order and the side sheet are not kept there.
+
+  | Key | Holds | Left out when |
+  | --- | --- | --- |
+  | `p` | a preset: `28`, `tq`, `lq`, `ytd` or `12m` | the last 90 days |
+  | `from`, `to` | a period of the user's own, as `YYYY-MM-DD` | the period is a preset |
+  | `cmp` | `year`, `prev` or `none` | the fallback decides |
+  | `prov` | provider names, comma-separated | all providers |
+  | `q` | a question's id | no single question |
+  | `g` | groups, as `Area:Payroll\|Tax;Place:Leeds` | `q` is set |
+  | `show` | the ids of the competitors shown in the charts | none |
+  | `m` | the tables' metric: `M` or `C` | exposure |
+  | `t` | the table tab: `brand`, `provider` or `group` | by question |
+  | `grp` | the grouping of the group table | the first grouping |
+
+- **Charts** are built with shadcn-svelte's chart component, on LayerChart. Each can show as a table, and be read a day at a time with the arrow keys.
+- **An answer's Markdown** is turned into a syntax tree that keeps each node's offsets in the text, with `mdast-util-from-markdown` and GFM, and the marks of the hits go in by those offsets. Where marks overlap, the longest wins. Rendering happens on the server:
+  - headings move down one level;
+  - raw HTML becomes text;
+  - links may point only to `http`, `https` and `mailto`, and open in a new tab with `noopener noreferrer`;
+  - the result passes through a sanitiser before the page shows it.
+
+  Raw text is wrapped monospace, with the same marks.
+- **Language:** Paraglide finds the language in a cookie, then in the browser's preferred languages, and falls back to British English. Addresses get no language prefix, so the URL strategy and the reroute that removes the prefix go. The switch in the user menu sets the cookie, and the page's `lang` is `en-GB` or `sv-SE`. Numbers and dates are written with `Intl` in the language. Every source text is in British English and has a Swedish translation in the glossary's Swedish terms.
+- **Look and theme:** shadcn-svelte's components, with their theme variables set to the project's colours, in which every text has a contrast of at least 4.5:1 and every chart mark at least 3:1. The choice of light, dark or auto is kept in the cookie `kav-theme` for a year, and the server draws the right theme from it, so there is no flash. Auto follows the system's setting.
+- **Accessibility:** the goal is WCAG 2.2 AA, and every view is checked with axe-core, in both themes.
+
+## Printing
+
+- **Every page** has print CSS:
+  - **Paper:** A4 portrait, white, always in the light theme.
+  - **Margins:** 14 mm at the sides and 10 mm at the bottom, where "Page X of Y" sits in the bottom right margin box. Chrome and Edge then leave out their own footer.
+  - **The tool's own header** (tool, organisation and view) and **footer** (the reminder of what the tool measures, and the date printed) repeat on every page, as a table header and footer group.
+  - **Hidden:** the page header, the filter bar, the page footer, the side sheet and every control.
+  - **Tab panels** all print, each headed.
+- **Page breaks:** blocks never split, except tables. Tables break between rows, keep at least three rows on a page, and repeat their header, and a continued table is headed "(continued)".
+- **The Overview's print preview** lays out its pages with an established paged-media library, such as Paged.js, from the same print CSS, never with a paginator of the project's own, and its Print prints those pages with no page margin. In Firefox and Safari only, it shows a tip on switching off the browser's own headers and footers.
 
 ## Destinations and deliveries
 
@@ -132,21 +243,31 @@ PostgreSQL is the tool's own database and does not count as a destination. Every
 - **A single mechanism:** the core app has one mechanism for destinations, namely signed deliveries over HTTP to an address that the user states. It is, in other words, a webhook.
 - **Receivers:** a receiver is a stand-alone program that takes the deliveries and writes them to a particular store, such as BigQuery. Receivers are projects of their own, never part of the core app. This project supplies none, but documents the delivery format in the README's section on extending, so that anyone can write one.
 - **Several at once:** zero, one or several destinations can be connected. Each has its own progress and its own retries. A destination that is down affects neither the collection nor the others.
-- **Content:** answers and hits are delivered together with the questions, the groups and the tracked companies, so that the receiver can calculate by group.
+- **Content:** answers and hits are delivered together with the questions, the groups and the tracked brands, so that the receiver can calculate by group.
 - **At least once:** every record has a stable id and is delivered at least once, so that the receiver can discard duplicates. A new or reset destination can be given the whole history.
 - **Delivery format:** the format is versioned and documented, since the receivers depend on it.
 
-## The first stage: settings from a file
+## Settings from a file, and the commands
 
-Until the interface comes in the third stage, an administrator sets the tool up with a file and a few commands.
+An administrator gives the installation its settings in a file and imports them with a command. From pass 3b, the interface's Settings changes the same settings beside the file.
 
-- **One file per organisation:** a TOML file for each organisation, kept outside the repository and mounted into the containers. The file names its organisation, and the repository holds an example. The worker runs every organisation's schedule, and the commands take the organisation as an argument.
+- **One file per installation:** a TOML file of the organisation's settings, kept outside the repository and mounted read-only into the worker's container. The repository holds an example. The file names the organisation by its slug, which must be that of the installation's organisation. When the installation holds none, the import creates it. A file with another slug is refused, with a message such as "This installation holds Example Ltd (example). The file is for demo. An installation holds one organisation." In an installation with several, the import updates any of them and creates none.
+- **The keys:** the tracked brands are `[[tracked_brands]]`, and `[[tracked_brands.domains]]` is allowed under any of them. A provider's country is `country`. The old keys, `[[tracked_companies]]` and `location`, are an error that names the new one, so that an old file is never half read.
 - **Importing:** the command `import` checks the file, shows what it changes, writes the settings to the database and a change record for each change, works out the hits again when the changes affect them, as [the analysis](#the-analysis) says, and says how many calls a month the settings give. The runs read the settings from the database alone, so a broken file never stops the collection.
+- **Beside the interface:** from pass 3b, an administrator can also change the settings in the interface. The import and the interface go through the same rules, with the same checks, change records and recalculation, and whichever writes last wins.
 - **A question is known by its text.** The file gives questions no ids. Any change to the text, beyond spaces at either end, makes a new question; a question removed from the file is deleted, but keeps its answers. Groupings and their groups are declared, so that a misspelt group is an error, not a new group.
 - **The endings and the measurement start** are keys of the organisation in the file, and are stored with it, as its time zone is. The endings are a list of letters, the genitive s when the key is left out and none when the list is empty. The measurement start is a day, as `YYYY-MM-DD`, in the organisation's time zone, and there is none when the key is left out. The import checks both, and a change to either is a change record of a kind of its own.
 - **The schedule:** one run a day, at a fixed time in the organisation's time zone. A question is put to every provider in the same run. Each question has days of the week of its own, spread as evenly as can be, and keeps them; a new question goes on the days with the fewest. A question can be asked one to seven times a week. A run missed because the tool was down starts when it is back, on the same day; days that have passed are not made up.
-- **Commands:** `import` reads the settings file; `run` puts every active question to every provider once, and its answers count like any others; `check` makes one short call per provider to test the key, the model and the web search, and stores nothing; `status` shows the latest runs, the failed calls, how many answers await analysis, with the analysis's latest error while it keeps failing, and the month's use of calls, tokens and searches per provider; `metrics` prints the metrics for a day, a window, some providers and some groups, as the metrics module gives them: the own company's mention rate and citation rate, in all, by provider and by group, the mention rates of all the tracked companies, each with its year-on-year change, and the change records of both windows.
-- **API keys:** until the third stage, the keys are environment variables, read from `.env`; the settings view then stores them encrypted in the database. Each provider's variable is `AI_VISIBILITY_<PROVIDER>_API_KEY`, so the first three are `AI_VISIBILITY_CLAUDE_API_KEY`, `AI_VISIBILITY_CHATGPT_API_KEY` and `AI_VISIBILITY_GEMINI_API_KEY`. The prefix keeps them apart from the usual names, such as `ANTHROPIC_API_KEY`, which the providers' own command-line tools read: a `.env` loaded into a shell would otherwise make those tools run on the tool's keys. The code hands each key to its provider itself and never relies on a library's default variable.
+- **The commands** work on the installation's one organisation and name none. In an installation with several, they take `--organisation <slug>`, and refuse without it, listing the slugs.
+  - `import <file>` reads the settings file.
+  - `link [<email>]` prints a set-up link, or a set-password link for a user, as [Setting up with `link`](#setting-up-with-link) says.
+  - `run` puts every active question to every provider once, and its answers count like any others.
+  - `check` makes one short call per provider to test the key, the model and the web search, and stores nothing.
+  - `status` shows the latest runs, the failed calls, how many answers await analysis, with the analysis's latest error while it keeps failing, and the month's use of calls, tokens and searches per provider.
+  - `metrics [--day YYYY-MM-DD] [--window <days>] [--compare year|previous|none] [--provider <name>]… [--group <name>]…` prints the metrics of the window that ends on the day, yesterday unless given, as the period: the own brand's exposure rate, mention rate and citation rate, in total, by provider and by group; the three rates of all the tracked brands; each with its change; and the change records. Without `--compare`, the comparison is the fallback, and the heading says which one it chose.
+
+  The commands stay when pass 3b brings the Status view, with its button that starts a run.
+- **API keys:** each provider's key comes from `.env` or, from pass 3b, from the interface, which tests it with a call when it is saved and stores it encrypted, with a secret of its own. A key in `.env` wins over one in the interface. Each provider's variable is `AI_VISIBILITY_<PROVIDER>_API_KEY`, so the first three are `AI_VISIBILITY_CLAUDE_API_KEY`, `AI_VISIBILITY_CHATGPT_API_KEY` and `AI_VISIBILITY_GEMINI_API_KEY`. The prefix keeps them apart from the usual names, such as `ANTHROPIC_API_KEY`, which the providers' own command-line tools read: a `.env` loaded into a shell would otherwise make those tools run on the tool's keys. The code hands each key to its provider itself and never relies on a library's default variable.
 
 ## Operation
 
@@ -155,22 +276,24 @@ The project supplies a Docker image with everything the tool needs and a Compose
 - **Services:** one image runs three services. `migrate` applies the database migrations once; `app` is SvelteKit and answers the web; `worker` runs the scheduled runs, the calls, the analysis and the commands. [ADR 0001](adr/0001-run-the-background-jobs-in-a-worker-of-their-own.md) says why the jobs have a process of their own.
 - **The same everywhere:** the same set-up runs locally and on a server of one's own, and `docker compose up` should be enough to start it. Where the server stands is not the project's concern.
 - **Web server:** Caddy is the only container with ports to the outside, as in Konzilo. A server that has a web server shared by several projects leaves the tool's own Caddy out with an override file of its own.
+- **The public address:** Compose gives the app and the worker the installation's public address, made from `AI_VISIBILITY_ADDRESS` and the HTTPS port, for the links that `link` prints and for the checks of a request's origin. `BETTER_AUTH_SECRET`, already required, signs the sessions. `.env.example` explains both.
 - **Pinned versions:** the images are pinned to definite versions, and the packages to exact ones, so that every installation runs the same thing. GitHub Actions builds the image and publishes it on GitHub's container registry for each release.
 - **Hardened containers:** as in Konzilo, the containers have read-only file systems, drop every capability and cannot gain new privileges.
-- **Backup:** `bin/backup` writes a complete dump of the database to standard output, and `bin/restore` restores one, so that any backup tool can take the dump. Both run `pg_dump` and `pg_restore` in the database's container, whose versions match the server's, so the host needs only Docker. The restore goes into a new database, which takes the old one's place only once the restore has succeeded, so a failed restore loses nothing. The project is tied to no storage. How often and where to is a matter for whoever runs it. The README says clearly that it must be done, since the answers cannot be collected again, and shows an example with restic.
+- **Backup:** `bin/backup` writes a complete dump of the database to standard output, and `bin/restore` restores one, so that any backup tool can take the dump. Both run `pg_dump` and `pg_restore` in the database's container, whose versions match the server's, so the host needs only Docker. The restore goes into a new database, which takes the old one's place only once the restore has succeeded, so a failed restore loses nothing. Since an installation holds one organisation, a dump is the whole of its measurement, which can be moved by restoring it elsewhere. The project is tied to no storage. How often and where to is a matter for whoever runs it. The README says clearly that it must be done, since the answers cannot be collected again, and shows an example with restic.
 - **Health:** `/health` answers whether the day's scheduled run has been made and how many of its calls failed, so that a monitor outside the server can raise an alarm.
 
 ## Prepared for SaaS
 
-The first version is built for Kntnt's customers in one installation, each customer an organisation of its own, and should not need rewriting for a service open to many. Only what is cheap now and expensive to change later is done from the start.
+An installation holds one organisation, as [ADR 0002](adr/0002-hold-one-organisation-per-installation.md) records, so whoever measures several, such as an agency or a host, runs one installation for each, and a service for many customers would start as one installation per customer. The first version should still not need rewriting if several organisations in one installation come later. Only what is cheap now and expensive to change later is done from the start.
 
 | Area | Done now | Waits until the SaaS stage |
 | --- | --- | --- |
-| Several organisations | All data is marked with its organisation, and every user has a role | Self-registration and invitations |
+| Organisations | Every row keeps its `organisation_id`, and Better Auth's organisation plugin stays, with one organisation, so that several could come by changing where a request finds its organisation, not every query | Several organisations in one installation, with sign-ins shared across them and a role above the administrator |
+| Users | Made by the set-up page and by administrators, and every user has a role | Self-registration and invitations |
 | Payment | Nothing | Subscriptions through Stripe |
-| API keys | Encrypted storage, own keys per organisation, from the third stage | A decision on whether the service should provide the keys |
+| API keys | Each installation's own, from `.env` or, from pass 3b, stored encrypted in its database | A decision on whether the service should provide the keys |
 | Cost control | Every call's use of tokens and searches is logged | Quotas per organisation |
-| Operation | Docker Compose with the app, the worker, PostgreSQL and Caddy | More workers, if needed |
+| Operation | Docker Compose with the app, the worker, PostgreSQL and Caddy, one stack per installation | More workers, if needed, and the running of many installations |
 
 ## Known catches
 
@@ -183,8 +306,13 @@ Checked on 9 December 2026:
 - **shadcn-svelte shows `$lib`.** Its documentation still does, but it installs cleanly on SvelteKit 3 with `#lib`: the aliases in `components.json` point there, so `shadcn-svelte add` writes `#lib` imports. It writes the packages it adds as ranges, which must then be pinned, and the components it adds must be formatted with Prettier. ESLint's rule against links without `resolve()` is off for them.
 - **Gemini's model and Claude's pauses.** The AI SDK reports the model asked for, not the one Gemini used; that is in the raw response's `modelVersion`. It reports a turn that Claude paused as finished; the raw finish reason, `pause_turn`, tells them apart.
 - **Better Auth's dates are timestamps.** The organisation's own columns, such as its time zone, endings and measurement start, are declared as additional fields in Better Auth's configuration, from which `pnpm auth:schema` writes their schema. Its `date` type is a timestamp, not a day, so the measurement start is text, as `YYYY-MM-DD`.
-- **A long import delays the analysis and the note of the model.** An import that changes what counts as a hit works out the hits of every answer of the organisation inside its own transaction, which takes longer the more answers the organisation has. Until it commits, it holds the organisation's row `for no key update`, as each batch of the worker's analysis does, so the analysis of the organisation's answers waits for it. A run that starts does not wait, since the checks of its foreign keys take the organisation's row and its questions' rows only `for key share`, which the import's locks allow; nor does a call that stores its answer, which touches nothing the import holds. A run that falls due meanwhile therefore starts at once, but with the questions and providers from before the import. The import also holds its provider settings, and the model each provider last reported is kept with them, so the note of that model waits for the import. The call does not: it sends the note as a job with its answer and is done, so it never holds one of the provider's calls at once while the note waits. The notes are made one at a time, in a queue of their own, so those of other organisations wait behind the note that waits, and all are made once the import is done. A note's job that a worker stopped meanwhile cuts short is run again when the worker is back.
+- **A long import delays the analysis and the note of the model.** An import that changes what counts as a hit works out the hits of every answer of the organisation inside its own transaction, which takes longer the more answers the organisation has. Until it commits, it holds the organisation's row `for no key update`, as each batch of the worker's analysis does, so the analysis of the organisation's answers waits for it. A run that starts does not wait, since the checks of its foreign keys take the organisation's row and its questions' rows only `for key share`, which the import's locks allow; nor does a call that stores its answer, which touches nothing the import holds. A run that falls due meanwhile therefore starts at once, but with the questions and providers from before the import. The import also holds its provider settings, and the model each provider last reported is kept with them, so the note of that model waits for the import. The call does not: it sends the note as a job with its answer and is done, so it never holds one of the provider's calls at once while the note waits. The notes are made one at a time, in a queue of their own, so in an installation that still holds several organisations, those of the others wait behind the note that waits, and all are made once the import is done. A note's job that a worker stopped meanwhile cuts short is run again when the worker is back.
 - **Bun is not the runtime.** [Bun's own guide](https://bun.sh/guides/ecosystem/sveltekit) points to the adapter svelte-adapter-bun, which is not one of SvelteKit's official ones. The code should be kept free of Bun-specific APIs, so that the switch can be made later.
+
+Not yet checked:
+
+- **Better Auth 1.7 may lack a setting.** Each behaviour that [sign-in](#sign-in-users-and-roles) names is checked against Better Auth 1.7's documentation when it is built. Where Better Auth has no such setting, the ticket says so, rather than building one.
+- **The print preview needs a library that works everywhere.** If no maintained paged-media library works in current Chrome, Edge, Firefox and Safari, the work stops and the maintainer decides, rather than the project writing a paginator of its own.
 
 ## Development
 
@@ -193,3 +321,4 @@ Claude Code writes the code; it is not written by hand.
 - **Conventions:** the project's conventions for Claude Code are in [`AGENTS.md`](../AGENTS.md), which `CLAUDE.md` links to.
 - **Svelte's plugin:** [Svelte's official plugin for Claude Code](https://svelte.dev/docs/ai/mcp) should be installed. It provides current documentation and checks of the Svelte code, which makes up for SvelteKit 3 being new.
 - **Tests:** the analysis and the metrics must have automated tests, since the metrics are the core of the tool. The analysis is tested as the pure function it is, on answers made up in the forms the providers actually write, with no database. The metrics and the rest are tested against a real PostgreSQL. The calls to providers are tested against real responses recorded once, and the tests never call the providers. GitHub Actions runs the linting, the type check and the tests for every pull request.
+- **The interface's tests:** Playwright runs against the built app and a real PostgreSQL. A global set-up migrates a template database and fills it through the real import, with answers stored and analysed on fixed days over two years, so that both kinds of comparison have answers. Each Playwright worker runs the built app on a port of its own, against a copy of the template. The tests use no fake clock but give explicit periods in the address, and the figures they expect come from their own description of the answers stored, not from the metrics module.

@@ -1,11 +1,18 @@
 import { randomUUID } from 'node:crypto';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { migrate as runMigrations } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
 import { connect, type Database } from '#lib/server/db/index.ts';
 import { migrate } from '#lib/server/db/migrate.ts';
 
 /** The database that `startDatabaseServer` migrates once and every test copies, unless it names another template. */
 export const TEMPLATE_DATABASE = 'migrated';
+
+const migrationsFolder = fileURLToPath(new URL('../drizzle', import.meta.url));
 
 /** A throwaway PostgreSQL server for one test run. */
 export interface DatabaseServer {
@@ -62,8 +69,51 @@ export async function createTestDatabase(
 	serverUrl: string,
 	template = TEMPLATE_DATABASE
 ): Promise<TestDatabase> {
+	return newDatabase(serverUrl, template);
+}
+
+/**
+ * Creates a database of the test's own, as `createTestDatabase` does, with the
+ * schema of an earlier release: migrated up to and with the migration with the
+ * tag, such as `0009_long_addresses` for 0.2.0, and no further. A test fills it
+ * as that release would have, and then migrates it, as an upgrade does.
+ */
+export async function createTestDatabaseAt(serverUrl: string, tag: string): Promise<TestDatabase> {
+	const database = await newDatabase(serverUrl, 'template0');
+	const folder = await mkdtemp(join(tmpdir(), 'migrations-'));
+	try {
+		const journal = JSON.parse(
+			await readFile(join(migrationsFolder, 'meta', '_journal.json'), 'utf8')
+		) as { entries: { tag: string }[] };
+		const last = journal.entries.findIndex((entry) => entry.tag === tag);
+		if (last === -1) throw new Error(`There is no migration ${tag}.`);
+		const entries = journal.entries.slice(0, last + 1);
+		await mkdir(join(folder, 'meta'));
+		await writeFile(join(folder, 'meta', '_journal.json'), JSON.stringify({ ...journal, entries }));
+		for (const { tag } of entries) {
+			await copyFile(join(migrationsFolder, `${tag}.sql`), join(folder, `${tag}.sql`));
+		}
+		await runMigrations(database.db, { migrationsFolder: folder });
+	} catch (error) {
+		await database.drop();
+		throw error;
+	} finally {
+		await rm(folder, { recursive: true });
+	}
+	return database;
+}
+
+/** The URL of another database on the same server. */
+export function databaseUrl(serverUrl: string, database: string): string {
+	const url = new URL(serverUrl);
+	url.pathname = `/${database}`;
+	return url.toString();
+}
+
+/** Creates a database of the test's own as a copy of the template. */
+async function newDatabase(serverUrl: string, template: string): Promise<TestDatabase> {
 	const name = `test_${randomUUID().replaceAll('-', '')}`;
-	await onServer(serverUrl, `create database ${name} template ${template}`);
+	await onServer(serverUrl, `create database ${name} template "${template}"`);
 
 	const url = databaseUrl(serverUrl, name);
 	const db = connect(url);
@@ -75,13 +125,6 @@ export async function createTestDatabase(
 			await onServer(serverUrl, `drop database ${name} with (force)`);
 		}
 	};
-}
-
-/** The URL of another database on the same server. */
-export function databaseUrl(serverUrl: string, database: string): string {
-	const url = new URL(serverUrl);
-	url.pathname = `/${database}`;
-	return url.toString();
 }
 
 /** Runs a statement on the server, outside any database of the tests, such as `create database`. */

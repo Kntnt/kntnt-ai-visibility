@@ -151,10 +151,10 @@ describe('Claude', () => {
 		});
 	});
 
-	it('offers the web search, not forced, acting from the location’s country', async () => {
+	it('offers the web search, not forced, acting from the country', async () => {
 		const { question, settings, exchanges } = await recording('claude/answer-without-search');
 		const fetch = playback(exchanges);
-		const searching = { ...settings, webSearch: true, location: 'GB' };
+		const searching = { ...settings, webSearch: true, country: 'GB' };
 
 		await claude({ apiKey: 'test-key', fetch }).ask(question, searching, { signal });
 
@@ -170,10 +170,10 @@ describe('Claude', () => {
 		});
 	});
 
-	it('offers the web search with no location when none is set', async () => {
+	it('offers the web search with no country when none is set', async () => {
 		const { question, settings, exchanges } = await recording('claude/answer-without-search');
 		const fetch = playback(exchanges);
-		const searching = { ...settings, webSearch: true, location: null };
+		const searching = { ...settings, webSearch: true, country: null };
 
 		await claude({ apiKey: 'test-key', fetch }).ask(question, searching, { signal });
 
@@ -268,16 +268,16 @@ describe('Claude', () => {
 			model: 'claude-sonnet-5-5',
 			effort: 'medium',
 			webSearch: true,
-			location: 'GB',
+			country: 'GB',
 			longestAnswer: 16000
 		};
 		const problems = (changed: Partial<ProviderSettings>) =>
 			claude({ apiKey: undefined, fetch: playback([]) }).checkSettings({ ...settings, ...changed });
 
-		it('takes the efforts, locations and longest answers that Claude takes', () => {
+		it('takes the efforts, countries and longest answers that Claude takes', () => {
 			expect(problems({})).toEqual([]);
-			expect(problems({ effort: 'max', location: 'SE', longestAnswer: 128000 })).toEqual([]);
-			expect(problems({ location: null })).toEqual([]);
+			expect(problems({ effort: 'max', country: 'SE', longestAnswer: 128000 })).toEqual([]);
+			expect(problems({ country: null })).toEqual([]);
 		});
 
 		it('refuses an effort that Claude does not take', () => {
@@ -302,11 +302,11 @@ describe('Claude', () => {
 			expect(problems({ model: 'claude-future-9', effort: 'xhigh' })).toEqual([]);
 		});
 
-		it('refuses a location that is not a country', () => {
-			expect(problems({ location: 'EU' })).toEqual([
+		it('refuses a code that is no country', () => {
+			expect(problems({ country: 'EU' })).toEqual([
 				'There is no country "EU". Give a two-letter country code of ISO 3166-1, such as "GB".'
 			]);
-			expect(problems({ location: 'UK' })).toHaveLength(1);
+			expect(problems({ country: 'UK' })).toHaveLength(1);
 		});
 
 		it('refuses a longest answer beyond what Claude gives', () => {

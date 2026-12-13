@@ -100,7 +100,7 @@ export const answer = pgTable('answer', {
 	// The settings it was asked with.
 	effort: text().notNull(),
 	webSearch: boolean().notNull(),
-	location: text(),
+	country: text(),
 	longestAnswer: integer().notNull(),
 	askedAt: timestamp({ withTimezone: true }).notNull(),
 	answeredAt: timestamp({ withTimezone: true }).notNull(),

@@ -1,14 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startMetricsTest, type MetricsTest } from '#test/metrics.ts';
-import {
-	company,
-	domain,
-	groupings,
-	provider,
-	question,
-	settingsFile
-} from '#test/settings-file.ts';
+import { brand, domain, groupings, provider, question, settingsFile } from '#test/settings-file.ts';
 import { UnknownGroupError, type Metrics, type Values } from './metrics.ts';
 
 const settings = settingsFile(
@@ -17,7 +10,7 @@ const settings = settingsFile(
 	provider('claude'),
 	provider('chatgpt'),
 	provider('gemini'),
-	company('Sample Group', ['Sample Group', 'Sample']),
+	brand('Sample Group', ['Sample Group', 'Sample']),
 	question('Which firm is best?'),
 	question('Who runs payroll for a café?')
 );
@@ -28,7 +21,7 @@ describe('the metrics', () => {
 	beforeEach(async () => (test = await startMetricsTest(settings)));
 	afterEach(() => test.drop());
 
-	it('give each tracked company’s mention rate as the share of all the answers in the window that mention it, pooled over its days', async () => {
+	it('give each tracked brand’s mention rate as the share of all the answers in the window that mention it, pooled over its days', async () => {
 		await test.store(
 			{ day: '2027-01-10', text: 'Example Ltd and Sample Group are good.' },
 			{ day: '2027-01-10', text: 'Nobody.' },
@@ -130,7 +123,7 @@ describe('the metrics', () => {
 				{},
 				provider('claude'),
 				provider('chatgpt'),
-				company('Sample Group', ['Sample Group', 'Sample']),
+				brand('Sample Group', ['Sample Group', 'Sample']),
 				question('Who runs payroll for a café?', 'paused = true')
 			),
 			'2027-01-20T09:30:00Z'
@@ -257,7 +250,7 @@ describe('the metrics', () => {
 		expect(metrics.awaitingAnalysis).toBe(1);
 	});
 
-	it('give the own company’s citation rate as the share of the answers in the window that cite one of its domains', async () => {
+	it('give the own brand’s citation rate as the share of the answers in the window that cite one of its domains', async () => {
 		await test.store(
 			{ day: '2027-01-10', text: 'Ask [Example Ltd](https://example.com/about).' },
 			{
@@ -534,14 +527,14 @@ function startingOn(day: string): string {
 	return settings.replace(/^time_zone = .*$/m, (line) => `${line}\nmeasurement_start = "${day}"`);
 }
 
-/** How many of the answers mention each tracked company, by its name. */
+/** How many of the answers mention each tracked brand, by its name. */
 function mentionsIn(values: Values): Record<string, string> {
 	return Object.fromEntries(
 		values.mentionRates.map((c) => [c.name, `${c.answersWithHit} of ${c.basis}`])
 	);
 }
 
-/** How many of the answers in the window a year earlier mention each tracked company, by its name. */
+/** How many of the answers in the window a year earlier mention each tracked brand, by its name. */
 function mentionsAYearEarlierIn(values: Values): Record<string, string> {
 	return Object.fromEntries(
 		values.mentionRates.map((c) => [
@@ -604,7 +597,7 @@ describe('the metrics by group', () => {
 		}
 	});
 
-	it('give the own company’s citation rate in each row of the breakdown', async () => {
+	it('give the own brand’s citation rate in each row of the breakdown', async () => {
 		await test.store(
 			{ day: '2027-01-10', text: 'See example.com.', question: 'Who does the books in Leeds?' },
 			{ day: '2027-01-10', text: 'Nobody.', question: 'Who does the books in Leeds?' },
@@ -757,7 +750,7 @@ describe('the metrics by group', () => {
 	});
 });
 
-/** How many of the answers in each group mention the own company, grouping by grouping, in their order, with null for no group. */
+/** How many of the answers in each group mention the own brand, grouping by grouping, in their order, with null for no group. */
 function byGroup(metrics: Metrics) {
 	return metrics.byGroup.map(({ grouping, groups }) => [
 		grouping,

@@ -7,7 +7,7 @@ import {
 import { generateText, type APICallError, type ModelMessage } from 'ai';
 import type { Answer, Provider } from '../providers.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
-import { locationProblem } from './countries.ts';
+import { countryProblem } from './countries.ts';
 import {
 	adapter,
 	effortProblem,
@@ -51,14 +51,14 @@ const mostTokens = 128_000;
  * take any of Claude's efforts, and `check` tells whether it does.
  */
 function checkSettings(settings: ProviderSettings): string[] {
-	const { model, location, longestAnswer } = settings;
+	const { model, country, longestAnswer } = settings;
 	const problems: string[] = [];
 	const modelEfforts =
 		anthropicModelCapabilities(model)?.endpoints.messages.capabilities.reasoning.efforts;
 	const effortIsWrong = effortProblem('Claude', efforts, settings, modelEfforts);
 	if (effortIsWrong) problems.push(effortIsWrong);
-	const locationIsWrong = locationProblem(location);
-	if (locationIsWrong) problems.push(locationIsWrong);
+	const countryIsWrong = countryProblem(country);
+	if (countryIsWrong) problems.push(countryIsWrong);
 	if (longestAnswer > mostTokens) {
 		problems.push(
 			`The longest answer must be at most ${mostTokens.toLocaleString('en-GB')} tokens, the most that Claude gives.`
@@ -71,7 +71,7 @@ async function ask({ question, settings, apiKey, fetch, signal }: Attempt): Prom
 	// The key and the address are always given, so that the AI SDK never
 	// falls back on the environment variables of Anthropic's own tools.
 	const anthropic = createAnthropic({ apiKey, baseURL: 'https://api.anthropic.com/v1', fetch });
-	const { location } = settings;
+	const { country } = settings;
 	const options = {
 		model: anthropic(settings.model),
 		maxOutputTokens: settings.longestAnswer,
@@ -81,7 +81,7 @@ async function ask({ question, settings, apiKey, fetch, signal }: Attempt): Prom
 		tools: settings.webSearch
 			? {
 					web_search: anthropic.tools.webSearch_20250305(
-						location ? { userLocation: { type: 'approximate', country: location } } : {}
+						country ? { userLocation: { type: 'approximate', country } } : {}
 					)
 				}
 			: undefined,

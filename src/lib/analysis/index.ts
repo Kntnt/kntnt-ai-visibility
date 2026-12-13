@@ -32,15 +32,15 @@ export interface SourceReference {
 
 /** What the analysis looks for: the organisation's settings for hits. */
 export interface AnalysisSettings {
-	trackedCompanies: TrackedCompany[];
+	trackedBrands: TrackedBrand[];
 	/** The letters that may follow a name variant, such as the genitive s. */
 	endings: string[];
 }
 
-export interface TrackedCompany {
+export interface TrackedBrand {
 	id: string;
 	nameVariants: string[];
-	/** The own company's domains; a competitor has none. */
+	/** The own brand's domains; a competitor has none. */
 	domains: Domain[];
 }
 
@@ -52,7 +52,7 @@ export interface Domain {
 
 /** What the analysis finds in an answer. */
 export interface Analysis {
-	/** One per tracked company and name variant found, in the order the settings give them. */
+	/** One per tracked brand and name variant found, in the order the settings give them. */
 	mentions: Mention[];
 	/**
 	 * One per domain and address cited, in the order the settings give the
@@ -63,18 +63,18 @@ export interface Analysis {
 	webAddresses: Position[];
 }
 
-/** A tracked company named in an answer's text in one of its name variants. */
+/** A tracked brand named in an answer's text in one of its name variants. */
 export interface Mention {
-	trackedCompanyId: string;
+	trackedBrandId: string;
 	nameVariant: string;
 	/** Where it occurs, each time it does, in the order of the text. */
 	positions: Position[];
 }
 
-/** An address in an answer that points to one of the own company's domains. */
+/** An address in an answer that points to one of the own brand's domains. */
 export interface Citation {
-	/** The own company. */
-	trackedCompanyId: string;
+	/** The own brand. */
+	trackedBrandId: string;
 	domainId: string;
 	/**
 	 * The address: a web address in the text, with `https://` put before one
@@ -98,18 +98,18 @@ export interface Position {
 /** Finds the hits in an answer, by the rules of `rulesVersion`. */
 export function analyse(answer: AnalysedAnswer, settings: AnalysisSettings): Analysis {
 	const text = prepare(answer.text);
-	const { trackedCompanies, endings } = settings;
+	const { trackedBrands, endings } = settings;
 	// A domain name written on its own that is a name variant, such as Booking.com,
 	// is left to the search for mentions, also in a link's text.
-	const isName = nameVariantMatcher(trackedCompanies, endings);
+	const isName = nameVariantMatcher(trackedBrands, endings);
 	const { masked, webAddresses } = findWebAddresses(text.text, isName);
 	const inText = webAddresses.map((w) => ({
 		address: w.address,
 		position: { start: text.starts[w.start], end: text.ends[w.end - 1] }
 	}));
 	return {
-		mentions: findMentions({ ...text, text: masked }, trackedCompanies, endings),
-		citations: findCitations(inText, answer.sourceReferences, trackedCompanies),
+		mentions: findMentions({ ...text, text: masked }, trackedBrands, endings),
+		citations: findCitations(inText, answer.sourceReferences, trackedBrands),
 		webAddresses: inText.map((w) => w.position)
 	};
 }

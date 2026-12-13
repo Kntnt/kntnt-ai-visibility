@@ -1,4 +1,4 @@
-import type { Citation, Position, SourceReference, TrackedCompany } from './index.ts';
+import type { Citation, Position, SourceReference, TrackedBrand } from './index.ts';
 
 /** A web address in the text, as the text writes it, with where it is in the text as stored. */
 export interface WebAddressInText {
@@ -7,7 +7,7 @@ export interface WebAddressInText {
 }
 
 /**
- * Finds the citations of the own company's domains: each address that the
+ * Finds the citations of the own brand's domains: each address that the
  * pattern of one of them matches, ignoring case, out of the web addresses in
  * the text, with `https://` put before one with no scheme, and the source
  * references, a followed redirect by the address it led to. Each domain and
@@ -17,7 +17,7 @@ export interface WebAddressInText {
 export function findCitations(
 	webAddresses: WebAddressInText[],
 	sourceReferences: SourceReference[],
-	companies: TrackedCompany[]
+	brands: TrackedBrand[]
 ): Citation[] {
 	// Each address once, in the order of the text and then of the source references.
 	const addresses = new Map<string, Position[]>();
@@ -30,13 +30,13 @@ export function findCitations(
 		if (!addresses.has(address)) addresses.set(address, []);
 	}
 
-	return companies.flatMap((company) =>
-		company.domains.flatMap((domain) => {
+	return brands.flatMap((brand) =>
+		brand.domains.flatMap((domain) => {
 			const pattern = new RegExp(domain.pattern, 'iu');
 			return [...addresses]
 				.filter(([address]) => pattern.test(address))
 				.map(([address, positions]) => ({
-					trackedCompanyId: company.id,
+					trackedBrandId: brand.id,
 					domainId: domain.id,
 					address,
 					positions

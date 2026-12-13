@@ -24,6 +24,13 @@ export function parseSettingsFile(text: string, providers: Record<string, Provid
 	const errors: string[] = [];
 	const error: Report = (path, message) => errors.push(`${where(path)}: ${message}`);
 
+	if (Array.isArray(toml.providers)) {
+		toml.providers.forEach((p: unknown, i) => {
+			if (isTable(p)) renameOldKeys(p, renamedInProvider, ['providers', i], error);
+		});
+	}
+	renameOldKeys(toml, renamedInFile, [], error);
+
 	const unknown = Object.keys(toml).filter((key) => !(key in sections));
 	if (unknown.length > 0) error([], unknownKeys(unknown));
 
@@ -39,13 +46,13 @@ export function parseSettingsFile(text: string, providers: Record<string, Provid
 		schedule: read('schedule'),
 		providers: read('providers'),
 		groupings: read('groupings'),
-		tracked_companies: read('tracked_companies'),
+		tracked_brands: read('tracked_brands'),
 		questions: read('questions')
 	};
 	if (file.organisation) checkOrganisation(file.organisation, error);
 	if (file.providers) checkProviders(file.providers, providers, error);
 	const groupingOf = file.groupings && checkGroupings(file.groupings, error);
-	if (file.tracked_companies) checkTrackedCompanies(file.tracked_companies, error);
+	if (file.tracked_brands) checkTrackedBrands(file.tracked_brands, error);
 	if (file.questions) checkQuestions(file.questions, groupingOf, error);
 
 	if (errors.length > 0) return { errors };
@@ -54,6 +61,36 @@ export function parseSettingsFile(text: string, providers: Record<string, Provid
 
 /** Reports an error at a place in the file. */
 type Report = (path: PropertyKey[], message: string) => void;
+
+/** The keys of earlier releases at the top of the file, each with the key that replaced it. */
+const renamedInFile = { tracked_companies: 'tracked_brands' };
+
+/** The keys of earlier releases in a provider's table, each with the key that replaced it. */
+const renamedInProvider = { location: 'country' };
+
+/**
+ * Reports each key of an earlier release in the table as an error that names
+ * its new key, so that a file of an earlier release is never imported. Its
+ * value is read under the new key, unless that is given too, so that the
+ * file's other errors are found as well.
+ */
+function renameOldKeys(
+	table: Record<string, unknown>,
+	renamed: Record<string, string>,
+	path: PropertyKey[],
+	error: Report
+): void {
+	for (const [old, now] of Object.entries(renamed)) {
+		if (!(old in table)) continue;
+		error([...path, old], `The key is now called "${now}". Rename it.`);
+		if (!(now in table)) table[now] = table[old];
+		delete table[old];
+	}
+}
+
+function isTable(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 
 const name = z.string().refine((s) => s.trim() !== '', 'Must not be empty.');
 
@@ -93,7 +130,7 @@ const sections = {
 				model: name,
 				effort: name,
 				web_search: z.boolean(),
-				location: z
+				country: z
 					.string()
 					.regex(/^[A-Z]{2}$/, 'Give the country as two capital letters, such as "GB".')
 					.optional(),
@@ -102,7 +139,7 @@ const sections = {
 		)
 		.default([]),
 	groupings: z.array(z.strictObject({ name, groups: z.array(name).min(1) })).default([]),
-	tracked_companies: z
+	tracked_brands: z
 		.array(
 			z.strictObject({
 				name,
@@ -195,43 +232,43 @@ function checkGroupings(groupings: File['groupings'], error: Report): Map<string
 	return groupingOf;
 }
 
-function checkTrackedCompanies(companies: File['tracked_companies'], error: Report): void {
-	const own = companies.filter((c) => c.own).map((c) => `"${c.name}"`);
+function checkTrackedBrands(brands: File['tracked_brands'], error: Report): void {
+	const own = brands.filter((c) => c.own).map((c) => `"${c.name}"`);
 	if (own.length === 0) {
-		error(['tracked_companies'], 'There is no own company. Mark one with own = true.');
+		error(['tracked_brands'], 'There is no own brand. Mark one with own = true.');
 	} else if (own.length > 1) {
 		error(
-			['tracked_companies'],
-			`There is more than one own company: ${list(own)}. Mark only one with own = true.`
+			['tracked_brands'],
+			`There is more than one own brand: ${list(own)}. Mark only one with own = true.`
 		);
 	}
 
 	const seen = new Set<string>();
-	companies.forEach((c, i) => {
+	brands.forEach((c, i) => {
 		if (seen.has(c.name)) {
 			error(
-				['tracked_companies', i, 'name'],
-				`The tracked company "${c.name}" is given more than once.`
+				['tracked_brands', i, 'name'],
+				`The tracked brand "${c.name}" is given more than once.`
 			);
 		}
 		seen.add(c.name);
 		for (const variant of duplicates(c.name_variants)) {
 			error(
-				['tracked_companies', i, 'name_variants'],
+				['tracked_brands', i, 'name_variants'],
 				`The name variant "${variant}" is given more than once.`
 			);
 		}
 		if (!c.own && c.domains.length > 0) {
-			error(['tracked_companies', i, 'domains'], 'Only the own company has domains.');
+			error(['tracked_brands', i, 'domains'], 'Only the own brand has domains.');
 		}
 		for (const domain of duplicates(c.domains.map((d) => d.domain.toLowerCase()))) {
-			error(['tracked_companies', i, 'domains'], `The domain "${domain}" is given more than once.`);
+			error(['tracked_brands', i, 'domains'], `The domain "${domain}" is given more than once.`);
 		}
 		c.domains.forEach((d, j) => {
 			const problem = d.pattern === undefined ? undefined : compileError(d.pattern);
 			if (problem) {
 				error(
-					['tracked_companies', i, 'domains', j, 'pattern'],
+					['tracked_brands', i, 'domains', j, 'pattern'],
 					`The pattern does not compile: ${problem}.`
 				);
 			}
@@ -288,7 +325,7 @@ function toSettings(file: File): Settings {
 		},
 		providers: file.providers.map(toProviderSettings),
 		groupings: file.groupings,
-		trackedCompanies: file.tracked_companies.map((c) => ({
+		trackedBrands: file.tracked_brands.map((c) => ({
 			name: c.name,
 			own: c.own,
 			nameVariants: c.name_variants,
@@ -312,7 +349,7 @@ function toProviderSettings(p: File['providers'][number]): ProviderSettings {
 		model: p.model,
 		effort: p.effort,
 		webSearch: p.web_search,
-		location: p.location ?? null,
+		country: p.country ?? null,
 		longestAnswer: p.longest_answer
 	};
 }

@@ -128,7 +128,7 @@ describe('ChatGPT', () => {
 		});
 	});
 
-	it('offers the web search, not forced, acting from the location’s country', async () => {
+	it('offers the web search, not forced, acting from the country', async () => {
 		const { question, settings, exchanges } = await recording('chatgpt/answer-with-search');
 		const fetch = playback(exchanges);
 
@@ -142,13 +142,13 @@ describe('ChatGPT', () => {
 		});
 	});
 
-	it('offers the web search with no location when none is set', async () => {
+	it('offers the web search with no country when none is set', async () => {
 		const { question, settings, exchanges } = await recording('chatgpt/answer-with-search');
 		const fetch = playback(exchanges);
 
 		await chatgpt({ apiKey: 'test-key', fetch }).ask(
 			question,
-			{ ...settings, location: null },
+			{ ...settings, country: null },
 			{ signal }
 		);
 
@@ -265,7 +265,7 @@ describe('ChatGPT', () => {
 			model: 'gpt-6.2-astra',
 			effort: 'medium',
 			webSearch: true,
-			location: 'GB',
+			country: 'GB',
 			longestAnswer: 16000
 		};
 		const problems = (changed: Partial<ProviderSettings>) =>
@@ -274,10 +274,10 @@ describe('ChatGPT', () => {
 				...changed
 			});
 
-		it('takes the efforts, locations and longest answers that ChatGPT takes', () => {
+		it('takes the efforts, countries and longest answers that ChatGPT takes', () => {
 			expect(problems({})).toEqual([]);
-			expect(problems({ effort: 'max', location: 'SE', longestAnswer: 16 })).toEqual([]);
-			expect(problems({ model: 'gpt-6-luna', effort: 'none', location: null })).toEqual([]);
+			expect(problems({ effort: 'max', country: 'SE', longestAnswer: 16 })).toEqual([]);
+			expect(problems({ model: 'gpt-6-luna', effort: 'none', country: null })).toEqual([]);
 			expect(problems({ model: 'gpt-5-mini', effort: 'minimal', webSearch: false })).toEqual([]);
 		});
 
@@ -309,8 +309,8 @@ describe('ChatGPT', () => {
 			]);
 		});
 
-		it('refuses a location that is not a country', () => {
-			expect(problems({ location: 'EU' })).toEqual([
+		it('refuses a code that is no country', () => {
+			expect(problems({ country: 'EU' })).toEqual([
 				'There is no country "EU". Give a two-letter country code of ISO 3166-1, such as "GB".'
 			]);
 		});

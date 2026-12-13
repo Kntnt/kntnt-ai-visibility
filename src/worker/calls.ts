@@ -111,7 +111,7 @@ async function makeAttempt(services: Services, claimed: Call, signal: AbortSigna
 				model: providerSetting.model,
 				effort: providerSetting.effort,
 				webSearch: providerSetting.webSearch,
-				location: providerSetting.location,
+				country: providerSetting.country,
 				longestAnswer: providerSetting.longestAnswer
 			} satisfies Record<keyof ProviderSettings, unknown>
 		})
@@ -244,7 +244,7 @@ async function storeAnswer(
 			modelThatAnswered: given.modelThatAnswered,
 			effort: settings.effort,
 			webSearch: settings.webSearch,
-			location: settings.location,
+			country: settings.country,
 			longestAnswer: settings.longestAnswer,
 			askedAt,
 			answeredAt,

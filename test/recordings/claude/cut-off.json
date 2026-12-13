@@ -8,7 +8,7 @@
 		"model": "claude-sonnet-5-5",
 		"effort": "low",
 		"webSearch": false,
-		"location": null,
+		"country": null,
 		"longestAnswer": 20
 	},
 	"exchanges": [

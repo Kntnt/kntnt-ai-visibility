@@ -110,8 +110,8 @@ export function changesBetween(before: Settings | undefined, after: Settings): C
 		if (b.model !== p.model) changed(`model changed from ${b.model} to ${p.model}`);
 		if (b.effort !== p.effort) changed(`effort changed from ${b.effort} to ${p.effort}`);
 		if (b.webSearch !== p.webSearch) changed(`web search switched ${p.webSearch ? 'on' : 'off'}`);
-		if (b.location !== p.location) {
-			changed(`location changed from ${b.location ?? 'none'} to ${p.location ?? 'none'}`);
+		if (b.country !== p.country) {
+			changed(`country changed from ${b.country ?? 'none'} to ${p.country ?? 'none'}`);
 		}
 		if (b.longestAnswer !== p.longestAnswer) {
 			changed(
@@ -138,26 +138,26 @@ export function changesBetween(before: Settings | undefined, after: Settings): C
 			add(`Grouping removed: ${b.name}.`, 'grouping');
 	}
 
-	for (const c of after.trackedCompanies) {
-		const b = before?.trackedCompanies.find((x) => x.name === c.name);
+	for (const c of after.trackedBrands) {
+		const b = before?.trackedBrands.find((x) => x.name === c.name);
 		if (!b) {
-			const own = c.own ? ', the own company' : '';
+			const own = c.own ? ', the own brand' : '';
 			add(
-				`Tracked company added: ${c.name}${own}, with the name variants ${list(quoted(c.nameVariants))}.`,
-				'tracked-company'
+				`Tracked brand added: ${c.name}${own}, with the name variants ${list(quoted(c.nameVariants))}.`,
+				'tracked-brand'
 			);
 		} else {
 			if (b.own !== c.own) {
 				add(
-					c.own ? `${c.name} is now the own company.` : `${c.name} is no longer the own company.`,
-					'tracked-company'
+					c.own ? `${c.name} is now the own brand.` : `${c.name} is no longer the own brand.`,
+					'tracked-brand'
 				);
 			}
 			for (const v of c.nameVariants.filter((x) => !b.nameVariants.includes(x))) {
-				add(`Name variant added to ${c.name}: "${v}".`, 'tracked-company');
+				add(`Name variant added to ${c.name}: "${v}".`, 'tracked-brand');
 			}
 			for (const v of b.nameVariants.filter((x) => !c.nameVariants.includes(x))) {
-				add(`Name variant removed from ${c.name}: "${v}".`, 'tracked-company');
+				add(`Name variant removed from ${c.name}: "${v}".`, 'tracked-brand');
 			}
 		}
 		for (const d of c.domains) {
@@ -173,9 +173,9 @@ export function changesBetween(before: Settings | undefined, after: Settings): C
 			}
 		}
 	}
-	for (const b of before?.trackedCompanies ?? []) {
-		if (!after.trackedCompanies.some((c) => c.name === b.name)) {
-			add(`Tracked company removed: ${b.name}.`, 'tracked-company');
+	for (const b of before?.trackedBrands ?? []) {
+		if (!after.trackedBrands.some((c) => c.name === b.name)) {
+			add(`Tracked brand removed: ${b.name}.`, 'tracked-brand');
 		}
 	}
 
@@ -229,7 +229,7 @@ function describeProvider(p: ProviderSettings): string {
 		`model ${p.model}`,
 		`effort ${p.effort}`,
 		`web search ${p.webSearch ? 'on' : 'off'}`,
-		p.location ? `location ${p.location}` : 'no location',
+		p.country ? `country ${p.country}` : 'no country',
 		`longest answer ${tokens(p.longestAnswer)}`
 	].join(', ');
 }
