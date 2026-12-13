@@ -4,6 +4,9 @@ allowBuilds:
   cpu-features: false
   protobufjs: false
   ssh2: false
+  # Notice scripts of packages that Paged.js pulls in; not needed.
+  core-js: false
+  es5-ext: false
 engineStrict: true
 # The AI SDK's packages were republished on 9 December 2026, too recently for
 # pnpm's minimum release age; these exact versions are taken on purpose.

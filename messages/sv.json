@@ -416,5 +416,12 @@
 	"report_how_to_read": "Så läser du rapporten",
 	"report_margin": "Talet efter ± är felmarginalen: halva bredden av andelens 95 %-intervall (Wilson), i procentenheter.",
 	"report_change": "En förändring är skillnaden mot jämförelsens andel, i procentenheter, med ett eget 95 %-intervall (Newcombe).",
-	"report_parentheses": "En förändring inom parentes har ett intervall som omfattar noll, så den är inte tydlig."
+	"report_parentheses": "En förändring inom parentes har ett intervall som omfattar noll, så den är inte tydlig.",
+	"print": "Skriv ut",
+	"print_preview": "Förhandsgranskning",
+	"print_preview_text": "Översikten som den skrivs ut: A4 stående, med verktygets eget sidhuvud och egen sidfot på varje sida.",
+	"print_preview_laying_out": "Sidorna läggs upp…",
+	"print_preview_pages": "Sidorna",
+	"table_continued": "{heading} (fortsättning)",
+	"print_preview_tip": "Stäng av ”Sidhuvuden och sidfötter” i utskriftsdialogen (i Safari: ”Skriv ut sidhuvuden och sidfötter”), så att webbläsaren inte lägger till egna rader."
 }

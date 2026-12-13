@@ -416,5 +416,12 @@
 	"report_how_to_read": "How to read this report",
 	"report_margin": "The figure after ± is the margin of error: half the width of the share’s 95% interval (Wilson), in percentage points.",
 	"report_change": "A change is the difference from the comparison’s share, in percentage points, with a 95% interval of its own (Newcombe).",
-	"report_parentheses": "A change in parentheses has an interval that includes zero, so it is not clear."
+	"report_parentheses": "A change in parentheses has an interval that includes zero, so it is not clear.",
+	"print": "Print",
+	"print_preview": "Print preview",
+	"print_preview_text": "The Overview as it prints: A4 portrait, with the tool’s own header and footer on every page.",
+	"print_preview_laying_out": "Laying out the pages…",
+	"print_preview_pages": "The pages",
+	"table_continued": "{heading} (continued)",
+	"print_preview_tip": "In the print dialog, switch off “Headers and footers” (in Safari: “Print headers and footers”), so the browser adds no lines of its own."
 }
