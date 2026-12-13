@@ -72,7 +72,7 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 	// The own brand's metrics, each in all, and then by each breakdown of the
 	// answers, so that a metric or a breakdown added to its list is printed in
 	// every place it belongs.
-	const own = workedOut.brands.find((c) => c.own);
+	const own = workedOut.brands.find((brand) => brand.own);
 	if (own) {
 		const ownMetrics = metricNames.map(([metric, name]): [string, (values: Values) => Value] => [
 			`${name} of ${own.name}`,
@@ -106,7 +106,7 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 		const ranked = [...workedOut.brands].sort(
 			(a, b) => (b[metric].rate ?? -1) - (a[metric].rate ?? -1)
 		);
-		for (const c of ranked) print(`  ${c.name}: ${describe(c[metric])}`);
+		for (const brand of ranked) print(`  ${brand.name}: ${describe(brand[metric])}`);
 	}
 
 	// The change records of each window, the comparison's first, since it begins earlier.

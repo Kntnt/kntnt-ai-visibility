@@ -81,15 +81,15 @@ export async function readAnalysisSettings(
 					.where(
 						inArray(
 							domain.trackedBrandId,
-							brands.map((c) => c.id)
+							brands.map((brand) => brand.id)
 						)
 					)
 					.orderBy(asc(domain.name));
 	return {
-		trackedBrands: brands.map((c) => ({
-			...c,
+		trackedBrands: brands.map((brand) => ({
+			...brand,
 			domains: domains
-				.filter((d) => d.trackedBrandId === c.id)
+				.filter((d) => d.trackedBrandId === brand.id)
 				.map((d) => ({ id: d.id, pattern: d.pattern }))
 		})),
 		endings

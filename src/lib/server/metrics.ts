@@ -323,7 +323,7 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 			const comparison = comparisonAskedFor(request.comparison, windows, comparisonsHoldAnswers);
 			const brands = await trackedBrandsOf(tx, scope.organisationId);
 			const inProviderOrder = await providerOrderOf(tx, scope.organisationId);
-			const own = brands.find((c) => c.own);
+			const own = brands.find((brand) => brand.own);
 			// The values of the own brand, or with none, values with no hits.
 			const valuesOf = (counts: Counts): Values => brandValuesOf(counts, own?.trackedBrandId);
 			// What is counted of a row of a breakdown with no answers in either window.
