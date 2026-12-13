@@ -1,8 +1,9 @@
 import { dayAfter, dayBefore, daysBefore, isDay } from '#lib/days.ts';
 
 // The Overview's state, which lives in its address, so that a view can be
-// bookmarked or sent: the period, the comparison and the filters, under short
-// keys. A key is left out at its default, and an invalid value falls back to it.
+// bookmarked or sent: the period, the comparison, the filters and the
+// competitors in the charts, under short keys. A key is left out at its
+// default, and an invalid value falls back to it.
 //
 // - `p`: a preset, `28`, `tq`, `lq`, `ytd` or `12m`; left out for the last 90 days.
 // - `from` and `to`: a custom period's first and last days, as `YYYY-MM-DD`.
@@ -13,6 +14,8 @@ import { dayAfter, dayBefore, daysBefore, isDay } from '#lib/days.ts';
 //   left out where every question counts. Within a name, each of the
 //   characters that separate names, `,`, `:`, `|` and `;`, is written as `%`
 //   and its code, as is `%` itself.
+// - `show`: the ids of the competitors whose curves the charts show,
+//   comma-separated; left out when none are.
 
 /**
  * A period that moves with the days: the last 28 days; the last 90 days,
@@ -59,7 +62,12 @@ export interface OverviewChoice {
 	 * counts where it is in one of the groups of each grouping given.
 	 */
 	groups: GroupsChosen[];
+	/** The ids of the competitors whose curves the charts show, at most `mostCompetitorsShown`; empty for none. */
+	show: string[];
 }
+
+/** The most competitors whose curves the charts show at once. */
+export const mostCompetitorsShown = 7;
 
 /** The groups chosen of a grouping, by name, in the order of the settings. */
 export interface GroupsChosen {
@@ -92,12 +100,15 @@ export interface Today {
  * replace its end, making it the days chosen. Each day is moved inside the
  * days a period can hold, from the first day with a counted answer up to
  * yesterday, and a reversed range is swapped. The providers and groups are
- * those of the options that `prov` and `g` name.
+ * those of the options that `prov` and `g` name, and the competitors shown
+ * those of the competitors, by their ids, that `show` gives, where it gives
+ * at most seven, none twice.
  */
 export function readOverviewAddress(
 	query: URLSearchParams,
 	today: Today,
-	options: FilterOptions
+	options: FilterOptions,
+	competitors: readonly string[] = []
 ): OverviewChoice {
 	const p = query.get('p');
 	const preset =
@@ -115,8 +126,22 @@ export function readOverviewAddress(
 		...period,
 		comparison: comparisonKeys[query.get('cmp') ?? ''],
 		providers: providersIn(query.get('prov'), options),
-		groups: groupsIn(query.get('g'), options)
+		groups: groupsIn(query.get('g'), options),
+		show: competitorsShown(query.get('show'), competitors)
 	};
+}
+
+/**
+ * The competitors that a value of `show` gives, by their ids, in its order:
+ * none unless it gives at most seven, each a competitor's, none twice.
+ */
+function competitorsShown(value: string | null, competitors: readonly string[]): string[] {
+	const ids = value?.split(',') ?? [];
+	const valid =
+		ids.length <= mostCompetitorsShown &&
+		new Set(ids).size === ids.length &&
+		ids.every((id) => competitors.includes(id));
+	return valid ? ids : [];
 }
 
 /**
@@ -235,8 +260,9 @@ export type OverviewQuery = '' | `?${string}`;
 /**
  * The query string that chooses what the Overview shows, as `?…`, or empty
  * where everything is at its default: a preset by `p`, a custom period by
- * `from` and `to`, a comparison chosen by `cmp`, the providers by `prov` and
- * the groups by `g`. The characters that separate names are written as they
+ * `from` and `to`, a comparison chosen by `cmp`, the providers by `prov`,
+ * the groups by `g`, and the competitors shown by `show`, in their order.
+ * The characters that separate names are written as they
  * are, so that the address reads as `g=Area:Payroll|Tax;Place:Leeds`.
  */
 export function overviewQuery({
@@ -244,7 +270,8 @@ export function overviewQuery({
 	period,
 	comparison,
 	providers,
-	groups
+	groups,
+	show
 }: OverviewChoice): OverviewQuery {
 	const query = new URLSearchParams();
 	if (preset === null) {
@@ -264,6 +291,7 @@ export function overviewQuery({
 			groups.map((g) => `${escaped(g.grouping)}:${g.groups.map(escaped).join('|')}`).join(';')
 		);
 	}
+	if (show.length > 0) query.set('show', show.join(','));
 	// A separator in a name is escaped once more, as `%253A`, and stays so.
 	const written = query
 		.toString()

@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import {
 	readOverviewAddress,
 	type FilterOptions,
@@ -7,7 +7,7 @@ import {
 import type { FigureAsked } from '#lib/overview/answers.ts';
 import { dayIn } from './clock.ts';
 import type { Database } from './db/index.ts';
-import { organisation, schedule } from './db/schema.ts';
+import { organisation, schedule, trackedBrand } from './db/schema.ts';
 import { filterOptionsOf } from './filter-options.ts';
 import {
 	answersBehind,
@@ -25,9 +25,9 @@ import {
 	type Values
 } from './metrics.ts';
 
-/** What the Overview shows, for the period, comparison and filters its address chooses. */
+/** What the Overview shows, for the period, comparison, filters and competitors its address chooses. */
 export interface Overview {
-	/** The period, comparison and filters, as the address chooses them. */
+	/** The period, comparison, filters and competitors shown, as the address chooses them. */
 	choice: OverviewChoice;
 	/** What the filters can choose from. */
 	options: FilterOptions;
@@ -65,7 +65,13 @@ export interface Overview {
 export interface OverviewDaily {
 	/** The period's days, oldest first, each with the comparison's day in its place, or null without a comparison. */
 	days: { day: string; comparisonDay: string | null }[];
-	/** The brands whose curves the charts draw, the own brand first, each with its shares in the order of the days. */
+	/** Every competitor, in the order of the settings, whose curve the charts can show. */
+	competitors: { trackedBrandId: string; name: string }[];
+	/**
+	 * The brands whose curves the charts draw, each with its shares in the
+	 * order of the days: the own brand first, then the competitors shown, in
+	 * the order of the settings.
+	 */
 	brands: DailySeries[];
 	/** The own brand's shares in the comparison, in the order of the days; null without a comparison. */
 	comparison: Record<Metric, Share[]> | null;
@@ -121,21 +127,26 @@ export async function workOutOverview(db: Database, asked: OverviewAsked): Promi
 			.filter((r) => r.inPeriod)
 			.map(({ day, kind, description }) => ({ day, kind, description }))
 			.sort((a, b) => b.day.localeCompare(a.day)),
-		daily: overviewDaily(metrics)
+		daily: overviewDaily(metrics, choice.show)
 	};
 }
 
 /**
- * What the charts draw of the daily values: the own brand's curves, and its
- * curves in the comparison.
+ * What the charts draw of the daily values: the curves of the own brand and
+ * of the competitors shown, and the own brand's curves in the comparison.
  */
-function overviewDaily(metrics: Metrics): OverviewDaily {
+function overviewDaily(metrics: Metrics, shown: string[]): OverviewDaily {
 	const daily = metrics.daily ?? [];
 	// The brands drawn, each with its place among the brands, which each day's values keep.
-	const drawn = metrics.brands.flatMap((brand, i) => (brand.own ? [{ brand, i }] : []));
+	const drawn = metrics.brands.flatMap((brand, i) =>
+		brand.own || shown.includes(brand.trackedBrandId) ? [{ brand, i }] : []
+	);
 	const ownBrand = drawn.find(({ brand }) => brand.own);
 	return {
 		days: daily.map((d) => ({ day: d.day, comparisonDay: d.comparison?.day ?? null })),
+		competitors: metrics.brands
+			.filter((brand) => !brand.own)
+			.map(({ trackedBrandId, name }) => ({ trackedBrandId, name })),
 		brands: drawn.map(({ brand: { trackedBrandId, name, own }, i }) => ({
 			trackedBrandId,
 			name,
@@ -178,8 +189,9 @@ export async function answersBehindOverview(
 /**
  * What the Overview's query string chooses, on the day the instant falls on
  * in the organisation's time zone, with what it depends on: that day and the
- * first with a counted answer, and the providers and groups the filters can
- * choose from; and the time zone, and whether the organisation has settings.
+ * first with a counted answer, the providers and groups the filters can
+ * choose from, and the competitors the charts can show; and the time zone,
+ * and whether the organisation has settings.
  */
 async function readChoice(
 	db: Database,
@@ -201,8 +213,17 @@ async function readChoice(
 		firstDayWithAnswers: await firstDayWithAnswers(db, organisationId)
 	};
 	const options = await filterOptionsOf(db, organisationId);
+	const competitors = await db
+		.select({ id: trackedBrand.id })
+		.from(trackedBrand)
+		.where(and(eq(trackedBrand.organisationId, organisationId), eq(trackedBrand.own, false)));
 	return {
-		choice: readOverviewAddress(query, today, options),
+		choice: readOverviewAddress(
+			query,
+			today,
+			options,
+			competitors.map(({ id }) => id)
+		),
 		today,
 		options,
 		timeZone: held.timeZone,

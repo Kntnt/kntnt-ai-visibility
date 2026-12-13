@@ -328,5 +328,9 @@
 	"chart_table_interval": "95% interval",
 	"chart_table_basis": "Basis",
 	"chart_interval": "{low} to {high}",
+	"chart_competitors": "Competitors",
+	"chart_at_most_seven": "At most seven competitors at a time: hide one first.",
+	"chart_comparison_hidden": "The comparison curve is hidden while competitors are shown.",
+	"chart_hide_competitors": "Hide all competitors",
 	"results_footer": "The tool measures what the providers’ APIs answer. A person using the ChatGPT, Claude or Gemini apps may get another answer."
 }
