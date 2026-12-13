@@ -16,16 +16,20 @@ import {
 	sql,
 	type SQL
 } from 'drizzle-orm';
+import type { SourceReference } from '#lib/analysis/index.ts';
 import { dayBefore, daysBefore } from './clock.ts';
+import type { FinishReason } from './db/collection.schema.ts';
 import type { Database, Executor } from './db/index.ts';
 import {
 	answer,
 	call,
 	changeRecord,
+	domain,
 	group,
 	grouping,
 	hit,
 	organisation,
+	question,
 	questionGroup,
 	run,
 	trackedBrand,
@@ -167,7 +171,7 @@ export interface GroupValues extends Values {
 	group: string | null;
 }
 
-/** A group asked for that the organisation does not have. Its message lists the groups it has. */
+/** A grouping or group asked for that the organisation does not have. Its message lists those it has. */
 export class UnknownGroupError extends Error {}
 
 /**
@@ -226,13 +230,7 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 	return db.transaction(
 		async (tx) => {
 			const groupings = await groupingsOf(tx, request.organisationId);
-			const scope: Scope = {
-				organisationId: request.organisationId,
-				window: period,
-				providers: request.providers ?? [],
-				groups: groupsAskedFor(groupings, request.groups ?? []),
-				measurementStart: await measurementStartOf(tx, request.organisationId)
-			};
+			const scope = await scopeOf(tx, request, groupings);
 			const comparisonsHoldAnswers: Record<ComparisonKind, boolean> = {
 				year: await holdsAnswers(tx, { ...scope, window: windows.year }),
 				previous: await holdsAnswers(tx, { ...scope, window: windows.previous })
@@ -320,6 +318,24 @@ interface Scope {
 	groups: string[][];
 	/** The organisation's measurement start, as `YYYY-MM-DD`, or null for none. */
 	measurementStart: string | null;
+}
+
+/**
+ * Which answers in the period count, as the request asks for them: the
+ * figures and the answers behind them take them from here alike.
+ */
+async function scopeOf(
+	tx: Executor,
+	request: MetricsRequest,
+	groupings: Grouping[]
+): Promise<Scope> {
+	return {
+		organisationId: request.organisationId,
+		window: request.period,
+		providers: request.providers ?? [],
+		groups: groupsAskedFor(groupings, request.groups ?? []),
+		measurementStart: await measurementStartOf(tx, request.organisationId)
+	};
 }
 
 /**
@@ -697,4 +713,255 @@ function changeBetween(comparison: Share, value: Share): Change | null {
 		marginOfError: { low: 100 * low, high: 100 * high },
 		clear: low > 0 || high < 0
 	};
+}
+
+// The answers behind a figure.
+
+/** How many answers a page of the answers behind a figure holds. */
+export const answersPerPage = 25;
+
+/** What the answers behind a figure are asked for: the request of the figures, and which figure. */
+export interface AnswersRequest extends MetricsRequest {
+	/** The figure: the answers that hold a metric's hit of a tracked brand, or all those of its basis. */
+	figure: Figure;
+	/** The row of a breakdown that the figure is in; none for a figure of all the answers counted. */
+	row?: Row;
+	/** The page of the answers, counting from 1, each of `answersPerPage` answers. */
+	page: number;
+}
+
+/** A figure of the metrics, which counts some of the answers in the period. */
+export type Figure =
+	/** The answers with a hit: those that hold the metric's hit of the tracked brand. */
+	| { metric: Metric; trackedBrandId: string }
+	/** The basis: every answer counted. */
+	| 'basis';
+
+/**
+ * A row of a breakdown of the values: the answers to one question, by its id;
+ * a provider's answers, by its name; or the answers to the questions in one
+ * group of a grouping, or with `group` null, in none of its groups, each by
+ * its name.
+ */
+export type Row =
+	{ question: string } | { provider: string } | { grouping: string; group: string | null };
+
+/** The answers behind a figure: how many they are, and a page of them. */
+export interface AnswersBehind {
+	/** The number of the answers, which is the figure itself. */
+	count: number;
+	/** The page's answers, newest first by their day and the time they were asked. */
+	answers: AnswerBehind[];
+}
+
+/** An answer behind a figure, with what it was asked with and the hits found in it. */
+export interface AnswerBehind {
+	id: string;
+	/** Its run's day, in the organisation's time zone, as `YYYY-MM-DD`. */
+	day: string;
+	askedAt: Date;
+	/** The provider's name in the settings, such as `claude`. */
+	provider: string;
+	modelAskedFor: string;
+	modelThatAnswered: string;
+	/** The settings it was asked with. */
+	settings: {
+		effort: string;
+		webSearch: boolean;
+		/** The country its web search acted from, if one was set. */
+		country: string | null;
+		/** The longest answer allowed, in tokens. */
+		longestAnswer: number;
+	};
+	/** Why it ended. */
+	finishReason: FinishReason;
+	/** How its run was started. */
+	trigger: 'schedule' | 'hand';
+	/** Its question's text. */
+	question: string;
+	text: string;
+	/** In the order the provider gave them, each with the address a redirect led to. */
+	sourceReferences: SourceReference[];
+	/**
+	 * Its hits, brand by brand in the order of the settings, with the own brand
+	 * first: each brand's mentions, by name variant, and then its citations,
+	 * by domain and address.
+	 */
+	hits: HitBehind[];
+}
+
+/** A hit found in an answer: a mention or a citation. */
+export type HitBehind = MentionBehind | CitationBehind;
+
+/** The tracked brand of a hit. */
+interface HitOf {
+	trackedBrandId: string;
+	/** The brand's name. */
+	brand: string;
+	own: boolean;
+}
+
+/** A tracked brand named in an answer, in one of its name variants. */
+export interface MentionBehind extends HitOf {
+	kind: 'mention';
+	nameVariant: string;
+}
+
+/** An address in an answer that points to one of a tracked brand's domains. */
+export interface CitationBehind extends HitOf {
+	kind: 'citation';
+	/** The domain's name, such as `example.com`. */
+	domain: string;
+	address: string;
+}
+
+/**
+ * Gives the answers behind one of the figures that `workOutMetrics` gives
+ * for the same request: how many they are, which is the figure itself, and a
+ * page of them, newest first. They are the answers counted in the period,
+ * whose analysis is current, with the hits stored for them.
+ */
+export async function answersBehind(db: Database, request: AnswersRequest): Promise<AnswersBehind> {
+	return db.transaction(
+		async (tx) => {
+			const groupings = await groupingsOf(tx, request.organisationId);
+			const scope = await scopeOf(tx, request, groupings);
+			const behind = and(
+				inScope(scope),
+				analysisIsCurrent(),
+				inRow(request.row, groupings),
+				holding(request.figure)
+			);
+			const [{ answers }] = await tx
+				.select({ answers: count() })
+				.from(answer)
+				.innerJoin(call, eq(call.id, answer.callId))
+				.innerJoin(run, eq(run.id, call.runId))
+				.where(behind);
+			const page = await tx
+				.select({
+					id: answer.id,
+					day: run.day,
+					askedAt: answer.askedAt,
+					provider: call.provider,
+					modelAskedFor: answer.modelAskedFor,
+					modelThatAnswered: answer.modelThatAnswered,
+					effort: answer.effort,
+					webSearch: answer.webSearch,
+					country: answer.country,
+					longestAnswer: answer.longestAnswer,
+					finishReason: answer.finishReason,
+					trigger: run.trigger,
+					question: question.text,
+					text: answer.text,
+					sourceReferences: answer.sourceReferences
+				})
+				.from(answer)
+				.innerJoin(call, eq(call.id, answer.callId))
+				.innerJoin(run, eq(run.id, call.runId))
+				.innerJoin(question, eq(question.id, call.questionId))
+				.where(behind)
+				// The answers of one moment in the order of their ids, so that the pages never overlap.
+				.orderBy(desc(run.day), desc(answer.askedAt), desc(answer.id))
+				.limit(answersPerPage)
+				.offset(Math.max(0, request.page - 1) * answersPerPage);
+			const hits = await hitsOf(
+				tx,
+				page.map((a) => a.id)
+			);
+			return {
+				count: answers,
+				answers: page.map(({ effort, webSearch, country, longestAnswer, ...a }) => ({
+					...a,
+					settings: { effort, webSearch, country, longestAnswer },
+					hits: hits.get(a.id) ?? []
+				}))
+			};
+		},
+		{ isolationLevel: 'repeatable read', accessMode: 'read only' }
+	);
+}
+
+/**
+ * The condition on `call` that its answer is in the row, as the breakdowns
+ * count it: a question counts in its current groups. A grouping or group that
+ * the organisation does not have is an error.
+ */
+function inRow(row: Row | undefined, groupings: Grouping[]): SQL | undefined {
+	if (row === undefined) return undefined;
+	if ('question' in row) return eq(call.questionId, row.question);
+	if ('provider' in row) return eq(call.provider, row.provider);
+	const g = groupings.find(({ name }) => name === row.grouping);
+	if (g === undefined) {
+		throw new UnknownGroupError(
+			`There is no grouping "${row.grouping}". ` +
+				(groupings.length === 0
+					? 'The organisation has no groupings.'
+					: `The groupings are: ${groupings.map(({ name }) => name).join(', ')}.`)
+		);
+	}
+	if (row.group === null) {
+		return sql`${call.questionId} not in (select ${questionGroup.questionId} from ${questionGroup} where ${eq(questionGroup.groupingId, g.id)})`;
+	}
+	const asked = g.groups.find(({ name }) => name === row.group);
+	if (asked === undefined) {
+		throw new UnknownGroupError(
+			`There is no group "${row.group}" in ${g.name}. ` +
+				`Its groups are: ${g.groups.map(({ name }) => name).join(', ')}.`
+		);
+	}
+	return sql`${call.questionId} in (select ${questionGroup.questionId} from ${questionGroup} where ${eq(questionGroup.groupId, asked.id)})`;
+}
+
+/** The condition on `answer` that it is behind the figure. */
+function holding(figure: Figure): SQL | undefined {
+	if (figure === 'basis') return undefined;
+	const { metric, trackedBrandId } = figure;
+	// An answer counts once for exposure, whether it mentions the brand, cites it or both.
+	return sql`exists (select from ${hit} where ${and(
+		eq(hit.answerId, answer.id),
+		eq(hit.trackedBrandId, trackedBrandId),
+		metric === 'exposure' ? undefined : eq(hit.kind, metric)
+	)})`;
+}
+
+/** The hits stored for the answers, by answer, each brand's in the order of the settings with the own brand first. */
+async function hitsOf(tx: Executor, answerIds: string[]): Promise<Map<string, HitBehind[]>> {
+	const byAnswer = new Map<string, HitBehind[]>();
+	if (answerIds.length === 0) return byAnswer;
+	const hits = await tx
+		.select({
+			answerId: hit.answerId,
+			kind: hit.kind,
+			trackedBrandId: hit.trackedBrandId,
+			brand: trackedBrand.name,
+			own: trackedBrand.own,
+			nameVariant: hit.nameVariant,
+			domain: domain.name,
+			address: hit.address
+		})
+		.from(hit)
+		.innerJoin(trackedBrand, eq(trackedBrand.id, hit.trackedBrandId))
+		.leftJoin(domain, eq(domain.id, hit.domainId))
+		.where(inArray(hit.answerId, answerIds))
+		.orderBy(
+			desc(trackedBrand.own),
+			asc(trackedBrand.position),
+			// Mentions first, as the kinds are declared.
+			asc(hit.kind),
+			// A brand's name variants and its domains by name, as the settings store them.
+			asc(hit.nameVariant),
+			asc(domain.name),
+			asc(hit.address)
+		);
+	for (const { answerId, kind, nameVariant, domain: domainName, address, ...brand } of hits) {
+		const of = byAnswer.get(answerId) ?? [];
+		byAnswer.set(answerId, of);
+		of.push(
+			kind === 'mention'
+				? { kind, ...brand, nameVariant: nameVariant! }
+				: { kind, ...brand, domain: domainName!, address: address! }
+		);
+	}
+	return byAnswer;
 }
