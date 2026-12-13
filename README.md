@@ -4,7 +4,7 @@ A web app that puts the same questions to Claude, Gemini and ChatGPT, week after
 
 ## Status
 
-**Under construction.** The work goes in five stages: collecting answers, measuring them, the interface, export and deliveries, and hardening. The first two are built. The tool puts the questions to the providers on a schedule, keeps every answer, finds the hits in it, and prints the metrics with a command, but it has no interface yet. An administrator writes the settings in a file and imports them with a command, as [Usage](#usage) describes. Where this README describes the roles, the views, the exports, the deliveries and the report, it describes what is planned. [`CHANGELOG.md`](CHANGELOG.md) says what each release holds.
+**Under construction.** The work goes in five stages: collecting answers, measuring them, the interface, export and deliveries, and hardening. The first two are built. The tool puts the questions to the providers on a schedule, keeps every answer, finds the hits in it, and prints the metrics with a command. The interface is under way: the first administrator sets the tool up with a link and signs in, but the Overview shows nothing yet. An administrator writes the settings in a file and imports them with a command, as [Usage](#usage) describes. Where this README describes the roles, the views, the exports, the deliveries and the report, it describes what is planned. [`CHANGELOG.md`](CHANGELOG.md) says what each release holds.
 
 ## Description
 
@@ -65,7 +65,7 @@ docker compose up -d
 | Service | What it does |
 | --- | --- |
 | `migrate` | Applies the database migrations that the database has not had yet, and exits |
-| `app` | The web app, which answers `/health` |
+| `app` | The web app: the interface, and `/health` |
 | `worker` | Starts the scheduled runs and makes the calls. The commands run in its container |
 | `postgres` | PostgreSQL, the database, which keeps its data in a volume of its own |
 | `caddy` | Caddy, the web server, which serves the app at the address in `.env` with a certificate for HTTPS that it gets by itself |
@@ -83,14 +83,14 @@ docker compose up -d
 | Variable | Holds |
 | --- | --- |
 | `AI_VISIBILITY_VERSION` | The version of the tool to run, such as `0.1.0`: that of the release whose files you checked out |
-| `AI_VISIBILITY_ADDRESS` | The address Caddy serves the tool at, such as `visibility.example.com`. With `localhost`, Caddy serves it on your own machine, with a certificate from a certificate authority of its own, which browsers warn about |
-| `AI_VISIBILITY_HTTP_PORT`, `AI_VISIBILITY_HTTPS_PORT` | The ports on the host that Caddy takes, 80 and 443 when not set. Set others if those are taken, as they may be on your own machine |
+| `AI_VISIBILITY_ADDRESS` | The address Caddy serves the tool at, such as `visibility.example.com`. With `localhost`, Caddy serves it on your own machine, with a certificate from a certificate authority of its own, which browsers warn about. With the HTTPS port, it makes the installation's public address, such as `https://visibility.example.com`, which the links that `link` prints lead to, and which the app checks that a form was sent from |
+| `AI_VISIBILITY_HTTP_PORT`, `AI_VISIBILITY_HTTPS_PORT` | The ports on the host that Caddy takes, 80 and 443 when not set. Set others if those are taken, as they may be on your own machine, with `127.0.0.1:` before them to keep them to it |
 | `AI_VISIBILITY_SETTINGS` | The folder of the settings files, `settings/` beside `compose.yaml` when not set |
 | `POSTGRES_PASSWORD` | The database's password, in letters and digits only. It is set when the database is made, at the first start |
-| `BETTER_AUTH_SECRET` | The secret that will sign the sign-ins when the interface comes, at least 32 random characters |
+| `BETTER_AUTH_SECRET` | The secret that signs the sessions of the users signed in, at least 32 random characters. A new one signs everybody out |
 | `AI_VISIBILITY_CLAUDE_API_KEY`, `AI_VISIBILITY_CHATGPT_API_KEY`, `AI_VISIBILITY_GEMINI_API_KEY` | The API key of each provider you switch on |
 | `AI_VISIBILITY_HEALTH_THRESHOLD` | The share of failed calls, in per cent, at which `/health` fails, 10 when not set |
-| `DATABASE_URL` | Only in development, outside Docker, as described under [Development](#development) |
+| `DATABASE_URL`, `ORIGIN` | Only in development, outside Docker, as described under [Development](#development) |
 
 Compose reads `.env` when it starts the containers, so a change takes effect with the next `docker compose up -d`.
 
@@ -105,6 +105,7 @@ docker compose exec worker node src/worker/cli.ts import /settings/acme.toml
 The other commands run the same way, and [Usage](#usage) describes each. They work on the installation's organisation, and so name none:
 
 ```bash
+docker compose exec worker node src/worker/cli.ts link     # print a set-up link, as The first administrator describes
 docker compose exec worker node src/worker/cli.ts run      # start a run by hand
 docker compose exec worker node src/worker/cli.ts status   # show the latest runs, the failed calls and the month's use
 docker compose exec worker node src/worker/cli.ts metrics  # print the metrics for the 28 days up to yesterday
@@ -114,6 +115,23 @@ docker compose exec worker node src/worker/cli.ts check    # make one short call
 An installation holds one organisation, and whoever measures several runs one installation for each. The first import creates the organisation, and a settings file for another one is refused. Until the first import, the other commands say that there is no organisation yet. An installation from before 0.3.0 may hold several organisations until it is split. The worker goes on collecting for all of them, and the import updates the one its file is for but creates none. The other commands refuse to run there, listing the organisations, unless `--organisation <slug>` names the one to work on, as in `status --organisation acme`.
 
 To set up the organisation, copy [`settings.example.toml`](settings.example.toml) into `settings/` under a name of your own, change it as [The settings file](#the-settings-file) describes, and import it. Then run `check`, to test the keys, the models and the web search before the first run. Check each provider's terms before you switch it on, as the warning under [Setting it up](#setting-it-up) says.
+
+### The first administrator
+
+Nobody can sign in until the tool has an administrator, and until then every page says how to make one. Whoever runs the server makes a set-up link with `link`:
+
+```bash
+docker compose exec worker node src/worker/cli.ts link
+```
+
+It prints a link to the installation's public address, such as `https://visibility.example.com/set-up#…`. Open it in a browser and give your name, your email and a password of at least 12 characters. If no import has made the organisation yet, give its name and its time zone too. The set-up makes you the first administrator, signs you in and shows you the Overview. An organisation made there has no settings, and so no runs, until a settings file is imported for it; the slug the import needs is the name in lower case, with hyphens between the words, such as `example-ltd` for Example Ltd, and `status` shows it.
+
+- **The link works once, for 24 hours,** and a new one replaces the one before. A link that has been used, has run out or has been replaced says so, and how to get a new one.
+- **The token stays out of the logs.** It is the part of the link after `#`, which the browser never sends to a server, and the database keeps only its hash.
+- **Once the tool has an administrator,** `link` makes no set-up link, since the tool is set up.
+- **An installation that holds several organisations** makes none either, and every page says that it must be split, until it is.
+
+Then sign in at the tool's address with your email and password. Nobody can sign themselves up. A page asked for without signing in leads to sign-in, and back to the page afterwards. The user menu, under your initials, shows who you are signed in as, with your role, and signs you out.
 
 ### Behind a shared web server
 
@@ -429,13 +447,14 @@ Kntnt AI Visibility is a [SvelteKit](https://svelte.dev/docs/kit) app in TypeScr
 - [pnpm](https://pnpm.io), in the version that `packageManager` in `package.json` names;
 - Docker with Compose, for PostgreSQL and the smoke test.
 
-To start, install the packages, copy `.env.example` to `.env`, point `DATABASE_URL` in it at a PostgreSQL, such as one started with `docker run -d -e POSTGRES_PASSWORD=password -p 5432:5432 postgres:19.0-alpine`, and set the API keys of the providers you will ask. Then:
+To start, install the packages, copy `.env.example` to `.env`, point `DATABASE_URL` in it at a PostgreSQL, such as one started with `docker run -d -e POSTGRES_PASSWORD=password -p 5432:5432 postgres:19.0-alpine`, set `BETTER_AUTH_SECRET`, and set the API keys of the providers you will ask. `ORIGIN` is the address of `pnpm dev`, `http://localhost:5173`, which the set-up link leads to. Then:
 
 ```bash
 pnpm db:migrate              # apply the migrations to the database
 pnpm dev                     # start the app
 pnpm worker                  # start the worker, which starts the scheduled runs and makes the calls
 pnpm cli import <file>       # import the organisation's settings file, such as settings.example.toml
+pnpm cli link                # print a set-up link to the app that pnpm dev starts
 pnpm cli run                 # start a run by hand, whose calls the worker makes
 pnpm cli status              # show the latest runs, the failed calls and the month's use
 pnpm cli metrics             # print the metrics for the 28 days up to yesterday
@@ -446,7 +465,7 @@ The tests of an adapter play back HTTP responses recorded from the provider, and
 
 `pnpm lint`, `pnpm check` and `pnpm test` lint, type-check and test the code, and GitHub Actions runs them for every pull request. The tests start a PostgreSQL of their own in Docker, and each test gets a fresh, migrated database. `pnpm test:e2e` runs the end-to-end tests in a browser. The analysis and the metrics are covered by automated tests, since they are the core of the tool.
 
-`test/smoke-test.sh` tests the Compose stack as a whole, and GitHub Actions runs it for every pull request too. It builds the image under the name that `compose.yaml` runs, with a version of its own, and starts the stack from it in a Compose project of its own, as an installation runs a release. It waits for the migrations and for `/health` through Caddy, imports the example settings file in the worker's container, and prints the example organisation's metrics there with `metrics`. Then it backs the database up with `bin/backup`, restores the dump with `bin/restore` into a fresh database, and checks that it holds the same data. It sets no API key, so no provider is asked, and it removes the stack, its volumes and its image when it is done. Locally, Caddy takes the ports 18080 and 18443 on 127.0.0.1, or those in `SMOKE_TEST_HTTP_PORT` and `SMOKE_TEST_HTTPS_PORT`.
+`test/smoke-test.sh` tests the Compose stack as a whole, and GitHub Actions runs it for every pull request too. It builds the image under the name that `compose.yaml` runs, with a version of its own, and starts the stack from it in a Compose project of its own, as an installation runs a release. It waits for the migrations and for `/health` through Caddy, imports the example settings file in the worker's container, and prints the example organisation's metrics there with `metrics`. It sets the tool up with the link that `link` prints, and checks that the app signs the administrator in behind Caddy. Then it backs the database up with `bin/backup`, restores the dump with `bin/restore` into a fresh database, and checks that it holds the same data. It sets no API key, so no provider is asked, and it removes the stack, its volumes and its image when it is done. Locally, Caddy takes the ports 18080 and 18443 on 127.0.0.1, or those in `SMOKE_TEST_HTTP_PORT` and `SMOKE_TEST_HTTPS_PORT`.
 
 To run the code you have checked out with Compose, build the image under a version of your own, such as `docker build --tag ghcr.io/kntnt/kntnt-ai-visibility:dev .`, and set `AI_VISIBILITY_VERSION="dev"` in `.env`. Compose uses an image it already has rather than fetch one.
 
@@ -454,7 +473,8 @@ Each release gets a tag, `vX.Y.Z`, once `package.json` holds its version and `CH
 
 ### Layout
 
-- `src/routes/` holds the app's pages, and `health/` its `/health`, which `src/lib/server/health.ts` answers.
+- `src/routes/` holds the app's pages: `(tool)/` those in the frame, for users signed in, `sign-in/` and `set-up/` those outside it, and `health/` the `/health` that `src/lib/server/health.ts` answers. `src/hooks.server.ts` decides, at every request, whether the installation is set up and who is signed in, and `src/lib/server/app.ts` starts the app's database and Better Auth, which `src/lib/server/auth.ts` sets up. The components are in `src/lib/components/`, those of [shadcn-svelte](https://www.shadcn-svelte.com) in `ui/`, and the texts in `messages/`.
+- `src/lib/server/installation.ts` reads whether the installation has an administrator and how many organisations it holds, `src/lib/server/links.ts` makes and checks the links that `link` prints, and `src/lib/server/set-up.ts` is the set-up that a set-up link opens.
 - `src/lib/server/` holds the server code that the app and the worker share, such as the database schema in `db/`. It is imported as `#lib/server/…` with file extensions, and reads its configuration from `process.env`.
 - `src/worker/main.ts` is the worker, which runs the background jobs apart from the app. `jobs.ts` starts the jobs on the job queue, which `queue.ts` starts: [pg-boss](https://github.com/timgit/pg-boss), kept in the same database. `migrate.ts` applies the migrations, for the `migrate` service.
 - `src/worker/cli.ts` runs the commands, each in a file of its own in `src/worker/commands/`.
