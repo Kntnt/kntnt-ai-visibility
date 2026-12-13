@@ -86,7 +86,7 @@
 		<button
 			type="button"
 			aria-haspopup="dialog"
-			class="cursor-pointer rounded-sm text-foreground underline decoration-muted-foreground decoration-dotted underline-offset-4 hover:decoration-foreground hover:decoration-solid"
+			class="cursor-pointer rounded-sm text-foreground underline decoration-muted-foreground decoration-dotted underline-offset-4 hover:decoration-foreground hover:decoration-solid print:no-underline"
 			onclick={(event) =>
 				onopen({
 					figure,
@@ -103,7 +103,7 @@
 	{/if}
 {/snippet}
 
-<Table.Root class="min-w-[54rem] tabular-nums">
+<Table.Root class="min-w-[54rem] tabular-nums print:min-w-0 print:text-xs">
 	<Table.Header>
 		<Table.Row class="hover:bg-transparent">
 			{#each headers as { column, label, means } (column)}
@@ -116,14 +116,14 @@
 							? 'descending'
 							: 'ascending'}
 					class={cn(
-						'h-auto px-3.5 py-2 align-bottom font-medium text-muted-foreground',
+						'h-auto px-3.5 py-2 align-bottom font-medium text-muted-foreground print:px-1.5 print:whitespace-normal',
 						column !== 'name' && 'text-right'
 					)}
 				>
 					<Tooltip.Root>
 						<Tooltip.Trigger
 							class={cn(
-								'-mx-1.5 -my-1 inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 whitespace-nowrap hover:text-foreground',
+								'-mx-1.5 -my-1 inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 whitespace-nowrap hover:text-foreground print:whitespace-normal',
 								column !== 'name' && 'flex-row-reverse',
 								sorted && 'text-foreground'
 							)}
@@ -131,12 +131,12 @@
 						>
 							{label}
 							{#if sorted === undefined}
-								<ArrowUpDownIcon aria-hidden="true" class="size-3.5" />
+								<ArrowUpDownIcon aria-hidden="true" class="size-3.5 print:hidden" />
 							{:else if sorted.descending}
-								<ArrowDownIcon aria-hidden="true" class="size-3.5 text-ring" />
+								<ArrowDownIcon aria-hidden="true" class="size-3.5 text-ring print:hidden" />
 								<span class="sr-only">, {m.sort_descending()}</span>
 							{:else}
-								<ArrowUpIcon aria-hidden="true" class="size-3.5 text-ring" />
+								<ArrowUpIcon aria-hidden="true" class="size-3.5 text-ring print:hidden" />
 								<span class="sr-only">, {m.sort_ascending()}</span>
 							{/if}
 						</Tooltip.Trigger>
@@ -152,34 +152,34 @@
 			<Table.Row class={cn(row.marked && 'bg-own-row hover:bg-own-row')}>
 				<Table.Cell
 					class={cn(
-						'min-w-64 px-3.5 py-2.5 align-top whitespace-normal',
+						'min-w-64 px-3.5 py-2.5 align-top whitespace-normal print:min-w-0 print:px-1.5',
 						row.marked && 'shadow-[inset_3px_0_0_var(--chart-1)]',
 						row.muted && 'text-muted-foreground'
 					)}
 				>
 					{@render name(row)}
 				</Table.Cell>
-				<Table.Cell class="px-3.5 py-2.5 text-right align-top">
+				<Table.Cell class="px-3.5 py-2.5 text-right align-top print:px-1.5">
 					{@render count(row, value.answersWithHit, {
 						metric,
 						trackedBrandId: row.brand.trackedBrandId
 					})}
 				</Table.Cell>
-				<Table.Cell class="px-3.5 py-2.5 text-right align-top">
+				<Table.Cell class="px-3.5 py-2.5 text-right align-top print:px-1.5">
 					{@render count(row, value.basis, 'basis')}
 				</Table.Cell>
-				<Table.Cell class="px-3.5 py-2.5 text-right align-top font-bold">
+				<Table.Cell class="px-3.5 py-2.5 text-right align-top font-bold print:px-1.5">
 					{value.rate === null ? '–' : formatPercentage(value.rate)}
 				</Table.Cell>
-				<Table.Cell class="px-3.5 py-2.5 text-right align-top">
+				<Table.Cell class="px-3.5 py-2.5 text-right align-top print:px-1.5">
 					{value.marginOfError === null
 						? '–'
 						: `${formatPercentage(value.marginOfError.low)} – ${formatPercentage(value.marginOfError.high)}`}
 				</Table.Cell>
-				<Table.Cell class="px-3.5 py-2.5 text-right align-top">
+				<Table.Cell class="px-3.5 py-2.5 text-right align-top print:px-1.5">
 					{value.comparison?.rate == null ? '–' : formatPercentage(value.comparison.rate)}
 				</Table.Cell>
-				<Table.Cell class="px-3.5 py-2.5 text-right align-top">
+				<Table.Cell class="px-3.5 py-2.5 text-right align-top print:px-1.5">
 					{#if comparison.window === null || value.change === null || value.comparison === null}
 						–
 					{:else}

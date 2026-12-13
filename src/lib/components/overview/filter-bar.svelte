@@ -45,7 +45,7 @@
 
 <section
 	aria-label={m.filters()}
-	class="mb-6 rounded-xl border bg-card px-4 py-3 md:sticky md:top-0 md:z-30 md:shadow-sm"
+	class="mb-6 rounded-xl border bg-card px-4 py-3 md:sticky md:top-0 md:z-30 md:shadow-sm print:hidden"
 >
 	<div class="flex flex-wrap items-start gap-x-8 gap-y-3">
 		<PeriodFilter choice={overview.choice} {today} />

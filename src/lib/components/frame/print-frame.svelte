@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { onMount, type Snippet } from 'svelte';
+	import { flushSync, onMount, type Snippet } from 'svelte';
 	import { formatDate } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { printing } from './printing.svelte.ts';
 
 	/**
 	 * The frame that every page prints in, as a table whose header and footer
@@ -33,9 +34,16 @@
 		printedOn = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 	}
 	onMount(takeToday);
+
+	/** Readies the page for paper, at once, since the browser lays it out as soon as this returns. */
+	function beforePrint() {
+		takeToday();
+		printing.now = true;
+		flushSync();
+	}
 </script>
 
-<svelte:window onbeforeprint={takeToday} />
+<svelte:window onbeforeprint={beforePrint} onafterprint={() => (printing.now = false)} />
 
 <div class="contents print:table print:w-full print:table-fixed">
 	<div data-print="header" class="hidden break-inside-avoid print:table-header-group">

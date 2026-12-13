@@ -405,5 +405,6 @@
 	"chart_hide_competitors": "Hide all competitors",
 	"results_footer": "The tool measures what the providers’ APIs answer. A person using the ChatGPT, Claude or Gemini apps may get another answer.",
 	"printed": "Printed {date}",
-	"page_number": "Page {page} of {pages}"
+	"page_number": "Page {page} of {pages}",
+	"printed_table": "{table} · {metric}"
 }

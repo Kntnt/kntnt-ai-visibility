@@ -43,6 +43,15 @@ export function axisTicks(top: number): number[] {
 }
 
 /**
+ * The width a chart is drawn to as the page prints, in CSS pixels: the 182
+ * millimetres between the margins of an A4 page, which the print style sheet
+ * gives, less the Over time card's padding and border, 42 pixels. A chart is
+ * drawn to the width it measures, which is the screen's until the page
+ * prints, so it is given this one as it prints.
+ */
+export const printedWidth = Math.floor((182 / 25.4) * 96) - 42;
+
+/**
  * Which of the days the time axis labels, by their place: from two to eight,
  * spread evenly from the first day to the last, as many as the width gives
  * room for, about 110 pixels each. A single day is labelled alone.

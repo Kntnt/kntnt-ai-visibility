@@ -36,7 +36,12 @@
 				? m.no_change_records_in_period()
 				: m.change_records_in_period({ count: records.length })}
 		</span>
-		<span aria-hidden="true" class="text-xs text-muted-foreground group-open:rotate-180">▾</span>
+		<span
+			aria-hidden="true"
+			class="text-xs text-muted-foreground group-open:rotate-180 print:hidden"
+		>
+			▾
+		</span>
 	</summary>
 	{#if records.length > 0}
 		<ul class="mt-2.5">

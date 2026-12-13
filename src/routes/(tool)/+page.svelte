@@ -117,7 +117,7 @@
 {/if}
 
 {#if overview.ownBrand !== null}
-	<div class="grid gap-4 lg:grid-cols-3">
+	<div class="grid gap-4 lg:grid-cols-3 print:grid-cols-3">
 		{#each ['exposure', 'mention', 'citation'] as const as metric (metric)}
 			<MetricCard
 				{metric}

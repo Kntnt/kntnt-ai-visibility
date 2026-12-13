@@ -76,7 +76,7 @@
 		<button
 			type="button"
 			aria-haspopup="dialog"
-			class="cursor-pointer rounded-sm text-foreground tabular-nums underline decoration-muted-foreground underline-offset-4 hover:decoration-foreground"
+			class="cursor-pointer rounded-sm text-foreground tabular-nums underline decoration-muted-foreground underline-offset-4 hover:decoration-foreground print:no-underline"
 			onclick={(event) => onopen({ figure, metric, count: answers, opener: event.currentTarget })}
 		>
 			{label}

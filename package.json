@@ -73,6 +73,7 @@
 		"eslint-plugin-svelte": "3.24.1",
 		"globals": "17.15.0",
 		"layerchart": "2.16.0",
+		"pdfjs-dist": "6.5.438",
 		"prettier": "3.10.2",
 		"prettier-plugin-svelte": "4.2.0",
 		"prettier-plugin-tailwindcss": "0.8.1",
