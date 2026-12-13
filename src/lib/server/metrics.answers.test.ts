@@ -7,6 +7,7 @@ import {
 	UnknownGroupError,
 	type AnswersBehind,
 	type Figure,
+	type HitBehind,
 	type Metric,
 	type Row
 } from './metrics.ts';
@@ -346,7 +347,146 @@ describe('the answers behind a figure', () => {
 					domain: 'sample.test',
 					address: 'https://www.sample.test/page'
 				}
-			]
+			],
+			// The positions for marking, which the tests below look into.
+			positions: expect.any(Object) as unknown
+		});
+	});
+});
+
+describe('the positions for marking an answer behind a figure', () => {
+	let test: MetricsTest;
+
+	beforeEach(async () => (test = await startMetricsTest(settings)));
+	afterEach(() => test.drop());
+
+	/** The answer stored on 10 January, the only one in the basis. */
+	async function onlyAnswer() {
+		const {
+			answers: [behind]
+		} = await test.answers({ period: january, figure: 'basis', page: 1 });
+		return behind;
+	}
+
+	/** What the text holds at a position. */
+	const at = (text: string, { start, end }: { start: number; end: number }) =>
+		text.slice(start, end);
+
+	it('give where each mention, web address and email address is, with the brand, name variant and domain of each hit, matching the hits stored', async () => {
+		const text =
+			'Sample Group and Example Ltd. Ask Example Ltd at info@example.com, ' +
+			'or see https://example.com/a, [Sample](https://sample.test/b) and www.other.test.';
+		await test.store({
+			day: '2027-01-10',
+			text,
+			sourceReferences: [{ title: 'Guide', url: 'https://example.com/guide' }]
+		});
+		const [own, sample] = (await test.metrics({ period: january })).brands;
+		const ownBrand = { trackedBrandId: own.trackedBrandId, brand: 'Example Ltd', own: true };
+		const competitor = { trackedBrandId: sample.trackedBrandId, brand: 'Sample Group', own: false };
+
+		const behind = await onlyAnswer();
+
+		const { mentions, webAddresses, emailAddresses } = behind.positions;
+		expect(
+			mentions.map(({ positions, ...m }) => ({ ...m, found: positions.map((p) => at(text, p)) }))
+		).toEqual([
+			{
+				kind: 'mention',
+				...ownBrand,
+				nameVariant: 'Example Ltd',
+				found: ['Example Ltd', 'Example Ltd']
+			},
+			{ kind: 'mention', ...competitor, nameVariant: 'Sample', found: ['Sample', 'Sample'] },
+			{ kind: 'mention', ...competitor, nameVariant: 'Sample Group', found: ['Sample Group'] }
+		]);
+		expect(
+			webAddresses.map(({ position, citations }) => ({ found: at(text, position), citations }))
+		).toEqual([
+			{
+				found: 'https://example.com/a',
+				citations: [
+					{ kind: 'citation', ...ownBrand, domain: 'example.com', address: 'https://example.com/a' }
+				]
+			},
+			{
+				found: 'https://sample.test/b',
+				citations: [
+					{
+						kind: 'citation',
+						...competitor,
+						domain: 'sample.test',
+						address: 'https://sample.test/b'
+					}
+				]
+			},
+			{ found: 'www.other.test', citations: [] }
+		]);
+		expect(emailAddresses.map((p) => at(text, p))).toEqual(['info@example.com']);
+
+		// Every mention stored has its positions, and every citation of an address in the text.
+		const key = (h: HitBehind) =>
+			h.kind === 'mention' ? `${h.brand}: ${h.nameVariant}` : `${h.brand}: ${h.address}`;
+		expect(mentions.map(key)).toEqual(behind.hits.filter((h) => h.kind === 'mention').map(key));
+		expect(webAddresses.flatMap((w) => w.citations).map(key)).toEqual(
+			behind.hits
+				.filter((h) => h.kind === 'citation' && h.address !== 'https://example.com/guide')
+				.map(key)
+		);
+	});
+
+	it('give, for an address that points to the domains of two brands, a citation of each', async () => {
+		// Sample Group also has the pages under example.com/sample.
+		await test.importSettings(
+			settings.replace(
+				domain('sample.test'),
+				domain('sample.test') + domain('example.com', String.raw`^https?://example\.com/sample/`)
+			)
+		);
+		const text = 'See https://example.com/sample/page.';
+		await test.store({ day: '2027-01-10', text });
+
+		const { webAddresses } = (await onlyAnswer()).positions;
+
+		expect(webAddresses).toHaveLength(1);
+		expect(at(text, webAddresses[0].position)).toBe('https://example.com/sample/page');
+		expect(webAddresses[0].citations.map((c) => [c.brand, c.domain])).toEqual([
+			['Example Ltd', 'example.com'],
+			['Sample Group', 'example.com']
+		]);
+	});
+
+	it('follow the settings that the stored hits were worked out by, after an import changes them', async () => {
+		const text = 'Example Limited and Example Ltd.';
+		await test.store({ day: '2027-01-10', text });
+		await test.importSettings(
+			settings.replace(
+				brand('Example Ltd', ['Example Ltd'], { own: true }),
+				brand('Example Ltd', ['Example Ltd', 'Example Limited'], { own: true })
+			)
+		);
+
+		const behind = await onlyAnswer();
+
+		expect(behind.hits.map((h) => (h.kind === 'mention' ? h.nameVariant : h.address))).toEqual([
+			'Example Limited',
+			'Example Ltd'
+		]);
+		expect(
+			behind.positions.mentions.map((m) => [m.nameVariant, ...m.positions.map((p) => at(text, p))])
+		).toEqual([
+			['Example Limited', 'Example Limited'],
+			['Example Ltd', 'Example Ltd']
+		]);
+	});
+
+	it('give none for an answer with no hit, web address or email address', async () => {
+		await test.store({ day: '2027-01-10', text: 'Nobody.' });
+
+		expect((await onlyAnswer()).positions).toEqual({
+			mentions: [],
+			webAddresses: [],
+			emailAddresses: []
 		});
 	});
 });

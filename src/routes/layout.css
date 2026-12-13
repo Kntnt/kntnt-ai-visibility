@@ -40,6 +40,9 @@
  *   on the band where it crosses it.
  * - The own brand's row in a table: --own-row, a light tint of the accent, on
  *   which muted text still has a contrast of 4.5:1.
+ * - The marks of the hits in an answer's text: a mention of the own brand on
+ *   --mark-own, a competitor's and its citation on --mark-competitor, the own
+ *   brand's citation on --mark-own-soft, with its "cited" in --mark-own-ink.
  *
  * Primary buttons are of the text's colour, and errors are red.
  */
@@ -79,6 +82,10 @@
 	--chart-grid: #efeff1;
 	--chart-axis: #c2c2c7;
 	--own-row: #f3f8fe;
+	--mark-own: #cfe2fa;
+	--mark-own-soft: #e7f0fc;
+	--mark-own-ink: #1b64be;
+	--mark-competitor: #ececef;
 	--radius: 0.625rem;
 
 	@variant dark {
@@ -117,6 +124,10 @@
 		--chart-grid: #36363c;
 		--chart-axis: #5f5f68;
 		--own-row: #263547;
+		--mark-own: #274b74;
+		--mark-own-soft: #1f3552;
+		--mark-own-ink: #8cc0f5;
+		--mark-competitor: #3e3e46;
 	}
 }
 
@@ -177,6 +188,151 @@
 	}
 	html {
 		@apply font-sans;
+	}
+}
+
+/*
+ * An answer's text in the side sheet, which the server renders as HTML:
+ * formatted, as the provider's app would show it, or raw. Its marks show
+ * where the hits are: a mention highlighted and underlined, a citation with
+ * a tinted underline and a small "cited", another web address dotted and an
+ * email address dashed, the own brand's in the accent colour.
+ */
+@layer components {
+	.answer-formatted {
+		line-height: 1.6;
+		& > :first-child {
+			margin-top: 0;
+		}
+		& > :last-child {
+			margin-bottom: 0;
+		}
+		& :is(p, ul, ol, blockquote, pre, .table, hr) {
+			margin-block: 0.6em;
+		}
+		& :is(h2, h3, h4, h5, h6) {
+			margin-block: 1em 0.4em;
+			font-weight: 600;
+			line-height: 1.3;
+		}
+		& h2 {
+			font-size: 1.15em;
+		}
+		& h3 {
+			font-size: 1.05em;
+		}
+		& ul {
+			padding-left: 1.4em;
+			list-style: disc;
+		}
+		& ol {
+			padding-left: 1.6em;
+			list-style: decimal;
+		}
+		& li + li {
+			margin-top: 0.2em;
+		}
+		& blockquote {
+			border-left: 2px solid var(--input);
+			padding-left: 0.8em;
+			color: var(--secondary-foreground);
+		}
+		& code {
+			border-radius: 4px;
+			background: var(--muted);
+			padding: 0.05em 0.3em;
+			font-family: var(--font-mono);
+			font-size: 0.92em;
+		}
+		/* Code and tables wrap rather than scroll, which only the keyboard could not do. */
+		& pre {
+			border-radius: 6px;
+			background: var(--muted);
+			padding: 0.6em 0.8em;
+			white-space: pre-wrap;
+			& code {
+				background: none;
+				padding: 0;
+			}
+		}
+		& .literal {
+			font-family: var(--font-mono);
+			font-size: 0.92em;
+			white-space: pre-wrap;
+		}
+		& table {
+			border-collapse: collapse;
+		}
+		& :is(th, td) {
+			border-bottom: 1px solid var(--border);
+			padding: 0.35em 0.7em;
+			text-align: left;
+			vertical-align: top;
+			&[align='center'] {
+				text-align: center;
+			}
+			&[align='right'] {
+				text-align: right;
+			}
+		}
+		& th {
+			font-weight: 600;
+		}
+		& a {
+			text-decoration: underline;
+			text-underline-offset: 2px;
+		}
+		& hr {
+			border-color: var(--border);
+		}
+	}
+
+	.answer-text {
+		& [data-tip] {
+			cursor: help;
+		}
+		& .mark-mention {
+			border-radius: 3px;
+			box-shadow: inset 0 -2px 0 var(--muted-foreground);
+			background: var(--mark-competitor);
+			padding-inline: 2px;
+			color: var(--foreground);
+			&.mark-own {
+				box-shadow: inset 0 -2px 0 var(--ring);
+				background: var(--mark-own);
+			}
+		}
+		& .mark-citation {
+			border-bottom: 2px solid var(--muted-foreground);
+			border-radius: 2px;
+			background: var(--mark-competitor);
+			color: var(--foreground);
+			text-decoration: none;
+			&.mark-own {
+				border-bottom-color: var(--ring);
+				background: var(--mark-own-soft);
+			}
+			&::after {
+				content: attr(data-cited);
+				margin-left: 3px;
+				color: var(--secondary-foreground);
+				font-family: var(--font-sans);
+				font-size: 10.5px;
+				font-weight: 600;
+				vertical-align: super;
+			}
+			&.mark-own::after {
+				color: var(--mark-own-ink);
+			}
+		}
+		& .mark-address {
+			border-bottom: 1px dotted var(--muted-foreground);
+			text-decoration: none;
+		}
+		& .mark-email {
+			border-bottom: 1px dashed var(--muted-foreground);
+			text-decoration: none;
+		}
 	}
 }
 

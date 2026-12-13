@@ -20,6 +20,11 @@ export interface WebAddresses {
 	masked: string;
 	/** The web addresses, in the order of the text. */
 	webAddresses: FoundWebAddress[];
+	/**
+	 * The email addresses, in the order of the text, those that `mailto:` link
+	 * targets hold among them, which are no web addresses.
+	 */
+	emailAddresses: FoundWebAddress[];
 }
 
 /** What a masked code unit is replaced by: the object replacement character. */
@@ -98,20 +103,37 @@ const domainName = new RegExp(
  * their own whose last label is a top-level domain in the Public Suffix List.
  * A domain name written on its own, with no port or path, that `isName` takes
  * for a name is left as it is, also in a link's text.
+ *
+ * It also finds the email addresses, written on their own or in a `mailto:`
+ * link's target, so that they can be marked; they are no web addresses.
  */
 export function findWebAddresses(
 	text: string,
 	isName: (domainName: string) => boolean = () => false
 ): WebAddresses {
 	const found: FoundWebAddress[] = [];
+	const emails: FoundWebAddress[] = [];
 	let masked = text;
 
-	/** Masks the stretch, and keeps it as a web address unless it is an email address. */
-	function take(start: number, end: number, isWebAddress = true) {
+	/**
+	 * Masks the stretch, and keeps it as a web address, or as an email
+	 * address, or, for a `mailto:` link target, keeps the email addresses in it.
+	 */
+	function take(start: number, end: number, kind: 'web' | 'email' | 'mailto' = 'web') {
 		if (start >= end) return;
 		masked = masked.slice(0, start) + mask.repeat(end - start) + masked.slice(end);
-		if (isWebAddress) found.push({ address: text.slice(start, end), start, end });
+		const address = text.slice(start, end);
+		if (kind === 'web') found.push({ address, start, end });
+		else if (kind === 'email') emails.push({ address, start, end });
+		else {
+			for (const m of address.matchAll(emailAddress)) {
+				emails.push({ address: m[0], start: start + m.index, end: start + m.index + m[0].length });
+			}
+		}
 	}
+
+	/** The kind of a link's target: a web address, or a `mailto:` link's. */
+	const targetKind = (target: string) => (/^mailto:/i.test(target) ? 'mailto' : 'web');
 
 	/**
 	 * Takes the targets of the Markdown links in the stretch of the text that
@@ -123,7 +145,7 @@ export function findWebAddresses(
 			const [start, end] = m.indices!.groups!.target.map((i) => offset + i);
 			const angled = m.groups!.target.startsWith('<');
 			const target = angled ? [start + 1, end - 1] : [start, end];
-			take(target[0], target[1], !isMailto(text.slice(target[0], target[1])));
+			take(target[0], target[1], targetKind(text.slice(target[0], target[1])));
 			takeLinks(m.groups!.text, offset + m.indices!.groups!.text[0]);
 		}
 	}
@@ -133,13 +155,13 @@ export function findWebAddresses(
 	takeLinks(masked, 0);
 	for (const m of masked.matchAll(angleBracketLink)) {
 		const [start, end] = m.indices!.groups!.target;
-		take(start, end, !isMailto(m.groups!.target));
+		take(start, end, targetKind(m.groups!.target));
 	}
 	for (const m of masked.matchAll(addressWithScheme)) {
 		take(m.index, m.index + trimmed(m[0]).length);
 	}
 	for (const m of masked.matchAll(emailAddress)) {
-		take(m.index, m.index + m[0].length, false);
+		take(m.index, m.index + m[0].length, 'email');
 	}
 	for (const m of masked.matchAll(addressWithWww)) {
 		take(m.index, m.index + trimmed(m[0]).length);
@@ -153,11 +175,8 @@ export function findWebAddresses(
 	}
 
 	found.sort((a, b) => a.start - b.start);
-	return { masked, webAddresses: found };
-}
-
-function isMailto(target: string): boolean {
-	return /^mailto:/i.test(target);
+	emails.sort((a, b) => a.start - b.start);
+	return { masked, webAddresses: found, emailAddresses: emails };
 }
 
 /**

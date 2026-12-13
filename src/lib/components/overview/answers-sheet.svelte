@@ -10,10 +10,12 @@
 		answersAction,
 		answersForm,
 		answersPerPage,
+		type AnswerShown,
+		type AnswersShown,
 		type OpenedFigure
 	} from '#lib/overview/answers.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { AnswerBehind, AnswersBehind, Metric } from '#lib/server/metrics.ts';
+	import type { Metric } from '#lib/server/metrics.ts';
 	import AnswerItem from './answer-item.svelte';
 
 	/**
@@ -36,7 +38,7 @@
 	} = $props();
 
 	/** The figure shown, which stays while the sheet closes, with the answers loaded so far. */
-	let shown: { figure: OpenedFigure; count: number; answers: AnswerBehind[] } | undefined =
+	let shown: { figure: OpenedFigure; count: number; answers: AnswerShown[] } | undefined =
 		$state.raw();
 	let loading = $state(false);
 	let failed = $state(false);
@@ -78,7 +80,7 @@
 				headers: { accept: 'application/json', 'x-sveltekit-action': 'true' }
 			});
 			// As an object type, which an action's data must be, rather than an interface.
-			const result = deserialize<Pick<AnswersBehind, keyof AnswersBehind>, undefined>(
+			const result = deserialize<Pick<AnswersShown, keyof AnswersShown>, undefined>(
 				await response.text()
 			);
 			if (request !== latest) return false;

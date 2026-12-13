@@ -1,4 +1,5 @@
-import type { Figure, Metric, Row } from '#lib/server/metrics.ts';
+import type { AnswerText } from '#lib/server/answer-text.ts';
+import type { AnswerBehind, Figure, Metric, Row } from '#lib/server/metrics.ts';
 import type { OverviewQuery } from './address.ts';
 
 // The answers behind a figure of the Overview's, which its side sheet asks
@@ -8,6 +9,15 @@ import type { OverviewQuery } from './address.ts';
 
 /** How many answers a page holds: the metrics module gives them, and the side sheet shows them, a page at a time. */
 export const answersPerPage = 25;
+
+/** A page of the answers behind a figure, as the side sheet gets them, with their number, which is the figure. */
+export interface AnswersShown {
+	count: number;
+	answers: AnswerShown[];
+}
+
+/** An answer as the side sheet shows it: its text rendered on the server, formatted and raw, with its hits marked. */
+export type AnswerShown = Omit<AnswerBehind, 'text' | 'positions'> & { text: AnswerText };
 
 /** A figure whose answers are asked for, with the row of a breakdown that it is in, if any. */
 export interface FigureAsked {

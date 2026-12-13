@@ -444,6 +444,66 @@ describe('the analysis', () => {
 		});
 	});
 
+	describe('finds the email addresses in the text, for marking', () => {
+		/** The email addresses in the text, as the text writes them where the analysis says they are. */
+		function emailAddressesIn(text: string): string[] {
+			const { emailAddresses } = analyse({ text, sourceReferences: [] }, settings());
+			return emailAddresses.map((p) => text.slice(p.start, p.end));
+		}
+
+		it.each([
+			['Mejla info@example.com.', ['info@example.com']],
+			['| Sample | G\u00F6teborg | info@example.com |', ['info@example.com']],
+			['Skriv till <info@example.com>.', ['info@example.com']],
+			['[Mejla oss](mailto:info@example.com)', ['info@example.com']],
+			['[Mejla oss](mailto:info@example.com?subject=Hej)', ['info@example.com']],
+			['Se <mailto:info@example.com>.', ['info@example.com']],
+			[
+				'Mejla first.last+tag@example.co.uk eller sales@sample.test, inte example.com.',
+				['first.last+tag@example.co.uk', 'sales@sample.test']
+			],
+			['G\u00E5 till https://example.com/?to=info@example.com.', []],
+			['Det finns t.ex. Example, och @example p\u00E5 n\u00E4tet.', []]
+		])('in %j', (text, addresses) => {
+			expect(emailAddressesIn(text)).toEqual(addresses);
+		});
+
+		it('in the order of the text, between the web addresses, which they are not', () => {
+			const text =
+				'Mejla b@example.com, se https://example.com, eller [a@example.com](mailto:a@example.com).';
+			const { webAddresses, emailAddresses } = analyse({ text, sourceReferences: [] }, settings());
+			expect(emailAddresses.map((p) => text.slice(p.start, p.end))).toEqual([
+				'b@example.com',
+				'a@example.com',
+				'a@example.com'
+			]);
+			expect(webAddresses.map((p) => text.slice(p.start, p.end))).toEqual(['https://example.com']);
+		});
+
+		it('and gives where each is in the text as stored', () => {
+			// An \u00C5 written as an A and a combining ring above, and an emoji of two code units.
+			const text = 'A\u030Are \uD83D\uDC4D info@exam\u00ADple.com.';
+			const { emailAddresses } = analyse({ text, sourceReferences: [] }, settings());
+			expect(emailAddresses.map((p) => [p.start, p.end, text.slice(p.start, p.end)])).toEqual([
+				[8, 25, 'info@exam\u00ADple.com']
+			]);
+		});
+
+		it('which change no hit: an email address is neither a mention nor a citation', () => {
+			const example: TrackedBrand = {
+				id: 'Example',
+				nameVariants: ['Example', 'info'],
+				domains: [{ id: 'example.com', pattern: proposedPattern('example.com') }]
+			};
+			const { mentions, citations, emailAddresses } = analyse(
+				{ text: 'Mejla info@example.com.', sourceReferences: [] },
+				settings(example)
+			);
+			expect(emailAddresses).toHaveLength(1);
+			expect([mentions, citations]).toEqual([[], []]);
+		});
+	});
+
 	describe('finds the citations of every tracked brand’s domains', () => {
 		/** The own brand, Example, with these domains, each with the pattern the import proposes for it. */
 		const own = (...domains: string[]): TrackedBrand => ({
