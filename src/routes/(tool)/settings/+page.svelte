@@ -3,31 +3,43 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import FormField from '#lib/components/entry/form-field.svelte';
 	import PasswordLinkDialog from '#lib/components/settings/password-link-dialog.svelte';
+	import RemoveDialog from '#lib/components/settings/remove-dialog.svelte';
+	import RoleSelect from '#lib/components/settings/role-select.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { Role } from '#lib/server/installation.ts';
 	import type { GivenLink } from './+page.server.ts';
 	import type { PageProps } from './$types';
 
 	/**
 	 * Settings, for administrators, which in this pass holds the users alone:
-	 * who they are, with their roles and whether they await a password, a new
-	 * password link for any of them, and a form for adding one.
+	 * who they are, with their roles, which can be changed, and whether they
+	 * await a password, a new password link for any of them, and a form for
+	 * adding one.
 	 */
 	let { data, form }: PageProps = $props();
-
-	const roles: Record<Role, () => string> = {
-		administrator: m.role_administrator,
-		observer: m.role_observer
-	};
 
 	/** The link that the dialog shows, and whether it is open. */
 	let given = $state<GivenLink>();
 	let showing = $state(false);
+
+	/**
+	 * How many administrators the organisation has. It keeps at least one, so
+	 * the last can't be removed.
+	 */
+	const administrators = $derived(
+		data.users.filter((user) => user.role === 'administrator').length
+	);
+	const removeButton =
+		'text-destructive hover:text-destructive aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
+
+	/** The user whom the dialog asks about removing, and whether it is open. */
+	let removing = $state<{ id: string; name: string }>();
+	let confirming = $state(false);
 
 	/** Shows the link that an action gives, once the page has the users as they now are. */
 	const givingLink: SubmitFunction = () => {
@@ -84,19 +96,56 @@
 								{/if}
 							</Table.Cell>
 							<Table.Cell>{user.email}</Table.Cell>
-							<Table.Cell>{roles[user.role]()}</Table.Cell>
-							<Table.Cell class="text-right">
-								<form method="POST" action="?/newLink" use:enhance={givingLink}>
-									<input type="hidden" name="user" value={user.id} />
-									<Button
-										type="submit"
-										variant="outline"
-										size="sm"
-										aria-label={m.new_password_link_for({ name: user.name })}
-									>
-										{m.new_password_link()}
-									</Button>
-								</form>
+							<Table.Cell><RoleSelect {user} /></Table.Cell>
+							<Table.Cell>
+								<div class="flex justify-end gap-2">
+									<form method="POST" action="?/newLink" use:enhance={givingLink}>
+										<input type="hidden" name="user" value={user.id} />
+										<Button
+											type="submit"
+											variant="outline"
+											size="sm"
+											aria-label={m.new_password_link_for({ name: user.name })}
+										>
+											{m.new_password_link()}
+										</Button>
+									</form>
+									{#if user.role === 'administrator' && administrators < 2}
+										<!-- Disabled, yet reached by the keyboard, so that its tooltip says why. -->
+										<Tooltip.Root>
+											<Tooltip.Trigger>
+												{#snippet child({ props })}
+													<Button
+														{...props}
+														variant="outline"
+														size="sm"
+														class={removeButton}
+														aria-label={m.remove_user({ name: user.name })}
+														aria-disabled="true"
+														aria-describedby="last-administrator"
+													>
+														{m.remove()}
+													</Button>
+												{/snippet}
+											</Tooltip.Trigger>
+											<Tooltip.Content>{m.last_administrator()}</Tooltip.Content>
+										</Tooltip.Root>
+										<span id="last-administrator" class="sr-only">{m.last_administrator()}</span>
+									{:else}
+										<Button
+											variant="outline"
+											size="sm"
+											class={removeButton}
+											aria-label={m.remove_user({ name: user.name })}
+											onclick={() => {
+												removing = user;
+												confirming = true;
+											}}
+										>
+											{m.remove()}
+										</Button>
+									{/if}
+								</div>
 							</Table.Cell>
 						</Table.Row>
 					{/each}
@@ -161,3 +210,4 @@
 </div>
 
 <PasswordLinkDialog bind:open={showing} {given} />
+<RemoveDialog bind:open={confirming} user={removing} />

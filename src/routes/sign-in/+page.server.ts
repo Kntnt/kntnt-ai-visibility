@@ -1,6 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { auth, throughHandler } from '#lib/server/app.ts';
 import { field } from '#lib/server/forms.ts';
+import { longestPassword, shortestPassword } from '#lib/passwords.ts';
+import { m } from '#lib/paraglide/messages.js';
 import type { Actions, PageServerLoad } from './$types';
 
 /** The page to return to after signing in, `to` in the address, which the hook sets. */
@@ -35,6 +37,41 @@ export const actions: Actions = {
 	signOut: async ({ request }) => {
 		await auth().api.signOut({ headers: request.headers });
 		redirect(303, '/sign-in');
+	},
+
+	/**
+	 * Changes the password of the user signed in, who gives the current one
+	 * too, from the user menu on any page. It signs them out everywhere else,
+	 * but not here. It goes through Better Auth's handler, whose rate limiting
+	 * refuses a fourth attempt from one address within ten seconds, as for
+	 * sign-in.
+	 */
+	changePassword: async ({ locals, request }) => {
+		if (!locals.user) redirect(303, '/sign-in');
+		const form = await request.formData();
+		const current = field(form, 'current');
+		const chosen = field(form, 'new');
+
+		if (chosen.length < shortestPassword) {
+			return fail(400, { errors: { new: m.error_password_short({ length: shortestPassword }) } });
+		}
+		if (chosen.length > longestPassword) {
+			return fail(400, { errors: { new: m.error_password_long({ length: longestPassword }) } });
+		}
+		const answer = await throughHandler('/change-password', {
+			currentPassword: current,
+			newPassword: chosen,
+			revokeOtherSessions: true
+		});
+		// Better Auth refuses a wrong current password with 400, and a request
+		// without a session, such as one whose session has just ended, with 401.
+		if (answer.status === 400)
+			return fail(400, { errors: { current: m.current_password_wrong() } });
+		if (answer.status === 401) redirect(303, '/sign-in');
+		if (answer.status === 429) return fail(429, { tooMany: true });
+		if (!answer.ok)
+			throw new Error(`Better Auth answered a change of password with ${answer.status}.`);
+		return { changed: true };
 	}
 };
 
