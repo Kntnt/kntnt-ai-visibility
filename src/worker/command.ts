@@ -11,8 +11,7 @@ export interface Context extends Services {
 	print: (line: string) => void;
 	/**
 	 * The installation's public address, such as `https://visibility.example.com`,
-	 * from which `link` makes its links: `ORIGIN` in the environment, which
-	 * Compose gives the worker as it gives the app.
+	 * from which `link` makes its links, as `publicAddress()` in `env.ts` gives it.
 	 */
 	publicAddress?: string;
 }

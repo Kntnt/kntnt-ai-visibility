@@ -126,7 +126,7 @@ describe('link', () => {
 	it('refuses without the installation’s public address', async () => {
 		await expect(link({ ...collection.context, publicAddress: undefined }, [])).rejects.toThrow(
 			new CommandError(
-				'The environment variable ORIGIN, with the installation’s public address, is not set.'
+				'The installation’s public address is not set: AI_VISIBILITY_ADDRESS, or ORIGIN in development.'
 			)
 		);
 	});

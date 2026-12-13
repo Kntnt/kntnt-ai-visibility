@@ -30,7 +30,7 @@ export const link: Command = async ({ db, clock, print, publicAddress }, args) =
 	}
 	if (!publicAddress) {
 		throw new CommandError(
-			'The environment variable ORIGIN, with the installation’s public address, is not set.'
+			'The installation’s public address is not set: AI_VISIBILITY_ADDRESS, or ORIGIN in development.'
 		);
 	}
 

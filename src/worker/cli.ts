@@ -2,7 +2,7 @@
 // or `pnpm cli <command> [arguments]`, which loads .env first.
 import { systemClock } from '#lib/server/clock.ts';
 import { connect } from '#lib/server/db/index.ts';
-import { requireEnv } from '#lib/server/env.ts';
+import { publicAddress, requireEnv } from '#lib/server/env.ts';
 import { attemptTimeout } from './calls.ts';
 import { CommandError, type Command } from './command.ts';
 import { check } from './commands/check.ts';
@@ -47,7 +47,7 @@ if (!command) {
 				clock: systemClock,
 				providers,
 				attemptTimeout,
-				publicAddress: process.env.ORIGIN
+				publicAddress: publicAddress()
 			},
 			args
 		);
