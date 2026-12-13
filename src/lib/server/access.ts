@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import { m } from '#lib/paraglide/messages.js';
 import type { Organisation } from './installation.ts';
 
 /**
@@ -14,7 +15,7 @@ export function administratorOnly(locals: App.Locals): {
 } {
 	const { organisation, user } = locals;
 	if (!organisation || user?.role !== 'administrator') {
-		error(403, 'Only an administrator may see the settings.');
+		error(403, m.settings_refused());
 	}
 	return { organisation, user };
 }

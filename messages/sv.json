@@ -47,6 +47,7 @@
 	"settings": "Inställningar",
 	"users": "Användare",
 	"users_intro": "En administratör ändrar allt; en observatör ser alla resultat och svar, men inga inställningar.",
+	"settings_refused": "Bara en administratör ser inställningarna.",
 	"name": "Namn",
 	"role": "Roll",
 	"actions": "Åtgärder",

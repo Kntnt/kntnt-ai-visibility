@@ -47,6 +47,7 @@
 	"settings": "Settings",
 	"users": "Users",
 	"users_intro": "An administrator changes everything; an observer sees all results and answers, but no settings.",
+	"settings_refused": "Only an administrator sees the settings.",
 	"name": "Name",
 	"role": "Role",
 	"actions": "Actions",
