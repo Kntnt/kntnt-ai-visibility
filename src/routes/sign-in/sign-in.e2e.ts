@@ -53,14 +53,38 @@ test('the email is taken in any case', async ({ page, app }) => {
 	await expect(page).toHaveURL(`${app.url}/`);
 });
 
-for (const outside of ['https://example.com/', '//example.com/', '/\\example.com/']) {
-	test(`sign-in never returns to an address outside the tool, such as ${outside}`, async ({
+// Addresses of another host, written as such, or as paths that a browser
+// reads as one once it has resolved their dots.
+const outside = [
+	'https://example.com/',
+	'//example.com/',
+	'/\\example.com/',
+	'/.//example.com/',
+	'/a/..//example.com/',
+	'/%2e//example.com/'
+];
+
+for (const address of outside) {
+	test(`sign-in never returns to an address outside the tool, such as ${address}`, async ({
 		page,
 		app
 	}) => {
-		await page.goto(`/sign-in?to=${encodeURIComponent(outside)}`);
+		await page.goto(`/sign-in?to=${encodeURIComponent(address)}`);
 
 		await signIn(page, administrator.email, administrator.password);
+
+		await expect(page).toHaveURL(`${app.url}/`);
+	});
+
+	test(`sign-in never sends a user signed in already to an address outside the tool, such as ${address}`, async ({
+		page,
+		app
+	}) => {
+		await page.goto('/sign-in');
+		await signIn(page, administrator.email, administrator.password);
+		await expect(page).toHaveURL(`${app.url}/`);
+
+		await page.goto(`/sign-in?to=${encodeURIComponent(address)}`);
 
 		await expect(page).toHaveURL(`${app.url}/`);
 	});

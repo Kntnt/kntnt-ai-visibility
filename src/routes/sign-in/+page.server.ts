@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { auth, throughHandler } from '#lib/server/app.ts';
 import { field } from '#lib/server/forms.ts';
+import { returnPath } from '#lib/server/return-path.ts';
 import { longestPassword, shortestPassword } from '#lib/passwords.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -74,15 +75,3 @@ export const actions: Actions = {
 		return { changed: true };
 	}
 };
-
-/**
- * The page to return to: the path given, if it is one of the tool's own,
- * and otherwise the Overview, so that a link to sign-in can never send a user
- * to an address outside the tool.
- */
-function returnPath(to: string): string {
-	if (!to.startsWith('/') || to.startsWith('//') || to.startsWith('/\\')) return '/';
-	const base = 'http://tool.invalid';
-	const url = new URL(to, base);
-	return url.origin === base ? url.pathname + url.search + url.hash : '/';
-}
