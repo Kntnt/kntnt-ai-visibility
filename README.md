@@ -230,7 +230,7 @@ bin/backup > split.dump
 
 Then, for each of the other organisations:
 
-1. **Install a new installation** from the same release, as [Installation](#installation) describes, with an address and API keys of its own, but start only its database, with `docker compose up -d --wait postgres`. On the same server, put it in a folder whose name no other installation has, since Compose names the containers and volumes after the folder, and serve it [behind a shared web server](#behind-a-shared-web-server), since only one Caddy can take the ports 80 and 443.
+1. **Install the tool again** for it, from the same release, as [Installation](#installation) describes, with an address and API keys of its own, but start only its database, with `docker compose up -d --wait postgres`. On the same server, put it in a folder whose name no other installation has, since Compose names the containers and volumes after the folder, and serve the installations [behind a shared web server](#behind-a-shared-web-server), since only one Caddy can take the ports 80 and 443.
 2. **Restore the copy** into its database, which is still empty, from `split.dump` copied into its folder:
 
    ```bash
@@ -240,7 +240,7 @@ Then, for each of the other organisations:
 3. **Remove the other organisations,** with the SQL below, with the organisation's slug in place of `acme`.
 4. **Start it** with `docker compose up -d`, and set it up with `link`, as [The first administrator](#the-first-administrator) describes.
 
-Last, remove the other organisations from the installation as it is, with its own organisation's slug, and start it again with `docker compose up -d`. Each installation then collects for its own organisation alone, and `bin/backup > split.dump` can go.
+Last, remove the other organisations from the installation as it is, with its own organisation's slug, and start it again with `docker compose up -d`. Each installation then collects for its own organisation alone. Keep `split.dump` until each of them has a backup of its own.
 
 The SQL removes, in one transaction, every organisation but the one whose slug it is given, with their settings, runs, calls, answers, hits and change records. The database refuses to remove an answer, so the SQL lets it for the transaction alone. A slug that no organisation has changes nothing.
 
@@ -451,7 +451,7 @@ The user menu shows each user's role. An observer sees no Settings tab, and the 
 | --- | --- |
 | Overview | The own brand's exposure rate, mention rate and citation rate for a period, compared with a year earlier or with the previous period: in cards, in charts of the daily values with any competitor's curve a click away, and in tables by question, brand, provider and group, with the answers behind every count |
 | Settings | The users. Later also the providers and keys, the questions and groupings, the tracked brands with their name variants and domains, the endings, the measurement start, the schedule and the destinations. For administrators only |
-| Status | Planned: the runs, the failed calls, the analysis, the use of calls, tokens and searches, every change record, and a button that starts a run. Until then, `status` and `run` do it |
+| Status | Planned: the runs, the failed calls, the analysis, the use of calls, tokens and searches, every change record, and a button that starts a run. Until it comes, the commands `status` and `run` stand in for it |
 
 ### The Overview
 
