@@ -1,0 +1,102 @@
+import { fail } from '@sveltejs/kit';
+import { z } from 'zod';
+import { administratorOnly } from '#lib/server/access.ts';
+import { database } from '#lib/server/app.ts';
+import { publicAddress } from '#lib/server/env.ts';
+import { field } from '#lib/server/forms.ts';
+import type { Role } from '#lib/server/installation.ts';
+import { linkAddress } from '#lib/server/links.ts';
+import { addUser, givePasswordLink, listUsers } from '#lib/server/users.ts';
+import { m } from '#lib/paraglide/messages.js';
+import type { Actions, PageServerLoad } from './$types';
+
+/**
+ * Settings, for administrators, which in this pass holds the users alone.
+ * An observer gets 403 from the page and from each of its actions.
+ */
+export const load: PageServerLoad = async ({ locals }) => {
+	const { organisation } = administratorOnly(locals);
+	return { users: await listUsers(database(), organisation.id) };
+};
+
+/** A password link that the page shows, for the administrator to pass on. */
+export interface GivenLink {
+	/** Whether it is for a user just added, or a new link for one who was there. */
+	kind: 'added' | 'new';
+	/** The user's name. */
+	name: string;
+	/** The link itself, with its token in the fragment. */
+	address: string;
+}
+
+/** The fields of the form for adding a user, as sent, so that the page can show them again. */
+interface NewUserValues {
+	name: string;
+	email: string;
+	role: string;
+}
+
+const roles: readonly string[] = ['administrator', 'observer'] satisfies Role[];
+
+export const actions: Actions = {
+	/**
+	 * Adds a user, who awaits a password, and gives the link with which they
+	 * choose one, since the tool sends no email.
+	 */
+	add: async ({ locals, request, url }) => {
+		const { organisation } = administratorOnly(locals);
+		const form = await request.formData();
+		const values: NewUserValues = {
+			name: field(form, 'name').trim(),
+			email: field(form, 'email').trim(),
+			role: field(form, 'role')
+		};
+
+		const errors: Partial<Record<keyof NewUserValues, string>> = {};
+		if (!values.name) errors.name = m.add_user_error_name();
+		if (!z.email().safeParse(values.email).success) errors.email = m.set_up_error_email();
+		if (!roles.includes(values.role)) errors.role = m.add_user_error_role();
+		if (Object.keys(errors).length > 0) return fail(400, { values, errors });
+
+		const added = await addUser(database(), new Date(), {
+			organisationId: organisation.id,
+			name: values.name,
+			email: values.email,
+			role: values.role as Role
+		});
+		if (added.status === 'email in use') {
+			return fail(400, { values, errors: { email: m.set_up_error_email_in_use() } });
+		}
+		const given: GivenLink = {
+			kind: 'added',
+			name: values.name,
+			address: passwordLinkAddress(added.token, url)
+		};
+		return { given };
+	},
+
+	/** Gives a user a new password link, which voids their earlier ones. */
+	newLink: async ({ locals, request, url }) => {
+		const { organisation } = administratorOnly(locals);
+		const form = await request.formData();
+		const link = await givePasswordLink(database(), new Date(), {
+			organisationId: organisation.id,
+			userId: field(form, 'user')
+		});
+		if (!link) return fail(404, { userGone: true });
+		const given: GivenLink = {
+			kind: 'new',
+			name: link.name,
+			address: passwordLinkAddress(link.token, url)
+		};
+		return { given };
+	}
+};
+
+/**
+ * The address of a password link, on the installation's public address, or
+ * else on the address that the page was asked for at.
+ */
+function passwordLinkAddress(token: string, url: URL): string {
+	return linkAddress(publicAddress() ?? url.origin, '/set-password', token);
+}

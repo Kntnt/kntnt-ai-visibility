@@ -115,6 +115,34 @@ export async function addUser(
 	});
 }
 
+/**
+ * Gives a user of the organisation a new password link, as an administrator
+ * does in Settings, which works once, for 7 days, and voids the user's earlier
+ * links. Gives their name and the link's token, or nothing where the
+ * organisation has no such user, as when they have been removed.
+ */
+export async function givePasswordLink(
+	db: Database,
+	now: Date,
+	{ organisationId, userId }: { organisationId: string; userId: string }
+): Promise<{ name: string; token: string } | undefined> {
+	return db.transaction(async (tx) => {
+		const [found] = await tx
+			.select({ name: user.name })
+			.from(user)
+			.innerJoin(member, and(eq(member.userId, user.id), eq(member.organizationId, organisationId)))
+			.where(eq(user.id, userId));
+		if (!found) return undefined;
+		const token = await makeLinkIn(tx, {
+			purpose: 'password',
+			userId,
+			now,
+			lifetime: passwordLinkLifetimes.settings
+		});
+		return { name: found.name, token };
+	});
+}
+
 /** The user with the email, in any case, if there is one. */
 export async function findUser(
 	db: Executor,

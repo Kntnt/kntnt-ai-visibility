@@ -12,6 +12,10 @@
 	 * at most 1,320 pixels wide.
 	 */
 	let { children, data }: LayoutProps = $props();
+
+	/** A tab, the current one underlined. Settings is for administrators alone. */
+	const tab =
+		'py-2 text-sm font-medium underline-offset-8 aria-[current=page]:underline aria-[current=page]:decoration-2';
 </script>
 
 <header class="border-b">
@@ -20,14 +24,23 @@
 			<a href={resolve('/(tool)')} class="font-semibold">{m.product()}</a>
 			<div class="text-sm text-muted-foreground">{data.organisation?.name}</div>
 		</div>
-		<nav aria-label={m.views()}>
+		<nav aria-label={m.views()} class="flex gap-6">
 			<a
 				href={resolve('/(tool)')}
 				aria-current={page.url.pathname === '/' ? 'page' : undefined}
-				class="py-2 text-sm font-medium underline-offset-8 aria-[current=page]:underline aria-[current=page]:decoration-2"
+				class={tab}
 			>
 				{m.overview()}
 			</a>
+			{#if data.user?.role === 'administrator'}
+				<a
+					href={resolve('/(tool)/settings')}
+					aria-current={page.url.pathname.startsWith('/settings') ? 'page' : undefined}
+					class={tab}
+				>
+					{m.settings()}
+				</a>
+			{/if}
 		</nav>
 		<div class="ml-auto flex items-center gap-2">
 			<ThemeButton />
