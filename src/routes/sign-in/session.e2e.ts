@@ -1,23 +1,14 @@
-import type { BrowserContext, Cookie, Page } from '@playwright/test';
+import type { BrowserContext, Cookie } from '@playwright/test';
 import { eq, sql } from 'drizzle-orm';
 import { session } from '#lib/server/db/schema.ts';
 import { expect, test, type App } from '#test/browser/test.ts';
-import { administrator } from '#test/browser/templates.ts';
+import { signInTheAdministrator } from '#test/browser/users.ts';
 
 // The example organisation, set up with one administrator.
 test.use({ template: 'administrator' });
 
 const hour = 60 * 60 * 1000;
 const day = 24 * hour;
-
-/** Signs the administrator in, and waits for the Overview. */
-async function signIn(page: Page): Promise<void> {
-	await page.goto('/sign-in');
-	await page.getByLabel('Email').fill(administrator.email);
-	await page.getByLabel('Password').fill(administrator.password);
-	await page.getByRole('button', { name: 'Sign in' }).click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
-}
 
 /** The cookie that holds the browser's session, as Better Auth names it. */
 async function sessionCookie(context: BrowserContext): Promise<Cookie> {
@@ -55,7 +46,7 @@ async function age(app: App, context: BrowserContext, by: number): Promise<void>
 }
 
 test('a session lasts 30 days', async ({ page, context, app }) => {
-	await signIn(page);
+	await signInTheAdministrator(page);
 
 	const now = Date.now();
 	expect((await sessionCookie(context)).expires * 1000).toBeGreaterThan(now + 30 * day - 60_000);
@@ -69,7 +60,7 @@ test('a session used within a day of its last renewal keeps its expiry', async (
 	context,
 	app
 }) => {
-	await signIn(page);
+	await signInTheAdministrator(page);
 	await age(app, context, 23 * hour);
 	const before = {
 		cookie: (await sessionCookie(context)).expires,
@@ -88,7 +79,7 @@ test('a session used a day or more after its last renewal is renewed for 30 days
 	context,
 	app
 }) => {
-	await signIn(page);
+	await signInTheAdministrator(page);
 	await age(app, context, 25 * hour);
 
 	await page.goto('/');
@@ -104,7 +95,7 @@ test('a session that has expired leads to sign-in, even where the browser still 
 	context,
 	app
 }) => {
-	await signIn(page);
+	await signInTheAdministrator(page);
 	const token = tokenOf(await sessionCookie(context));
 	await app.database.db.execute(
 		sql`update session set expires_at = now() - interval '1 minute' where token = ${token}`
@@ -120,7 +111,7 @@ test('a session ended in the database stops working at the next request', async 
 	context,
 	app
 }) => {
-	await signIn(page);
+	await signInTheAdministrator(page);
 	const token = tokenOf(await sessionCookie(context));
 	await app.database.db.delete(session).where(eq(session.token, token));
 

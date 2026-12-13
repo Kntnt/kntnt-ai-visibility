@@ -12,6 +12,7 @@ import {
 	type StoredAnswer
 } from '#test/browser/measurement.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
+import { interval, percent } from '#test/browser/overview.ts';
 
 // The Overview's charts of the daily values, over the measurement of two
 // years that test/browser/measurement.ts describes, with the administrator
@@ -25,19 +26,6 @@ type Hit = (brand: string) => (a: StoredAnswer) => boolean;
 function windowUpTo(day: string, hit: Hit) {
 	const answers = storedAnswers.filter(countedIn({ first: daysBefore(day, 27), last: day }));
 	return { basis: answers.length, withHit: answers.filter(hit(ownBrand)).length };
-}
-
-type Counted = ReturnType<typeof windowUpTo>;
-
-/** A share as the page writes it in English, such as "42.1%", or a dash with no answers. */
-const percent = ({ withHit, basis }: Counted) =>
-	basis === 0 ? '–' : `${((100 * withHit) / basis).toFixed(1)}%`;
-
-/** A share's 95% interval as the page writes it in English, such as "27.9% to 57.8%". */
-function interval({ withHit, basis }: Counted): string {
-	if (basis === 0) return '–';
-	const { low, high } = wilson(withHit, basis);
-	return `${(100 * low).toFixed(1)}% to ${(100 * high).toFixed(1)}%`;
 }
 
 /** The days from one to another, both included, oldest first. */

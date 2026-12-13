@@ -12,6 +12,7 @@ import {
 	type StoredAnswer
 } from '#test/browser/measurement.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
+import { card } from '#test/browser/overview.ts';
 
 // The side sheet of the answers behind a figure, opened from the Overview's
 // cards, over the measurement that test/browser/measurement.ts describes,
@@ -46,9 +47,6 @@ function answersBehind(days: Days, hit?: Hit): StoredAnswer[] {
 		.filter(hit ? hit(ownBrand) : () => true)
 		.sort((a, b) => b.askedAt.localeCompare(a.askedAt));
 }
-
-/** A card, by its metric's name. */
-const card = (page: Page, name: string) => page.getByRole('region', { name });
 
 /** The side sheet. */
 const sheet = (page: Page) => page.getByRole('dialog');

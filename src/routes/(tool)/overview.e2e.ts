@@ -15,6 +15,7 @@ import {
 	type StoredAnswer
 } from '#test/browser/measurement.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
+import { card, percent, points } from '#test/browser/overview.ts';
 
 // The measurement over two years, from 1 July 2024 to 29 June 2026, that
 // test/browser/measurement.ts describes, with the administrator signed in.
@@ -54,19 +55,10 @@ function countIn(days: Days, hit: Hit) {
 
 type Counted = ReturnType<typeof countIn>;
 
-/** A share as the page writes it in English, such as "42.7%". */
-const percent = ({ withHit, basis }: Counted) => `${((100 * withHit) / basis).toFixed(1)}%`;
-
 /** The value of a card: the share, then half the width of its Wilson interval, in points. */
 function cardValue(counted: Counted): string {
 	const { low, high } = wilson(counted.withHit, counted.basis);
 	return `${percent(counted)} ± ${(50 * (high - low)).toFixed(1)}`;
-}
-
-/** A number of points as the page writes it in English, with its sign, such as "+9.3" or "\u22124.0". */
-function points(value: number): string {
-	if (Math.abs(value) < 0.05) return '0.0';
-	return `${value > 0 ? '+' : '\u2212'}${Math.abs(value).toFixed(1)}`;
 }
 
 /** The change from the comparison's value, as a card writes it. */
@@ -91,9 +83,6 @@ const colours = {
 	down: 'rgb(194, 65, 12)',
 	muted: 'rgb(113, 113, 122)'
 };
-
-/** A card, by its metric's name. */
-const card = (page: Page, name: string) => page.getByRole('region', { name });
 
 test('the heading says what the Overview shows: the period, its length, and what it is compared with', async ({
 	page

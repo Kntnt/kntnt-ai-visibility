@@ -1,16 +1,9 @@
-import type { Page } from '@playwright/test';
 import { expect, test } from '#test/browser/test.ts';
 import { administrator } from '#test/browser/templates.ts';
+import { sendSignIn } from '#test/browser/users.ts';
 
 // The example organisation, set up with one administrator.
 test.use({ template: 'administrator' });
-
-/** Fills in the sign-in form and sends it. */
-async function signIn(page: Page, email: string, password: string): Promise<void> {
-	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password').fill(password);
-	await page.getByRole('button', { name: 'Sign in' }).click();
-}
 
 test('a visitor without a session is sent to sign-in, and afterwards to the page asked for', async ({
 	page,
@@ -27,7 +20,7 @@ test('a visitor without a session is sent to sign-in, and afterwards to the page
 	).toBeVisible();
 	await expect(page).toBeAccessible();
 
-	await signIn(page, administrator.email, administrator.password);
+	await sendSignIn(page, administrator.email, administrator.password);
 
 	await expect(page).toHaveURL(`${app.url}/?p=28`);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
@@ -36,19 +29,19 @@ test('a visitor without a session is sent to sign-in, and afterwards to the page
 test('an unknown email and a wrong password give the same message', async ({ page }) => {
 	await page.goto('/sign-in');
 
-	await signIn(page, administrator.email, 'not the password at all');
+	await sendSignIn(page, administrator.email, 'not the password at all');
 	await expect(page.getByRole('alert')).toHaveText('Wrong email or password.');
 	await expect(page.getByLabel('Email')).toHaveValue(administrator.email);
 	await expect(page).toBeAccessible();
 
-	await signIn(page, 'nobody@example.com', administrator.password);
+	await sendSignIn(page, 'nobody@example.com', administrator.password);
 	await expect(page.getByRole('alert')).toHaveText('Wrong email or password.');
 });
 
 test('the email is taken in any case', async ({ page, app }) => {
 	await page.goto('/sign-in');
 
-	await signIn(page, administrator.email.toUpperCase(), administrator.password);
+	await sendSignIn(page, administrator.email.toUpperCase(), administrator.password);
 
 	await expect(page).toHaveURL(`${app.url}/`);
 });
@@ -71,7 +64,7 @@ for (const address of outside) {
 	}) => {
 		await page.goto(`/sign-in?to=${encodeURIComponent(address)}`);
 
-		await signIn(page, administrator.email, administrator.password);
+		await sendSignIn(page, administrator.email, administrator.password);
 
 		await expect(page).toHaveURL(`${app.url}/`);
 	});
@@ -81,7 +74,7 @@ for (const address of outside) {
 		app
 	}) => {
 		await page.goto('/sign-in');
-		await signIn(page, administrator.email, administrator.password);
+		await sendSignIn(page, administrator.email, administrator.password);
 		await expect(page).toHaveURL(`${app.url}/`);
 
 		await page.goto(`/sign-in?to=${encodeURIComponent(address)}`);
@@ -92,7 +85,7 @@ for (const address of outside) {
 
 test('a signed-in user who opens sign-in goes on to the tool', async ({ page, app }) => {
 	await page.goto('/sign-in');
-	await signIn(page, administrator.email, administrator.password);
+	await sendSignIn(page, administrator.email, administrator.password);
 	await expect(page).toHaveURL(`${app.url}/`);
 
 	await page.goto('/sign-in');
@@ -107,7 +100,7 @@ test('public sign-up is refused', async ({ page, request }) => {
 	expect(signUp.ok()).toBe(false);
 
 	await page.goto('/sign-in');
-	await signIn(page, 'mallory@example.com', 'a password long enough');
+	await sendSignIn(page, 'mallory@example.com', 'a password long enough');
 
 	await expect(page.getByRole('alert')).toHaveText('Wrong email or password.');
 });
@@ -117,7 +110,7 @@ test('the frame holds the product, the organisation, the Overview tab and the us
 }) => {
 	await page.setViewportSize({ width: 1600, height: 900 });
 	await page.goto('/sign-in');
-	await signIn(page, administrator.email, administrator.password);
+	await sendSignIn(page, administrator.email, administrator.password);
 
 	const header = page.getByRole('banner');
 	await expect(header).toContainText('Kntnt AI Visibility');
@@ -143,7 +136,7 @@ test('signing out, from the user menu, ends the session and shows sign-in', asyn
 	app
 }) => {
 	await page.goto('/sign-in');
-	await signIn(page, administrator.email, administrator.password);
+	await sendSignIn(page, administrator.email, administrator.password);
 
 	await page.getByRole('button', { name: administrator.name }).click();
 	await page.getByRole('menuitem', { name: 'Sign out' }).click();

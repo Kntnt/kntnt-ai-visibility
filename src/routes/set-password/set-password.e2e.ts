@@ -3,7 +3,7 @@ import { user } from '#lib/server/db/schema.ts';
 import { linkAddress, makeLink, passwordLinkLifetimes } from '#lib/server/links.ts';
 import { passwordLink } from '#test/browser/commands.ts';
 import { expect, newClientAddress, test } from '#test/browser/test.ts';
-import { addTestUser, signIn } from '#test/browser/users.ts';
+import { addTestUser, sendSignIn, signIn } from '#test/browser/users.ts';
 import { administrator } from '#test/browser/templates.ts';
 
 // The example organisation, with its administrator, to which each test adds users of its own.
@@ -87,9 +87,7 @@ test('signing in with the password chosen counts with the sign-ins from the addr
 	const grace = await addTestUser(app, { name: 'Grace Hopper' });
 	await page.goto('/sign-in');
 	for (let attempt = 1; attempt <= 3; attempt++) {
-		await page.getByLabel('Email').fill(grace.email);
-		await page.getByLabel('Password').fill('not the password at all');
-		await page.getByRole('button', { name: 'Sign in' }).click();
+		await sendSignIn(page, grace.email, 'not the password at all');
 		await expect(page.getByRole('alert')).toHaveText('Wrong email or password.');
 	}
 

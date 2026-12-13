@@ -1,18 +1,10 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '#test/browser/test.ts';
 import { administrator } from '#test/browser/templates.ts';
+import { signInTheAdministrator } from '#test/browser/users.ts';
 
 // The example organisation, set up with one administrator.
 test.use({ template: 'administrator' });
-
-/** Signs the administrator in, on a sign-in page in either language. */
-async function signIn(page: Page): Promise<void> {
-	await page.goto('/sign-in');
-	await page.getByLabel(/^(Email|E-postadress)$/).fill(administrator.email);
-	await page.getByLabel(/^(Password|Lösenord)$/).fill(administrator.password);
-	await page.getByRole('button', { name: /^(Sign in|Logga in)$/ }).click();
-	await expect(page).toHaveURL(/\/$/);
-}
 
 /** Opens the user menu, and returns it. */
 async function openUserMenu(page: Page) {
@@ -75,7 +67,7 @@ test('the language chosen in the user menu changes the page at once, and holds o
 	page,
 	context
 }) => {
-	await signIn(page);
+	await signInTheAdministrator(page);
 	await expect(page.locator('html')).toHaveAttribute('lang', 'en-GB');
 
 	const menu = await openUserMenu(page);
@@ -117,7 +109,7 @@ test.describe('a browser that prefers Swedish', () => {
 	test.use({ locale: 'sv-SE' });
 
 	test('keeps English once it is chosen', async ({ page }) => {
-		await signIn(page);
+		await signInTheAdministrator(page);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Översikt');
 
 		const menu = await openUserMenu(page);

@@ -16,6 +16,7 @@ import {
 	type StoredAnswer
 } from '#test/browser/measurement.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
+import { card, percent, points } from '#test/browser/overview.ts';
 
 // The filter bar's providers and groups, and its chips, over the measurement
 // from 1 July 2024 to 29 June 2026 that test/browser/measurement.ts
@@ -52,9 +53,6 @@ const questionsButton = (page: Page) => filters(page).getByRole('button', { name
 /** The chips of the filters that are on. */
 const chips = (page: Page) => filters(page).getByRole('list', { name: 'Active filters' });
 
-/** A card, by its metric's name. */
-const card = (page: Page, name: string) => page.getByRole('region', { name });
-
 /** The region of the page that holds its toasts. */
 const toasts = (page: Page) => page.getByRole('region', { name: /^(Notifications|Aviseringar)/ });
 
@@ -74,17 +72,6 @@ function countIn(days: Days, hit: Hit, ...filtered: Filter[]) {
 		.filter(countedIn(days))
 		.filter((a) => filtered.every((passes) => passes(a)));
 	return { basis: answers.length, withHit: answers.filter(hit(ownBrand)).length };
-}
-
-type Counted = ReturnType<typeof countIn>;
-
-/** A share as the page writes it in English, such as "42.7%". */
-const percent = ({ withHit, basis }: Counted) => `${((100 * withHit) / basis).toFixed(1)}%`;
-
-/** A number of points as the page writes it in English, with its sign. */
-function points(value: number): string {
-	if (Math.abs(value) < 0.05) return '0.0';
-	return `${value > 0 ? '+' : '−'}${Math.abs(value).toFixed(1)}`;
 }
 
 /** What a card writes of its value and its change from a year earlier, for the answers that pass the filters. */

@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { sql } from 'drizzle-orm';
 import { expect, test, type App } from '#test/browser/test.ts';
 import { administrator } from '#test/browser/templates.ts';
-import { addTestUser, signIn as signInAs } from '#test/browser/users.ts';
+import { addTestUser, signIn, signInTheAdministrator } from '#test/browser/users.ts';
 
 // The example organisation, set up with one administrator, where the tests
 // add observers.
@@ -13,16 +13,7 @@ const observerPassword = 'an observer password';
 /** Adds an observer who has chosen a password, and signs them in. */
 async function signInAnObserver(page: Page, app: App): Promise<void> {
 	const observer = await addTestUser(app, { name: 'Olive Observer', password: observerPassword });
-	await signInAs(page, observer.email, observerPassword);
-}
-
-/** Signs the administrator in, on a sign-in page in either language. */
-async function signIn(page: Page): Promise<void> {
-	await page.goto('/sign-in');
-	await page.getByLabel(/^(Email|E-postadress)$/).fill(administrator.email);
-	await page.getByLabel(/^(Password|Lösenord)$/).fill(administrator.password);
-	await page.getByRole('button', { name: /^(Sign in|Logga in)$/ }).click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Overview|Översikt)$/);
+	await signIn(page, observer.email, observerPassword);
 }
 
 /** What a fault inside the tool says in the tests, which must never reach a page. */
@@ -81,7 +72,7 @@ test('a user signed in sees an address that leads nowhere with the header, and a
 	page,
 	app
 }) => {
-	await signIn(page);
+	await signInTheAdministrator(page);
 
 	const response = await page.goto('/no-such-page');
 
@@ -147,7 +138,7 @@ test('an error in the tool shows a user signed in the page with the header', asy
 	page,
 	app
 }) => {
-	await signIn(page);
+	await signInTheAdministrator(page);
 	const putRight = await hide(app, 'account');
 	try {
 		const response = await page.goto('/settings');
@@ -173,7 +164,7 @@ test('where the tool cannot read who is signed in, every page says that somethin
 	page,
 	app
 }) => {
-	await signIn(page);
+	await signInTheAdministrator(page);
 	const putRight = await hide(app, 'member');
 	try {
 		const response = await page.goto('/');
@@ -241,7 +232,7 @@ test.describe('in Swedish', () => {
 	});
 
 	test('a user signed in sees it in Swedish with the header', async ({ page }) => {
-		await signIn(page);
+		await signInTheAdministrator(page);
 
 		await page.goto('/no-such-page');
 

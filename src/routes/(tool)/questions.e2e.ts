@@ -15,6 +15,7 @@ import {
 } from '#test/browser/measurement.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 import type { App } from '#test/browser/test.ts';
+import { breakdownCard, percent, points } from '#test/browser/overview.ts';
 
 // The Overview by question: the Breakdown card's question table, and the
 // filter bar's one question, over the measurement that
@@ -61,12 +62,9 @@ async function idsOf(app: App): Promise<Record<string, string>> {
 /** Whether an answer is to the question. */
 const to = (question: string) => (a: StoredAnswer) => a.question === question;
 
-/** The Breakdown card, in either language. */
-const card = (page: Page) => page.getByRole('region', { name: /^(Breakdown|Uppdelning)$/ });
-
 /** The rows of the table of the tab shown. */
 const rows = (page: Page) =>
-	card(page).getByRole('tabpanel').getByRole('table').locator('tbody tr');
+	breakdownCard(page).getByRole('tabpanel').getByRole('table').locator('tbody tr');
 
 /** The cell of a question's name in the table shown. */
 const nameOf = (page: Page, question: string) =>
@@ -88,15 +86,6 @@ const menu = (page: Page) => page.getByRole('dialog', { name: /^(Questions|Fråg
 
 /** The chips of the filters that are on. */
 const chips = (page: Page) => filters(page).getByRole('list', { name: 'Active filters' });
-
-/** A share as the page writes it in English, such as "42.7%". */
-const percent = (share: number) => `${(100 * share).toFixed(1)}%`;
-
-/** A number of points as the page writes it in English, with its sign. */
-function points(value: number): string {
-	if (Math.abs(value) < 0.05) return '0.0';
-	return `${value > 0 ? '+' : '−'}${Math.abs(value).toFixed(1)}`;
-}
 
 /**
  * What a row writes in its columns after the name, of these answers and those
@@ -154,19 +143,19 @@ test('By question is the first tab and the default, with a row for each question
 }) => {
 	await open(page, inQuarter);
 
-	await expect(card(page).getByRole('tab')).toHaveText([
+	await expect(breakdownCard(page).getByRole('tab')).toHaveText([
 		'By question',
 		'By brand',
 		'By provider',
 		'By group'
 	]);
-	await expect(card(page).getByRole('tab', { name: 'By question' })).toHaveAttribute(
+	await expect(breakdownCard(page).getByRole('tab', { name: 'By question' })).toHaveAttribute(
 		'aria-selected',
 		'true'
 	);
-	await expect(card(page).getByRole('tabpanel').getByRole('columnheader').first()).toHaveText(
-		'Question'
-	);
+	await expect(
+		breakdownCard(page).getByRole('tabpanel').getByRole('columnheader').first()
+	).toHaveText('Question');
 
 	const { now, then } = answersIn(quarter);
 	expect(now.filter(to(questions.charities))).toHaveLength(0);
@@ -339,7 +328,7 @@ test('One question, the menu’s second mode, searches the questions’ texts an
 	await expect(chips(page).getByRole('listitem')).toHaveText([`Question: ${questions.york}`]);
 	await expectBases(page, to(questions.york));
 	await expect(rows(page)).toHaveCount(1);
-	await card(page).getByRole('tab', { name: 'By provider' }).click();
+	await breakdownCard(page).getByRole('tab', { name: 'By provider' }).click();
 	await expect(page).toHaveURL(addressed(`${inQuarter}&q=${ids[questions.york]}&t=provider`));
 	await expect(rows(page)).toHaveCount(3);
 	const bases = await rows(page).locator('td:nth-child(3)').allTextContents();
@@ -462,7 +451,7 @@ test.describe('in Swedish', () => {
 	}) => {
 		await open(page, inQuarter);
 
-		const breakdown = card(page);
+		const breakdown = breakdownCard(page);
 		await expect(breakdown.getByRole('tab')).toHaveText([
 			'Per fråga',
 			'Per varumärke',

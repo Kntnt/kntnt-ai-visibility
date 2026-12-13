@@ -8,6 +8,7 @@ import {
 	type Days
 } from '#test/browser/measurement.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
+import { card } from '#test/browser/overview.ts';
 
 // The filter bar's period and comparison, over the measurement from 1 July
 // 2024 to 29 June 2026 that test/browser/measurement.ts describes, with the
@@ -56,9 +57,6 @@ const comparison = (page: Page) => filters(page).getByLabel('Compare with');
 
 /** The heading's sentence, which says which period and comparison the page shows. */
 const summary = (page: Page) => page.getByText(/^How often AI assistants/);
-
-/** A card, by its metric's name. */
-const card = (page: Page, name: string) => page.getByRole('region', { name });
 
 /** The basis line of the exposure rate's card, for the answers counted in the days. */
 function basisLine(days: Days): string {

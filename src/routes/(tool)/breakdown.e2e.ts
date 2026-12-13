@@ -15,6 +15,7 @@ import {
 	type StoredAnswer
 } from '#test/browser/measurement.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
+import { breakdownCard, percent, points } from '#test/browser/overview.ts';
 
 // The Overview's Breakdown card, over the measurement that
 // test/browser/measurement.ts describes, with the administrator signed in.
@@ -42,19 +43,18 @@ const metrics = [
 	{ label: 'Citation', hit: cites, name: 'Citation rate', verb: 'cite' }
 ] as const;
 
-/** The card, in either language. */
-const card = (page: Page) => page.getByRole('region', { name: /^(Breakdown|Uppdelning)$/ });
-
 /** A button of the metric switch, by its label. */
 const metricButton = (page: Page, label: string) =>
-	card(page).getByRole('group', { name: 'Metric' }).getByRole('button', { name: label });
+	breakdownCard(page).getByRole('group', { name: 'Metric' }).getByRole('button', { name: label });
 
 /** A button of the group table's switch of groupings, by the grouping's name. */
 const groupingButton = (page: Page, grouping: string) =>
-	card(page).getByRole('group', { name: 'Grouping' }).getByRole('button', { name: grouping });
+	breakdownCard(page)
+		.getByRole('group', { name: 'Grouping' })
+		.getByRole('button', { name: grouping });
 
 /** The table of the tab shown. */
-const table = (page: Page) => card(page).getByRole('tabpanel').getByRole('table');
+const table = (page: Page) => breakdownCard(page).getByRole('tabpanel').getByRole('table');
 
 /** The rows of the table shown. */
 const rows = (page: Page) => table(page).locator('tbody tr');
@@ -64,15 +64,6 @@ const sortButton = (page: Page, column: string) =>
 	table(page)
 		.getByRole('columnheader', { name: new RegExp(`^${column}`) })
 		.getByRole('button');
-
-/** A share as the page writes it in English, such as "42.7%". */
-const percent = (share: number) => `${(100 * share).toFixed(1)}%`;
-
-/** A number of points as the page writes it in English, with its sign. */
-function points(value: number): string {
-	if (Math.abs(value) < 0.05) return '0.0';
-	return `${value > 0 ? '+' : '−'}${Math.abs(value).toFixed(1)}`;
-}
 
 /** Of these answers and those of the comparison, those with a hit, and whether their change is clear. */
 function counted(now: StoredAnswer[], then: StoredAnswer[], hit: (a: StoredAnswer) => boolean) {
@@ -145,18 +136,18 @@ test('the card is headed Breakdown, with a text that names the metric and the ow
 }) => {
 	await open(page, quarter);
 
-	await expect(card(page).getByRole('heading', { level: 2 })).toHaveText('Breakdown');
-	await expect(card(page)).toContainText(
+	await expect(breakdownCard(page).getByRole('heading', { level: 2 })).toHaveText('Breakdown');
+	await expect(breakdownCard(page)).toContainText(
 		'Exposure rate of Example Ltd, and in the brand table of every tracked brand. Click a count to see the answers behind it.'
 	);
 	await expect(metricButton(page, 'Exposure')).toHaveAttribute('aria-pressed', 'true');
-	await expect(card(page).getByRole('tab')).toHaveText([
+	await expect(breakdownCard(page).getByRole('tab')).toHaveText([
 		'By question',
 		'By brand',
 		'By provider',
 		'By group'
 	]);
-	await expect(card(page).getByRole('tab', { name: 'By question' })).toHaveAttribute(
+	await expect(breakdownCard(page).getByRole('tab', { name: 'By question' })).toHaveAttribute(
 		'aria-selected',
 		'true'
 	);
@@ -169,12 +160,14 @@ test('the card is headed Breakdown, with a text that names the metric and the ow
 		'Comparison',
 		'Change'
 	]);
-	await expect(card(page)).toContainText(
+	await expect(breakdownCard(page)).toContainText(
 		'Share: the answers with a hit divided by the basis, each answer counted once.'
 	);
 
 	await metricButton(page, 'Citation').click();
-	await expect(card(page)).toContainText('Citation rate of Example Ltd, and in the brand table');
+	await expect(breakdownCard(page)).toContainText(
+		'Citation rate of Example Ltd, and in the brand table'
+	);
 });
 
 test('the brand table holds every tracked brand’s figures for each metric, the own brand first and marked', async ({
@@ -236,7 +229,7 @@ test('the provider table holds the providers chosen in the order of the settings
 	await open(page, quarter);
 	const { now, then } = answersIn(quarter);
 
-	await card(page).getByRole('tab', { name: 'By provider' }).click();
+	await breakdownCard(page).getByRole('tab', { name: 'By provider' }).click();
 	await expect(table(page).getByRole('columnheader').first()).toHaveText('Provider');
 	for (const { label, hit } of metrics) {
 		await metricButton(page, label).click();
@@ -256,7 +249,7 @@ test('the provider table holds the providers chosen in the order of the settings
 		/^ChatGPT\s*gpt-6\.2-astra\s*$/
 	);
 
-	await card(page).getByRole('tab', { name: 'By group' }).click();
+	await breakdownCard(page).getByRole('tab', { name: 'By group' }).click();
 	await metricButton(page, 'Exposure').click();
 	const inGroup = (groups: string[]) => (a: StoredAnswer) =>
 		groups.some((g) => groupsOf[a.question].includes(g));
@@ -311,8 +304,8 @@ test('the rows are only for what has answers in the period or in the comparison,
 	// No answers in February 2025, nor in the previous period's January days that it is compared with.
 	await open(page, { first: '2025-02-01', last: '2025-02-28' }, '&cmp=none');
 	for (const tab of ['By question', 'By brand', 'By provider', 'By group']) {
-		await card(page).getByRole('tab', { name: tab }).click();
-		await expect(card(page).getByRole('tabpanel')).toContainText(
+		await breakdownCard(page).getByRole('tab', { name: tab }).click();
+		await expect(breakdownCard(page).getByRole('tabpanel')).toContainText(
 			'No answers in the period or in the comparison, so the table has no rows.'
 		);
 	}
@@ -346,7 +339,7 @@ test('each count opens the side sheet with exactly its answers, and the row in a
 	await expect(sheet).toBeHidden();
 
 	// The basis of a provider's row.
-	await card(page).getByRole('tab', { name: 'By provider' }).click();
+	await breakdownCard(page).getByRole('tab', { name: 'By provider' }).click();
 	const gemini = now.filter(fromProviders('gemini'));
 	await rows(page)
 		.nth(2)
@@ -362,7 +355,7 @@ test('each count opens the side sheet with exactly its answers, and the row in a
 	await page.keyboard.press('Escape');
 
 	// The own brand's answers with a hit in no group of a grouping.
-	await card(page).getByRole('tab', { name: 'By group' }).click();
+	await breakdownCard(page).getByRole('tab', { name: 'By group' }).click();
 	await groupingButton(page, 'Place').click();
 	const noPlace = now.filter(
 		(a) => !groupsOf[a.question].some((g) => ['Leeds', 'York'].includes(g))
@@ -383,7 +376,7 @@ test('sorting by one column and then another keeps the first order among equal v
 	const brands = [ownBrand, ...competitors];
 	const shareOf = (brand: string) => now.filter(mentions(brand)).length;
 
-	await card(page).getByRole('tab', { name: 'By brand' }).click();
+	await breakdownCard(page).getByRole('tab', { name: 'By brand' }).click();
 	await metricButton(page, 'Mention').click();
 	// The first click sorts a number descending, stably from the order of the settings.
 	await sortButton(page, 'Share').click();
@@ -418,7 +411,7 @@ test('sorting by one column and then another keeps the first order among equal v
 	);
 
 	// Gemini has no comparison, so it sorts last either way.
-	await card(page).getByRole('tab', { name: 'By provider' }).click();
+	await breakdownCard(page).getByRole('tab', { name: 'By provider' }).click();
 	await expect(
 		table(page).getByRole('columnheader', { name: /^Brand|^Provider/ })
 	).not.toHaveAttribute('aria-sort');
@@ -433,7 +426,7 @@ test('sorting by one column and then another keeps the first order among equal v
 	);
 
 	// The brand table kept its own sort.
-	await card(page).getByRole('tab', { name: 'By brand' }).click();
+	await breakdownCard(page).getByRole('tab', { name: 'By brand' }).click();
 	await expect(names(page)).toHaveText([...byName].reverse().map((b) => new RegExp(`^${b}`)));
 });
 
@@ -445,27 +438,27 @@ test('the address keeps the metric, the tab and the grouping, each left out at i
 
 	await metricButton(page, 'Mention').click();
 	await expect(page).toHaveURL(new RegExp(`${escape(here)}&m=M$`));
-	await card(page).getByRole('tab', { name: 'By group' }).click();
+	await breakdownCard(page).getByRole('tab', { name: 'By group' }).click();
 	await groupingButton(page, 'Place').click();
 	await expect(page).toHaveURL(new RegExp(`${escape(here)}&m=M&t=group&grp=Place$`));
 
 	await page.reload({ waitUntil: 'networkidle' });
 	await expect(metricButton(page, 'Mention')).toHaveAttribute('aria-pressed', 'true');
-	await expect(card(page).getByRole('tab', { name: 'By group' })).toHaveAttribute(
+	await expect(breakdownCard(page).getByRole('tab', { name: 'By group' })).toHaveAttribute(
 		'aria-selected',
 		'true'
 	);
 	await expect(groupingButton(page, 'Place')).toHaveAttribute('aria-pressed', 'true');
-	await expect(card(page)).toContainText('Mention rate of Example Ltd');
+	await expect(breakdownCard(page)).toContainText('Mention rate of Example Ltd');
 
 	await groupingButton(page, 'Area').click();
 	await metricButton(page, 'Exposure').click();
 	await expect(page).toHaveURL(new RegExp(`${escape(here)}&t=group$`));
 
-	await card(page).getByRole('tab', { name: 'By group' }).focus();
+	await breakdownCard(page).getByRole('tab', { name: 'By group' }).focus();
 	await page.keyboard.press('ArrowLeft');
-	await expect(card(page).getByRole('tab', { name: 'By provider' })).toBeFocused();
-	await expect(card(page).getByRole('tab', { name: 'By provider' })).toHaveAttribute(
+	await expect(breakdownCard(page).getByRole('tab', { name: 'By provider' })).toBeFocused();
+	await expect(breakdownCard(page).getByRole('tab', { name: 'By provider' })).toHaveAttribute(
 		'aria-selected',
 		'true'
 	);
@@ -473,7 +466,7 @@ test('the address keeps the metric, the tab and the grouping, each left out at i
 	await page.keyboard.press('ArrowLeft');
 	await expect(page).toHaveURL(new RegExp(`${escape(here)}&t=brand$`));
 	await page.keyboard.press('ArrowLeft');
-	await expect(card(page).getByRole('tab', { name: 'By question' })).toHaveAttribute(
+	await expect(breakdownCard(page).getByRole('tab', { name: 'By question' })).toHaveAttribute(
 		'aria-selected',
 		'true'
 	);
@@ -508,11 +501,11 @@ test('each header explains its column in a tooltip, which shows on keyboard focu
 	await expect(await tooltipOf(page, sortButton(page, 'Comparison'))).toHaveText(
 		'The share in the comparison: Same dates a year earlier, 1 Jan\u2009–\u200931 Mar 2025.'
 	);
-	await card(page).getByRole('tab', { name: 'By provider' }).click();
+	await breakdownCard(page).getByRole('tab', { name: 'By provider' }).click();
 	await expect(await tooltipOf(page, sortButton(page, 'Answers with a hit'))).toHaveText(
 		'The answers in the basis that mention or cite Example Ltd.'
 	);
-	await card(page).getByRole('tab', { name: 'By question' }).click();
+	await breakdownCard(page).getByRole('tab', { name: 'By question' }).click();
 	await expect(await tooltipOf(page, sortButton(page, 'Question'))).toHaveText(
 		'Each question with answers in the period or in the comparison, with its groups, each of which shows only the questions in it.'
 	);
@@ -535,7 +528,7 @@ test('at phone width, the tables scroll sideways inside the card, and the page p
 	await expect(page).toBeAccessible();
 
 	for (const tab of ['By brand', 'By provider', 'By group']) {
-		await card(page).getByRole('tab', { name: tab }).click();
+		await breakdownCard(page).getByRole('tab', { name: tab }).click();
 		await expect(page).toBeAccessible();
 	}
 });

@@ -5,6 +5,7 @@ import { organisation } from '#lib/server/db/schema.ts';
 import type { Role } from '#lib/server/installation.ts';
 import { linkAddress } from '#lib/server/links.ts';
 import { addUser, setPassword } from '#lib/server/users.ts';
+import { administrator } from './templates.ts';
 import { expect } from './test.ts';
 import type { App } from './test.ts';
 
@@ -42,8 +43,24 @@ export async function addTestUser(
 /** Signs a user in on the sign-in page, in either language, and waits for the Overview. */
 export async function signIn(page: Page, email: string, password: string): Promise<void> {
 	await page.goto('/sign-in');
+	await sendSignIn(page, email, password);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Overview|Översikt)$/);
+}
+
+/** Signs the template's administrator in, as `signIn` does. */
+export const signInTheAdministrator = (page: Page) =>
+	signIn(page, administrator.email, administrator.password);
+
+/**
+ * Fills in the sign-in form that the page shows, in either language, sends
+ * it, and waits for the response, whether it signs the user in or not.
+ */
+export async function sendSignIn(page: Page, email: string, password: string): Promise<void> {
 	await page.getByLabel(/^(Email|E-postadress)$/).fill(email);
 	await page.getByLabel(/^(Password|Lösenord)$/).fill(password);
+	const responded = page.waitForResponse(
+		(response) => response.request().method() === 'POST' && response.url().includes('/sign-in')
+	);
 	await page.getByRole('button', { name: /^(Sign in|Logga in)$/ }).click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Overview|Översikt)$/);
+	await responded;
 }
