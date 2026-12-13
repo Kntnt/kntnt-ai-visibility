@@ -2,7 +2,20 @@
 // in the database from the hits, calls and runs whenever they are asked for.
 // The `metrics` command, and later the interface, the report and the exports,
 // all take them from here, so that they never disagree.
-import { and, asc, between, count, desc, eq, gte, inArray, or, sql, type SQL } from 'drizzle-orm';
+import {
+	and,
+	asc,
+	between,
+	count,
+	desc,
+	eq,
+	gte,
+	inArray,
+	min,
+	or,
+	sql,
+	type SQL
+} from 'drizzle-orm';
 import { dayBefore, daysBefore } from './clock.ts';
 import type { Database, Executor } from './db/index.ts';
 import {
@@ -62,6 +75,12 @@ export interface Metrics {
 	byProvider: ProviderValues[];
 	/** The own brand's values for each group's answers, grouping by grouping, in the order of their names. */
 	byGroup: GroupingValues[];
+	/**
+	 * The first day that holds an answer that counts at all, whatever the
+	 * period and the filters: one on or after the measurement start whose
+	 * analysis is current, as `YYYY-MM-DD`; null when none does.
+	 */
+	firstDayWithAnswers: string | null;
 	/** How many answers in the period await analysis, and so count in no value yet. */
 	awaitingAnalysis: number;
 	/** The organisation's measurement start, as `YYYY-MM-DD`, or null for none. */
@@ -272,6 +291,7 @@ export async function workOutMetrics(db: Database, request: MetricsRequest): Pro
 					.sort(([a], [b]) => a.localeCompare(b))
 					.map(([provider, counts]) => ({ provider, ...valuesOf(counts) })),
 				byGroup,
+				firstDayWithAnswers: await firstDayWithAnswers(tx, scope),
 				awaitingAnalysis: awaiting,
 				measurementStart: scope.measurementStart,
 				beginsBeforeMeasurementStart:
@@ -338,6 +358,30 @@ function comparisonAskedFor(
 	return kind === 'none'
 		? { kind, window: null, chosenByFallback }
 		: { kind, window: windows[kind], chosenByFallback };
+}
+
+/**
+ * The first day that holds an answer of the organisation that counts, on or
+ * after its measurement start and with a current analysis, whatever the
+ * window and the filters; null when none does.
+ */
+async function firstDayWithAnswers(
+	tx: Executor,
+	{ organisationId, measurementStart }: Scope
+): Promise<string | null> {
+	const [{ day }] = await tx
+		.select({ day: min(run.day) })
+		.from(answer)
+		.innerJoin(call, eq(call.id, answer.callId))
+		.innerJoin(run, eq(run.id, call.runId))
+		.where(
+			and(
+				eq(run.organisationId, organisationId),
+				measurementStart === null ? undefined : gte(run.day, measurementStart),
+				analysisIsCurrent()
+			)
+		);
+	return day;
 }
 
 /** Whether the scope's window holds an answer that counts, one whose analysis is current. */

@@ -274,6 +274,27 @@ describe('the metrics', () => {
 		expect(withNoStart.awaitingAnalysis).toBe(1);
 	});
 
+	it('give the first day that holds a counted answer at all, whatever the period and the filters, from the measurement start on', async () => {
+		const firstDay = async () =>
+			(await test.metrics({ period: january, providers: ['claude'] })).firstDayWithAnswers;
+
+		expect(await firstDay()).toBeNull();
+
+		await test.store(
+			{ day: '2026-06-01', text: 'Awaiting analysis.', analysis: 'none' },
+			{ day: '2026-06-02', text: 'Analysed by older rules.', analysis: 'outdated' },
+			{ day: '2026-06-03', text: 'By another provider.', provider: 'gemini' },
+			{ day: '2026-06-04', text: 'Asked by hand.', trigger: 'hand' },
+			{ day: '2027-01-10', text: 'In the period.' }
+		);
+
+		expect(await firstDay()).toBe('2026-06-03');
+
+		await test.importSettings(startingOn('2026-06-04'));
+
+		expect(await firstDay()).toBe('2026-06-04');
+	});
+
 	it('say whether the period begins before the measurement start', async () => {
 		await test.importSettings(startingOn('2027-01-10'));
 		const beginsBefore = async (first: string, last: string) => {
