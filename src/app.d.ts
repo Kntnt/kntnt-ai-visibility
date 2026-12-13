@@ -1,3 +1,4 @@
+import type { OverviewQuery } from '#lib/overview/address.ts';
 import type { Organisation, Role } from '#lib/server/installation.ts';
 import type { Theme } from '#lib/theme.ts';
 
@@ -20,7 +21,12 @@ declare global {
 			/** The theme chosen in this browser, which the page is drawn in. */
 			theme: Theme;
 		}
-		// interface PageData {}
+		interface PageData {
+			/** Whether the page shows results, under which the footer says what the tool measures. */
+			results?: boolean;
+			/** On the Overview, the query string that chooses what it shows, which the header's link to it keeps. */
+			overviewQuery?: OverviewQuery;
+		}
 		// interface PageState {}
 		// interface Platform {}
 	}

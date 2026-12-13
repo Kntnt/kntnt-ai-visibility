@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import type { OverviewQuery } from '#lib/overview/address.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Role } from '#lib/server/installation.ts';
 	import ThemeButton from './theme-button.svelte';
@@ -13,10 +14,13 @@
 	 */
 	let {
 		organisation,
-		user
+		user,
+		overviewQuery = ''
 	}: {
 		organisation?: { name: string };
 		user?: { name: string; email: string; role: Role };
+		/** The query string that chooses what the Overview shows, which its tab keeps. */
+		overviewQuery?: OverviewQuery;
 	} = $props();
 
 	/** A tab, the current one underlined. Settings is for administrators alone. */
@@ -32,7 +36,7 @@
 		</div>
 		<nav aria-label={m.views()} class="flex gap-6">
 			<a
-				href={resolve('/(tool)')}
+				href={resolve(`/(tool)${overviewQuery}`)}
 				aria-current={page.url.pathname === '/' ? 'page' : undefined}
 				class={tab}
 			>

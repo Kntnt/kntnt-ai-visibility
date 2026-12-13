@@ -89,5 +89,105 @@
 	"error_failed": "Något gick fel",
 	"error_failed_text": "Verktyget kunde inte visa sidan. Försök igen om en stund, och om det händer igen, säg till den som driver servern.",
 	"error_code": "Felkod {status}",
-	"go_to_overview": "Gå till översikten"
+	"go_to_overview": "Gå till översikten",
+	"percentage_points": "%-enh.",
+	"days": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} dag",
+				"countPlural=*": "{countText} dagar"
+			}
+		}
+	],
+	"overview_summary_compared": "Hur ofta AI-assistenter nämner eller hänvisar till {brand}: {period} ({days}), jämfört med {comparison}.",
+	"overview_summary_alone": "Hur ofta AI-assistenter nämner eller hänvisar till {brand}: {period} ({days}), utan jämförelse.",
+	"answers": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} svar",
+				"countPlural=*": "{countText} svar"
+			}
+		}
+	],
+	"exposure_rate": "Exponeringsgrad",
+	"mention_rate": "Omnämnandegrad",
+	"citation_rate": "Hänvisningsgrad",
+	"exposure_rate_means": "Vad exponeringsgraden betyder",
+	"mention_rate_means": "Vad omnämnandegraden betyder",
+	"citation_rate_means": "Vad hänvisningsgraden betyder",
+	"exposure_rate_definition": "Exponeringsgrad: andelen svar som nämner eller hänvisar till {brand}. Varje svar räknas en gång, hur ofta namnet än förekommer, och ett svar som både nämner och hänvisar räknas en gång.",
+	"mention_rate_definition": "Omnämnandegrad: andelen svar som nämner {brand} med en av dess namnvarianter, utanför webbadresser. Svar som också hänvisar räknas också.",
+	"citation_rate_definition": "Hänvisningsgrad: andelen svar med en webbadress eller källhänvisning som pekar på en av domänerna för {brand}. Svar som också nämner räknas också.",
+	"value_interval": "95 %-intervall (Wilson): {low} till {high}",
+	"value_margin": "± {margin} är halva dess bredd, i procentenheter.",
+	"no_answers": "Inga svar",
+	"card_basis": "Underlag: {answers}",
+	"card_hits_exposure": "nämner eller hänvisar",
+	"card_hits_mention": "nämner",
+	"card_hits_citation": "hänvisar",
+	"card_versus_year": "mot {share} ett år tidigare",
+	"card_versus_previous": "mot {share} perioden innan",
+	"card_no_comparison": "Ingen jämförelse",
+	"card_nothing_to_compare": "Inga svar att jämföra med",
+	"comparison_year": "Samma datum ett år tidigare",
+	"comparison_previous": "Perioden innan",
+	"change_comparison": "{comparison}, {dates}: {share} (underlag {basis})",
+	"change_interval": "Förändring {change} {unit}, 95 %-intervall {low} till {high} {unit}",
+	"change_not_clear": "Intervallet innefattar noll, så förändringen är inte tydlig.",
+	"note_awaiting_analysis": [
+		{
+			"declarations": [
+				"input count",
+				"input date",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} svar från {date} väntar på analys och räknas ännu inte i något värde.",
+				"countPlural=*": "{countText} svar från {date} väntar på analys och räknas ännu inte i något värde."
+			}
+		}
+	],
+	"note_no_answers": "Inga svar i den här perioden med de här filtren.",
+	"note_no_settings_title": "Det finns inga inställningar än",
+	"note_no_settings_text": "Verktyget ställer inga frågor förrän dess inställningar har importerats. Den som driver servern skriver dem i en inställningsfil, som settings.example.toml visar, och importerar den med det här kommandot på servern:",
+	"import_command": "docker compose exec worker node src/worker/cli.ts import /settings/settings.toml",
+	"change_records_in_period": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} ändringspost i den här perioden",
+				"countPlural=*": "{countText} ändringsposter i den här perioden"
+			}
+		}
+	],
+	"no_change_records_in_period": "Inga ändringsposter i den här perioden",
+	"kind_schedule": "Schema",
+	"kind_endings": "Ändelser",
+	"kind_measurement_start": "Mätstart",
+	"kind_provider": "Leverantör",
+	"kind_model": "Modell",
+	"kind_grouping": "Gruppering",
+	"kind_tracked_brand": "Bevakat varumärke",
+	"kind_domain": "Domän",
+	"kind_question": "Fråga",
+	"results_footer": "Verktyget mäter vad leverantörernas API:er svarar. Den som använder ChatGPT-, Claude- eller Gemini-apparna kan få ett annat svar."
 }

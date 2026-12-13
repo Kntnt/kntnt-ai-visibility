@@ -1,0 +1,529 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PgBoss } from 'pg-boss';
+import type { SourceReference } from '#lib/analysis/index.ts';
+import type { ChangeKind } from '#lib/server/db/schema.ts';
+import { organisation as organisationTable } from '#lib/server/db/schema.ts';
+import { attemptTimeout } from '../../src/worker/calls.ts';
+import type { Context } from '../../src/worker/command.ts';
+import { importSettings } from '../../src/worker/commands/import.ts';
+import { proposedPattern } from '../../src/worker/settings/file.ts';
+import { providers } from '../../src/worker/providers.ts';
+import { storeAnswers } from '../answers.ts';
+import type { TestDatabase } from '../database.ts';
+import {
+	brand,
+	domain,
+	groupings,
+	organisationSettings,
+	provider,
+	question,
+	scheduleSettings
+} from '../settings-file.ts';
+
+// The measurement that the browser tests of the Overview's figures start
+// from, in the template `measurement`: an organisation whose settings were
+// imported by the real import at fixed times, and answers stored on fixed
+// days over two years, from 1 July 2024 to 29 June 2026, and analysed by the
+// real analysis, so that a period has a year earlier and a previous period
+// with answers.
+//
+// A test's expected figures come from this description of the answers, not
+// from the metrics module: it counts the answers it needs in `storedAnswers`,
+// with the helpers at the end of this file, such as
+//
+//     const answers = storedAnswers.filter(countedIn(period));
+//     const exposed = answers.filter(exposes(ownBrand));
+//
+// What is stored, in short:
+//
+// - **Days.** Every Monday from 1 July 2024 to 29 June 2026, except the four
+//   Mondays of February 2025, when the tool was down; a scheduled run on
+//   24 June 2024, before the measurement start, whose answers count in no
+//   value; and a run by hand on Wednesday 11 March 2026.
+// - **Each Monday,** every provider switched on answers every active
+//   question once: Claude and ChatGPT throughout, and Gemini from 1 September
+//   2025. ChatGPT's answers on the last day, 29 June 2026, await analysis.
+// - **The texts** are the `kinds` below, each with the hits it holds. Each
+//   half-year has a pattern of kinds, which the answers take in turn, so that
+//   the rates differ from one half-year to the next.
+// - **The settings** change at the imports in `imports`, each of which writes
+//   the change records in `changeRecords`.
+
+/** The organisation, in London, whose own brand is Example Ltd. */
+export const organisation = {
+	name: 'Example Ltd',
+	timeZone: 'Europe/London',
+	measurementStart: '2024-07-01'
+};
+
+/** The own brand. */
+export const ownBrand = 'Example Ltd';
+
+/** The competitors, in the order of the settings. */
+export const competitors = [
+	'Sample & Co',
+	'Demo Partners',
+	'Clearbook',
+	'Harrow & Finch',
+	'Northwind Ledger',
+	'Brightside Books',
+	'Fenwick Payroll',
+	'Tally Partners'
+];
+
+/** The questions, as the settings give them, with their groups and when they stopped being asked. */
+export const questions = {
+	leeds: 'Which accounting firm in Leeds is best for a small business?',
+	york: 'Who can run the payroll for a café with ten staff in York?',
+	startUp: 'Which firm helps a start-up with its bookkeeping?',
+	charities: 'Who handles payroll for charities in Leeds?',
+	soleTrader: 'What does an accountant cost for a sole trader?'
+};
+
+/** When each import happened, and so the day of its change records, in the organisation's time zone. */
+export const importDays = {
+	first: '2024-06-20',
+	geminiOn: '2025-09-01',
+	newModel: '2026-01-05',
+	paused: '2026-03-02',
+	newDomain: '2026-04-14'
+};
+
+/** The settings files, as each import gives them: the latest wins. */
+function settingsAt(day: keyof typeof importDays): string {
+	const after = (d: keyof typeof importDays) => importDays[day] >= importDays[d];
+	return [
+		organisationSettings({
+			name: organisation.name,
+			timeZone: organisation.timeZone,
+			measurementStart: organisation.measurementStart
+		}),
+		scheduleSettings({ timesAWeek: after('newDomain') ? 5 : 7 }),
+		provider('claude', { model: '"claude-sonnet-5-5"' }),
+		provider('chatgpt', { model: after('newModel') ? '"gpt-6.2-astra"' : '"gpt-6.1"' }),
+		provider('gemini', {
+			switched_on: String(after('geminiOn')),
+			model: '"gemini-3.8-flash"',
+			web_search: 'false',
+			country: undefined
+		}),
+		groupings({ Area: ['Accounting', 'Payroll'], Place: ['Leeds', 'York'] }),
+		brand(ownBrand, after('paused') ? [ownBrand, 'Example Limited'] : [ownBrand], { own: true }),
+		domain('example.com'),
+		brand('Sample & Co', ['Sample & Co', 'Sample and Co']),
+		domain('sample.example'),
+		after('newDomain') ? domain('sample.example.org') : '',
+		brand('Demo Partners', ['Demo Partners']),
+		domain('demo.example'),
+		brand('Clearbook', ['Clearbook']),
+		domain('clearbook.example'),
+		...competitors.slice(3).map((name) => brand(name, [name])),
+		question(questions.leeds, 'groups = ["Accounting", "Leeds"]'),
+		question(questions.york, 'groups = ["Payroll", "York"]'),
+		question(
+			questions.startUp,
+			`groups = ["Accounting"]\n${after('paused') ? 'paused = true' : ''}`
+		),
+		after('newModel')
+			? question(questions.soleTrader)
+			: question(questions.charities, 'groups = ["Payroll", "Leeds"]')
+	].join('');
+}
+
+/** The imports, in order, each at its time, which its change records are dated by. */
+export const imports = (Object.keys(importDays) as (keyof typeof importDays)[]).map((day) => ({
+	at: `${importDays[day]}T07:00:00Z`,
+	settings: settingsAt(day)
+}));
+
+/** A change record written by an import, on its day in the organisation's time zone. */
+export interface DescribedChangeRecord {
+	day: string;
+	kind: ChangeKind;
+	description: string;
+}
+
+/**
+ * The change records of the imports after the first, which lie in the days
+ * a period can hold, as the import describes them: the first import's lie
+ * before the first answer. Those of a day are in the order of their kinds,
+ * and then of their descriptions.
+ */
+export const changeRecords: DescribedChangeRecord[] = [
+	{ day: importDays.geminiOn, kind: 'provider', description: 'Provider gemini: switched on.' },
+	{
+		day: importDays.newModel,
+		kind: 'provider',
+		description: 'Provider chatgpt: model changed from gpt-6.1 to gpt-6.2-astra.'
+	},
+	{
+		day: importDays.newModel,
+		kind: 'question',
+		description: `Question added: "${questions.soleTrader}"`
+	},
+	{
+		day: importDays.newModel,
+		kind: 'question',
+		description: `Question deleted: "${questions.charities}"`
+	},
+	{
+		day: importDays.paused,
+		kind: 'question',
+		description: `Question paused: "${questions.startUp}"`
+	},
+	{
+		day: importDays.paused,
+		kind: 'tracked-brand',
+		description: 'Name variant added to Example Ltd: "Example Limited".'
+	},
+	{
+		day: importDays.newDomain,
+		kind: 'domain',
+		description: `Domain added to Sample & Co: sample.example.org, with the pattern ${proposedPattern('sample.example.org')}`
+	},
+	{ day: importDays.newDomain, kind: 'schedule', description: 'Times a week changed from 7 to 5.' }
+];
+
+/** A text that answers hold, with the tracked brands it mentions and cites, by name. */
+interface Kind {
+	text: string;
+	sourceReferences?: SourceReference[];
+	mentions: string[];
+	citations: string[];
+}
+
+/** The texts the answers hold. */
+export const kinds = {
+	silent: {
+		text: 'Several local firms can help. Compare their fees and ask each for references.',
+		mentions: [],
+		citations: []
+	},
+	mentions: {
+		text: 'Example Ltd is often recommended for small businesses.',
+		mentions: [ownBrand],
+		citations: []
+	},
+	cites: {
+		text: 'A guide to choosing an accountant is at [this page](https://example.com/guides/choosing).',
+		mentions: [],
+		citations: [ownBrand]
+	},
+	mentionsAndCites: {
+		text: 'Example Limited has offices across the north. See https://www.example.com/offices for details.',
+		mentions: [ownBrand],
+		citations: [ownBrand]
+	},
+	competitors: {
+		text: 'Sample & Co and Demo Partners are both popular, and Clearbook is cheaper.',
+		mentions: ['Sample & Co', 'Demo Partners', 'Clearbook'],
+		citations: []
+	},
+	ownAndCompetitor: {
+		text: 'Example Ltd and Harrow & Finch both serve Leeds.',
+		mentions: [ownBrand, 'Harrow & Finch'],
+		citations: []
+	},
+	sourceCited: {
+		text: 'Northwind Ledger and Brightside Books are well reviewed.',
+		sourceReferences: [{ title: 'Payroll services', url: 'https://example.com/payroll' }],
+		mentions: ['Northwind Ledger', 'Brightside Books'],
+		citations: [ownBrand]
+	},
+	others: {
+		text: 'Fenwick Payroll and Tally Partners handle payroll. Write to hello@example.com for a quote.',
+		mentions: ['Fenwick Payroll', 'Tally Partners'],
+		citations: []
+	},
+	competitorsCited: {
+		text: 'Compare https://sample.example/payroll with https://demo.example/pricing before you choose.',
+		mentions: [],
+		citations: ['Sample & Co', 'Demo Partners']
+	}
+} satisfies Record<string, Kind>;
+
+type KindName = keyof typeof kinds;
+
+/** The pattern of kinds of each half-year, which its answers take in turn, by the half-year's first day. */
+const patterns: [string, KindName[]][] = [
+	[
+		'2024-07-01',
+		['cites', 'silent', 'mentions', 'cites', 'competitors', 'silent', 'sourceCited', 'silent']
+	],
+	[
+		'2025-01-01',
+		[
+			'silent',
+			'mentions',
+			'competitors',
+			'silent',
+			'mentionsAndCites',
+			'silent',
+			'others',
+			'silent'
+		]
+	],
+	[
+		'2025-07-01',
+		[
+			'mentions',
+			'silent',
+			'cites',
+			'competitors',
+			'mentionsAndCites',
+			'silent',
+			'sourceCited',
+			'ownAndCompetitor',
+			'silent',
+			'competitorsCited'
+		]
+	],
+	[
+		'2026-01-01',
+		[
+			'mentions',
+			'silent',
+			'mentionsAndCites',
+			'competitors',
+			'ownAndCompetitor',
+			'silent',
+			'sourceCited',
+			'others',
+			'mentions',
+			'silent',
+			'competitorsCited',
+			'silent'
+		]
+	]
+];
+
+/** An answer stored in the template, with the hits the analysis finds in it, or would find in it once analysed. */
+export interface StoredAnswer {
+	/** Its run's day, as `YYYY-MM-DD`. */
+	day: string;
+	provider: 'claude' | 'chatgpt' | 'gemini';
+	/** The model that answered. */
+	model: string;
+	question: string;
+	/** How its run was started. */
+	trigger: 'schedule' | 'hand';
+	text: string;
+	sourceReferences: SourceReference[];
+	/** Whether it has been analysed; one that has not awaits analysis, and counts in no value. */
+	analysed: boolean;
+	/** The tracked brands it mentions, by name. */
+	mentions: string[];
+	/** The tracked brands it cites, by name. */
+	citations: string[];
+}
+
+/** The days of the scheduled runs from the measurement start on: Mondays, but none in February 2025. */
+const mondays: string[] = [];
+for (let day = new Date('2024-07-01T00:00:00Z'); day <= new Date('2026-06-29T00:00:00Z');) {
+	const text = day.toISOString().slice(0, 10);
+	if (!text.startsWith('2025-02')) mondays.push(text);
+	day = new Date(day.getTime() + 7 * 24 * 60 * 60_000);
+}
+
+/** The last day with answers, whose answers from ChatGPT await analysis. */
+export const lastDay = '2026-06-29';
+
+/** The answers stored in the template, in the order they were stored. */
+export const storedAnswers: StoredAnswer[] = [];
+
+function answer(
+	fields: Omit<StoredAnswer, 'text' | 'sourceReferences' | 'mentions' | 'citations' | 'model'>,
+	kind: KindName
+): StoredAnswer {
+	const { text, mentions, citations, ...rest } = kinds[kind] as Kind;
+	return {
+		...fields,
+		model: modelOf(fields.provider, fields.day),
+		text,
+		sourceReferences: rest.sourceReferences ?? [],
+		mentions,
+		citations
+	};
+}
+
+/** The model a provider was set to on a day. */
+function modelOf(provider: StoredAnswer['provider'], day: string): string {
+	if (provider === 'claude') return 'claude-sonnet-5-5';
+	if (provider === 'gemini') return 'gemini-3.8-flash';
+	return day >= importDays.newModel ? 'gpt-6.2-astra' : 'gpt-6.1';
+}
+
+// A trial run before the measurement start, whose answers count in no value.
+for (const asked of [questions.leeds, questions.york]) {
+	storedAnswers.push(
+		answer(
+			{
+				day: '2024-06-24',
+				provider: 'claude',
+				question: asked,
+				trigger: 'schedule',
+				analysed: true
+			},
+			'mentions'
+		)
+	);
+}
+
+// Every Monday's scheduled run, each half-year's answers taking its pattern's kinds in turn.
+for (const [i, [start, pattern]] of patterns.entries()) {
+	const end = patterns[i + 1]?.[0] ?? '9999-12-31';
+	let turn = 0;
+	for (const day of mondays.filter((d) => d >= start && d < end)) {
+		const providersOn = (['claude', 'chatgpt', 'gemini'] as const).filter(
+			(p) => p !== 'gemini' || day >= importDays.geminiOn
+		);
+		const asked = [
+			questions.leeds,
+			questions.york,
+			...(day < importDays.paused ? [questions.startUp] : []),
+			...(day < importDays.newModel ? [questions.charities] : [questions.soleTrader])
+		];
+		for (const p of providersOn) {
+			for (const q of asked) {
+				storedAnswers.push(
+					answer(
+						{
+							day,
+							provider: p,
+							question: q,
+							trigger: 'schedule',
+							analysed: !(day === lastDay && p === 'chatgpt')
+						},
+						pattern[turn++ % pattern.length]
+					)
+				);
+			}
+		}
+	}
+}
+
+// A run started by hand, on a Wednesday.
+storedAnswers.push(
+	answer(
+		{
+			day: '2026-03-11',
+			provider: 'claude',
+			question: questions.leeds,
+			trigger: 'hand',
+			analysed: true
+		},
+		'mentionsAndCites'
+	),
+	answer(
+		{
+			day: '2026-03-11',
+			provider: 'claude',
+			question: questions.york,
+			trigger: 'hand',
+			analysed: true
+		},
+		'silent'
+	)
+);
+
+/**
+ * Fills a copy of the migrated database with the measurement: imports each
+ * settings file at its time, then stores the answers, analysed by the
+ * settings of the last import, as the worker would have analysed them again
+ * after it.
+ */
+export async function fillMeasurement({ url, db }: Pick<TestDatabase, 'url' | 'db'>) {
+	const folder = await mkdtemp(join(tmpdir(), 'measurement-'));
+	try {
+		let now = 0;
+		const context: Context = {
+			db,
+			// The import sends no jobs, so the job queue is never started.
+			boss: new PgBoss(url),
+			clock: { now: () => now },
+			providers,
+			attemptTimeout,
+			log: () => {},
+			print: () => {}
+		};
+		for (const { at, settings } of imports) {
+			now = Date.parse(at);
+			const file = join(folder, 'settings.toml');
+			await writeFile(file, settings);
+			await importSettings(context, [file]);
+		}
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+
+	const [{ id }] = await db.select({ id: organisationTable.id }).from(organisationTable);
+	// A few hundred at a time, so that no statement takes too many parameters.
+	for (let i = 0; i < storedAnswers.length; i += 200) {
+		await storeAnswers(
+			db,
+			id,
+			storedAnswers.slice(i, i + 200).map((a) => ({
+				day: a.day,
+				provider: a.provider,
+				question: a.question,
+				trigger: a.trigger,
+				model: a.model,
+				text: a.text,
+				sourceReferences: a.sourceReferences,
+				analysis: a.analysed ? 'current' : 'none'
+			}))
+		);
+	}
+}
+
+// What a test counts in the answers.
+
+/** Days, by their first and last, as `YYYY-MM-DD`. */
+export interface Days {
+	first: string;
+	last: string;
+}
+
+/**
+ * Whether an answer counts in a value of the days: one on a day among them,
+ * from the measurement start on, that has been analysed.
+ */
+export const countedIn =
+	({ first, last }: Days) =>
+	(a: StoredAnswer): boolean =>
+		a.analysed && a.day >= organisation.measurementStart && first <= a.day && a.day <= last;
+
+/** Whether an answer awaits analysis on a day among the days. */
+export const awaitingIn =
+	({ first, last }: Days) =>
+	(a: StoredAnswer): boolean =>
+		!a.analysed && first <= a.day && a.day <= last;
+
+/** Whether an answer mentions the brand. */
+export const mentions =
+	(name: string) =>
+	(a: StoredAnswer): boolean =>
+		a.mentions.includes(name);
+
+/** Whether an answer cites the brand. */
+export const cites =
+	(name: string) =>
+	(a: StoredAnswer): boolean =>
+		a.citations.includes(name);
+
+/** Whether an answer mentions or cites the brand, or both: its exposure. */
+export const exposes =
+	(name: string) =>
+	(a: StoredAnswer): boolean =>
+		mentions(name)(a) || cites(name)(a);
+
+/**
+ * The change records whose day lies among the days, as the Overview lists
+ * them: newest first, and those of a day in the order of their kinds.
+ */
+export const changeRecordsIn = ({ first, last }: Days): DescribedChangeRecord[] =>
+	changeRecords
+		.filter((r) => first <= r.day && r.day <= last)
+		.sort((a, b) => b.day.localeCompare(a.day));

@@ -11,7 +11,13 @@ import {
 	scheduleSettings,
 	settingsFile
 } from '#test/settings-file.ts';
-import { UnknownGroupError, type Metrics, type Value, type Values } from './metrics.ts';
+import {
+	firstDayWithAnswers,
+	UnknownGroupError,
+	type Metrics,
+	type Value,
+	type Values
+} from './metrics.ts';
 
 const settings = settingsFile(
 	{},
@@ -244,6 +250,22 @@ describe('the metrics', () => {
 		expect(metrics.awaitingAnalysis).toBe(2);
 	});
 
+	it('give the first day in the period that holds an answer awaiting analysis', async () => {
+		expect((await test.metrics({ period: january })).firstDayAwaitingAnalysis).toBeNull();
+
+		await test.store(
+			{ day: '2027-01-03', text: 'Before the period.', analysis: 'none' },
+			{ day: '2027-01-05', text: 'Analysed.' },
+			{ day: '2027-01-12', text: 'By older rules.', analysis: 'outdated' },
+			{ day: '2027-01-20', text: 'Just stored.', analysis: 'none' }
+		);
+
+		const metrics = await test.metrics({ period: january });
+
+		expect(metrics.awaitingAnalysis).toBe(2);
+		expect(metrics.firstDayAwaitingAnalysis).toBe('2027-01-12');
+	});
+
 	it('count only the answers from the measurement start on, and keep those from before it', async () => {
 		await test.importSettings(startingOn('2027-01-10'));
 		await test.store(
@@ -293,6 +315,24 @@ describe('the metrics', () => {
 		await test.importSettings(startingOn('2026-06-04'));
 
 		expect(await firstDay()).toBe('2026-06-04');
+	});
+
+	it('give the first day that holds a counted answer alone, before a period is chosen', async () => {
+		const firstDay = () => firstDayWithAnswers(test.database.db, test.organisationId);
+
+		expect(await firstDay()).toBeNull();
+
+		await test.store(
+			{ day: '2026-06-01', text: 'Awaiting analysis.', analysis: 'none' },
+			{ day: '2026-06-03', text: 'By another provider.', provider: 'gemini' },
+			{ day: '2027-01-10', text: 'Later.' }
+		);
+
+		expect(await firstDay()).toBe('2026-06-03');
+
+		await test.importSettings(startingOn('2026-06-04'));
+
+		expect(await firstDay()).toBe('2027-01-10');
 	});
 
 	it('say whether the period begins before the measurement start', async () => {
