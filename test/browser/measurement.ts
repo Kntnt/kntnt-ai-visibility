@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PgBoss } from 'pg-boss';
 import type { SourceReference } from '#lib/analysis/index.ts';
+import type { Days } from '#lib/days.ts';
 import type { FinishReason } from '#lib/server/db/collection.schema.ts';
 import type { ChangeKind } from '#lib/server/db/schema.ts';
 import { organisation as organisationTable } from '#lib/server/db/schema.ts';
@@ -573,11 +574,7 @@ export async function fillMeasurement({ url, db }: Pick<TestDatabase, 'url' | 'd
 
 // What a test counts in the answers.
 
-/** Days, by their first and last, as `YYYY-MM-DD`. */
-export interface Days {
-	first: string;
-	last: string;
-}
+export type { Days };
 
 /**
  * Whether an answer counts in a value of the days: one on a day among them,

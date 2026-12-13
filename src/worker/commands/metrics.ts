@@ -1,4 +1,4 @@
-import { dayBefore, daysBefore, isDay } from '#lib/days.ts';
+import { dayBefore, daysBefore, isDay, type Days } from '#lib/days.ts';
 import { dayIn } from '#lib/server/clock.ts';
 import {
 	UnknownGroupError,
@@ -9,8 +9,7 @@ import {
 	type Metric,
 	type Metrics,
 	type Value,
-	type Values,
-	type Window
+	type Values
 } from '#lib/server/metrics.ts';
 import { agreeing, count, list, percent, percentRange, signed } from '#lib/server/words.ts';
 import { CommandError, findOrganisation, readOptions, type Command } from '../command.ts';
@@ -111,7 +110,7 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 
 	// The change records of each window, the comparison's first, since it begins earlier.
 	const { comparison, changeRecords } = workedOut;
-	const windows: [string, Window, (record: ChangeRecord) => boolean][] = [
+	const windows: [string, Days, (record: ChangeRecord) => boolean][] = [
 		['period', period, (r) => r.inPeriod]
 	];
 	if (comparison.window !== null) {

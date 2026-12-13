@@ -37,7 +37,8 @@
 	} from '#lib/overview/charts.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ChangeKind } from '#lib/server/db/schema.ts';
-	import type { ComparisonKind, Metric, Share, Window } from '#lib/server/metrics.ts';
+	import type { Days } from '#lib/days.ts';
+	import type { ComparisonKind, Metric, Share } from '#lib/server/metrics.ts';
 
 	/**
 	 * A chart of the daily values of one metric: each brand's curve of the 28
@@ -70,7 +71,7 @@
 		 * and days, and whether the curve is hidden, though its values are
 		 * still read; null without a comparison.
 		 */
-		comparison: { kind: ComparisonKind; window: Window; shares: Share[]; hidden: boolean } | null;
+		comparison: { kind: ComparisonKind; window: Days; shares: Share[]; hidden: boolean } | null;
 		/** The period's change records. */
 		records: { day: string; kind: ChangeKind; description: string }[];
 		/** The day under the crosshair, in this chart or another, which all the charts share; null for none. */

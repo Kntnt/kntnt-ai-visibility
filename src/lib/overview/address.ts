@@ -1,4 +1,4 @@
-import { dayAfter, dayBefore, daysBefore, isDay } from '#lib/days.ts';
+import { dayAfter, dayBefore, daysBefore, isDay, type Days } from '#lib/days.ts';
 import type { Metric, QuestionStatus } from '#lib/server/metrics.ts';
 import { breakdownTabs, defaultTab, type BreakdownTab } from './breakdown.ts';
 
@@ -49,12 +49,6 @@ const comparisonKeys: Record<string, ComparisonChoice> = {
 	prev: 'previous',
 	none: 'none'
 };
-
-/** Days, by their first and last, as `YYYY-MM-DD`. */
-export interface Days {
-	first: string;
-	last: string;
-}
 
 /** What the Overview shows, as its address chooses it. */
 export interface OverviewChoice {

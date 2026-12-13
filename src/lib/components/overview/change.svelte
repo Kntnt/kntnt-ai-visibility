@@ -7,7 +7,8 @@
 		formatPoints
 	} from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { Change, ComparisonKind, Share, Window } from '#lib/server/metrics.ts';
+	import type { Days } from '#lib/days.ts';
+	import type { Change, ComparisonKind, Share } from '#lib/server/metrics.ts';
 	import Explained from './explained.svelte';
 
 	/**
@@ -25,7 +26,7 @@
 	}: {
 		change: Change;
 		/** The comparison, with its kind and days. */
-		comparison: { kind: ComparisonKind; window: Window };
+		comparison: { kind: ComparisonKind; window: Days };
 		/** The comparison's value. */
 		compared: Share;
 		/** Whether it is the own brand's change. */
