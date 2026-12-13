@@ -54,6 +54,8 @@
 		"@axe-core/playwright": "4.14.1",
 		"@eslint/js": "10.0.1",
 		"@inlang/paraglide-js": "3.5.0",
+		"@inlang/plugin-m-function-matcher": "2.4.6",
+		"@inlang/plugin-message-format": "4.6.4",
 		"@lucide/svelte": "1.91.0",
 		"@playwright/test": "1.65.2",
 		"@sveltejs/adapter-node": "6.0.7",
