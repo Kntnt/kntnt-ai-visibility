@@ -9,6 +9,7 @@ import { providers } from '../../src/worker/providers.ts';
 import { addOrganisation, type TestDatabase } from '../database.ts';
 import { fillDraft } from './draft.ts';
 import { fillMeasurement } from './measurement.ts';
+import { fillProviders } from './providers.ts';
 import { fillQuestions } from './settings-questions.ts';
 import { fillTrackedBrands } from './settings-tracked-brands.ts';
 
@@ -125,6 +126,15 @@ export const templates = {
 	'settings-tracked-brands': async (database) => {
 		await importExampleWithAdministrator(database);
 		await fillTrackedBrands(database);
+	},
+	/**
+	 * Example Ltd, made by the set-up page, with one administrator,
+	 * `administrator`, a schedule, and Claude alone, which `providers.ts`
+	 * describes, for the tests of the providers in Settings, which save them.
+	 */
+	providers: async (database) => {
+		await setUpAdministrator(database, { name: 'Example Ltd', timeZone: 'Europe/London' });
+		await fillProviders(database);
 	},
 	/**
 	 * As `administrator`, with no measurement start, and a fifth question,

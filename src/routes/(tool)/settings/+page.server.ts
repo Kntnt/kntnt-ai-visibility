@@ -10,9 +10,11 @@ import { linkAddress } from '#lib/server/links.ts';
 import { readEdits } from '#lib/server/settings-edits.ts';
 import { addUser, changeRole, givePasswordLink, listUsers, removeUser } from '#lib/server/users.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { providers } from '../../../worker/providers.ts';
+import { keyVariable, providers } from '../../../worker/providers.ts';
 import { readHeldSettings } from '../../../worker/settings/held.ts';
-import { review, save, type Saved } from '../../../worker/settings/review-and-save.ts';
+import { readProviderStatus, type Tested } from '../../../worker/settings/provider-status.ts';
+import { review, save } from '../../../worker/settings/review-and-save.ts';
+import { makeTestCalls, type SavedAfterTestCalls } from '../../../worker/settings/test-calls.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -29,7 +31,13 @@ export const load: PageServerLoad = async ({ locals }) => {
 		/** The providers the tool can ask, by the settings' name for each, with the name the interface gives it. */
 		providers: Object.fromEntries(
 			Object.entries(providers).map(([provider, { name }]) => [provider, name])
-		)
+		),
+		/** What each provider's adapter declares, by the settings' name for it, which its card is built from. */
+		declared: Object.fromEntries(
+			Object.entries(providers).map(([provider, { declared }]) => [provider, declared])
+		),
+		/** What each provider added says beside its settings: the model it reported, and its latest test call. */
+		providerStatus: await readProviderStatus(db, organisation.id)
 	};
 };
 
@@ -72,7 +80,9 @@ export const actions: Actions = {
 	 * Saves the draft's edits, as the review whose fingerprint is sent with
 	 * them confirmed, with the administrator as who made the changes. Where the
 	 * changes are no longer those reviewed, since the settings have changed
-	 * meanwhile, nothing is saved, and the review as it is now is given.
+	 * meanwhile, nothing is saved, and the review as it is now is given. Each
+	 * provider switched on whose settings change gets a test call first, and
+	 * where any fails, nothing is saved, and the failures are given.
 	 */
 	save: async ({ locals, request }) => {
 		const { organisation, user } = administratorOnly(locals);
@@ -87,18 +97,35 @@ export const actions: Actions = {
 		// test calls come first, outside it.
 		const now = await review(db, asked);
 		if (now.fingerprint !== fingerprint) {
-			const saved: Saved = { saved: false, because: 'changed', review: now };
+			const saved: SavedAfterTestCalls = { saved: false, because: 'changed', review: now };
 			return { saved };
 		}
-		// Here each provider of `now.testCalls` is to get its test call, and
-		// nothing is to be saved where any fails, once Settings can change the
-		// providers.
+		// A draft that breaks a rule is saved by no one, so it is tested by no one.
+		const tested: Tested[] = [];
+		if (now.errors.length === 0) {
+			const called = await makeTestCalls(
+				providers,
+				now.testCalls.map((settings) => ({ settings, apiKey: keyOf(settings.provider) }))
+			);
+			const failed = called.filter((c) => !c.ok);
+			if (failed.length > 0) {
+				const saved: SavedAfterTestCalls = {
+					saved: false,
+					because: 'test-calls',
+					review: now,
+					failed
+				};
+				return { saved };
+			}
+			for (const c of called) if (c.ok) tested.push(c);
+		}
 
-		const saved = await save(db, {
+		const saved: SavedAfterTestCalls = await save(db, {
 			...asked,
 			madeBy: { by: 'user', id: user.id, name: user.name },
 			at: new Date(systemClock.now()),
-			fingerprint
+			fingerprint,
+			tested
 		});
 		return { saved };
 	},
@@ -200,6 +227,11 @@ export const actions: Actions = {
 		return { removed: true };
 	}
 };
+
+/** The API key that a provider's test call is made with: the one in `.env`, as the worker's calls are. */
+function keyOf(provider: string): string | undefined {
+	return process.env[keyVariable(provider)];
+}
 
 /**
  * The address of a password link, on the installation's public address, or

@@ -5,7 +5,7 @@ import {
 	type AnthropicLanguageModelOptions
 } from '@ai-sdk/anthropic';
 import { generateText, type APICallError, type ModelMessage } from 'ai';
-import type { Answer, Provider } from '../providers.ts';
+import type { Answer, Declaration, Provider } from '../providers.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
 import { countryProblem } from './countries.ts';
 import {
@@ -32,9 +32,11 @@ export function claude(options: AdapterOptions): Provider {
 		{
 			name,
 			keyVariable: claudeKeyVariable,
+			address: 'https://api.anthropic.com/v1',
 			// Few at once: a call with web search reads tens of thousands of
 			// tokens, and Anthropic limits the input tokens a minute.
 			concurrency: 2,
+			declared,
 			checkSettings,
 			ask,
 			worthRetrying
@@ -48,6 +50,21 @@ const efforts = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 /** The most tokens any Claude model gives in one answer. */
 const mostTokens = 128_000;
+
+/** What Claude takes, for its card in Settings. */
+const declared: Declaration = {
+	efforts,
+	takesCountry: true,
+	longestAnswer: { least: 1, most: mostTokens },
+	defaults: {
+		switchedOn: true,
+		model: 'claude-sonnet-5-5',
+		effort: 'medium',
+		webSearch: true,
+		country: null,
+		longestAnswer: 16_000
+	}
+};
 
 /**
  * What Claude would refuse in the settings. Which efforts a model takes is
@@ -71,10 +88,17 @@ function checkSettings(settings: ProviderSettings): string[] {
 	return problems;
 }
 
-async function ask({ question, settings, apiKey, fetch, signal }: Attempt): Promise<Answer> {
+async function ask({
+	question,
+	settings,
+	apiKey,
+	fetch,
+	address,
+	signal
+}: Attempt): Promise<Answer> {
 	// The key and the address are always given, so that the AI SDK never
 	// falls back on the environment variables of Anthropic's own tools.
-	const anthropic = createAnthropic({ apiKey, baseURL: 'https://api.anthropic.com/v1', fetch });
+	const anthropic = createAnthropic({ apiKey, baseURL: address, fetch });
 	const { country } = settings;
 	const options = {
 		model: anthropic(settings.model),

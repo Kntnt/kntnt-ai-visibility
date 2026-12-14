@@ -163,3 +163,10 @@ export function formatChange(points: number, language: Language = getLocale()): 
 function roundsToZero(points: number): boolean {
 	return Math.abs(points) < 0.05;
 }
+
+const regionNames = cached((tag) => new Intl.DisplayNames(tag, { type: 'region' }));
+
+/** The name of a country, by its two-letter code of ISO 3166-1: "United Kingdom" for GB. */
+export function formatCountry(code: string, language: Language = getLocale()): string {
+	return regionNames(language).of(code) ?? code;
+}
