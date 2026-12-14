@@ -1,7 +1,13 @@
 import type { Locator, Page } from '@playwright/test';
 import { breakdownCard, percent, type Counted } from '#test/browser/overview.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
-import { answers, november, putBack, trackedBrands } from '#test/browser/tracked-brands.ts';
+import {
+	answers,
+	november,
+	putBack,
+	removeTrackedBrands,
+	trackedBrands
+} from '#test/browser/tracked-brands.ts';
 
 // Settings' Tracked brands section, over the example organisation, with its
 // administrator signed in, and a few answers from Claude, which
@@ -337,4 +343,110 @@ test('Make own brand swaps a competitor and the own brand, with one change recor
 	const own = brandRow(page, 'Sample & Co');
 	await expect(own.getByRole('cell').first()).toHaveText(/^Sample & Co\s*own brand$/);
 	await expect(own).toContainText(percent(exposing('Sample & Co')));
+});
+
+test('the first tracked brand added, where there is none, is the own brand, which offers no removal', async ({
+	page,
+	app
+}) => {
+	await removeTrackedBrands(app.database.db);
+	await openSettings(page);
+	await expect(section(page)).toContainText(
+		'No tracked brand yet. The first one added is the own brand.'
+	);
+	await expect(shownBrands(page)).toHaveCount(0);
+
+	// It needs a name.
+	const ownBrand = section(page).getByRole('textbox', { name: 'Own brand' });
+	await section(page).getByRole('button', { name: 'Add own brand' }).click();
+	await expect(ownBrand).toHaveAccessibleDescription(
+		'Its name is its first name variant. Must not be empty.'
+	);
+	await expect(bar(page)).toBeHidden();
+	await expect(page).toBeAccessible();
+
+	await ownBrand.fill('Example Ltd');
+	await ownBrand.press('Enter');
+	const example = brand(page, 'Example Ltd');
+	await expect(example).toContainText('Own brand');
+	await expect(example.getByRole('button', { name: 'Make own brand' })).toHaveCount(0);
+	await expect(example.getByRole('button', { name: 'Remove Example Ltd' })).toHaveAttribute(
+		'aria-disabled',
+		'true'
+	);
+	await expect(section(page)).not.toContainText('No tracked brand yet');
+
+	// The next one is a competitor.
+	const newCompetitor = section(page).getByRole('textbox', { name: 'New competitor' });
+	await newCompetitor.fill('Sample & Co');
+	await newCompetitor.press('Enter');
+	await expect(brand(page, 'Sample & Co')).toContainText('Competitor');
+	await expect(bar(page)).toContainText('2 changes are not saved');
+	await expect(page).toBeAccessible();
+
+	const review = await openReview(page);
+	const records = [
+		'Tracked brand added: Example Ltd, the own brand, with the name variants "Example Ltd".',
+		'Tracked brand added: Sample & Co, with the name variants "Sample & Co".'
+	];
+	await expect(listed(review, 'The change records it makes')).toHaveText(records);
+	await save(review);
+	await expect(listed(review, 'The change records made')).toHaveText(records);
+	await review.getByRole('button', { name: 'Close' }).first().click();
+
+	await page.reload();
+	await expect(shownBrands(page)).toHaveText(['Example Ltd', 'Sample & Co']);
+	await expect(brand(page, 'Example Ltd')).toContainText('Own brand');
+	await expect(brand(page, 'Sample & Co')).toContainText('Competitor');
+});
+
+test('a name or name variants that break a rule show the error at the field, and the review refuses to save', async ({
+	page
+}) => {
+	await openSettings(page);
+	await brand(page, 'Sample & Co').getByLabel('Name', { exact: true }).fill('Demo Partners');
+	const taken = section(page)
+		.getByRole('region', { name: 'Demo Partners', exact: true })
+		.first()
+		.getByLabel('Name', { exact: true });
+	await expect(taken).toHaveAccessibleDescription('Changed The name "Demo Partners" is taken.');
+
+	const demo = section(page).getByRole('region', { name: 'Demo Partners', exact: true }).last();
+	await demo.getByRole('button', { name: 'Remove the name variant Demo Partners' }).click();
+	await expect(nameVariants(demo)).toHaveCount(0);
+	await expect(demo.getByRole('textbox', { name: 'Name variants' })).toHaveAccessibleDescription(
+		/^Changed .* Give at least one name variant\.$/
+	);
+
+	// The first of two, once a new competitor takes its name.
+	const example = brand(page, 'Example Ltd').first();
+	const exampleVariants = example.getByRole('textbox', { name: 'Name variants' });
+	await exampleVariants.fill('Exampel');
+	await exampleVariants.press('Enter');
+	await expect(exampleVariants).toHaveAccessibleDescription(
+		/^Changed .* The name variant "Exampel" is given more than once\.$/
+	);
+
+	// A new competitor's fields are checked too.
+	const newCompetitor = section(page).getByRole('textbox', { name: 'New competitor' });
+	await newCompetitor.fill('Example Ltd');
+	await newCompetitor.press('Enter');
+	const added = section(page).getByRole('region', { name: 'Example Ltd', exact: true }).last();
+	await expect(added).toContainText('New');
+	await expect(added.getByLabel('Name', { exact: true })).toHaveAccessibleDescription(
+		'The name "Example Ltd" is taken.'
+	);
+	await expect(page).toBeAccessible();
+
+	const review = await openReview(page);
+	await expect(review).toContainText(
+		'4 rules are broken, as the fields show. Put them right, then save.'
+	);
+	await expect(review.getByRole('button', { name: 'Save' })).toBeDisabled();
+	await review.getByRole('button', { name: 'Cancel' }).click();
+
+	// Put right, the errors go.
+	await example.getByRole('button', { name: 'Remove the name variant Exampel' }).last().click();
+	await expect(exampleVariants).toHaveAccessibleDescription(/^Every way .* choose Add\.$/);
+	await expect(exampleVariants).toBeFocused();
 });
