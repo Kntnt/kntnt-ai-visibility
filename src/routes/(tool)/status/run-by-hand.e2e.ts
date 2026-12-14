@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { eq, inArray } from 'drizzle-orm';
 import { providerSetting, question, run } from '#lib/server/db/schema.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
+import { addTestUser, signIn } from '#test/browser/users.ts';
 import { work } from '#test/browser/worker.ts';
 
 // The example organisation, imported, with no runs, and its administrator
@@ -133,4 +134,52 @@ test('with no provider switched on, or no active question, the button says why a
 				)
 			);
 	}
+});
+
+test.describe('in Swedish', () => {
+	test.use({ locale: 'sv-SE' });
+
+	test('Start a run, its confirmation and its toast are in Swedish', async ({ page, app }) => {
+		await page.clock.install();
+		await page.goto('/status');
+
+		await page.getByRole('button', { name: 'Starta en körning' }).click();
+		const confirmation = page.getByRole('dialog', { name: 'Starta en körning?' });
+		await expect(confirmation).toContainText(
+			'Varje aktiv fråga ställs till varje påslagen leverantör, en gång. Leverantörerna tar betalt för anropen.'
+		);
+		await expect(confirmation).toContainText('3 frågor × 2 leverantörer = 6 anrop');
+		await expect(confirmation.getByRole('button', { name: 'Avbryt' })).toBeVisible();
+		await expect(page).toBeAccessible();
+		await confirmation.getByRole('button', { name: 'Starta en körning' }).click();
+
+		await expect(page.getByText('Körningen har startat: 6 anrop.')).toBeVisible();
+		const runs = page.getByRole('region', { name: 'Körningar', exact: true });
+		const newest = runs.locator('tbody').getByRole('row').first().getByRole('cell');
+		await expect(newest).toHaveText([started, 'Manuellt', 'Pågår', '0', '0', '6']);
+
+		await work(app);
+		await page.clock.runFor(10_000);
+		await expect(newest).toHaveText([started, 'Manuellt', 'Klar', '6', '0', '0']);
+	});
+});
+
+test.describe('an observer', () => {
+	test.use({ storageState: { cookies: [], origins: [] } });
+
+	test('is refused a run by hand, with 403', async ({ page, app }) => {
+		const { db } = app.database;
+		const password = 'a password long enough';
+		const grace = await addTestUser(app, { name: 'Grace Hopper', password });
+		await signIn(page, grace.email, password);
+		const runsBefore = await db.$count(run);
+
+		const response = await page.request.post('/status?/start', {
+			form: {},
+			headers: { origin: app.url }
+		});
+
+		expect(response.status()).toBe(403);
+		expect(await db.$count(run)).toBe(runsBefore);
+	});
 });
