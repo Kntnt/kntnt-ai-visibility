@@ -243,6 +243,7 @@ test.beforeAll(async ({ app }) => {
 				r.calls.map((c) => ({
 					runId,
 					questionId: questions.get(c.question)!,
+					questionText: c.question,
 					provider: c.provider,
 					startedAt: c.attempts > 0 ? startedAt : null,
 					...stateOf(c)

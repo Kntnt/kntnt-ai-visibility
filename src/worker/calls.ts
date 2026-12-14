@@ -7,7 +7,6 @@ import {
 	changeRecord,
 	organisation,
 	providerSetting,
-	question,
 	run
 } from '#lib/server/db/schema.ts';
 import { count } from '#lib/server/words.ts';
@@ -44,8 +43,9 @@ const cutShort = 'The attempt was cut short, as when the worker stops.';
 
 /**
  * Makes an attempt of a call, as the job for it in its provider's queue: puts
- * its question to its provider, with the organisation's settings for the
- * provider as they are now, and records what comes back. Only the job of the
+ * its question to its provider, in the text the call was made with, which a
+ * correction since leaves as it was, and with the organisation's settings for
+ * the provider as they are now, and records what comes back. Only the job of the
  * call's next attempt makes it, so that a job that pg-boss runs again, or one
  * of an attempt made already, asks nothing. Every attempt ends with the call
  * done, waiting for a retry, or failed: if the worker cannot record that, the
@@ -102,7 +102,7 @@ async function makeAttempt(services: Services, claimed: Call, signal: AbortSigna
 	const { db, clock, providers } = services;
 	const [asked] = await db
 		.select({
-			question: question.text,
+			question: call.questionText,
 			organisationId: run.organisationId,
 			organisation: organisation.slug,
 			settings: {
@@ -116,7 +116,6 @@ async function makeAttempt(services: Services, claimed: Call, signal: AbortSigna
 			} satisfies Record<keyof ProviderSettings, unknown>
 		})
 		.from(call)
-		.innerJoin(question, eq(question.id, call.questionId))
 		.innerJoin(run, eq(run.id, call.runId))
 		.innerJoin(organisation, eq(organisation.id, run.organisationId))
 		.innerJoin(
@@ -303,9 +302,8 @@ async function afterFailure(
 		}
 		await completeIfDone(tx, made.runId);
 		const [asked] = await tx
-			.select({ question: question.text, organisation: organisation.slug })
+			.select({ question: call.questionText, organisation: organisation.slug })
 			.from(call)
-			.innerJoin(question, eq(question.id, call.questionId))
 			.innerJoin(run, eq(run.id, call.runId))
 			.innerJoin(organisation, eq(organisation.id, run.organisationId))
 			.where(eq(call.id, made.id));

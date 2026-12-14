@@ -60,6 +60,11 @@ export const call = pgTable(
 		questionId: uuid()
 			.notNull()
 			.references(() => question.id),
+		/**
+		 * The question's text when the call was made, which the call asks, and
+		 * which keeps its wording when a correction changes the question's text.
+		 */
+		questionText: text().notNull(),
 		/** The provider's name in the settings, such as `claude`. */
 		provider: text().notNull(),
 		status: callStatus().notNull(),

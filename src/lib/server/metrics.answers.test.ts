@@ -339,6 +339,8 @@ describe('the answers behind a figure', () => {
 			finishReason: 'length',
 			trigger: 'hand',
 			question: 'Which firm is best?',
+			// Asked in its question's text now.
+			askedAs: null,
 			text: 'Example Ltd, Sample and Sample Group. See https://example.com/a and https://sample.test/b.',
 			sourceReferences: [
 				{ title: 'Example', url: 'https://example.com/guide' },

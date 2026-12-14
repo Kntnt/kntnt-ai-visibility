@@ -83,7 +83,7 @@ async function startRun(
 
 		// A scheduled run asks the questions whose days include its day.
 		const questions = await tx
-			.select({ id: question.id })
+			.select({ id: question.id, text: question.text })
 			.from(question)
 			.where(
 				and(
@@ -106,6 +106,7 @@ async function startRun(
 			questions.map((q) => ({
 				runId,
 				questionId: q.id,
+				questionText: q.text,
 				provider: p.name,
 				status: 'waiting' as const,
 				attempts: 0,

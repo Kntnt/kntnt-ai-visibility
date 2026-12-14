@@ -91,7 +91,10 @@ function chipsOf(a: StoredAnswer): string[] {
 	return chips.length === 0 ? ['no tracked brand'] : chips;
 }
 
-/** What the list shows of an answer: its moment, provider, model, "by hand", question and chips. */
+/**
+ * What the list shows of an answer: its moment, provider, model, "by hand",
+ * question, the text its call asked where that is another, and chips.
+ */
 const itemOf = (a: StoredAnswer) =>
 	inOrder(
 		[
@@ -101,6 +104,7 @@ const itemOf = (a: StoredAnswer) =>
 			...(a.trigger === 'hand' ? ['by hand'] : [])
 		].join(' · '),
 		a.question,
+		...(a.askedAs === undefined ? [] : [`Asked as: ${a.askedAs}`]),
 		...chipsOf(a)
 	);
 
@@ -172,6 +176,24 @@ test('the basis on each card opens all the answers in it, and an answer with no 
 	const dashed = items(page).first().getByText('no tracked brand', { exact: true });
 	await expect(dashed).toHaveCSS('border-style', 'dashed');
 	await expect(sheet(page).getByRole('button', { name: /^Show / })).toHaveCount(0);
+});
+
+test('an answer whose call asked another wording than its question’s now says how it was asked, and the others say nothing of it', async ({
+	page
+}) => {
+	await openOverview(page, byHand);
+	expect(answersBehind(byHand).map((a) => a.askedAs)).toEqual([
+		'Who can run the payrol for a café with ten staff in York?',
+		undefined
+	]);
+
+	await card(page, 'Mention rate').getByRole('button', { name: '2 answers' }).click();
+
+	await expect(items(page).nth(0)).toContainText(
+		'Asked as: Who can run the payrol for a café with ten staff in York?'
+	);
+	await expect(items(page).nth(1)).not.toContainText('Asked as');
+	await expect(page).toBeAccessible();
 });
 
 test('the focus moves to the sheet’s close button, and back to the count when the sheet closes by the button, Escape or a click outside it', async ({
@@ -406,6 +428,18 @@ test.describe('in Swedish, at phone width', () => {
 		await expect(item.getByRole('region', { name: 'Hänvisningar', exact: true })).toContainText(
 			'https://www.example.com/offices'
 		);
+		await expect(page).toBeAccessible();
+	});
+
+	test('an answer whose call asked another wording says how in Swedish', async ({ page }) => {
+		await openOverview(page, byHand);
+
+		await card(page, 'Omnämnandegrad').getByRole('button', { name: '2 svar' }).click();
+
+		await expect(items(page, 'Svar').nth(0)).toContainText(
+			'Ställd som: Who can run the payrol for a café with ten staff in York?'
+		);
+		await expect(items(page, 'Svar').nth(1)).not.toContainText('Ställd som');
 		await expect(page).toBeAccessible();
 	});
 });

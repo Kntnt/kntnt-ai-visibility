@@ -40,7 +40,7 @@
 	 * The Breakdown card: the values of the period in tables, one to a tab,
 	 * by question, by brand, by provider and by group, in the metric its
 	 * switch chooses. Under each question are its groups, each a pill that
-	 * toggles a filter on it, and a mark if it is paused or deleted. The
+	 * toggles a filter on it, and a mark if it is paused or archived. The
 	 * metric, the tab and the group table's grouping go into the page's
 	 * address; each table keeps its own sort while the page is open.
 	 */

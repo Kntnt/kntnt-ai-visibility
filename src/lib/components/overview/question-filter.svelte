@@ -21,7 +21,7 @@
 	 * grouping, a question in any group ticked counts; across groupings, it
 	 * must be in all of them. One question is a search over the questions'
 	 * texts and groups, whose list shows each question's groups and marks a
-	 * paused or deleted one. The button reads "Questions: All", says how many
+	 * paused or archived one. The button reads "Questions: All", says how many
 	 * groups are ticked, or gives the start of the question chosen.
 	 */
 	let { choice, options }: { choice: OverviewChoice; options: FilterOptions } = $props();

@@ -170,7 +170,7 @@ export interface BrandValues extends Values {
 export interface QuestionValues extends Values {
 	questionId: string;
 	text: string;
-	/** Whether it is asked, paused or deleted, as the settings say now. */
+	/** Whether it is asked, paused or archived, as the settings say now. */
 	status: QuestionStatus;
 	/** The groups it is in now, at most one of each grouping, in the order of the groupings in the settings. */
 	groups: Group[];
@@ -182,7 +182,7 @@ export interface Group {
 	group: string;
 }
 
-/** Whether a question is asked, paused or deleted. */
+/** Whether a question is asked, paused or archived. */
 export type QuestionStatus = (typeof questionStatus.enumValues)[number];
 
 /** The own brand's values for one provider's answers. */
@@ -1049,6 +1049,11 @@ export interface AnswerBehind {
 	trigger: 'schedule' | 'hand';
 	/** Its question's text. */
 	question: string;
+	/**
+	 * The text its call asked, where that is another than its question's text
+	 * now, as for an answer from before a correction; null where they are the same.
+	 */
+	askedAs: string | null;
 	text: string;
 	/** In the order the provider gave them, each with the address a redirect led to. */
 	sourceReferences: SourceReference[];
@@ -1144,6 +1149,7 @@ export async function answersBehind(db: Database, request: AnswersRequest): Prom
 					finishReason: answer.finishReason,
 					trigger: run.trigger,
 					question: question.text,
+					askedAs: call.questionText,
 					text: answer.text,
 					sourceReferences: answer.sourceReferences
 				})
@@ -1163,8 +1169,9 @@ export async function answersBehind(db: Database, request: AnswersRequest): Prom
 			const positionsOf = await positionFinder(tx, request.organisationId);
 			return {
 				count: answers,
-				answers: page.map(({ effort, webSearch, country, longestAnswer, ...a }) => ({
+				answers: page.map(({ effort, webSearch, country, longestAnswer, askedAs, ...a }) => ({
 					...a,
+					askedAs: askedAs === a.question ? null : askedAs,
 					settings: { effort, webSearch, country, longestAnswer },
 					hits: hits.get(a.id) ?? [],
 					positions: positionsOf(a, hits.get(a.id) ?? [])

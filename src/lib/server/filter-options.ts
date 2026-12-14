@@ -10,7 +10,7 @@ import { group, grouping, providerSetting, question, questionGroup } from './db/
  * and the number of questions in each, whatever their status; and its
  * questions, whatever their status, each with the groups it is in now; all in
  * the order of the settings. Providers switched off, and questions paused or
- * deleted, are among them, since their answers still count.
+ * archived, are among them, since their answers still count.
  */
 export async function filterOptionsOf(
 	db: Executor,
