@@ -1,14 +1,3 @@
-<script module lang="ts">
-	/**
-	 * The key in the draft of a tracked brand: that of adding it, for one
-	 * added, and the start of those of its fields and its removal.
-	 */
-	export const brandKey = (id: string) => `tracked-brand:${id}`;
-
-	/** The key in the draft of making a competitor the own brand. */
-	export const ownBrandKey = 'own-brand';
-</script>
-
 <script lang="ts">
 	import X from '@lucide/svelte/icons/x';
 	import { tick } from 'svelte';
@@ -17,8 +6,16 @@
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { formatList } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { useDraft, type DraftField as Field } from '#lib/settings/draft.svelte.ts';
-	import type { Edit, HeldTrackedBrand } from '../../../worker/settings/edits.ts';
+	import { useDraft } from '#lib/settings/draft.svelte.ts';
+	import {
+		brandField,
+		isAdded,
+		isRemoved,
+		keepTrackedBrand,
+		makeOwnBrand,
+		removeTrackedBrand
+	} from '#lib/settings/tracked-brands.ts';
+	import type { HeldTrackedBrand } from '../../../worker/settings/edits.ts';
 	import BrandDomains from './brand-domains.svelte';
 	import DraftField from './draft-field.svelte';
 
@@ -33,64 +30,25 @@
 	let {
 		brand,
 		own,
-		added = false,
 		onremove
 	}: {
 		brand: HeldTrackedBrand;
 		own: boolean;
-		/** Whether it is added in the draft. */
-		added?: boolean;
 		/** Called once a brand added in the draft is removed, and its card with it. */
 		onremove?: () => void;
 	} = $props();
 
-	type Adding = Extract<Edit, { edit: 'add-tracked-brand' }>;
-	type Fields = Pick<HeldTrackedBrand, 'name' | 'nameVariants'>;
-
 	const draft = useDraft();
 	const id = $props.id();
-	const key = $derived(brandKey(brand.id));
-	const removeKey = $derived(`${key}.remove`);
-	const removed = $derived(draft.has(removeKey));
+	const added = $derived(isAdded(draft, brand.id));
+	const removed = $derived(isRemoved(draft, brand.id));
 
-	/**
-	 * A field of the brand: of a brand held, under `tracked-brand:<id>.<name>`
-	 * in the draft; of one added, in the edit that adds it, so that it is
-	 * never a change of its own.
-	 */
-	function fieldOf<K extends keyof Fields>(
-		field: K,
-		same?: (a: Fields[K], b: Fields[K]) => boolean
-	): Field<Fields[K]> {
-		const at = { item: 'tracked-brand', id: brand.id } as const;
-		if (!added) {
-			return draft.field<Fields[K]>(`${key}.${field}`, {
-				held: () => brand[field],
-				edit: (value) => ({ edit: 'tracked-brand', id: brand.id, set: { [field]: value } }),
-				at,
-				name: field,
-				same
-			});
-		}
-		return {
-			get value() {
-				return brand[field];
-			},
-			set value(value: Fields[K]) {
-				const adding = draft.value<Adding>(key);
-				if (adding) draft.set(key, { ...adding, [field]: value });
-			},
-			changed: false,
-			get errors() {
-				return draft.errorsAt(at, field);
-			}
-		};
-	}
-
-	const name = $derived(fieldOf('name'));
+	const name = $derived(brandField(draft, brand, 'name'));
 	/** The name variants as a set: their order means nothing. */
 	const asSet = (list: string[]) => JSON.stringify(list.toSorted());
-	const nameVariants = $derived(fieldOf('nameVariants', (a, b) => asSet(a) === asSet(b)));
+	const nameVariants = $derived(
+		brandField(draft, brand, 'nameVariants', (a, b) => asSet(a) === asSet(b))
+	);
 
 	/** The name variant being typed, which Enter or Add adds. */
 	let typed = $state('');
@@ -109,21 +67,11 @@
 		typing?.focus();
 	}
 
-	/** The brand that is the own brand unless the draft makes another so: the one held, or else the first added. */
-	const ownUnlessMade = $derived(
-		draft.held.trackedBrands.find((b) => b.own)?.id ??
-			draft.edits.find((e) => e.edit === 'add-tracked-brand')?.id
-	);
-
 	let heading = $state<HTMLElement | null>(null);
 
-	/**
-	 * Makes the brand the own brand, and the own brand a competitor, and
-	 * moves the focus, which its button had, to its heading.
-	 */
-	async function makeOwnBrand() {
-		if (ownUnlessMade === brand.id) draft.unset(ownBrandKey);
-		else draft.set(ownBrandKey, { edit: 'make-own-brand', id: brand.id });
+	/** Makes the brand the own brand, and moves the focus, which its button had, to its heading. */
+	async function makeOwn() {
+		makeOwnBrand(draft, brand.id);
 		await tick();
 		heading?.focus();
 	}
@@ -137,19 +85,18 @@
 	 * card says, with Undo, which then has the focus.
 	 */
 	async function remove() {
-		draft.unsetAll(key);
-		if (draft.value<{ id: string }>(ownBrandKey)?.id === brand.id) draft.unset(ownBrandKey);
-		if (added) {
+		const leaves = added;
+		removeTrackedBrand(draft, brand.id);
+		if (leaves) {
 			onremove?.();
 			return;
 		}
-		draft.set(removeKey, { edit: 'remove-tracked-brand', id: brand.id });
 		await tick();
 		undoButton?.focus();
 	}
 
 	async function undo() {
-		draft.unset(removeKey);
+		keepTrackedBrand(draft, brand.id);
 		await tick();
 		removeButton?.focus();
 	}
@@ -209,7 +156,7 @@
 				</Tooltip.Root>
 				<span id="{id}-own" class="sr-only">{m.problem_own_brand_removed()}</span>
 			{:else}
-				<Button variant="outline" size="sm" onclick={makeOwnBrand}>{m.make_own_brand()}</Button>
+				<Button variant="outline" size="sm" onclick={makeOwn}>{m.make_own_brand()}</Button>
 				<Button
 					bind:ref={removeButton}
 					variant="outline"
@@ -271,7 +218,7 @@
 							autocomplete="off"
 							bind:ref={typing}
 							bind:value={typed}
-							onkeydown={(event) => {
+							onkeydown={(event: KeyboardEvent) => {
 								if (event.key === 'Enter') {
 									event.preventDefault();
 									addNameVariant();

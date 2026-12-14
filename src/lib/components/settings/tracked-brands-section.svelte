@@ -4,9 +4,9 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { useDraft } from '#lib/settings/draft.svelte.ts';
-	import type { Edit } from '../../../worker/settings/edits.ts';
+	import { addedBrands, addTrackedBrand } from '#lib/settings/tracked-brands.ts';
 	import Section from './section.svelte';
-	import TrackedBrand, { brandKey } from './tracked-brand.svelte';
+	import TrackedBrand from './tracked-brand.svelte';
 
 	/**
 	 * The Tracked brands section of Settings: the own brand and the
@@ -18,21 +18,7 @@
 	const draft = useDraft();
 
 	/** The tracked brands added in the draft, in the order added. */
-	const added = $derived(
-		draft.edits.flatMap((edit) =>
-			edit.edit === 'add-tracked-brand'
-				? [
-						{
-							id: edit.id,
-							name: edit.name,
-							nameVariants: edit.nameVariants,
-							own: false,
-							domains: []
-						}
-					]
-				: []
-		)
-	);
+	const added = $derived(addedBrands(draft));
 
 	/** The own brand's id, as saving the draft would leave it. */
 	const own = $derived(draft.after.trackedBrands.find((b) => b.own)?.id);
@@ -53,9 +39,7 @@
 			problem = m.problem_empty();
 			return;
 		}
-		const brand = crypto.randomUUID();
-		const edit: Edit = { edit: 'add-tracked-brand', id: brand, name, nameVariants: [name] };
-		draft.set(brandKey(brand), edit);
+		addTrackedBrand(draft, name);
 		named = '';
 		problem = undefined;
 	}
@@ -72,7 +56,7 @@
 			<TrackedBrand {brand} own={brand.id === own} />
 		{/each}
 		{#each added as brand (brand.id)}
-			<TrackedBrand {brand} own={brand.id === own} added onremove={() => naming?.focus()} />
+			<TrackedBrand {brand} own={brand.id === own} onremove={() => naming?.focus()} />
 		{/each}
 	</div>
 
