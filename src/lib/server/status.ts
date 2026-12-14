@@ -161,7 +161,7 @@ export function monthIn(timeZone: string, instant: Date): string {
 }
 
 /** How many days back Status shows the runs and the failed calls of. */
-export const statusDays = 14;
+const statusDays = 14;
 
 /** What Status shows of how an organisation's collection is going. */
 export interface Status {
