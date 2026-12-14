@@ -1,13 +1,15 @@
 import type { Draft, DraftField } from './draft.svelte.ts';
 import { leaveGroup, leaveGrouping } from './questions.ts';
-import type { Edit } from '../../worker/settings/edits.ts';
+import type { Edit, HeldGroup, HeldGrouping } from '../../worker/settings/edits.ts';
 
 // The changes to the groupings and their groups that Settings' Groupings
 // section puts in the draft, each under a key of the grouping's own,
 // `grouping:<id>.<change>`, and a group's under its grouping's,
 // `grouping:<id>.group:<id>.<change>`, so that removing a grouping takes the
 // changes to its groups out of the draft with it. A grouping or group added
-// in the draft is one change, which removing it takes out again.
+// in the draft is one change, which removing it takes out again; one held
+// and removed in the draft is shown until the draft is saved, and keeping it
+// takes the removal out of the draft.
 
 /** The prefix of the keys of the grouping's changes in the draft, and of a group's of it. */
 const of = (id: string) => `grouping:${id}.`;
@@ -21,6 +23,30 @@ const keys = {
 	removeGroup: (grouping: string, id: string) => `${ofGroup(grouping, id)}remove`
 };
 
+/**
+ * The groupings to show: those held, in the order of the settings, removed
+ * in the draft or not, and those that the draft adds, last, each as the
+ * settings in the draft hold it, or else as held, with its groups likewise.
+ */
+export function shownGroupings(draft: Draft): HeldGrouping[] {
+	const after = new Map(draft.after.groupings.map((g) => [g.id, g]));
+	const held = new Set(draft.held.groupings.map((g) => g.id));
+	return [
+		...draft.held.groupings.map((g) => {
+			const now = after.get(g.id);
+			return now ? { ...now, groups: shownGroups(g.groups, now.groups) } : g;
+		}),
+		...draft.after.groupings.filter((g) => !held.has(g.id))
+	];
+}
+
+/** The groups held, as the draft holds them, or else as held, and those that the draft adds, last. */
+function shownGroups(held: HeldGroup[], after: HeldGroup[]): HeldGroup[] {
+	const now = new Map(after.map((g) => [g.id, g]));
+	const ids = new Set(held.map((g) => g.id));
+	return [...held.map((g) => now.get(g.id) ?? g), ...after.filter((g) => !ids.has(g.id))];
+}
+
 /** Puts a new grouping, with no groups, last in the draft, and gives its id. */
 export function addGrouping(draft: Draft, name: string): string {
 	const id = crypto.randomUUID();
@@ -33,6 +59,11 @@ export function isGroupingAdded(draft: Draft, id: string): boolean {
 	return draft.has(keys.add(id));
 }
 
+/** Whether the draft removes the grouping. */
+export function isGroupingRemoved(draft: Draft, id: string): boolean {
+	return draft.has(keys.remove(id));
+}
+
 /**
  * Removes the grouping in the draft, which takes its other changes, and the
  * questions' changes of their groups in it, out of the draft. A grouping that
@@ -43,6 +74,11 @@ export function removeGrouping(draft: Draft, id: string): void {
 	draft.unsetAll(of(id));
 	leaveGrouping(draft, id);
 	if (!added) draft.set(keys.remove(id), { edit: 'remove-grouping', id });
+}
+
+/** Takes the removal of the grouping out of the draft; the changes that removing it took out stay out. */
+export function keepGrouping(draft: Draft, id: string): void {
+	draft.unset(keys.remove(id));
 }
 
 /** The grouping's name, as a field of the draft. A grouping that the draft adds has its name in the edit that adds it. */
@@ -71,6 +107,11 @@ export function isGroupAdded(draft: Draft, grouping: string, id: string): boolea
 	return draft.has(keys.addGroup(grouping, id));
 }
 
+/** Whether the draft removes the group. */
+export function isGroupRemoved(draft: Draft, grouping: string, id: string): boolean {
+	return draft.has(keys.removeGroup(grouping, id));
+}
+
 /**
  * Removes the group in the draft, which takes its other changes out of the
  * draft, and the questions out of it. A group that the draft adds leaves the
@@ -81,6 +122,11 @@ export function removeGroup(draft: Draft, grouping: string, id: string): void {
 	draft.unsetAll(ofGroup(grouping, id));
 	leaveGroup(draft, grouping, id);
 	if (!added) draft.set(keys.removeGroup(grouping, id), { edit: 'remove-group', id });
+}
+
+/** Takes the removal of the group out of the draft; the changes that removing it took out stay out. */
+export function keepGroup(draft: Draft, grouping: string, id: string): void {
+	draft.unset(keys.removeGroup(grouping, id));
 }
 
 /** The group's name, as a field of the draft. A group that the draft adds has its name in the edit that adds it. */
