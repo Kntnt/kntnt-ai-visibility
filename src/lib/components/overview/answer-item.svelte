@@ -15,10 +15,11 @@
 
 	/**
 	 * An answer in the side sheet's list: its date and time, provider, the model
-	 * that answered and whether its run was started by hand, its question, and
-	 * a chip for each tracked brand with a hit in it. It opens in place to show
-	 * its facts, its text with its hits marked, its source references and its
-	 * hits.
+	 * that answered and whether its run was started by hand, its question, the
+	 * text its call asked where that was another wording, as before a
+	 * correction, and a chip for each tracked brand with a hit in it. It opens
+	 * in place to show its facts, its text with its hits marked, its source
+	 * references and its hits.
 	 */
 	let { answer, timeZone }: { answer: AnswerShown; timeZone: string } = $props();
 
@@ -121,6 +122,11 @@
 			<span class="flex min-w-0 flex-1 flex-col gap-1.5">
 				<span class="text-xs text-secondary-foreground tabular-nums">{facts}</span>
 				<span class="font-medium">{answer.question}</span>
+				{#if answer.askedAs !== null}
+					<span class="text-sm text-secondary-foreground">
+						{m.asked_as({ question: answer.askedAs })}
+					</span>
+				{/if}
 				<span class="flex flex-wrap gap-1.5">
 					{#each brands as brand (brand.brand)}
 						<span class={cn(chip, brand.own ? ownChip : competitorChip)}>{chipOf(brand)}</span>

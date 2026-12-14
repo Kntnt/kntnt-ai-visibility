@@ -61,7 +61,8 @@ const release030 = '0012_links';
 /**
  * What a database of 0.3.0 holds after imports and a run, in its own words: a
  * question left out of the settings file is deleted, and its change record
- * says so.
+ * says so. Its calls, one that gave an answer and one that failed, have no
+ * text of their own.
  */
 const filledBy030 = `
 	insert into organisation (id, name, slug, created_at, time_zone)
@@ -77,9 +78,11 @@ const filledBy030 = `
 		('00000000-0000-4000-8000-000000000003', 'org-example', 'Are there others?', 'deleted', null, 1);
 	insert into run (id, organisation_id, day, trigger, started_at, status)
 	values ('00000000-0000-4000-8000-000000000004', 'org-example', '2027-01-04', 'hand', '2027-01-04 09:30Z', 'complete');
-	insert into call (id, run_id, question_id, provider, status, attempts, started_at, ended_at, input_tokens, output_tokens, searches)
-	values ('00000000-0000-4000-8000-000000000005', '00000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000003',
-		'claude', 'done', 1, '2027-01-04 09:30Z', '2027-01-04 09:31Z', 10, 20, 1);
+	insert into call (id, run_id, question_id, provider, status, attempts, started_at, ended_at, input_tokens, output_tokens, searches) values
+		('00000000-0000-4000-8000-000000000005', '00000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000003',
+			'claude', 'done', 1, '2027-01-04 09:30Z', '2027-01-04 09:31Z', 10, 20, 1),
+		('00000000-0000-4000-8000-000000000007', '00000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000002',
+			'claude', 'failed', 5, '2027-01-04 11:30Z', '2027-01-04 11:31Z', 0, 0, 0);
 	insert into answer (id, call_id, model_asked_for, model_that_answered, effort, web_search, country, longest_answer,
 		asked_at, answered_at, text, source_references, finish_reason, input_tokens, output_tokens, searches, raw_responses)
 	values ('00000000-0000-4000-8000-000000000006', '00000000-0000-4000-8000-000000000005', 'claude-model', 'claude-model',
@@ -219,7 +222,7 @@ describe('the migrations', () => {
 		expect(collection.logged).toEqual([]);
 	});
 
-	it('upgrade a database of 0.3.0 with its deleted questions archived, keeping their answers and the change records in their words', async () => {
+	it('upgrade a database of 0.3.0 with its deleted questions archived and the text of its question in every call, keeping their answers and the change records in their words', async () => {
 		database = await createTestDatabaseAt(inject('postgresUrl'), release030);
 		await database.db.$client.unsafe(filledBy030);
 
@@ -229,6 +232,17 @@ describe('the migrations', () => {
 		expect((await readSettings(db, 'example'))?.questions).toEqual([
 			{ text: 'Which firm is best?', status: 'active', groups: [] },
 			{ text: 'Are there others?', status: 'archived', groups: [] }
+		]);
+		// No question could be corrected before, so each call asked its question's text today.
+		expect(
+			await db
+				.select({ question: tables.question.text, asked: tables.call.questionText })
+				.from(tables.call)
+				.innerJoin(tables.question, eq(tables.question.id, tables.call.questionId))
+				.orderBy(asc(tables.call.id))
+		).toEqual([
+			{ question: 'Are there others?', asked: 'Are there others?' },
+			{ question: 'Which firm is best?', asked: 'Which firm is best?' }
 		]);
 		expect(
 			await db

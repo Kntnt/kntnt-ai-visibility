@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The text each call asked. A call keeps its question's text as it was when the run made the call, and asks that text, even if the question's text has changed before the call is made. The side sheet shows "Asked as: …", "Ställd som: …" in Swedish, under an answer whose call asked another text than its question's now, as an answer from before a correction will, and nothing where they are the same. The upgrade gives the calls already stored their question's text, which is the text they asked, since no question could be corrected before, and changes no answer. For developers: the second answer of the run by hand in the template `measurement` was asked in an earlier wording of its question.
+
 ### Changed
 
 - A question that is no longer asked is called archived rather than deleted, everywhere. The upgrade archives the questions that were deleted, and keeps their answers. The import archives a question left out of the settings file, and says "Question archived: …", and the Overview marks such a question "archived", in Swedish "arkiverad". The change records stored before keep their words.
