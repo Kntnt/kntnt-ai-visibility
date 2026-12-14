@@ -10,6 +10,7 @@ import { addOrganisation, type TestDatabase } from '../database.ts';
 import { fillDraft } from './draft.ts';
 import { fillMeasurement } from './measurement.ts';
 import { fillProviders } from './providers.ts';
+import { fillQuestions } from './settings-questions.ts';
 
 type Fill = (database: Pick<TestDatabase, 'url' | 'db'>) => Promise<void>;
 
@@ -124,6 +125,15 @@ export const templates = {
 	providers: async (database) => {
 		await setUpAdministrator(database, { name: 'Example Ltd', timeZone: 'Europe/London' });
 		await fillProviders(database);
+	},
+	/**
+	 * As `administrator`, with no measurement start, and a fifth question,
+	 * archived, with answers, which `settings-questions.ts` describes, for the
+	 * tests of the Questions section of Settings, which save questions.
+	 */
+	'settings-questions': async (database) => {
+		await importExampleWithAdministrator(database);
+		await fillQuestions(database);
 	},
 	/**
 	 * The measurement that `measurement.ts` describes, with answers over two
