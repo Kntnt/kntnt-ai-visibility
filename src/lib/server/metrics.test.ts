@@ -11,11 +11,13 @@ import {
 	scheduleSettings,
 	settingsFile
 } from '#test/settings-file.ts';
+import { changeInWords } from '#lib/change-records.ts';
 import { dayAfter } from '#lib/days.ts';
 import { wilson } from './intervals.ts';
 import {
 	firstDayWithAnswers,
 	UnknownGroupError,
+	type ChangeRecord,
 	type Metric,
 	type Metrics,
 	type Share,
@@ -768,6 +770,7 @@ describe('the metrics', () => {
 		const marked = async (comparison: 'year' | 'previous' | 'none', first = period.first) => {
 			const metrics = await test.metrics({ period: { ...period, first }, comparison });
 			return metrics.changeRecords
+				.map(inEnglish)
 				.filter((r) => r.description.startsWith('Question added: "On '))
 				.map((r) =>
 					[r.day, r.inComparison ? 'comparison' : '', r.inPeriod ? 'period' : ''].join(' ')
@@ -777,7 +780,7 @@ describe('the metrics', () => {
 		const metrics = await test.metrics({ period, comparison: 'year' });
 
 		expect(metrics.comparison.window).toEqual({ first: '2026-03-04', last: '2026-03-31' });
-		expect(metrics.changeRecords).toEqual([
+		expect(metrics.changeRecords.map(inEnglish)).toEqual([
 			{
 				day: '2026-03-04',
 				kind: 'question',
@@ -1530,4 +1533,10 @@ function byGroup(metrics: Metrics) {
 		grouping,
 		groups.map((g) => [g.group, `${g.mention.answersWithHit} of ${g.mention.basis}`])
 	]);
+}
+
+/** A change record, with its words in English, as the commands print them. */
+function inEnglish(r: ChangeRecord) {
+	const { day, kind, inPeriod, inComparison } = r;
+	return { day, kind, description: changeInWords(r, 'en'), inPeriod, inComparison };
 }

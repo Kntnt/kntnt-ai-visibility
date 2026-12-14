@@ -494,8 +494,14 @@ test.describe('in Swedish', () => {
 
 		await page.keyboard.press('Tab');
 		await expect(page.getByRole('tooltip')).toHaveCount(1);
+		// The change records of the period's first day with any, in Swedish.
+		const records = changeRecordsIn({ first: '2026-01-05', last: '2026-01-05' });
+		expect(records.map((r) => r.kind)).toEqual(['provider', 'question', 'question']);
 		await expect(page.getByRole('tooltip')).toContainText(
-			'5 jan. 2026 · Leverantör: Provider chatgpt: model changed from gpt-6.1 to gpt-6.2-astra.'
+			`5 jan. 2026 · Leverantör: ${records[0].swedish}`
+		);
+		await expect(page.getByRole('tooltip')).toContainText(
+			`5 jan. 2026 · Fråga: ${records[2].swedish}`
 		);
 		await expect(page).toBeAccessible();
 

@@ -1,4 +1,5 @@
 import { and, eq } from 'drizzle-orm';
+import { changeInWords, type ChangeKind } from '#lib/change-records.ts';
 import {
 	readOverviewAddress,
 	type FilterOptions,
@@ -16,7 +17,6 @@ import {
 	workOutMetrics,
 	type AnsweringModel,
 	type BrandValues,
-	type ChangeRecord,
 	type Comparison,
 	type ComparisonKind,
 	type DailyValues,
@@ -57,8 +57,8 @@ export interface Overview {
 	values: Values;
 	/** How many answers in the period await analysis, and the first day they are from. */
 	awaitingAnalysis: { answers: number; from: string | null };
-	/** The change records whose day lies in the period, newest first. */
-	changeRecords: Omit<ChangeRecord, 'inPeriod' | 'inComparison'>[];
+	/** The change records whose day lies in the period, newest first, each in words in the reader's language. */
+	changeRecords: { day: string; kind: ChangeKind; description: string }[];
 	/** What the charts draw, day by day. */
 	daily: OverviewDaily;
 	/** What the Breakdown card's tables hold. */
@@ -148,7 +148,7 @@ export async function workOutOverview(db: Database, asked: OverviewAsked): Promi
 		// Newest first, those of a day in the order the metrics give them.
 		changeRecords: metrics.changeRecords
 			.filter((r) => r.inPeriod)
-			.map(({ day, kind, description }) => ({ day, kind, description }))
+			.map((r) => ({ day: r.day, kind: r.kind, description: changeInWords(r) }))
 			.sort((a, b) => b.day.localeCompare(a.day)),
 		daily: overviewDaily(metrics, choice.show),
 		breakdown: overviewBreakdown(metrics)

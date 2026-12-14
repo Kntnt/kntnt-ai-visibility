@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { changeRecordsIn } from '#test/browser/measurement.ts';
 import { a4, readPdf } from '#test/browser/pdf.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 
@@ -272,7 +273,7 @@ test('the preview passes the accessibility check in both themes', async ({ page,
 test.describe('in Swedish', () => {
 	test.use({ locale: 'sv-SE' });
 
-	test('the preview, its pages and a table carried onto a new page are in Swedish', async ({
+	test('the preview, its pages, a table carried onto a new page and the change records are in Swedish', async ({
 		page,
 		browserName
 	}) => {
@@ -295,6 +296,10 @@ test.describe('in Swedish', () => {
 			preview.getByRole('heading', { name: 'Exponeringsgrad (fortsättning)', exact: true })
 		).not.toHaveCount(0);
 		await expect(pages.last()).toContainText('Så läser du rapporten');
+		const records = changeRecordsIn({ first: '2026-01-27', last: '2026-03-31' });
+		expect(records).toHaveLength(2);
+		await expect(preview).toContainText('2 ändringsposter i den här perioden');
+		for (const record of records) await expect(preview).toContainText(record.swedish);
 		const tip = preview.getByText(
 			'Stäng av ”Sidhuvuden och sidfötter” i utskriftsdialogen (i Safari: ”Skriv ut sidhuvuden och sidfötter”), så att webbläsaren inte lägger till egna rader.',
 			{ exact: true }
