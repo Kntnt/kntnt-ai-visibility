@@ -11,6 +11,11 @@ Everything an administrator sets up: the providers with their keys, models, web 
 _Avoid_: configuration, config, setup
 _Swedish_: inställningar
 
+**Settings file**:
+A file of an organisation's settings, apart from its API keys and users, that the import reads and the tool can write out.
+_Avoid_: config file, configuration file
+_Swedish_: inställningsfil
+
 **Provider**:
 An AI service that the tool puts questions to through its API, such as Claude, Gemini or ChatGPT.
 _Avoid_: engine, LLM, vendor, platform
@@ -27,9 +32,19 @@ _Avoid_: location, region, market, locale
 _Swedish_: land
 
 **Question**:
-A plain-text question, asked word for word, whose answers the tool measures. A reworded question is a new question.
+A plain-text question, asked word for word, whose answers the tool measures. A reworded question is a new question, but a corrected one stays the same question.
 _Avoid_: prompt, query, keyword
 _Swedish_: fråga
+
+**Correction**:
+A change to a question's text that an administrator records as keeping it the same question, such as a spelling put right.
+_Avoid_: edit, rewording, fix
+_Swedish_: rättelse
+
+**Archived question**:
+A question that is no longer asked, but keeps its answers and can be brought back.
+_Avoid_: deleted question, removed question
+_Swedish_: arkiverad fråga
 
 **Grouping**:
 A way of sorting the questions, such as area or place.
@@ -193,8 +208,8 @@ _Avoid_: window, date range
 _Swedish_: period
 
 **Report**:
-The page that sums up the metrics for a period, made to be printed.
-_Avoid_: dashboard, PDF
+The Overview as printed: it stands on its own, with the filters it was printed with, its figures and tables, the period's change records and a guide to reading it.
+_Avoid_: dashboard, PDF, printout
 _Swedish_: rapport
 
 **Export**:
