@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Status, a tab after Settings that only administrators see, which shows whether the collection works, without a shell: the runs of the last 14 days, newest first, with when and how each started, by the schedule or by hand, its status, and its calls done, failed and waiting; the calls of those runs that failed, with the provider, the question, the attempts and the latest error; how many answers await analysis, and while the analysis keeps failing, when it last failed and why; and this month's use per provider, the month being the organisation's: its calls, their attempts, the tokens in and out and the searches, which is what the providers charge for. The times are in the organisation's time zone. While a run is going, the page updates itself every ten seconds, and it stops once none is. The server answers 403 to an observer who asks for it. At phone width the tables scroll sideways inside their cards, and the page header wraps onto a second row where its tabs leave too little room. For developers: `status` and Status read from the same queries, in `src/lib/server/status.ts`, and `status` prints as before.
+
 ### Changed
 
 - Every competitor's curve in the Overview's charts now has a contrast of at least 3:1 with the card and the band, in both themes, as the own brand's has. In the light theme, four competitors' colours are darker: the 1st's goes from #f2a600 to #b57c00, the 2nd's from #ee7fac to #e74d8c, the 4th's from #f47230 to #ea570c and the 7th's from #00b894 to #00997b. In the dark theme, the 2nd's is a little lighter, from #e24d8b to #e35590. For developers: the contrast test of the charts checks the curves of seven competitors shown at once, rather than skipping them.

@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gte, inArray, sql, type AnyColumn } from 'drizzle-o
 import { dayIn } from './clock.ts';
 import type { Executor } from './db/index.ts';
 import { analysisFailure, answer, call, organisation, question, run } from './db/schema.ts';
+import { providerName } from '../../worker/providers.ts';
 import { awaitingAnalysis } from './hits.ts';
 
 // How an organisation's collection is going: its runs, the calls that failed
@@ -168,13 +169,13 @@ export interface Status {
 	timeZone: string;
 	/** The runs of the last 14 days, newest first. */
 	runs: RunOutcome[];
-	/** The calls that failed in those runs. */
-	failedCalls: FailedCall[];
+	/** The calls that failed in those runs, each with the name its provider goes by, such as Claude. */
+	failedCalls: (FailedCall & { providerName: string })[];
 	analysis: AnalysisState;
 	/** This month, `YYYY-MM`, in the organisation's time zone. */
 	month: string;
-	/** What the calls of this month's runs used, per provider. */
-	use: ProviderUse[];
+	/** What the calls of this month's runs used, per provider, with the name it goes by. */
+	use: (ProviderUse & { providerName: string })[];
 	/** Whether a run is going, so that the page updates itself. */
 	running: boolean;
 }
@@ -190,17 +191,19 @@ export async function readStatus(
 		.where(eq(organisation.id, organisationId));
 	const since = new Date(now.getTime() - statusDays * 24 * 60 * 60_000);
 	const runs = await readRuns(db, organisationId, { since });
+	const failedCalls = await readFailedCalls(
+		db,
+		runs.map((r) => r.id)
+	);
 	const month = monthIn(timeZone, now);
+	const use = await readUse(db, organisationId, month);
 	return {
 		timeZone,
 		runs,
-		failedCalls: await readFailedCalls(
-			db,
-			runs.map((r) => r.id)
-		),
+		failedCalls: failedCalls.map((c) => ({ ...c, providerName: providerName(c.provider) })),
 		analysis: await readAnalysis(db, organisationId),
 		month,
-		use: await readUse(db, organisationId, month),
+		use: use.map((u) => ({ ...u, providerName: providerName(u.provider) })),
 		running: runs.some((r) => r.status === 'running')
 	};
 }
