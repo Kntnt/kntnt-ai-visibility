@@ -408,3 +408,75 @@ test('an administrator puts questions in groups, moves them and takes them out, 
 	await expect(chosenGroup(questionNamed(page, added), 'Channel')).toHaveText('Online');
 	await expect(startUp).not.toHaveAccessibleDescription(/Changed/);
 });
+
+test('at phone width, the groupings and their groups fit the screen', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await openSettings(page);
+	const groupingsSection = section(page, 'Groupings');
+	await groupingsSection.getByLabel('Add a grouping').fill('Channel');
+	await groupingsSection.getByLabel('Add a grouping').press('Enter');
+	await groupingNamed(page, 'Channel').getByLabel('Add a group').fill('Online');
+	await groupingNamed(page, 'Channel').getByLabel('Add a group').press('Enter');
+	await groupFields(groupingNamed(page, 'Area')).first().fill('Accounting and bookkeeping');
+	await expect(groupingNamed(page, 'Channel')).toBeVisible();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+	await expect(page).toBeAccessible();
+});
+
+test.describe('in Swedish', () => {
+	test.use({ locale: 'sv-SE' });
+
+	test('the section, its groupings and groups, the questions’ groups and their change records are in Swedish', async ({
+		page
+	}) => {
+		await openSettings(page);
+		const groupingsSection = section(page, 'Grupperingar');
+		const place = groupingsSection.getByRole('group', { name: 'Place', exact: true });
+		await place.getByLabel('Namn', { exact: true }).fill('Ort');
+		await expect(place.getByLabel('Namn', { exact: true })).toHaveAccessibleDescription('Ändrat');
+		const groups = place.getByRole('list', { name: 'Grupper' });
+		await expect(groups.getByRole('textbox', { name: 'Grupp 1' })).toHaveValue('Leeds');
+		await place.getByRole('button', { name: 'Ta bort York' }).click();
+		await place.getByLabel('Lägg till en grupp').fill('Leeds');
+		await place.getByRole('button', { name: 'Lägg till', exact: true }).click();
+		await expect(place.getByLabel('Lägg till en grupp')).toHaveAccessibleDescription(
+			'Namnet ”Leeds” är upptaget.'
+		);
+		await place.getByLabel('Lägg till en grupp').fill('Harrogate');
+		await place.getByLabel('Lägg till en grupp').press('Enter');
+		await expect(groups.getByRole('textbox', { name: 'Grupp 2' })).toHaveAccessibleDescription(
+			'Tillagd'
+		);
+		const toAdd = groupingsSection.getByLabel('Lägg till en gruppering');
+		await toAdd.fill('Kanal');
+		await toAdd.press('Enter');
+		const channel = groupingsSection.getByRole('group', { name: 'Kanal', exact: true });
+		await expect(channel).toHaveAccessibleDescription('Tillagd');
+		await expect(channel.getByRole('list', { name: 'Grupper' })).toHaveAccessibleDescription(
+			'Ange minst en grupp.'
+		);
+		await channel.getByRole('button', { name: 'Ta bort grupperingen' }).click();
+		const startUp = section(page, 'Frågor')
+			.getByRole('group', { name: questions.startUp, exact: true })
+			.getByLabel('Ort', { exact: true });
+		await expect(startUp.locator('option')).toHaveText(['Ingen', 'Leeds', 'Harrogate']);
+		await startUp.selectOption('Harrogate');
+		await expect(page).toBeAccessible();
+
+		await page
+			.getByRole('region', { name: 'Ändringar som inte är sparade' })
+			.getByRole('button', { name: 'Granska och spara' })
+			.click();
+		const review = page.getByRole('dialog', { name: 'Granska och spara' });
+		await expect(
+			review
+				.getByRole('region', { name: 'Ändringsposterna det gör', exact: true })
+				.getByRole('listitem')
+		).toHaveText([
+			'Gruppering omdöpt från Place till Ort.',
+			'Grupp tillagd i Ort: Harrogate.',
+			'Grupp borttagen ur Ort: York.',
+			`Fråga lagd i Harrogate, inom Ort: ”${questions.startUp}”`
+		]);
+	});
+});

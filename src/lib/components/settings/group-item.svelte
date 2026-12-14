@@ -44,10 +44,10 @@
 </script>
 
 <li class="flex flex-col gap-1">
-	<div class="flex flex-wrap items-center gap-2 print:hidden">
+	<div class="flex items-center gap-2 print:hidden">
 		<Input
 			{id}
-			class="min-w-0 flex-1 basis-40"
+			class="min-w-0 flex-1"
 			autocomplete="off"
 			aria-label={label}
 			bind:value={() => name.value, (value: string) => (name.value = value)}

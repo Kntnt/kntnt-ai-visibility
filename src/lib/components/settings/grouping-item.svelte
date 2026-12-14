@@ -71,38 +71,33 @@
 		role="group"
 		aria-label={label}
 		aria-describedby={added ? `${id}-mark` : undefined}
-		class="flex flex-col gap-4"
+		class="grid gap-x-6 gap-y-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
 	>
-		<div class="flex flex-wrap items-end gap-x-4 gap-y-3">
-			<div class="min-w-0 flex-1 basis-48">
-				<DraftField
-					label={m.name()}
-					changed={name.changed}
-					errors={name.errors}
-					printed={name.value}
-				>
-					{#snippet control({ id, describedBy, invalid })}
-						<Input
-							{id}
-							autocomplete="off"
-							bind:value={() => name.value, (value: string) => (name.value = value)}
-							aria-describedby={describedBy}
-							aria-invalid={invalid}
-						/>
-					{/snippet}
-				</DraftField>
+		<div class="flex flex-col gap-3">
+			<DraftField label={m.name()} changed={name.changed} errors={name.errors} printed={name.value}>
+				{#snippet control({ id, describedBy, invalid })}
+					<Input
+						{id}
+						autocomplete="off"
+						bind:value={() => name.value, (value: string) => (name.value = value)}
+						aria-describedby={describedBy}
+						aria-invalid={invalid}
+					/>
+				{/snippet}
+			</DraftField>
+			<div class="flex flex-wrap items-center gap-2">
+				<Button variant="outline" size="sm" class="print:hidden" onclick={onremove}>
+					{m.grouping_remove()}
+				</Button>
+				{#if added}
+					<span
+						id="{id}-mark"
+						class="rounded-full bg-own-row px-2 text-xs font-medium whitespace-nowrap text-up"
+					>
+						{m.draft_added()}
+					</span>
+				{/if}
 			</div>
-			{#if added}
-				<span
-					id="{id}-mark"
-					class="mb-2 rounded-full bg-own-row px-2 text-xs font-medium whitespace-nowrap text-up"
-				>
-					{m.draft_added()}
-				</span>
-			{/if}
-			<Button variant="outline" size="sm" class="mb-0.5 print:hidden" onclick={onremove}>
-				{m.grouping_remove()}
-			</Button>
 		</div>
 
 		<div class="flex flex-col gap-2">
