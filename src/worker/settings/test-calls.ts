@@ -5,6 +5,7 @@
 // fails. The answer is neither stored nor taken as the model the provider
 // reports.
 import type { Provider } from '../providers.ts';
+import type { Review, Saved } from './review-and-save.ts';
 import type { ProviderSettings } from './settings.ts';
 
 /** How long a test call may take before it is given up, two minutes, so that a save never hangs. */
@@ -28,6 +29,17 @@ export type TestCalled =
 			/** Whether trying again may help. */
 			retryable: boolean;
 	  };
+
+/** A test call that failed. */
+export type FailedTestCall = Extract<TestCalled, { ok: false }>;
+
+/**
+ * What a save in Settings did: what the settings module's save did, or,
+ * where a test call failed first, that nothing was saved, with the review
+ * that was confirmed and the test calls that failed.
+ */
+export type SavedAfterTestCalls =
+	Saved | { saved: false; because: 'test-calls'; review: Review; failed: FailedTestCall[] };
 
 /**
  * Makes the test calls, all at once, each given up after the time limit,

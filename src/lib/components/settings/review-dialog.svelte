@@ -96,7 +96,7 @@
 	/** What is slow or costly, in words, without an ending. */
 	function slow(review: Review): string[] {
 		return [
-			...review.testCalls.map((provider) =>
+			...review.testCalls.map(({ provider }) =>
 				m.review_test_call({ provider: providers[provider] ?? provider })
 			),
 			...(review.recalculation
