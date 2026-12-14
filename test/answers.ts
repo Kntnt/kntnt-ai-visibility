@@ -143,6 +143,7 @@ async function storeCalls(
 		values.push({
 			runId: runs.get(key)!,
 			questionId: asked.id,
+			questionText: asked.text,
 			provider: c.provider ?? 'claude',
 			status,
 			attempts: 1,

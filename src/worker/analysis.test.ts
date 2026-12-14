@@ -659,7 +659,9 @@ describe('the analysis', () => {
 		const [{ organisationId }] = await db
 			.select({ organisationId: organisation.id })
 			.from(organisation);
-		const [{ questionId }] = await db.select({ questionId: question.id }).from(question);
+		const [{ questionId, questionText }] = await db
+			.select({ questionId: question.id, questionText: question.text })
+			.from(question);
 		const at = new Date('2026-12-20T09:00:00Z');
 		const [{ runId }] = await db
 			.insert(run)
@@ -678,6 +680,7 @@ describe('the analysis', () => {
 				Array.from({ length: n }, () => ({
 					runId,
 					questionId,
+					questionText,
 					provider: 'claude',
 					status: 'done' as const,
 					attempts: 1,

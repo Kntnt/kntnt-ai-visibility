@@ -158,6 +158,38 @@ describe('run', () => {
 		]);
 	});
 
+	it('stores the text each call asks, and asks it, even when the question’s text has changed since the run started', async () => {
+		await collection.importSettings(
+			settingsFile(
+				{},
+				provider('claude'),
+				question('Which firm is best for a smal business?'),
+				question('Who does payroll?')
+			)
+		);
+
+		await collection.command(run);
+		// As a correction would, which the call, already waiting, does not ask.
+		const { question: questions } = tables;
+		await collection.database.db
+			.update(questions)
+			.set({ text: 'Which firm is best for a small business?' })
+			.where(eq(questions.text, 'Which firm is best for a smal business?'));
+		await collection.work();
+
+		expect(asked('claude')).toEqual([
+			'Which firm is best for a smal business?',
+			'Who does payroll?'
+		]);
+		expect(await askedAs()).toEqual([
+			{
+				question: 'Which firm is best for a small business?',
+				asked: 'Which firm is best for a smal business?'
+			},
+			{ question: 'Who does payroll?', asked: 'Who does payroll?' }
+		]);
+	});
+
 	it('marks a failed call failed with its error, and stores no answer', async () => {
 		await collection.importSettings(
 			settingsFile({}, provider('claude'), question('Which firm is best?'))
@@ -424,6 +456,16 @@ describe('run', () => {
 			.innerJoin(call, eq(call.id, answer.callId))
 			.innerJoin(question, eq(question.id, call.questionId))
 			.orderBy(question.text, call.provider);
+	}
+
+	/** The calls, each with its question's text now and the text it asked. */
+	async function askedAs() {
+		const { call, question } = tables;
+		return collection.database.db
+			.select({ question: question.text, asked: call.questionText })
+			.from(call)
+			.innerJoin(question, eq(question.id, call.questionId))
+			.orderBy(question.text);
 	}
 
 	/** The calls, each with its question. */
