@@ -123,12 +123,12 @@ function withoutApiKeys(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 /** The variables that send each provider's calls to the playback server, with the keys given. */
 function providersEnvironment({ playback, apiKeys }: ProvidersOfApp): Record<string, string> {
-	return Object.fromEntries(
-		Object.keys(providers).flatMap((provider) => [
-			[addressVariable(provider), `${playback}/${provider}`],
-			...(provider in apiKeys ? [[keyVariable(provider), apiKeys[provider]]] : [])
-		])
-	);
+	const variables: Record<string, string> = {};
+	for (const provider of Object.keys(providers)) {
+		variables[addressVariable(provider)] = `${playback}/${provider}`;
+		if (provider in apiKeys) variables[keyVariable(provider)] = apiKeys[provider];
+	}
+	return variables;
 }
 
 /** A port that no process listens on now, as the system chooses one. */

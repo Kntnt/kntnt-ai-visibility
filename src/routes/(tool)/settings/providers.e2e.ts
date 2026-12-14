@@ -199,3 +199,46 @@ test('a provider that takes no country, such as Gemini, has no country on its ca
 	await expect(geminiCard.getByLabel('Country')).toHaveCount(0);
 	await expect(card(page, 'Claude').getByLabel('Country')).toHaveCount(1);
 });
+
+test.describe('in Swedish', () => {
+	test.use({ locale: 'sv-SE' });
+
+	test('the cards, Add provider and a failed test call are in Swedish', async ({ page }) => {
+		await openSettings(page);
+		const section = page.getByRole('region', { name: 'Leverantörer', exact: true });
+		const claudeCard = section.getByRole('group', { name: 'Claude', exact: true });
+		await expect(claudeCard.getByLabel('Modell', { exact: true })).toHaveValue(claude.model);
+		await expect(claudeCard.getByLabel('Ansträngning')).toHaveValue(claude.effort);
+		await expect(claudeCard.getByLabel('Land').getByRole('option', { selected: true })).toHaveText(
+			'Storbritannien'
+		);
+		await expect(claudeCard.getByRole('switch', { name: 'Webbsökning' })).toBeChecked();
+		await expect(claudeCard.getByRole('switch', { name: 'Påslagen' })).toBeChecked();
+		await expect(claudeCard.getByLabel('Längsta svar')).toHaveAccessibleDescription(
+			'I tokens, från 1 till 128 000.'
+		);
+
+		await section.getByRole('button', { name: 'Lägg till leverantör' }).click();
+		await page.getByRole('menuitem', { name: 'ChatGPT' }).click();
+		const chatgptCard = section.getByRole('group', { name: 'ChatGPT', exact: true });
+		await expect(chatgptCard).toContainText('Tillagd');
+		await page
+			.getByRole('region', { name: 'Ändringar som inte är sparade' })
+			.getByRole('button', { name: 'Granska och spara' })
+			.click();
+		const review = page.getByRole('dialog', { name: 'Granska och spara' });
+		await expect(listed(review, 'Det som tar tid eller kostar')).toHaveText([
+			'Testar ChatGPT med ett kort anrop'
+		]);
+		await review.getByRole('button', { name: 'Spara' }).click();
+		await expect(listed(review, 'Ett testanrop misslyckades, så inget sparades')).toContainText([
+			/^ChatGPT: HTTP 401: .+ Att försöka igen hjälper inte\.$/
+		]);
+		await expect(page).toBeAccessible();
+		await review.getByRole('button', { name: 'Avbryt' }).click();
+
+		await chatgptCard.getByRole('switch', { name: 'Påslagen' }).click();
+		await expect(chatgptCard).toContainText('Avslagen');
+		await expect(page).toBeAccessible();
+	});
+});
