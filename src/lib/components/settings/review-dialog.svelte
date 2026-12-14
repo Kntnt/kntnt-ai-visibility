@@ -1,0 +1,277 @@
+<script lang="ts">
+	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+	import { untrack } from 'svelte';
+	import { invalidateAll } from '$app/navigation';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import { changeInWords } from '#lib/change-records.ts';
+	import { formatNumber } from '#lib/format.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { Draft } from '#lib/settings/draft.svelte.ts';
+	import { reviewDraft, saveDraft } from '#lib/settings/requests.ts';
+	import { callsAMonthChanged, notMadeInWords, unrecordedInWords } from '#lib/settings/words.ts';
+	import type { Edit } from '../../../worker/settings/edits.ts';
+	import type { HitsWorkedOutAgain, Review } from '../../../worker/settings/review-and-save.ts';
+
+	/**
+	 * The review of the draft, which Review and save opens: what saving it will
+	 * do, worked out by the server against the settings as they are when it
+	 * opens. That is the change records it makes, in the reader's language;
+	 * what it changes that makes none; what is slow or costly; the calls a
+	 * month before and after, where they change; the edits it leaves out, since
+	 * they can no longer be made; and the rules the draft breaks, which refuse
+	 * the save. One button saves the draft, with the signed-in administrator as
+	 * who made the changes. While it saves, the dialog says what is happening,
+	 * and then what was saved, with the hits of each tracked brand before and
+	 * after, where they were worked out again. Where the settings have changed
+	 * since the review opened, nothing is saved, and the review as it is now
+	 * is shown, to confirm again.
+	 */
+	let {
+		open = $bindable(false),
+		draft,
+		providers
+	}: {
+		open?: boolean;
+		draft: Draft;
+		/** The name the interface gives each provider the tool can ask, by the settings' name for it. */
+		providers: Record<string, string>;
+	} = $props();
+
+	type Step =
+		| { step: 'reviewing' }
+		| { step: 'reviewed'; review: Review; changed: boolean }
+		| { step: 'saving'; review: Review }
+		| { step: 'saved'; review: Review; hits: HitsWorkedOutAgain | null }
+		| { step: 'failed' };
+
+	let step = $state<Step>({ step: 'reviewing' });
+
+	/** The edits reviewed, which a save sends as they were. */
+	let edits: Edit[] = [];
+
+	$effect(() => {
+		if (open) untrack(() => void start());
+	});
+
+	/** Reviews the draft as it is. */
+	async function start() {
+		edits = $state.snapshot(draft.edits);
+		step = { step: 'reviewing' };
+		try {
+			const review = await reviewDraft(edits);
+			if (!review) return;
+			draft.errors = review.errors;
+			step = { step: 'reviewed', review, changed: false };
+		} catch {
+			step = { step: 'failed' };
+		}
+	}
+
+	/** Saves the draft, as the review confirmed. */
+	async function confirm(review: Review) {
+		step = { step: 'saving', review };
+		try {
+			const saved = await saveDraft(edits, review.fingerprint);
+			if (!saved) return;
+			if (saved.saved) {
+				step = { step: 'saved', review: saved.review, hits: saved.hits };
+				draft.discard();
+			} else {
+				draft.errors = saved.review.errors;
+				step = { step: 'reviewed', review: saved.review, changed: saved.because === 'changed' };
+			}
+			// The page shows the settings as they now are, where the draft holds no change.
+			await invalidateAll();
+		} catch {
+			step = { step: 'failed' };
+		}
+	}
+
+	/** What is slow or costly, in words, without an ending. */
+	function slow(review: Review): string[] {
+		return [
+			...review.testCalls.map((provider) =>
+				m.review_test_call({ provider: providers[provider] ?? provider })
+			),
+			...(review.recalculation
+				? [m.review_recalculation({ count: review.recalculation.answers })]
+				: [])
+		];
+	}
+
+	const saving = $derived(step.step === 'saving');
+</script>
+
+<Dialog.Root
+	bind:open={
+		() => open,
+		(opening) => {
+			// A save under way runs to its end, so the dialog stays open until it has.
+			if (!saving) open = opening;
+		}
+	}
+>
+	<Dialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl" showCloseButton={!saving}>
+		<Dialog.Header>
+			<Dialog.Title level={2} class="text-base">{m.review_and_save()}</Dialog.Title>
+			<Dialog.Description class="text-secondary-foreground">
+				{m.review_text()}
+			</Dialog.Description>
+		</Dialog.Header>
+
+		<div class="flex flex-col gap-5" aria-live="polite">
+			{#if step.step === 'reviewing'}
+				<p class="flex items-center gap-2">
+					<LoaderCircle class="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+					{m.review_working_out()}
+				</p>
+			{:else if step.step === 'failed'}
+				<p class="text-destructive">{m.review_failed()}</p>
+			{:else if step.step === 'saving'}
+				<ul class="flex flex-col gap-1">
+					{#each [m.review_saving(), ...slow(step.review).map((line) => `${line}…`)] as line (line)}
+						<li class="flex items-center gap-2">
+							<LoaderCircle
+								class="size-4 animate-spin motion-reduce:animate-none"
+								aria-hidden="true"
+							/>
+							{line}
+						</li>
+					{/each}
+				</ul>
+			{:else if step.step === 'saved'}
+				<p class="font-medium">{m.review_saved()}</p>
+				{@render records(step.review, m.review_records_made())}
+				{#if step.hits}
+					{@render hits(step.hits)}
+				{/if}
+			{:else}
+				{@const review = step.review}
+				{#if step.changed}
+					<p class="rounded-md border border-input bg-muted px-3 py-2">{m.review_changed()}</p>
+				{/if}
+				{@render records(review, m.review_records())}
+				{#if review.unrecorded.length > 0}
+					<section class="flex flex-col gap-1">
+						<h3 class="font-medium">{m.review_unrecorded()}</h3>
+						<ul class="list-disc pl-5">
+							{#each review.unrecorded as change, i (i)}
+								<li>{unrecordedInWords(change)}</li>
+							{/each}
+						</ul>
+					</section>
+				{/if}
+				{#if slow(review).length > 0}
+					<section class="flex flex-col gap-1">
+						<h3 class="font-medium">{m.review_slow()}</h3>
+						<ul class="list-disc pl-5">
+							{#each slow(review) as line (line)}
+								<li>{line}</li>
+							{/each}
+						</ul>
+					</section>
+				{/if}
+				{#if review.callsAMonth.before.calls !== review.callsAMonth.after.calls}
+					<p>
+						{callsAMonthChanged(review.callsAMonth.before.calls, review.callsAMonth.after.calls)}
+					</p>
+				{/if}
+				{#if review.notMade.length > 0}
+					<section class="flex flex-col gap-1">
+						<h3 class="font-medium">{m.review_not_made()}</h3>
+						<ul class="list-disc pl-5">
+							{#each review.notMade as notMade, i (i)}
+								<li>{notMadeInWords(notMade, draft.held)}</li>
+							{/each}
+						</ul>
+					</section>
+				{/if}
+				{#if review.errors.length > 0}
+					<p class="rounded-md border border-destructive px-3 py-2 text-destructive">
+						{m.review_errors({ count: review.errors.length })}
+					</p>
+				{/if}
+			{/if}
+		</div>
+
+		<Dialog.Footer>
+			{#if step.step === 'saved' || step.step === 'failed'}
+				<Dialog.Close>
+					{#snippet child({ props })}
+						<Button {...props}>{m.close()}</Button>
+					{/snippet}
+				</Dialog.Close>
+			{:else}
+				<Dialog.Close disabled={saving}>
+					{#snippet child({ props })}
+						<Button {...props} variant="outline">{m.cancel()}</Button>
+					{/snippet}
+				</Dialog.Close>
+				<Button
+					disabled={step.step !== 'reviewed' || step.review.errors.length > 0}
+					onclick={() => step.step === 'reviewed' && confirm(step.review)}
+				>
+					{m.save()}
+				</Button>
+			{/if}
+		</Dialog.Footer>
+	</Dialog.Content>
+</Dialog.Root>
+
+{#snippet records(review: Review, title: string)}
+	<section class="flex flex-col gap-1">
+		<h3 class="font-medium">{title}</h3>
+		{#if review.records.length > 0}
+			<ul class="list-disc pl-5">
+				{#each review.records as record, i (i)}
+					<li>{changeInWords(record)}</li>
+				{/each}
+			</ul>
+		{:else}
+			<p class="text-secondary-foreground">{m.review_no_records()}</p>
+		{/if}
+	</section>
+{/snippet}
+
+{#snippet hits({ answers, trackedBrands }: HitsWorkedOutAgain)}
+	<section class="flex flex-col gap-2">
+		<h3 class="font-medium">{m.review_hits({ count: answers })}</h3>
+		<Table.Root class="tabular-nums">
+				<Table.Caption class="sr-only">{m.review_hits_caption()}</Table.Caption>
+				<Table.Header>
+					<Table.Row>
+						<Table.Head rowspan={2} scope="col">{m.tracked_brand()}</Table.Head>
+						<Table.Head colspan={2} scope="colgroup" class="text-center">
+							{m.review_hits_mentioning()}
+						</Table.Head>
+						<Table.Head colspan={2} scope="colgroup" class="text-center">
+							{m.review_hits_citing()}
+						</Table.Head>
+					</Table.Row>
+					<Table.Row>
+						<Table.Head scope="col" class="text-right">{m.before()}</Table.Head>
+						<Table.Head scope="col" class="text-right">{m.after()}</Table.Head>
+						<Table.Head scope="col" class="text-right">{m.before()}</Table.Head>
+						<Table.Head scope="col" class="text-right">{m.after()}</Table.Head>
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
+					{#each trackedBrands as brand (brand.id)}
+						<Table.Row>
+							<Table.Head scope="row" class="font-normal">{brand.name}</Table.Head>
+							<Table.Cell class="text-right">
+								{brand.before ? formatNumber(brand.before.mentioning) : '–'}
+							</Table.Cell>
+							<Table.Cell class="text-right">{formatNumber(brand.after.mentioning)}</Table.Cell>
+							<Table.Cell class="text-right">
+								{brand.before ? formatNumber(brand.before.citing) : '–'}
+							</Table.Cell>
+							<Table.Cell class="text-right">{formatNumber(brand.after.citing)}</Table.Cell>
+						</Table.Row>
+					{/each}
+				</Table.Body>
+		</Table.Root>
+	</section>
+{/snippet}

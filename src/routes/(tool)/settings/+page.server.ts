@@ -7,17 +7,30 @@ import { publicAddress } from '#lib/server/env.ts';
 import { field } from '#lib/server/forms.ts';
 import type { Role } from '#lib/server/installation.ts';
 import { linkAddress } from '#lib/server/links.ts';
+import { readEdits } from '#lib/server/settings-edits.ts';
 import { addUser, changeRole, givePasswordLink, listUsers, removeUser } from '#lib/server/users.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { providers } from '../../../worker/providers.ts';
+import { readHeldSettings } from '../../../worker/settings/held.ts';
+import { review, save, type Saved } from '../../../worker/settings/review-and-save.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
- * Settings, for administrators, which in this pass holds the users alone.
- * An observer gets 403 from the page and from each of its actions.
+ * Settings, for administrators: the settings, which the page changes as a
+ * draft and saves together, after a review, and the users, which it changes
+ * at once. An observer gets 403 from the page and from each of its actions.
  */
 export const load: PageServerLoad = async ({ locals }) => {
 	const { organisation } = administratorOnly(locals);
-	return { users: await listUsers(database(), organisation.id) };
+	const db = database();
+	return {
+		users: await listUsers(db, organisation.id),
+		settings: await readHeldSettings(db, organisation.id),
+		/** The providers the tool can ask, by the settings' name for each, with the name the interface gives it. */
+		providers: Object.fromEntries(
+			Object.entries(providers).map(([provider, { name }]) => [provider, name])
+		)
+	};
 };
 
 /** A password link that the page shows, for the administrator to pass on. */
@@ -40,6 +53,56 @@ interface NewUserValues {
 const roles: readonly string[] = ['administrator', 'observer'] satisfies Role[];
 
 export const actions: Actions = {
+	/**
+	 * Reviews the draft's edits, sent as JSON in the field `edits`: what
+	 * saving them would do against the settings as they are now, with the
+	 * rules they break. The page reviews the draft as it changes, to show
+	 * each error at its field, and when Review and save is chosen.
+	 */
+	review: async ({ locals, request }) => {
+		const { organisation } = administratorOnly(locals);
+		const edits = readEdits(field(await request.formData(), 'edits'));
+		if (!edits) return fail(400, { unreadable: true });
+		return {
+			review: await review(database(), { organisationId: organisation.id, edits, providers })
+		};
+	},
+
+	/**
+	 * Saves the draft's edits, as the review whose fingerprint is sent with
+	 * them confirmed, with the administrator as who made the changes. Where the
+	 * changes are no longer those reviewed, since the settings have changed
+	 * meanwhile, nothing is saved, and the review as it is now is given.
+	 */
+	save: async ({ locals, request }) => {
+		const { organisation, user } = administratorOnly(locals);
+		const form = await request.formData();
+		const edits = readEdits(field(form, 'edits'));
+		const fingerprint = field(form, 'fingerprint');
+		if (!edits || !fingerprint) return fail(400, { unreadable: true });
+		const db = database();
+		const asked = { organisationId: organisation.id, edits, providers };
+
+		// The review before the transaction, which names the providers whose
+		// test calls come first, outside it.
+		const now = await review(db, asked);
+		if (now.fingerprint !== fingerprint) {
+			const saved: Saved = { saved: false, because: 'changed', review: now };
+			return { saved };
+		}
+		// Here each provider of `now.testCalls` is to get its test call, and
+		// nothing is to be saved where any fails, once Settings can change the
+		// providers.
+
+		const saved = await save(db, {
+			...asked,
+			madeBy: { by: 'user', id: user.id, name: user.name },
+			at: new Date(systemClock.now()),
+			fingerprint
+		});
+		return { saved };
+	},
+
 	/**
 	 * Adds a user, who awaits a password, and gives the link with which they
 	 * choose one, since the tool sends no email.
