@@ -27,7 +27,7 @@ export function callsAMonthChanged(before: number, after: number): string {
 	});
 }
 
-/** A change that a save makes and records nothing of: "The organisation’s name, from “Example Ltd” to “Example Group”". */
+/** A change that a save makes and records nothing of: `The organisation’s name, from "Example Ltd" to "Example Group"`. */
 export function unrecordedInWords(change: Unrecorded): string {
 	switch (change.change) {
 		case 'organisation-name':
@@ -41,8 +41,9 @@ export function unrecordedInWords(change: Unrecorded): string {
 
 /**
  * An edit that a save leaves out, since it can no longer be made, with its
- * item by the name it had in the settings the draft was made from: "A change
- * to the question “Which firm is best?”, which has been archived meanwhile".
+ * item by the name it had in the settings the draft was made from, such as
+ * `A change to the question "Which firm is best?": the question has been
+ * archived meanwhile`.
  */
 export function notMadeInWords({ edit, because }: NotMade, held: HeldSettings): string {
 	const item = itemInWords(edit, held);
@@ -56,7 +57,7 @@ export function notMadeInWords({ edit, because }: NotMade, held: HeldSettings): 
 	}
 }
 
-/** The item an edit is to, by its name in the settings held: "the question “Which firm is best?”". */
+/** The item an edit is to, by its name in the settings held, such as `the question "Which firm is best?"`. */
 function itemInWords(edit: Edit, held: HeldSettings): string {
 	const named = <T extends { id: string }>(items: T[], id: string) =>
 		items.find((item) => item.id === id);

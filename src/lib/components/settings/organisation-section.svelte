@@ -24,10 +24,7 @@
 	) {
 		return draft.field<OrganisationValues[K]>(`organisation.${name}`, {
 			held: () => organisation[name],
-			edit: (value) => ({
-				edit: 'organisation',
-				set: { [name]: value } as Partial<OrganisationValues>
-			}),
+			edit: (value) => ({ edit: 'organisation', set: { [name]: value } }),
 			at: { item: 'organisation' },
 			name,
 			same
@@ -69,8 +66,7 @@
 				<Input
 					{id}
 					autocomplete="organization"
-					value={name.value}
-					oninput={(event) => (name.value = event.currentTarget.value)}
+					bind:value={() => name.value, (value: string) => (name.value = value)}
 					aria-describedby={describedBy}
 					aria-invalid={invalid}
 				/>
@@ -94,8 +90,7 @@
 				<NativeSelect.Root
 					{id}
 					class="w-full"
-					value={timeZone.value}
-					onchange={(event) => (timeZone.value = event.currentTarget.value)}
+					bind:value={() => timeZone.value, (value: string) => (timeZone.value = value)}
 					aria-describedby={describedBy}
 					aria-invalid={invalid}
 				>
@@ -144,8 +139,10 @@
 					{id}
 					type="date"
 					class="w-fit"
-					value={measurementStart.value ?? ''}
-					oninput={(event) => (measurementStart.value = event.currentTarget.value || null)}
+					bind:value={
+						() => measurementStart.value ?? '',
+						(value: string) => (measurementStart.value = value || null)
+					}
 					aria-describedby={describedBy}
 					aria-invalid={invalid}
 				/>

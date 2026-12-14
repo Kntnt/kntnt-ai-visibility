@@ -26,6 +26,8 @@
 			navigation.cancel();
 			return;
 		}
+		// To Settings itself, as by its tab, the page and its draft stay.
+		if (navigation.to.url.pathname === navigation.from?.url.pathname) return;
 		navigation.cancel();
 		leaving = {
 			url: navigation.to.url,

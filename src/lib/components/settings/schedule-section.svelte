@@ -23,7 +23,7 @@
 			held: () => schedule?.[name] ?? none,
 			edit: (value) => ({
 				edit: 'schedule',
-				set: { [name]: value } as Partial<ScheduleValues>
+				set: { [name]: value }
 			}),
 			at: { item: 'schedule' },
 			name
@@ -56,8 +56,9 @@
 				<NativeSelect.Root
 					{id}
 					class="w-fit min-w-24"
-					value={String(timesAWeek.value)}
-					onchange={(event) => (timesAWeek.value = Number(event.currentTarget.value))}
+					bind:value={
+						() => String(timesAWeek.value), (value: string) => (timesAWeek.value = Number(value))
+					}
 					aria-describedby={describedBy}
 					aria-invalid={invalid}
 				>
@@ -83,8 +84,7 @@
 					{id}
 					type="time"
 					class="w-fit"
-					value={timeOfDay.value}
-					oninput={(event) => (timeOfDay.value = event.currentTarget.value)}
+					bind:value={() => timeOfDay.value, (value: string) => (timeOfDay.value = value)}
 					aria-describedby={describedBy}
 					aria-invalid={invalid}
 				/>

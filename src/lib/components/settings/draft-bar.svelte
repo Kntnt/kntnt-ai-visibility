@@ -29,13 +29,14 @@
 			draft.errors = [];
 			return;
 		}
-		const timer = setTimeout(async () => {
-			try {
-				const review = await reviewDraft(edits);
-				if (review && check === latest) draft.errors = review.errors;
-			} catch {
+		const timer = setTimeout(() => {
+			reviewDraft(edits).then(
+				(review) => {
+					if (review && check === latest) draft.errors = review.errors;
+				},
 				// The review, when it is opened, says what went wrong.
-			}
+				() => {}
+			);
 		}, checkAfter);
 		return () => clearTimeout(timer);
 	});

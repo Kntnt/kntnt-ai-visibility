@@ -85,7 +85,9 @@ export class Draft {
 	 * fields, with those of one item as one edit; and the items removed, or
 	 * archived, last.
 	 */
-	readonly edits: Edit[] = $derived.by(() => inOrder([...this.#changes.values()].map((c) => c.edit)));
+	readonly edits: Edit[] = $derived.by(() =>
+		inOrder([...this.#changes.values()].map((c) => c.edit))
+	);
 
 	/** The settings that saving the draft would give, as far as the browser can tell. */
 	readonly after: HeldSettings = $derived.by(
@@ -114,7 +116,8 @@ export class Draft {
 
 	/** Takes every change whose key starts with the prefix out of the draft, such as those of an item removed. */
 	unsetAll(prefix: string): void {
-		for (const key of [...this.#changes.keys()]) if (key.startsWith(prefix)) this.#changes.delete(key);
+		for (const key of [...this.#changes.keys()])
+			if (key.startsWith(prefix)) this.#changes.delete(key);
 	}
 
 	/** Throws every change away. */
@@ -126,20 +129,25 @@ export class Draft {
 	/** A field of the settings, under its key in the draft. */
 	field<T>(key: string, of: FieldOf<T>): DraftField<T> {
 		const same = of.same ?? ((a: T, b: T) => JSON.stringify(a) === JSON.stringify(b));
-		const draft = this;
+		const read = () => (this.has(key) ? this.value<T>(key)! : of.held());
+		const write = (value: T) => {
+			if (same(value, of.held())) this.unset(key);
+			else this.set(key, of.edit(value), value);
+		};
+		const changed = () => this.has(key);
+		const errors = () => this.errorsAt(of.at, of.name);
 		return {
 			get value() {
-				return draft.has(key) ? draft.value<T>(key)! : of.held();
+				return read();
 			},
 			set value(value: T) {
-				if (same(value, of.held())) draft.unset(key);
-				else draft.set(key, of.edit(value), value);
+				write(value);
 			},
 			get changed() {
-				return draft.has(key);
+				return changed();
 			},
 			get errors() {
-				return draft.errorsAt(of.at, of.name);
+				return errors();
 			}
 		};
 	}
@@ -152,7 +160,7 @@ export class Draft {
 		const words = this.errors
 			.filter((error) => sameItem(error.at, at) && error.field === field)
 			.map((error) => problemInWords(error.problem));
-		return [...new Set(words)];
+		return words.filter((word, i) => words.indexOf(word) === i);
 	}
 }
 
@@ -170,18 +178,18 @@ function sameItem(a: ItemRef, b: ItemRef): boolean {
  */
 function inOrder(edits: Edit[]): Edit[] {
 	const ordered: Edit[] = [];
-	const ofItem = new Map<string, { set: Record<string, unknown> }>();
+	const ofItem: Record<string, { set: Record<string, unknown> }> = {};
 	for (const edit of edits.toSorted((a, b) => phase(a) - phase(b))) {
 		if (!('set' in edit)) {
 			ordered.push(edit);
 			continue;
 		}
 		const item = `${edit.edit} ${'id' in edit ? edit.id : 'provider' in edit ? edit.provider : ''}`;
-		const earlier = ofItem.get(item);
+		const earlier = ofItem[item];
 		if (earlier) earlier.set = mergedSets(earlier.set, edit.set);
 		else {
 			const merged = { ...edit, set: { ...edit.set } as Record<string, unknown> };
-			ofItem.set(item, merged);
+			ofItem[item] = merged;
 			ordered.push(merged as Edit);
 		}
 	}
@@ -198,7 +206,10 @@ function phase({ edit }: Edit): number {
 }
 
 /** Two sets of fields as one, where a field that holds fields of its own, such as a question's groups, holds both's. */
-function mergedSets(a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> {
+function mergedSets(
+	a: Record<string, unknown>,
+	b: Record<string, unknown>
+): Record<string, unknown> {
 	const merged = { ...a };
 	for (const [field, value] of Object.entries(b)) {
 		const before = merged[field];

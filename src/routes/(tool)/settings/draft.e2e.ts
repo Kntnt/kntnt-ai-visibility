@@ -257,6 +257,12 @@ test('leaving Settings with changes not saved asks first: by a link or back, in 
 	await expect(page).toHaveURL(/\/settings$/);
 	await expect(name).toHaveValue('Example Group');
 
+	// Settings' own tab keeps the page, and its draft.
+	await page.getByRole('banner').getByRole('link', { name: 'Settings' }).click();
+	await expect(bar(page)).toContainText('1 change is not saved');
+	await expect(asking).toBeHidden();
+	await expect(name).toHaveValue('Example Group');
+
 	await page.goBack();
 	await expect(asking).toBeVisible();
 	await asking.getByRole('button', { name: 'Stay' }).click();
@@ -280,7 +286,7 @@ test('leaving Settings with changes not saved asks first: by a link or back, in 
 });
 
 /** Saves a change made in Settings in another tab, as another session would, and closes it. */
-async function saveElsewhere(page: Page, change: (other: Page) => Promise<void>): Promise<void> {
+async function saveElsewhere(page: Page, change: (other: Page) => Promise<unknown>): Promise<void> {
 	const other = await page.context().newPage();
 	await openSettings(other);
 	await change(other);
@@ -408,7 +414,9 @@ test('the measurement start can be moved, removed and set, and the time zone cha
 
 	await start.fill('2026-11-01');
 	await organisation.getByLabel('Time zone').selectOption('Europe/Stockholm');
-	await expect(section(page, 'Schedule')).toContainText('In the organisation’s time zone, Europe/Stockholm.');
+	await expect(section(page, 'Schedule')).toContainText(
+		'In the organisation’s time zone, Europe/Stockholm.'
+	);
 	await openReview();
 	await expect(listed(review, 'The change records it makes')).toHaveText([
 		'Time zone changed from Europe/London to Europe/Stockholm.',

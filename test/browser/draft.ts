@@ -34,7 +34,12 @@ export const held = {
  * mentions are found only with the ending "s".
  */
 export const answers: (AnswerOptions & { mentions: string[]; cites: string[] })[] = [
-	{ day: '2026-11-02', text: 'Example Ltd is a safe choice.', mentions: ['Example Ltd'], cites: [] },
+	{
+		day: '2026-11-02',
+		text: 'Example Ltd is a safe choice.',
+		mentions: ['Example Ltd'],
+		cites: []
+	},
 	{
 		day: '2026-11-03',
 		text: 'Example Ltds advisers answer quickly.',
@@ -57,7 +62,7 @@ export async function fillDraft({ db }: Pick<TestDatabase, 'db'>): Promise<void>
 	await storeAnswers(
 		db,
 		await organisationId(db),
-		answers.map(({ mentions: _, cites: __, ...answer }) => answer)
+		answers.map(({ day, text, sourceReferences }) => ({ day, text, sourceReferences }))
 	);
 }
 

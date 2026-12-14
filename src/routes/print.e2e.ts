@@ -79,26 +79,42 @@ test.describe('signed out', () => {
 	});
 });
 
-test('Settings prints with the tool’s own header and footer, and the users with their roles, without the page’s header or any control', async ({
+test('Settings prints with the tool’s own header and footer, the settings as text and the users with their roles, without the page’s header or any control', async ({
 	page
 }) => {
 	await open(page, '/settings');
+	const organisation = page.getByRole('region', { name: 'Organisation' });
+	const schedule = page.getByRole('region', { name: 'Schedule' });
 	const users = page.getByRole('region', { name: 'Users' });
 	const role = users.getByRole('combobox', { name: 'Role of Ada Lovelace' });
 	const left = [
 		page.getByRole('banner'),
+		organisation.getByRole('textbox', { name: 'Name' }),
+		organisation.getByRole('combobox', { name: 'Time zone' }),
+		schedule.getByRole('combobox', { name: 'Times a week' }),
 		role,
 		users.getByRole('button', { name: 'New password link for Ada Lovelace' }),
 		page.getByRole('region', { name: 'Add a user' })
 	];
 	for (const part of left) await expect(part).toBeVisible();
+	const printed = [
+		organisation.getByText('Name: Example Ltd'),
+		organisation.getByText('Time zone: Europe/London'),
+		organisation.getByText('Measurement start: 1 Jul 2024'),
+		schedule.getByText('Times a week: 5'),
+		schedule.getByText('Time of day: 06:00')
+	];
+	for (const part of printed) await expect(part).toBeHidden();
 
 	await expectPrintedFrame(page, 'Settings');
 
 	for (const part of left) await expect(part).toBeHidden();
+	for (const part of printed) await expect(part).toBeVisible();
 	await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+	await expect(organisation.getByText('example', { exact: true })).toBeVisible();
+	await expect(schedule).toContainText(/About [\d,]+ calls a month/);
 	await expect(users.getByRole('row', { name: /Ada Lovelace/ })).toContainText('Administrator');
-	await expect(users.getByRole('button')).toHaveCount(0);
+	await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
 });
 
 test('Status prints with the tool’s own header and footer, and each of its parts, without the page’s header or Start a run', async ({
