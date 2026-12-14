@@ -2,9 +2,13 @@
 	import { toast } from 'svelte-sonner';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import FormField from '#lib/components/entry/form-field.svelte';
+	import DraftBar from '#lib/components/settings/draft-bar.svelte';
+	import LeaveGuard from '#lib/components/settings/leave-guard.svelte';
+	import OrganisationSection from '#lib/components/settings/organisation-section.svelte';
 	import PasswordLinkDialog from '#lib/components/settings/password-link-dialog.svelte';
 	import RemoveDialog from '#lib/components/settings/remove-dialog.svelte';
 	import RoleSelect from '#lib/components/settings/role-select.svelte';
+	import ScheduleSection from '#lib/components/settings/schedule-section.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -12,16 +16,27 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { Draft, provideDraft } from '#lib/settings/draft.svelte.ts';
 	import type { GivenLink } from './+page.server.ts';
 	import type { PageProps } from './$types';
 
 	/**
-	 * Settings, for administrators, which in this pass holds the users alone:
-	 * who they are, with their roles, which can be changed, and whether they
-	 * await a password, a new password link for any of them, and a form for
-	 * adding one.
+	 * Settings, for administrators. Its sections of the settings change them
+	 * as a draft, which the bar at the foot of the window counts, and saves
+	 * together after a review (ADR 0003). Each section is a component that
+	 * puts its edits in the draft, which it finds by `useDraft()`. The users,
+	 * outside the draft, are changed at once: who they are, with their roles,
+	 * which can be changed, and whether they await a password, a new password
+	 * link for any of them, and a form for adding one.
 	 */
 	let { data, form }: PageProps = $props();
+
+	const draft = provideDraft(
+		new Draft(
+			() => data.settings,
+			() => Object.keys(data.providers)
+		)
+	);
 
 	/** The link that the dialog shows, and whether it is open. */
 	let given = $state<GivenLink>();
@@ -66,7 +81,11 @@
 
 <h1 class="text-2xl font-semibold">{m.settings()}</h1>
 
-<div class="mt-6 flex max-w-[900px] flex-col gap-6">
+<!-- Room at the foot for the draft's bar, which would otherwise cover the last section. -->
+<div class={['mt-6 flex max-w-[900px] flex-col gap-6', draft.count > 0 && 'pb-28 sm:pb-16']}>
+	<OrganisationSection />
+	<ScheduleSection />
+
 	<Card.Root>
 		<section aria-labelledby="users" class="flex flex-col gap-4 px-6">
 			<div class="flex flex-col gap-1">
@@ -210,5 +229,7 @@
 	</Card.Root>
 </div>
 
+<DraftBar {draft} providers={data.providers} />
+<LeaveGuard {draft} />
 <PasswordLinkDialog bind:open={showing} {given} />
 <RemoveDialog bind:open={confirming} user={removing} />

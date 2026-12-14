@@ -647,5 +647,207 @@
 	"problem_own_brand_removed": "Det egna varumärket kan inte tas bort. Gör först ett annat bevakat varumärke till det egna.",
 	"problem_question_taken": "En annan fråga har den här texten.",
 	"problem_archived_question_taken": "En arkiverad fråga har den här texten. Återinför den i stället.",
-	"problem_group_of_another_grouping": "Gruppen hör inte till den här grupperingen."
+	"problem_group_of_another_grouping": "Gruppen hör inte till den här grupperingen.",
+	"organisation_intro": "Organisationen vars synlighet verktyget mäter, och reglerna för att läsa dess svar.",
+	"slug": "Kortnamn",
+	"slug_help": "Organisationens namn i kommandona och inställningsfilen. Det kan inte ändras.",
+	"endings": "Ändelser",
+	"endings_help": "Bokstäver efter vilka en namnvariant ändå räknas som ett omnämnande, till exempel genitivets s. Skilj dem åt med kommatecken.",
+	"endings_none": "Inga",
+	"measurement_start": "Mätstart",
+	"measurement_start_help": "Den första dagen vars svar räknas i mätetalen. Lämna tomt för att räkna alla svar.",
+	"measurement_start_none": "Ingen",
+	"schedule": "Schema",
+	"schedule_intro": "Hur många gånger i veckan varje aktiv fråga ställs till varje påslagen leverantör, jämnt fördelat över veckan, och vid vilken tid på dagen.",
+	"times_a_week": "Gånger i veckan",
+	"time_of_day": "Klockslag",
+	"time_of_day_help": "I organisationens tidszon, {timeZone}.",
+	"not_set": "Inte angiven",
+	"choose": "Välj",
+	"calls_a_month": "Ungefär {calls} i månaden: {questions}, {providers}, {times}",
+	"calls_a_month_calls": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} anrop",
+				"countPlural=*": "{countText} anrop"
+			}
+		}
+	],
+	"calls_a_month_questions": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} fråga",
+				"countPlural=*": "{countText} frågor"
+			}
+		}
+	],
+	"calls_a_month_providers": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} leverantör",
+				"countPlural=*": "{countText} leverantörer"
+			}
+		}
+	],
+	"calls_a_month_times": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "en gång i veckan",
+				"countPlural=*": "{countText} gånger i veckan"
+			}
+		}
+	],
+	"calls_a_month_no_schedule": "Inga anrop förrän ett schema har sparats.",
+	"draft_changed": "Ändrat",
+	"draft_bar": "Ändringar som inte är sparade",
+	"draft_unsaved": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} ändring är inte sparad",
+				"countPlural=*": "{countText} ändringar är inte sparade"
+			}
+		}
+	],
+	"review_and_save": "Granska och spara",
+	"discard": "Släng",
+	"discard_title": "Slänga ändringarna?",
+	"discard_text": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Ändringen som inte är sparad slängs.",
+				"countPlural=*": "De {countText} ändringarna som inte är sparade slängs."
+			}
+		}
+	],
+	"keep_changes": "Behåll dem",
+	"leave_title": "Lämna utan att spara?",
+	"leave_text": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} ändring är inte sparad och går förlorad om du lämnar sidan.",
+				"countPlural=*": "{countText} ändringar är inte sparade och går förlorade om du lämnar sidan."
+			}
+		}
+	],
+	"stay": "Stanna",
+	"leave": "Lämna",
+	"save": "Spara",
+	"review_text": "Vad det gör att spara ändringarna, så som inställningarna är nu. Ändringsposterna sparas för gott och visas i översikten och i rapporten.",
+	"review_working_out": "Räknar ut vad det gör att spara…",
+	"review_failed": "Något gick fel, och inget sparades. Stäng detta och försök igen.",
+	"review_changed": "Inställningarna ändrades efter att granskningen öppnades, så inget sparades. Så här blir det att spara nu.",
+	"review_records": "Ändringsposterna det gör",
+	"review_records_made": "Ändringsposterna som gjordes",
+	"review_no_records": "Inga: inget det ändrar kan påverka mätetalen.",
+	"review_unrecorded": "Ändras utan ändringspost",
+	"review_slow": "Det som tar tid eller kostar",
+	"review_test_call": "Testar {provider} med ett kort anrop",
+	"review_recalculation": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Räknar om träffarna i {countText} svar",
+				"countPlural=*": "Räknar om träffarna i {countText} svar"
+			}
+		}
+	],
+	"review_calls_a_month": "Ungefär {calls} i månaden, i stället för {before}",
+	"review_not_made": "Utelämnas, eftersom de inte längre kan göras",
+	"review_errors": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Ett fält bryter mot en regel, som det visar. Rätta det och spara sedan.",
+				"countPlural=*": "{countText} regler bryts, som fälten visar. Rätta dem och spara sedan."
+			}
+		}
+	],
+	"review_saving": "Sparar ändringarna",
+	"review_saved": "Ändringarna är sparade.",
+	"review_hits": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Träffarna i {countText} svar, omräknade",
+				"countPlural=*": "Träffarna i {countText} svar, omräknade"
+			}
+		}
+	],
+	"review_hits_caption": "Svaren med omnämnande och med hänvisning för varje bevakat varumärke, före och efter",
+	"review_hits_mentioning": "Svar med omnämnande",
+	"review_hits_citing": "Svar med hänvisning",
+	"tracked_brand": "Bevakat varumärke",
+	"before": "Före",
+	"after": "Efter",
+	"unrecorded_organisation_name": "Organisationens namn, från ”{from}” till ”{to}”",
+	"unrecorded_time_zone": "Tidszonen, från {from} till {to}, som gäller när schemat finns",
+	"unrecorded_order": "Inställningarnas ordning",
+	"not_made_removed": "En ändring av {item}: något den gäller har tagits bort under tiden",
+	"not_made_archived": "En ändring av {item}: frågan har arkiverats under tiden",
+	"not_made_not_archived": "Att återinföra {item}: frågan är inte längre arkiverad",
+	"item_settings": "inställningarna",
+	"item_provider": "leverantören {provider}",
+	"item_grouping": "grupperingen {grouping}",
+	"item_group": "gruppen {group}",
+	"item_tracked_brand": "det bevakade varumärket {brand}",
+	"item_domain": "domänen {domain}",
+	"item_question": "frågan ”{question}”",
+	"item_gone": "något som har tagits bort under tiden"
 }

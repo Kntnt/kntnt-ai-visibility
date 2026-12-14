@@ -647,5 +647,207 @@
 	"problem_own_brand_removed": "The own brand cannot be removed. Make another tracked brand the own brand first.",
 	"problem_question_taken": "Another question has this text.",
 	"problem_archived_question_taken": "An archived question has this text. Bring it back instead.",
-	"problem_group_of_another_grouping": "The group is not in this grouping."
+	"problem_group_of_another_grouping": "The group is not in this grouping.",
+	"organisation_intro": "The organisation whose visibility the tool measures, and the rules for reading its answers.",
+	"slug": "Slug",
+	"slug_help": "The organisation’s name in the commands and the settings file. It can’t be changed.",
+	"endings": "Endings",
+	"endings_help": "Letters after which a name variant still counts as a mention, such as the genitive s. Separate them with commas.",
+	"endings_none": "None",
+	"measurement_start": "Measurement start",
+	"measurement_start_help": "The first day whose answers count in the metrics. Leave it empty to count every answer.",
+	"measurement_start_none": "None",
+	"schedule": "Schedule",
+	"schedule_intro": "How many times a week each active question is put to each provider switched on, spread evenly over the week, and at what time of day.",
+	"times_a_week": "Times a week",
+	"time_of_day": "Time of day",
+	"time_of_day_help": "In the organisation’s time zone, {timeZone}.",
+	"not_set": "Not set",
+	"choose": "Choose",
+	"calls_a_month": "About {calls} a month: {questions}, {providers}, {times}",
+	"calls_a_month_calls": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} call",
+				"countPlural=*": "{countText} calls"
+			}
+		}
+	],
+	"calls_a_month_questions": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} question",
+				"countPlural=*": "{countText} questions"
+			}
+		}
+	],
+	"calls_a_month_providers": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} provider",
+				"countPlural=*": "{countText} providers"
+			}
+		}
+	],
+	"calls_a_month_times": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "once a week",
+				"countPlural=*": "{countText} times a week"
+			}
+		}
+	],
+	"calls_a_month_no_schedule": "No calls until a schedule is saved.",
+	"draft_changed": "Changed",
+	"draft_bar": "Changes not saved",
+	"draft_unsaved": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} change is not saved",
+				"countPlural=*": "{countText} changes are not saved"
+			}
+		}
+	],
+	"review_and_save": "Review and save",
+	"discard": "Discard",
+	"discard_title": "Discard the changes?",
+	"discard_text": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "The change that is not saved is thrown away.",
+				"countPlural=*": "The {countText} changes that are not saved are thrown away."
+			}
+		}
+	],
+	"keep_changes": "Keep them",
+	"leave_title": "Leave without saving?",
+	"leave_text": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} change is not saved, and is lost if you leave.",
+				"countPlural=*": "{countText} changes are not saved, and are lost if you leave."
+			}
+		}
+	],
+	"stay": "Stay",
+	"leave": "Leave",
+	"save": "Save",
+	"review_text": "What saving the changes does, as the settings are now. The change records are kept for good, and shown on the Overview and in the report.",
+	"review_working_out": "Working out what saving does…",
+	"review_failed": "Something went wrong, and nothing was saved. Close this, and try again.",
+	"review_changed": "The settings changed after this review opened, so nothing was saved. This is what saving does now.",
+	"review_records": "The change records it makes",
+	"review_records_made": "The change records made",
+	"review_no_records": "None: nothing it changes can affect the metrics.",
+	"review_unrecorded": "Changed without a change record",
+	"review_slow": "What takes time or costs",
+	"review_test_call": "Testing {provider} with a short call",
+	"review_recalculation": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Recalculating the hits in {countText} answer",
+				"countPlural=*": "Recalculating the hits in {countText} answers"
+			}
+		}
+	],
+	"review_calls_a_month": "About {calls} a month, instead of {before}",
+	"review_not_made": "Left out, as they can no longer be made",
+	"review_errors": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "A field breaks a rule, as it shows. Put it right, then save.",
+				"countPlural=*": "{countText} rules are broken, as the fields show. Put them right, then save."
+			}
+		}
+	],
+	"review_saving": "Saving the changes",
+	"review_saved": "The changes are saved.",
+	"review_hits": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "The hits of {countText} answer, worked out again",
+				"countPlural=*": "The hits of {countText} answers, worked out again"
+			}
+		}
+	],
+	"review_hits_caption": "The answers with a mention and with a citation of each tracked brand, before and after",
+	"review_hits_mentioning": "Answers with a mention",
+	"review_hits_citing": "Answers with a citation",
+	"tracked_brand": "Tracked brand",
+	"before": "Before",
+	"after": "After",
+	"unrecorded_organisation_name": "The organisation’s name, from \"{from}\" to \"{to}\"",
+	"unrecorded_time_zone": "The time zone, from {from} to {to}, which takes effect with the schedule",
+	"unrecorded_order": "The order of the settings",
+	"not_made_removed": "A change to {item}: something it names has been removed meanwhile",
+	"not_made_archived": "A change to {item}: the question has been archived meanwhile",
+	"not_made_not_archived": "Bringing back {item}: the question is no longer archived",
+	"item_settings": "the settings",
+	"item_provider": "the provider {provider}",
+	"item_grouping": "the grouping {grouping}",
+	"item_group": "the group {group}",
+	"item_tracked_brand": "the tracked brand {brand}",
+	"item_domain": "the domain {domain}",
+	"item_question": "the question \"{question}\"",
+	"item_gone": "an item removed meanwhile"
 }

@@ -7,6 +7,7 @@ import { attemptTimeout } from '../../src/worker/calls.ts';
 import { importSettings } from '../../src/worker/commands/import.ts';
 import { providers } from '../../src/worker/providers.ts';
 import { addOrganisation, type TestDatabase } from '../database.ts';
+import { fillDraft } from './draft.ts';
 import { fillMeasurement } from './measurement.ts';
 
 type Fill = (database: Pick<TestDatabase, 'url' | 'db'>) => Promise<void>;
@@ -106,6 +107,14 @@ export const templates = {
 	 * whose runs the worker makes, as the tests of other files expect none.
 	 */
 	'run-by-hand': importExampleWithAdministrator,
+	/**
+	 * As `administrator`, with a few answers that `draft.ts` describes, for
+	 * the tests of changing the settings in Settings, which save them.
+	 */
+	'settings-draft': async (database) => {
+		await importExampleWithAdministrator(database);
+		await fillDraft(database);
+	},
 	/**
 	 * The measurement that `measurement.ts` describes, with answers over two
 	 * years, set up through a set-up link with one administrator,
