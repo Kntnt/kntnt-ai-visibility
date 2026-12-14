@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
-import { putBack, trackedBrands } from '#test/browser/tracked-brands.ts';
+import { breakdownCard, percent, type Counted } from '#test/browser/overview.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
+import { answers, november, putBack, trackedBrands } from '#test/browser/tracked-brands.ts';
 
 // Settings' Tracked brands section, over the example organisation, with its
 // administrator signed in, and a few answers from Claude, which
@@ -74,4 +75,74 @@ test('Tracked brands shows the own brand and the competitors, with their name va
 	}
 
 	await expect(page).toBeAccessible();
+});
+
+/** The bar that counts the changes not saved, with Review and save, and Discard. */
+function bar(page: Page): Locator {
+	return page.getByRole('region', { name: 'Changes not saved' });
+}
+
+/** Opens the review of the draft, and gives its dialog. */
+async function openReview(page: Page): Promise<Locator> {
+	await bar(page).getByRole('button', { name: 'Review and save' }).click();
+	return page.getByRole('dialog', { name: 'Review and save' });
+}
+
+/** The items of a list in a part of the review, by its heading. */
+function listed(review: Locator, part: string): Locator {
+	return review.getByRole('region', { name: part, exact: true }).getByRole('listitem');
+}
+
+/** Saves what the review shows, and waits until it is saved. */
+async function save(review: Locator): Promise<void> {
+	await review.getByRole('button', { name: 'Save' }).click();
+	await expect(review).toContainText('The changes are saved.');
+}
+
+/** The row of a tracked brand in the Overview's brand table. */
+function brandRow(page: Page, name: string): Locator {
+	return breakdownCard(page)
+		.getByRole('tabpanel')
+		.locator('tbody tr')
+		.filter({ has: page.getByRole('cell').first().getByText(name, { exact: true }) });
+}
+
+/** The answers that mention or cite a tracked brand, of those `tracked-brands.ts` describes. */
+function exposing(name: string): Counted {
+	const withHit = answers.filter((a) => a.mentions.includes(name) || a.cites.includes(name));
+	return { withHit: withHit.length, basis: answers.length };
+}
+
+test('a rename keeps the brand’s hits and its figures on the Overview, and works nothing out again', async ({
+	page
+}) => {
+	const overview = `/?from=${november.from}&to=${november.to}&t=brand`;
+	await page.goto(overview);
+	const before = brandRow(page, 'Sample & Co');
+	await expect(before).toContainText(percent(exposing('Sample & Co')));
+	const figures = await before.getByRole('cell').allInnerTexts();
+
+	await openSettings(page);
+	await brand(page, 'Sample & Co').getByLabel('Name', { exact: true }).fill('Sample Group');
+	// The brand goes by its new name in the draft.
+	const name = brand(page, 'Sample Group').getByLabel('Name', { exact: true });
+	await expect(name).toHaveAccessibleDescription('Changed');
+	await expect(bar(page)).toContainText('1 change is not saved');
+
+	const review = await openReview(page);
+	await expect(listed(review, 'The change records it makes')).toHaveText([
+		'Tracked brand renamed from Sample & Co to Sample Group.'
+	]);
+	await expect(review.getByRole('region', { name: 'What takes time or costs' })).toHaveCount(0);
+	await save(review);
+	await expect(review.getByRole('region', { name: /^The hits of/ })).toHaveCount(0);
+	await expect(listed(review, 'The change records made')).toHaveText([
+		'Tracked brand renamed from Sample & Co to Sample Group.'
+	]);
+
+	await page.goto(overview);
+	const after = brandRow(page, 'Sample Group');
+	await expect(after).toContainText(percent(exposing('Sample & Co')));
+	expect((await after.getByRole('cell').allInnerTexts()).slice(1)).toEqual(figures.slice(1));
+	await expect(brandRow(page, 'Sample & Co')).toHaveCount(0);
 });
