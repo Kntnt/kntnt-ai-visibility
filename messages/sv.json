@@ -98,6 +98,69 @@
 	"status_tokens_in": "Token in",
 	"status_tokens_out": "Token ut",
 	"status_searches": "Sökningar",
+	"status_change_records": "Ändringsposter",
+	"status_change_records_intro": "Varje ändring av inställningarna som kan påverka mätetalen, den senaste först, med tider i {timeZone}.",
+	"status_change_records_caption": "Ändringsposterna, den senaste först",
+	"status_change_records_none": "Inga ändringsposter ännu.",
+	"status_change_records_none_of_kind": "Inga ändringsposter av den här typen.",
+	"status_kind": "Typ",
+	"status_all_kinds": "Alla typer",
+	"status_kind_chosen": "Typ: {kind}",
+	"status_when": "När",
+	"status_change": "Ändring",
+	"status_made_by": "Gjord av",
+	"status_made_by_import": "Importen",
+	"status_made_by_provider": "Leverantören",
+	"start_run": "Starta en körning",
+	"start_run_title": "Starta en körning?",
+	"start_run_text": "Varje aktiv fråga ställs till varje påslagen leverantör, en gång. Leverantörerna tar betalt för anropen.",
+	"start_run_questions": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} fråga",
+				"countPlural=*": "{countText} frågor"
+			}
+		}
+	],
+	"start_run_providers": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} leverantör",
+				"countPlural=*": "{countText} leverantörer"
+			}
+		}
+	],
+	"start_run_calls": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} anrop",
+				"countPlural=*": "{countText} anrop"
+			}
+		}
+	],
+	"start_run_sum": "{questions} × {providers} = {calls}",
+	"run_started": "Körningen har startat: {calls}.",
+	"start_run_no_questions": "En körning kan inte starta: det finns ingen aktiv fråga.",
+	"start_run_no_providers": "En körning kan inte starta: ingen leverantör är påslagen.",
+	"start_run_nothing_to_ask": "En körning kan inte starta: det finns ingen aktiv fråga, och ingen leverantör är påslagen.",
 	"name": "Namn",
 	"role": "Roll",
 	"actions": "Åtgärder",

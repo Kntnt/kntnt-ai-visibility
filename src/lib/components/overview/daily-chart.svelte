@@ -46,7 +46,7 @@
 	} from '#lib/overview/charts.ts';
 	import { comparisonName } from '#lib/overview/names.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { ChangeKind } from '#lib/server/db/schema.ts';
+	import { kindName, type ChangeKind } from '#lib/change-records.ts';
 	import type { Days } from '#lib/days.ts';
 	import type { ComparisonKind, Share } from '#lib/server/metrics.ts';
 
@@ -83,18 +83,6 @@
 		/** The period's change records. */
 		records: { day: string; kind: ChangeKind; description: string }[];
 	} = $props();
-
-	const kinds: Record<ChangeKind, () => string> = {
-		schedule: m.kind_schedule,
-		endings: m.kind_endings,
-		'measurement-start': m.kind_measurement_start,
-		provider: m.kind_provider,
-		model: m.kind_model,
-		grouping: m.kind_grouping,
-		'tracked-brand': m.kind_tracked_brand,
-		domain: m.kind_domain,
-		question: m.kind_question
-	};
 
 	/** A point that LayerChart's Highlight gives a curve at the day under the crosshair. */
 	type Dot = { x: number; y: number; data: { y: unknown } };
@@ -614,7 +602,7 @@
 						{@const lines = mark.records.map((r) =>
 							m.chart_change_record({
 								date: formatDate(r.day),
-								kind: kinds[r.kind](),
+								kind: kindName(r.kind),
 								description: r.description
 							})
 						)}
