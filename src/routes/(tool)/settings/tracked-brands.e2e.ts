@@ -450,3 +450,80 @@ test('a name or name variants that break a rule show the error at the field, and
 	await expect(exampleVariants).toHaveAccessibleDescription(/^Every way .* choose Add\.$/);
 	await expect(exampleVariants).toBeFocused();
 });
+
+test.describe('in Swedish', () => {
+	test.use({ locale: 'sv-SE' });
+
+	test('the section and its change records are in Swedish', async ({ page }) => {
+		await openSettings(page);
+		const swedish = page.getByRole('region', { name: 'Bevakade varumärken', exact: true });
+		const inSwedish = (name: string) => swedish.getByRole('region', { name, exact: true });
+		await expect(swedish).toContainText('Det egna varumärket och dess konkurrenter.');
+		const example = inSwedish('Example Ltd');
+		await expect(example).toContainText('Eget varumärke');
+		await expect(
+			example.getByRole('button', { name: 'Ta bort Example Ltd' })
+		).toHaveAccessibleDescription(
+			'Det egna varumärket kan inte tas bort. Gör först ett annat bevakat varumärke till det egna.'
+		);
+		const sample = inSwedish('Sample & Co');
+		await expect(sample).toContainText('Konkurrent');
+		await expect(sample.getByRole('list', { name: 'Domäner' })).toContainText('sample.example');
+		await expect(inSwedish('Demo Partners')).toContainText('Inga domäner');
+
+		const variants = sample.getByRole('textbox', { name: 'Namnvarianter' });
+		await variants.fill('Sample Company');
+		await sample.getByRole('button', { name: 'Lägg till en namnvariant för Sample & Co' }).click();
+		await expect(variants).toHaveAccessibleDescription(/^Ändrat Varje sätt att skriva namnet/);
+		await sample.getByRole('button', { name: 'Ta bort namnvarianten Sample and Co' }).click();
+
+		await inSwedish('Demo Partners')
+			.getByRole('button', { name: 'Gör till eget varumärke' })
+			.click();
+		await expect(inSwedish('Demo Partners')).toContainText('Eget varumärke');
+		await example.getByRole('button', { name: 'Ta bort Example Ltd' }).click();
+		await expect(example).toContainText('Tas bort när det sparas');
+		await expect(
+			example.getByRole('button', { name: 'Ångra borttagningen av Example Ltd' })
+		).toBeFocused();
+
+		const newCompetitor = swedish.getByRole('textbox', { name: 'Ny konkurrent' });
+		await expect(newCompetitor).toHaveAccessibleDescription(
+			'Dess namn blir dess första namnvariant.'
+		);
+		await newCompetitor.fill('Trial Partners');
+		await swedish.getByRole('button', { name: 'Lägg till konkurrent' }).click();
+		await expect(inSwedish('Trial Partners')).toContainText('Nytt');
+		await expect(page).toBeAccessible();
+
+		await page
+			.getByRole('region', { name: 'Ändringar som inte är sparade' })
+			.getByRole('button', { name: 'Granska och spara' })
+			.click();
+		const review = page.getByRole('dialog', { name: 'Granska och spara' });
+		// The own brand made a competitor and removed is no swap.
+		const records = [
+			'Demo Partners är nu det egna varumärket.',
+			'Namnvariant tillagd för Sample & Co: ”Sample Company”.',
+			'Namnvariant borttagen för Sample & Co: ”Sample and Co”.',
+			'Bevakat varumärke tillagt: Trial Partners, med namnvarianterna ”Trial Partners”.',
+			'Bevakat varumärke borttaget: Example Ltd.'
+		];
+		await expect(listed(review, 'Ändringsposterna det gör')).toHaveText(records);
+		await review.getByRole('button', { name: 'Spara' }).click();
+		await expect(review).toContainText('Ändringarna är sparade.');
+		await expect(listed(review, 'Ändringsposterna som gjordes')).toHaveText(records);
+		await expect(page).toBeAccessible();
+	});
+});
+
+test('at phone width, the section fits the screen', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await openSettings(page);
+	await section(page).getByRole('textbox', { name: 'New competitor' }).fill('Trial Partners');
+	await section(page).getByRole('textbox', { name: 'New competitor' }).press('Enter');
+	await brand(page, 'Demo Partners').getByRole('button', { name: 'Remove Demo Partners' }).click();
+	await expect(bar(page)).toContainText('2 changes are not saved');
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+	await expect(page).toBeAccessible();
+});
