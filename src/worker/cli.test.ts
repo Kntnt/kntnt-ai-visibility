@@ -1,4 +1,7 @@
 import { spawnSync } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, inject, it } from 'vitest';
@@ -113,6 +116,25 @@ describe('the command line', () => {
 				'The settings give about 52 calls a month: 3 active questions, 2 providers switched on, 2 times a week.\n'
 		);
 		expect(second.status).toBe(0);
+	});
+
+	it('writes the settings to standard output as a file that imports with no changes', async () => {
+		run('import', exampleSettings);
+		const folder = await mkdtemp(join(tmpdir(), 'settings-'));
+		const written = join(folder, 'written.toml');
+
+		try {
+			const settings = run('settings');
+			expect(settings.stderr).toBe('');
+			expect(settings.status).toBe(0);
+			await writeFile(written, settings.stdout);
+
+			expect(run('import', written).stdout).toMatch(
+				/^The settings of Example Ltd \(example\) are unchanged\.\n/
+			);
+		} finally {
+			await rm(folder, { recursive: true });
+		}
 	});
 
 	it('starts a run, whose calls wait in the queue for the worker', () => {
