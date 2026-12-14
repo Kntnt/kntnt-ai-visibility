@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+	changeForCommands,
 	changeInWords,
 	changeKinds,
 	kindName,
@@ -8,15 +9,20 @@ import {
 	type Changes
 } from './change-records.ts';
 
-// The words of every kind of change, in English, as the commands print them,
-// and in Swedish. The table is typed so that a kind of change without words
-// here fails the type check.
+// The words of every kind of change, in English and in Swedish, as the
+// interface gives them, and as the commands print them. The table is typed so
+// that a kind of change without words here fails the type check.
 
-/** What a change stores, and its words in each language. */
+/**
+ * What a change stores, and its words in each language, and as the commands
+ * print them, in English with its days and countries as stored, where that
+ * differs from the English.
+ */
 interface Case<Data> {
 	data: Data;
 	en: string;
 	sv: string;
+	commands?: string;
 }
 
 const cases: { [K in ChangeKind]: { [C in keyof Changes[K]]: Case<Changes[K][C]>[] } } = {
@@ -77,22 +83,25 @@ const cases: { [K in ChangeKind]: { [C in keyof Changes[K]]: Case<Changes[K][C]>
 		set: [
 			{
 				data: { after: '2027-01-01' },
-				en: 'Measurement start set: 2027-01-01.',
-				sv: 'Mätstart satt: 2027-01-01.'
+				en: 'Measurement start set: 1 Jan 2027.',
+				sv: 'Mätstart satt: 1 jan. 2027.',
+				commands: 'Measurement start set: 2027-01-01.'
 			}
 		],
 		moved: [
 			{
 				data: { before: '2027-01-01', after: '2027-02-01' },
-				en: 'Measurement start moved from 2027-01-01 to 2027-02-01.',
-				sv: 'Mätstart flyttad från 2027-01-01 till 2027-02-01.'
+				en: 'Measurement start moved from 1 Jan 2027 to 1 Feb 2027.',
+				sv: 'Mätstart flyttad från 1 jan. 2027 till 1 feb. 2027.',
+				commands: 'Measurement start moved from 2027-01-01 to 2027-02-01.'
 			}
 		],
 		removed: [
 			{
 				data: { before: '2027-01-01' },
-				en: 'Measurement start removed: 2027-01-01.',
-				sv: 'Mätstart borttagen: 2027-01-01.'
+				en: 'Measurement start removed: 1 Jan 2027.',
+				sv: 'Mätstart borttagen: 1 jan. 2027.',
+				commands: 'Measurement start removed: 2027-01-01.'
 			}
 		]
 	},
@@ -260,8 +269,10 @@ const cases: { [K in ChangeKind]: { [C in keyof Changes[K]]: Case<Changes[K][C]>
 						longestAnswer: 16000
 					}
 				},
-				en: 'Provider added: claude, switched on, model claude-model, effort medium, web search on, country GB, longest answer 16,000 tokens.',
-				sv: 'Leverantör tillagd: claude, påslagen, modell claude-model, ansträngning medium, webbsökning på, land GB, längsta svar 16 000 tokens.'
+				en: 'Provider added: claude, switched on, model claude-model, effort medium, web search on, country United Kingdom, longest answer 16,000 tokens.',
+				sv: 'Leverantör tillagd: claude, påslagen, modell claude-model, ansträngning medium, webbsökning på, land Storbritannien, längsta svar 16 000 tokens.',
+				commands:
+					'Provider added: claude, switched on, model claude-model, effort medium, web search on, country GB, longest answer 16,000 tokens.'
 			},
 			{
 				data: {
@@ -320,18 +331,21 @@ const cases: { [K in ChangeKind]: { [C in keyof Changes[K]]: Case<Changes[K][C]>
 		country: [
 			{
 				data: { item: { provider: 'chatgpt' }, before: 'GB', after: 'IE' },
-				en: 'Provider chatgpt: country changed from GB to IE.',
-				sv: 'Leverantör chatgpt: land ändrat från GB till IE.'
+				en: 'Provider chatgpt: country changed from United Kingdom to Ireland.',
+				sv: 'Leverantör chatgpt: land ändrat från Storbritannien till Irland.',
+				commands: 'Provider chatgpt: country changed from GB to IE.'
 			},
 			{
 				data: { item: { provider: 'claude' }, before: 'GB', after: null },
-				en: 'Provider claude: country changed from GB to none.',
-				sv: 'Leverantör claude: land ändrat från GB till inget.'
+				en: 'Provider claude: country changed from United Kingdom to none.',
+				sv: 'Leverantör claude: land ändrat från Storbritannien till inget.',
+				commands: 'Provider claude: country changed from GB to none.'
 			},
 			{
 				data: { item: { provider: 'claude' }, before: null, after: 'SE' },
-				en: 'Provider claude: country changed from none to SE.',
-				sv: 'Leverantör claude: land ändrat från inget till SE.'
+				en: 'Provider claude: country changed from none to Sweden.',
+				sv: 'Leverantör claude: land ändrat från inget till Sverige.',
+				commands: 'Provider claude: country changed from none to SE.'
 			}
 		],
 		'longest-answer': [
@@ -462,18 +476,20 @@ const cases: { [K in ChangeKind]: { [C in keyof Changes[K]]: Case<Changes[K][C]>
 
 const table = Object.entries(cases).flatMap(([kind, changes]) =>
 	Object.entries(changes as Record<string, Case<object>[]>).flatMap(([change, list]) =>
-		list.map(({ data, en, sv }) => ({
+		list.map(({ data, en, sv, commands }) => ({
 			record: { kind, change, ...data } as ChangeData,
 			en,
-			sv
+			sv,
+			commands: commands ?? en
 		}))
 	)
 );
 
 describe('a change record in words', () => {
-	test.for(table)('$record.kind $record.change: $en', ({ record, en, sv }) => {
+	test.for(table)('$record.kind $record.change: $en', ({ record, en, sv, commands }) => {
 		expect(changeInWords(record, 'en')).toBe(en);
 		expect(changeInWords(record, 'sv')).toBe(sv);
+		expect(changeForCommands(record)).toBe(commands);
 	});
 });
 
@@ -485,6 +501,7 @@ test('a change record from before 0.4.0 keeps its English description, in either
 
 	expect(changeInWords(record, 'en')).toBe('Question deleted: "Are there others?"');
 	expect(changeInWords(record, 'sv')).toBe('Question deleted: "Are there others?"');
+	expect(changeForCommands(record)).toBe('Question deleted: "Are there others?"');
 });
 
 /** The name of each kind, in English and in Swedish, in the order that lists of the kinds give them. */

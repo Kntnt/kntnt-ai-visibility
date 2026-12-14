@@ -379,7 +379,7 @@ An administrator can give the installation its settings in a file and import the
   - `status` shows the latest runs, the failed calls, how many answers await analysis, with the analysis's latest error while it keeps failing, and the month's use of calls, tokens and searches per provider, from the queries that Status uses.
   - `metrics [--day YYYY-MM-DD] [--window <days>] [--compare year|previous|none] [--provider <name>]… [--group <name>]…` prints the metrics of the window that ends on the day, yesterday unless given, as the period: the own brand's exposure rate, mention rate and citation rate, in total, by provider and by group; the three rates of all the tracked brands; each with its change; and the change records. Without `--compare`, the comparison is the fallback, and the heading says which one it chose.
 
-  The commands stay beside Settings and Status, and print change records in English, as before.
+  The commands stay beside Settings and Status, and print change records in English, as before, with their days and countries as stored, such as `2027-01-01` and `GB`; the interface writes them as the reader's language does, such as "1 Jan 2027" and "United Kingdom".
 
 ## Operation
 

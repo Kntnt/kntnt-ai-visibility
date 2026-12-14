@@ -1,4 +1,4 @@
-import { changeInWords } from '#lib/change-records.ts';
+import { changeForCommands } from '#lib/change-records.ts';
 import { dayBefore, daysBefore, isDay, type Days } from '#lib/days.ts';
 import { dayIn } from '#lib/server/clock.ts';
 import {
@@ -121,7 +121,7 @@ export const metrics: Command = async ({ db, clock, providers, print }, args) =>
 		const records = changeRecords.filter(isIn);
 		const heading = `Change records in the ${name}, ${first} to ${last}`;
 		print(records.length === 0 ? `${heading}: none` : `${heading}:`);
-		for (const r of records) print(`  ${r.day} ${r.kind}: ${changeInWords(r, 'en')}`);
+		for (const r of records) print(`  ${r.day} ${r.kind}: ${changeForCommands(r)}`);
 	}
 
 	const awaiting = workedOut.awaitingAnalysis;

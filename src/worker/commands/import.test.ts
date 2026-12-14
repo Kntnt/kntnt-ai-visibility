@@ -17,7 +17,7 @@ import {
 	scheduleSettings
 } from '#test/settings-file.ts';
 import { count, eq, sql } from 'drizzle-orm';
-import { changeInWords } from '#lib/change-records.ts';
+import { changeForCommands } from '#lib/change-records.ts';
 import { recordedChange, recordedChangeColumns } from '#lib/server/change-records.ts';
 import { changeRecord, organisation as organisationTable } from '#lib/server/db/schema.ts';
 import { attemptTimeout } from '../calls.ts';
@@ -1526,7 +1526,7 @@ describe('import', () => {
 			.map((r) => ({
 				recordedAt: r.recordedAt,
 				kind: r.kind,
-				description: changeInWords(recordedChange(r), 'en')
+				description: changeForCommands(recordedChange(r))
 			}))
 			.sort(
 				(a, b) =>

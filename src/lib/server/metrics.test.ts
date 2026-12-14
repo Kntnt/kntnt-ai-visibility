@@ -11,7 +11,7 @@ import {
 	scheduleSettings,
 	settingsFile
 } from '#test/settings-file.ts';
-import { changeInWords } from '#lib/change-records.ts';
+import { changeForCommands } from '#lib/change-records.ts';
 import { dayAfter } from '#lib/days.ts';
 import { wilson } from './intervals.ts';
 import {
@@ -1538,5 +1538,5 @@ function byGroup(metrics: Metrics) {
 /** A change record, with its words in English, as the commands print them. */
 function inEnglish(r: ChangeRecord) {
 	const { day, kind, inPeriod, inComparison } = r;
-	return { day, kind, description: changeInWords(r, 'en'), inPeriod, inComparison };
+	return { day, kind, description: changeForCommands(r), inPeriod, inComparison };
 }

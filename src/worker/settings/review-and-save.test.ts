@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, inject, it } from 'vitest';
 import { storeAnswers } from '#test/answers.ts';
 import { addOrganisation, createTestDatabase, type TestDatabase } from '#test/database.ts';
 import { FakeProvider } from '#test/fake-provider.ts';
-import { changeInWords, type MadeBy } from '#lib/change-records.ts';
+import { changeForCommands, type MadeBy } from '#lib/change-records.ts';
 import { recordedChange, recordedChangeColumns } from '#lib/server/change-records.ts';
 import { answer, call, changeRecord, providerSetting } from '#lib/server/db/schema.ts';
 import { answersWithHits } from '#lib/server/hits.ts';
@@ -131,12 +131,12 @@ describe('the settings module', () => {
 			.from(changeRecord)
 			.where(eq(changeRecord.recordedAt, when))
 			.orderBy(asc(changeRecord.number));
-		return records.map((r) => changeInWords(recordedChange(r), 'en'));
+		return records.map((r) => changeForCommands(recordedChange(r)));
 	}
 
-	/** The change records in English, as `review` gives them. */
-	const inWords = (reviewed: { records: Parameters<typeof changeInWords>[0][] }) =>
-		reviewed.records.map((r) => changeInWords(r, 'en'));
+	/** The change records that `review` gives, in English, as the commands print them. */
+	const inWords = (reviewed: { records: Parameters<typeof changeForCommands>[0][] }) =>
+		reviewed.records.map((r) => changeForCommands(r));
 
 	const held = () => readHeldSettings(database.db, organisationId);
 

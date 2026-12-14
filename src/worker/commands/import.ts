@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { asc, eq, sql } from 'drizzle-orm';
-import { changeInWords } from '#lib/change-records.ts';
+import { changeForCommands } from '#lib/change-records.ts';
 import { organisation } from '#lib/server/db/schema.ts';
 import type { AnswersWithHits } from '#lib/server/hits.ts';
 import { count, list, number } from '#lib/server/words.ts';
@@ -125,7 +125,7 @@ export const importSettings: Command = async ({ db, print, clock, providers }, [
 				print(`  Organisation renamed from "${u.before}" to "${u.after}".`);
 			}
 		}
-		for (const record of records) print(`  ${changeInWords(record, 'en')}`);
+		for (const record of records) print(`  ${changeForCommands(record)}`);
 
 		const { hits } = await save();
 		print('The changes are applied.');
