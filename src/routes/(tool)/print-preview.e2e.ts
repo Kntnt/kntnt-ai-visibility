@@ -18,17 +18,19 @@ async function open(page: Page, path: string) {
 	await page.goto(path, { waitUntil: 'networkidle' });
 }
 
+/**
+ * Waits until the preview's pages, which show one by one, are all laid out.
+ * In WebKit on CI's runner, a long table takes longer than an assertion's 5 seconds.
+ */
+async function laidOut(pages: Locator) {
+	await expect(pages).toHaveAttribute('aria-busy', 'false', { timeout: 20_000 });
+}
+
 /** Opens the print preview with the Overview's Print button, once its pages are laid out. */
 async function openPreview(page: Page): Promise<Locator> {
 	await page.getByRole('button', { name: 'Print', exact: true }).click();
 	const preview = page.getByRole('dialog', { name: 'Print preview' });
-	// The pages show one by one as they are laid out, which in WebKit on CI's
-	// runner takes longer than an assertion's 5 seconds for a long table.
-	await expect(preview.getByRole('region', { name: 'The pages' })).toHaveAttribute(
-		'aria-busy',
-		'false',
-		{ timeout: 20_000 }
-	);
+	await laidOut(preview.getByRole('region', { name: 'The pages' }));
 	return preview;
 }
 
@@ -279,10 +281,7 @@ test.describe('in Swedish', () => {
 
 		await page.getByRole('button', { name: 'Skriv ut', exact: true }).click();
 		const preview = page.getByRole('dialog', { name: 'Förhandsgranskning' });
-		await expect(preview.getByRole('region', { name: 'Sidorna' })).toHaveAttribute(
-			'aria-busy',
-			'false'
-		);
+		await laidOut(preview.getByRole('region', { name: 'Sidorna' }));
 
 		await expect(preview).toHaveAccessibleDescription(
 			'Översikten som den skrivs ut: A4 stående, med verktygets eget sidhuvud och egen sidfot på varje sida.'
