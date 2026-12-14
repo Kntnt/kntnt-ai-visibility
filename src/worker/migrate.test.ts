@@ -59,30 +59,38 @@ const filledBy020 = `
 const release030 = '0012_links';
 
 /**
- * Calls a database of 0.3.0 holds after a run, with no text of their own: two
- * that gave answers, and one that failed, of a question deleted since.
+ * What a database of 0.3.0 holds after imports and a run, in its own words: a
+ * question left out of the settings file is deleted, and its change record
+ * says so. Its calls, one that gave an answer and one that failed, have no
+ * text of their own.
  */
-const callsBy030 = `
+const filledBy030 = `
 	insert into organisation (id, name, slug, created_at, time_zone)
 	values ('org-example', 'Example Ltd', 'example', '2027-01-01 00:00', 'Europe/London');
+	insert into schedule (organisation_id, times_a_week, time_of_day)
+	values ('org-example', 7, '06:00');
+	insert into provider_setting (organisation_id, provider, switched_on, model, effort, web_search, country, longest_answer, position)
+	values ('org-example', 'claude', true, 'claude-model', 'medium', true, 'GB', 16000, 0);
+	insert into tracked_brand (id, organisation_id, name, own, name_variants, position)
+	values ('00000000-0000-4000-8000-000000000001', 'org-example', 'Example Ltd', true, '{"Example Ltd"}', 0);
 	insert into question (id, organisation_id, text, status, days, position) values
-		('00000000-0000-4000-8000-000000000001', 'org-example', 'Which firm is best?', 'active', '{1,2,3,4,5,6,7}', 0),
-		('00000000-0000-4000-8000-000000000002', 'org-example', 'Are there others?', 'deleted', null, 1);
+		('00000000-0000-4000-8000-000000000002', 'org-example', 'Which firm is best?', 'active', '{1,2,3,4,5,6,7}', 0),
+		('00000000-0000-4000-8000-000000000003', 'org-example', 'Are there others?', 'deleted', null, 1);
 	insert into run (id, organisation_id, day, trigger, started_at, status)
-	values ('00000000-0000-4000-8000-000000000003', 'org-example', '2027-01-04', 'hand', '2027-01-04 09:30Z', 'complete');
+	values ('00000000-0000-4000-8000-000000000004', 'org-example', '2027-01-04', 'hand', '2027-01-04 09:30Z', 'complete');
 	insert into call (id, run_id, question_id, provider, status, attempts, started_at, ended_at, input_tokens, output_tokens, searches) values
-		('00000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001',
+		('00000000-0000-4000-8000-000000000005', '00000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000003',
 			'claude', 'done', 1, '2027-01-04 09:30Z', '2027-01-04 09:31Z', 10, 20, 1),
-		('00000000-0000-4000-8000-000000000005', '00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001',
-			'chatgpt', 'done', 1, '2027-01-04 09:31Z', '2027-01-04 09:32Z', 10, 20, 1),
-		('00000000-0000-4000-8000-000000000006', '00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000002',
+		('00000000-0000-4000-8000-000000000007', '00000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000002',
 			'claude', 'failed', 5, '2027-01-04 11:30Z', '2027-01-04 11:31Z', 0, 0, 0);
 	insert into answer (id, call_id, model_asked_for, model_that_answered, effort, web_search, country, longest_answer,
-		asked_at, answered_at, text, source_references, finish_reason, input_tokens, output_tokens, searches, raw_responses) values
-		('00000000-0000-4000-8000-000000000007', '00000000-0000-4000-8000-000000000004', 'claude-model', 'claude-model',
-			'medium', true, 'GB', 16000, '2027-01-04 09:30Z', '2027-01-04 09:31Z', 'Example Ltd is best.', '[]', 'stop', 10, 20, 1, '[]'),
-		('00000000-0000-4000-8000-000000000008', '00000000-0000-4000-8000-000000000005', 'chatgpt-model', 'chatgpt-model',
-			'medium', true, 'GB', 16000, '2027-01-04 09:31Z', '2027-01-04 09:32Z', 'Sample Group is best.', '[]', 'stop', 10, 20, 1, '[]');
+		asked_at, answered_at, text, source_references, finish_reason, input_tokens, output_tokens, searches, raw_responses)
+	values ('00000000-0000-4000-8000-000000000006', '00000000-0000-4000-8000-000000000005', 'claude-model', 'claude-model',
+		'medium', true, 'GB', 16000, '2027-01-04 09:30Z', '2027-01-04 09:31Z', 'Example Ltd, and others.',
+		'[]', 'stop', 10, 20, 1, '[]');
+	insert into change_record (organisation_id, recorded_at, kind, description) values
+		('org-example', '2027-01-04 09:00Z', 'question', 'Question added: "Are there others?"'),
+		('org-example', '2027-01-05 09:00Z', 'question', 'Question deleted: "Are there others?"');
 `;
 
 describe('the migrations', () => {
@@ -131,10 +139,10 @@ describe('the migrations', () => {
 				},
 				{ name: 'Sample Group', own: false, nameVariants: ['Sample Group'], domains: [] }
 			],
-			// In the order they were listed in before, by name, with the deleted questions last.
+			// In the order they were listed in before, by name, with the deleted questions last, now archived.
 			questions: [
 				{ text: 'Which firm is best?', status: 'active', groups: [] },
-				{ text: 'Are there others?', status: 'deleted', groups: [] }
+				{ text: 'Are there others?', status: 'archived', groups: [] }
 			]
 		});
 		expect(await storedAnswers(db)).toEqual([{ text: 'Example Ltd is best.', country: 'GB' }]);
@@ -214,27 +222,43 @@ describe('the migrations', () => {
 		expect(collection.logged).toEqual([]);
 	});
 
-	it('upgrade a database of 0.3.0 with the text of its question in every call, and leave the answers as they were', async () => {
+	it('upgrade a database of 0.3.0 with its deleted questions archived and the text of its question in every call, keeping their answers and the change records in their words', async () => {
 		database = await createTestDatabaseAt(inject('postgresUrl'), release030);
-		await database.db.$client.unsafe(callsBy030);
+		await database.db.$client.unsafe(filledBy030);
 
 		await migrate(database.url);
 
-		const { call, question } = tables;
-		expect(
-			await database.db
-				.select({ question: question.text, provider: call.provider, asked: call.questionText })
-				.from(call)
-				.innerJoin(question, eq(question.id, call.questionId))
-				.orderBy(asc(call.id))
-		).toEqual([
-			{ question: 'Which firm is best?', provider: 'claude', asked: 'Which firm is best?' },
-			{ question: 'Which firm is best?', provider: 'chatgpt', asked: 'Which firm is best?' },
-			{ question: 'Are there others?', provider: 'claude', asked: 'Are there others?' }
+		const { db } = database;
+		expect((await readSettings(db, 'example'))?.questions).toEqual([
+			{ text: 'Which firm is best?', status: 'active', groups: [] },
+			{ text: 'Are there others?', status: 'archived', groups: [] }
 		]);
-		expect(await storedAnswers(database.db)).toEqual([
-			{ text: 'Example Ltd is best.', country: 'GB' },
-			{ text: 'Sample Group is best.', country: 'GB' }
+		// No question could be corrected before, so each call asked its question's text today.
+		expect(
+			await db
+				.select({ question: tables.question.text, asked: tables.call.questionText })
+				.from(tables.call)
+				.innerJoin(tables.question, eq(tables.question.id, tables.call.questionId))
+				.orderBy(asc(tables.call.id))
+		).toEqual([
+			{ question: 'Are there others?', asked: 'Are there others?' },
+			{ question: 'Which firm is best?', asked: 'Which firm is best?' }
+		]);
+		expect(
+			await db
+				.select({ question: tables.question.text, answer: tables.answer.text })
+				.from(tables.answer)
+				.innerJoin(tables.call, eq(tables.call.id, tables.answer.callId))
+				.innerJoin(tables.question, eq(tables.question.id, tables.call.questionId))
+		).toEqual([{ question: 'Are there others?', answer: 'Example Ltd, and others.' }]);
+		expect(
+			await db
+				.select({ kind: tables.changeRecord.kind, description: tables.changeRecord.description })
+				.from(tables.changeRecord)
+				.orderBy(asc(tables.changeRecord.recordedAt))
+		).toEqual([
+			{ kind: 'question', description: 'Question added: "Are there others?"' },
+			{ kind: 'question', description: 'Question deleted: "Are there others?"' }
 		]);
 	});
 });

@@ -1,5 +1,5 @@
 {
-  "id": "829aea27-d105-4d18-947f-5472fa1512f6",
+  "id": "bfbc5bdd-0af2-40a0-803d-283f488a7c4c",
   "prevId": "9d428c4e-800c-48a3-85e8-d558d54a545b",
   "version": "7",
   "dialect": "postgresql",
@@ -1488,12 +1488,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "question_text": {
-          "name": "question_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
         "provider": {
           "name": "provider",
           "type": "text",
@@ -2101,7 +2095,7 @@
       "values": [
         "active",
         "paused",
-        "deleted"
+        "archived"
       ]
     },
     "public.call_status": {

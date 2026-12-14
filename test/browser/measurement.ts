@@ -94,7 +94,7 @@ export const questions = {
 
 /**
  * The groups each question is in, as the last import gives them, which a
- * question keeps once deleted: Area's Accounting or Payroll, and Place's
+ * question keeps once archived: Area's Accounting or Payroll, and Place's
  * Leeds or York.
  */
 export const groupsOf: Record<string, string[]> = {
@@ -196,7 +196,7 @@ export const changeRecords: DescribedChangeRecord[] = [
 	{
 		day: importDays.newModel,
 		kind: 'question',
-		description: `Question deleted: "${questions.charities}"`
+		description: `Question archived: "${questions.charities}"`
 	},
 	{
 		day: importDays.paused,

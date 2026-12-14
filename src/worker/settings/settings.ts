@@ -64,8 +64,8 @@ export interface Domain {
 export interface Question {
 	/** With no spaces at either end. */
 	text: string;
-	/** The file gives active and paused questions; a question left out of it is deleted. */
-	status: 'active' | 'paused' | 'deleted';
+	/** The file gives active and paused questions; a question left out of it is archived. */
+	status: 'active' | 'paused' | 'archived';
 	/** The names of the groups it is in, at most one in each grouping. */
 	groups: string[];
 }

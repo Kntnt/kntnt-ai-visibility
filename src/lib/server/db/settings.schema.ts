@@ -96,11 +96,12 @@ export const group = pgTable(
 /** A day of the week, numbered as ISO 8601 and PostgreSQL's `isodow` do: 1 is Monday and 7 is Sunday. */
 export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
-export const questionStatus = pgEnum('question_status', ['active', 'paused', 'deleted']);
+export const questionStatus = pgEnum('question_status', ['active', 'paused', 'archived']);
 
 /**
- * A question is known by its text, so rewording it makes a new one. A deleted
- * question is kept, with its answers, and is the same question if it comes back.
+ * A question is known by its text, so rewording it makes a new one. An archived
+ * question is no longer asked, but is kept, with its answers, and is the same
+ * question if it comes back.
  */
 export const question = pgTable(
 	'question',
@@ -113,11 +114,11 @@ export const question = pgTable(
 		status: questionStatus().notNull(),
 		/**
 		 * The days of the week the schedule asks it on, as many as the times a
-		 * week. A paused question keeps its days; a deleted one has none, and
+		 * week. A paused question keeps its days; an archived one has none, and
 		 * gets new ones if it comes back.
 		 */
 		days: integer().array().$type<Weekday[]>(),
-		/** Its place in the order of the settings, among the organisation's questions, the deleted ones last, counting from 0, as the import writes it. */
+		/** Its place in the order of the settings, among the organisation's questions, the archived ones last, counting from 0, as the import writes it. */
 		position: integer().notNull()
 	},
 	(t) => [unique().on(t.organisationId, t.text)]

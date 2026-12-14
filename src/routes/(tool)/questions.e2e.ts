@@ -31,7 +31,7 @@ const inQuarter = `/?from=${quarter.first}&to=${quarter.last}`;
 
 /**
  * The questions in the order of the settings: those asked and paused as the
- * last import gives them, and then the deleted one, which the quarter holds
+ * last import gives them, and then the archived one, which the quarter holds
  * no answer to, but the same quarter a year earlier does.
  */
 const inOrder = [
@@ -138,7 +138,7 @@ async function expectBases(page: Page, ...filtered: ((a: StoredAnswer) => boolea
 	}
 }
 
-test('By question is the first tab and the default, with a row for each question with answers in the period or the comparison, in the order of the settings, its groups as pills and a dashed mark if it is paused or deleted', async ({
+test('By question is the first tab and the default, with a row for each question with answers in the period or the comparison, in the order of the settings, its groups as pills and a dashed mark if it is paused or archived', async ({
 	page
 }) => {
 	await open(page, inQuarter);
@@ -174,16 +174,16 @@ test('By question is the first tab and the default, with a row for each question
 		'Accounting',
 		'Leeds'
 	]);
-	await expect(nameOf(page, questions.leeds)).not.toContainText(/paused|deleted/);
+	await expect(nameOf(page, questions.leeds)).not.toContainText(/paused|archived/);
 	await expect(nameOf(page, questions.startUp)).toHaveText(
 		new RegExp(`^${questions.startUp.replace('?', '\\?')}\\s*Accounting\\s*paused$`)
 	);
 	await expect(nameOf(page, questions.soleTrader)).toHaveText(questions.soleTrader);
 	await expect(nameOf(page, questions.charities)).toHaveText(
-		new RegExp(`^${questions.charities.replace('?', '\\?')}\\s*Payroll\\s*Leeds\\s*deleted$`)
+		new RegExp(`^${questions.charities.replace('?', '\\?')}\\s*Payroll\\s*Leeds\\s*archived$`)
 	);
-	const deleted = nameOf(page, questions.charities).getByText('deleted', { exact: true });
-	await expect(deleted).toHaveCSS('border-top-style', 'dashed');
+	const archived = nameOf(page, questions.charities).getByText('archived', { exact: true });
+	await expect(archived).toHaveCSS('border-top-style', 'dashed');
 	await expect(pill(page, questions.leeds, 'Leeds')).toHaveAttribute('aria-pressed', 'false');
 	await expect(page).toBeAccessible();
 });
@@ -306,7 +306,7 @@ test('One question, the menu’s second mode, searches the questions’ texts an
 		startOf(`${questions.startUp}\\s*Accounting\\s*paused\\s*$`)
 	);
 	await expect(options.nth(4)).toHaveText(
-		startOf(`${questions.charities}\\s*Payroll\\s*Leeds\\s*deleted\\s*$`)
+		startOf(`${questions.charities}\\s*Payroll\\s*Leeds\\s*archived\\s*$`)
 	);
 	await expect(page).toBeAccessible();
 
@@ -432,7 +432,7 @@ test('by keyboard, the arrow keys move to One question and through the questions
 	await expect(search).toHaveAttribute('aria-activedescendant', active!);
 	await page.keyboard.press('Enter');
 
-	// The deleted question, which the quarter holds no answers to.
+	// The archived question, which the quarter holds no answers to.
 	await expect(page).toHaveURL(addressed(`${inQuarter}&q=${ids[questions.charities]}`));
 	await expect(menu(page)).toBeHidden();
 	await expect(questionsButton(page)).toBeFocused();
@@ -465,7 +465,7 @@ test.describe('in Swedish', () => {
 			'Fråga'
 		);
 		await expect(nameOf(page, questions.startUp)).toContainText(/pausad$/);
-		await expect(nameOf(page, questions.charities)).toContainText(/borttagen$/);
+		await expect(nameOf(page, questions.charities)).toContainText(/arkiverad$/);
 		await pill(page, questions.leeds, 'Leeds').focus();
 		await expect(
 			page.getByRole('tooltip', { name: 'Visa bara frågorna i Place: Leeds' })

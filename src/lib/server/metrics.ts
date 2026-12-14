@@ -170,7 +170,7 @@ export interface BrandValues extends Values {
 export interface QuestionValues extends Values {
 	questionId: string;
 	text: string;
-	/** Whether it is asked, paused or deleted, as the settings say now. */
+	/** Whether it is asked, paused or archived, as the settings say now. */
 	status: QuestionStatus;
 	/** The groups it is in now, at most one of each grouping, in the order of the groupings in the settings. */
 	groups: Group[];
@@ -182,7 +182,7 @@ export interface Group {
 	group: string;
 }
 
-/** Whether a question is asked, paused or deleted. */
+/** Whether a question is asked, paused or archived. */
 export type QuestionStatus = (typeof questionStatus.enumValues)[number];
 
 /** The own brand's values for one provider's answers. */

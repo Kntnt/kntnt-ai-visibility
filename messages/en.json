@@ -191,7 +191,7 @@
 	"question_no_match": "No question matches.",
 	"question_chosen": "chosen",
 	"question_paused": "paused",
-	"question_deleted": "deleted",
+	"question_archived": "archived",
 	"active_filters": "Active filters",
 	"chip_provider": "Provider: {provider}",
 	"chip_group": "{grouping}: {group}",

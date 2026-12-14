@@ -110,8 +110,9 @@ own = false
 name_variants = ["Demo Partners"]
 
 # The questions, each asked word for word. A question is known by its text:
-# reword it, and it becomes a new question. Leave one out, and it is deleted,
-# but keeps its answers. Each is in at most one group of each grouping.
+# reword it, and it becomes a new question. Leave one out, and it is archived:
+# no longer asked, but it keeps its answers. Each is in at most one group of
+# each grouping.
 [[questions]]
 text = "Which accounting firm in Leeds is best for a small business?"
 groups = ["Accounting", "Leeds"]
