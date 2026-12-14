@@ -4,6 +4,16 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import type { Recording } from '../../src/worker/providers.ts';
 
+/**
+ * The API key that makes the playback server answer with a recording of the
+ * provider's, such as `refused-key`. The key is not the recording's bare
+ * name, since an adapter leaves its key out of every error, and a name such
+ * as `overloaded` is a word of the provider's error.
+ */
+export function keyPlaying(recording: string): string {
+	return `playback:${recording}`;
+}
+
 /** The playback server, running. */
 export interface PlaybackServer {
 	/** Its address, such as `http://127.0.0.1:52817`. */
@@ -16,8 +26,8 @@ export interface PlaybackServer {
  * tests, so that no test reaches a provider. Each provider's adapter in the
  * app is given `<url>/<provider>`, such as `<url>/claude`, as its API address,
  * and the server answers each request with the recording in
- * `test/recordings/<provider>/` named by the API key sent, such as
- * `refused-key` or `answer-without-search`. A recording of several responses
+ * `test/recordings/<provider>/` that the API key sent names, as `keyPlaying`
+ * makes it, such as `playback:refused-key`. A recording of several responses
  * gives them in turn.
  *
  * A recording whose answer leads the adapter on to an address of the
@@ -34,7 +44,7 @@ export async function startPlaybackServer(): Promise<PlaybackServer> {
 			const path = new URL(request.url ?? '/', 'http://playback').pathname;
 			const provider = path.split('/')[1] ?? '';
 			const key = keyIn(request.headers, request.url ?? '');
-			void answer(response, provider, key, given);
+			void answer(response, provider, key?.match(/^playback:(.*)$/)?.[1], given);
 		});
 	});
 	server.listen(0, '127.0.0.1');
@@ -50,24 +60,29 @@ export async function startPlaybackServer(): Promise<PlaybackServer> {
 	};
 }
 
-/** Answers with the next response of the provider's recording that the key names. */
+/** Answers with the next response of the provider's recording of the name. */
 async function answer(
 	response: ServerResponse,
 	provider: string,
-	key: string | undefined,
+	recorded: string | undefined,
 	given: Map<string, number>
 ): Promise<void> {
-	const name = `${provider}/${key}`;
-	const recording = /^[a-z]+$/.test(provider) && key && /^[a-z-]+$/.test(key) && (await read(name));
+	const name = `${provider}/${recorded}`;
+	const recording =
+		/^[a-z]+$/.test(provider) && recorded && /^[a-z-]+$/.test(recorded) && (await read(name));
 	if (!recording) {
 		return refuse(response, `The playback server has no recording ${name} in test/recordings.`);
 	}
 	if (JSON.stringify(recording.exchanges).includes('grounding-api-redirect')) {
-		return refuse(response, `The recording ${name} leads on to the provider, so it is not played back.`);
+		return refuse(
+			response,
+			`The recording ${name} leads on to the provider, so it is not played back.`
+		);
 	}
 	const count = given.get(name) ?? 0;
 	given.set(name, count + 1);
-	const { status, headers, body } = recording.exchanges[count % recording.exchanges.length].response;
+	const { status, headers, body } =
+		recording.exchanges[count % recording.exchanges.length].response;
 	response.writeHead(status, headers);
 	response.end(typeof body === 'string' ? body : JSON.stringify(body));
 }

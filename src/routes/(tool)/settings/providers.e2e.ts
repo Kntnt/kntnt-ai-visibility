@@ -21,6 +21,21 @@ function card(page: Page, name: string): Locator {
 	return providersSection(page).getByRole('group', { name, exact: true });
 }
 
+/** The bar that counts the changes not saved, with Review and save, and Discard. */
+function bar(page: Page): Locator {
+	return page.getByRole('region', { name: 'Changes not saved' });
+}
+
+/** The dialog of the review, which Review and save opens. */
+function reviewDialog(page: Page): Locator {
+	return page.getByRole('dialog', { name: 'Review and save' });
+}
+
+/** The items of a list in a part of the review, by its heading. */
+function listed(review: Locator, part: string): Locator {
+	return review.getByRole('region', { name: part, exact: true }).getByRole('listitem');
+}
+
 /** Opens Settings, once it has hydrated, so that its fields change the draft. */
 async function openSettings(page: Page): Promise<void> {
 	await page.goto('/settings', { waitUntil: 'networkidle' });
@@ -55,4 +70,81 @@ test('Providers shows only the providers added, each card built from what its ad
 	await section.getByRole('button', { name: 'Add provider' }).click();
 	await expect(page.getByRole('menuitem')).toHaveText(['ChatGPT', 'Gemini']);
 	await expect(page).toBeAccessible();
+});
+
+test('an administrator changes a provider’s settings, saving tests it first, and its card says when it was tested and which model answered', async ({
+	page,
+	app
+}) => {
+	await openSettings(page);
+	const claudeCard = card(page, 'Claude');
+	await claudeCard.getByLabel('Model', { exact: true }).fill('claude-opus-5-5');
+	await claudeCard.getByLabel('Effort').selectOption('high');
+	await claudeCard.getByLabel('Country').selectOption({ label: 'Sweden' });
+	await claudeCard.getByRole('switch', { name: 'Web search' }).click();
+	await claudeCard.getByLabel('Longest answer').fill('8000');
+	await expect(claudeCard.getByLabel('Model', { exact: true })).toHaveAccessibleDescription(
+		/Changed/
+	);
+	await expect(bar(page)).toContainText('5 changes are not saved');
+
+	await bar(page).getByRole('button', { name: 'Review and save' }).click();
+	const review = reviewDialog(page);
+	await expect(listed(review, 'What takes time or costs')).toHaveText([
+		'Testing Claude with a short call'
+	]);
+	await review.getByRole('button', { name: 'Save' }).click();
+	await expect(review).toContainText('The changes are saved.');
+	await review.getByRole('button', { name: 'Close' }).first().click();
+
+	// The playback server's recording reports the model that answered.
+	await expect(claudeCard.getByText(/^Tested .+: claude-sonnet-5-5 answered\.$/)).toBeVisible();
+	await expect(bar(page)).toBeHidden();
+	const { claude: saved } = await heldProviders(app.database.db);
+	expect(saved).toMatchObject({
+		model: 'claude-opus-5-5',
+		effort: 'high',
+		country: 'SE',
+		webSearch: false,
+		longestAnswer: 8000,
+		modelThatAnsweredTest: 'claude-sonnet-5-5',
+		// The test call's answer is no answer, and its model no model reported.
+		reportedModel: null
+	});
+	expect(saved.testedAt).toBeInstanceOf(Date);
+	await expect(page).toBeAccessible();
+});
+
+test('a failed test call saves nothing, and the review shows each provider’s error and whether trying again may help', async ({
+	page,
+	app
+}) => {
+	await openSettings(page);
+	await providersSection(page).getByRole('button', { name: 'Add provider' }).click();
+	await page.getByRole('menuitem', { name: 'ChatGPT' }).click();
+	await providersSection(page).getByRole('button', { name: 'Add provider' }).click();
+	await page.getByRole('menuitem', { name: 'Gemini' }).click();
+	// A new card has the settings its adapter gives it, switched on.
+	await expect(card(page, 'ChatGPT')).toContainText('Added');
+	await expect(card(page, 'ChatGPT').getByRole('switch', { name: 'Switched on' })).toBeChecked();
+	await expect(providersSection(page).getByRole('button', { name: 'Add provider' })).toBeHidden();
+
+	await bar(page).getByRole('button', { name: 'Review and save' }).click();
+	const review = reviewDialog(page);
+	await expect(listed(review, 'What takes time or costs')).toHaveText([
+		'Testing ChatGPT with a short call',
+		'Testing Gemini with a short call'
+	]);
+	await review.getByRole('button', { name: 'Save' }).click();
+
+	await expect(listed(review, 'A test call failed, so nothing was saved')).toHaveText([
+		'ChatGPT: HTTP 401: Incorrect API key provided: sk-proj-*********************0000. You can find your API key at https://platform.openai.com/account/api-keys. Trying again will not help.',
+		'Gemini: HTTP 503: The model is overloaded. Please try again later. Trying again may help.'
+	]);
+	await expect(page).toBeAccessible();
+	expect(Object.keys(await heldProviders(app.database.db))).toEqual(['claude']);
+
+	// The draft is kept, to put right.
+	await review.getByRole('button', { name: 'Cancel' }).click();
+	await expect(bar(page)).toContainText('2 changes are not saved');
 });

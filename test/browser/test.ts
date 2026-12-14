@@ -38,7 +38,7 @@ export interface App {
  * keys at its top, as `.env` would. Each key names the recording that the
  * provider's calls get, from `test/recordings/<provider>/`:
  *
- *     test.use({ apiKeys: { claude: 'answer-without-search', chatgpt: 'refused-key' } });
+ *     test.use({ apiKeys: { claude: keyPlaying('answer-without-search') } });
  *
  * A test file whose tests reach the app through Caddy, from the image and with
  * the Caddyfile of an installation, says so at its top. Caddy serves it with

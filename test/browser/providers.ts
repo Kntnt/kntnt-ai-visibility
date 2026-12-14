@@ -5,6 +5,7 @@ import { providers } from '../../src/worker/providers.ts';
 import type { Edit, ProviderValues } from '../../src/worker/settings/edits.ts';
 import { review, save } from '../../src/worker/settings/review-and-save.ts';
 import type { TestDatabase } from '../database.ts';
+import { keyPlaying } from './playback-server.ts';
 
 // The settings that the browser tests of Settings' Providers start from, in
 // the template `providers`: Example Ltd, made by the set-up page, with a
@@ -31,13 +32,10 @@ export const claude: ProviderValues = {
  * again may help.
  */
 export const apiKeys = {
-	claude: 'answer-without-search',
-	chatgpt: 'refused-key',
-	gemini: 'overloaded'
+	claude: keyPlaying('answer-without-search'),
+	chatgpt: keyPlaying('refused-key'),
+	gemini: keyPlaying('overloaded')
 };
-
-/** The model that Claude's recording reports, which answers its test call. */
-export const claudeAnswersWith = 'claude-sonnet-5-5';
 
 /** Gives the organisation that the set-up page made a schedule and Claude, as the template has them. */
 export async function fillProviders({ db }: Pick<TestDatabase, 'db'>): Promise<void> {
