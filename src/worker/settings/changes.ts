@@ -192,7 +192,7 @@ export function changesBetween(
 		const b = before?.questions.find((x) => x.text === q.text);
 		const text = `"${q.text}"`;
 		if (q.status === 'archived') {
-			if (b && b.status !== 'archived') add(`Question deleted: ${text}`, 'question');
+			if (b && b.status !== 'archived') add(`Question archived: ${text}`, 'question');
 			continue;
 		}
 		if (!b || b.status === 'archived') {

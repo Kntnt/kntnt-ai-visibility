@@ -439,18 +439,41 @@ describe('import', () => {
 			expect(output[0]).toBe('The settings of Example Ltd (example) are unchanged.');
 		});
 
-		it('so that rewording one makes a new question, and deletes but keeps the old', async () => {
+		it('so that one left out of the file is archived, and the import says so', async () => {
+			await importFile(
+				organisation,
+				schedule,
+				ownBrand,
+				question('Which firm is best?'),
+				question('Which firm is cheapest?')
+			);
+			output = [];
+
+			await importFile(organisation, schedule, ownBrand, question('Which firm is best?'));
+
+			expect(await questions()).toEqual([
+				['Which firm is best?', 'active'],
+				['Which firm is cheapest?', 'archived']
+			]);
+			expect(output.slice(0, -1)).toEqual([
+				'Changes to the settings of Example Ltd (example):',
+				'  Question archived: "Which firm is cheapest?"',
+				'The changes are applied.'
+			]);
+		});
+
+		it('so that rewording one makes a new question, and archives but keeps the old', async () => {
 			await importFile(organisation, schedule, ownBrand, question('Which firm is best?'));
 
 			await importFile(organisation, schedule, ownBrand, question('Which firm is the best?'));
 
 			expect(await questions()).toEqual([
 				['Which firm is the best?', 'active'],
-				['Which firm is best?', 'deleted']
+				['Which firm is best?', 'archived']
 			]);
 		});
 
-		it('so that a deleted question that comes back word for word is the same again', async () => {
+		it('so that an archived question that comes back word for word is the same again', async () => {
 			await importFile(organisation, schedule, ownBrand, question('Which firm is best?'));
 			await importFile(organisation, schedule, ownBrand);
 
@@ -517,7 +540,7 @@ describe('import', () => {
 			);
 		});
 
-		it('for questions added, paused, resumed, deleted or moved between groups', async () => {
+		it('for questions added, paused, resumed, archived or moved between groups', async () => {
 			const before = [
 				organisation,
 				schedule,
@@ -527,7 +550,7 @@ describe('import', () => {
 				question('Moved?', 'groups = ["Accounting", "Leeds"]'),
 				question('Paused?'),
 				question('Resumed?', 'paused = true'),
-				question('Deleted?')
+				question('Archived?')
 			];
 			const after = [
 				organisation,
@@ -543,7 +566,7 @@ describe('import', () => {
 
 			expect(await recordsOfChange(before, after)).toEqual([
 				'question: Question added: "Added?"',
-				'question: Question deleted: "Deleted?"',
+				'question: Question archived: "Archived?"',
 				'question: Question moved from Accounting to Payroll, in Area: "Moved?"',
 				'question: Question paused: "Paused?"',
 				'question: Question put in York, in Place: "Resumed?"',

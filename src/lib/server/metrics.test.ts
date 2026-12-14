@@ -192,7 +192,7 @@ describe('the metrics', () => {
 		expect(mentionsIn(metrics)['Example Ltd']).toBe('3 of 4');
 	});
 
-	it('count the answers to questions since paused or deleted, and from providers since switched off, on their days', async () => {
+	it('count the answers to questions since paused or archived, and from providers since switched off, on their days', async () => {
 		await test.store(
 			{ day: '2027-01-10', text: 'Example Ltd.', question: 'Which firm is best?' },
 			{ day: '2027-01-10', question: 'Who runs payroll for a café?' },
@@ -1151,7 +1151,7 @@ describe('the metrics by question', () => {
 	beforeEach(async () => (test = await startMetricsTest(settings)));
 	afterEach(() => test.drop());
 
-	it('break the own brand’s values down by question, for each question with answers in the period or in the comparison, paused and deleted ones too, with its text, status and groups, in the order of the settings', async () => {
+	it('break the own brand’s values down by question, for each question with answers in the period or in the comparison, paused and archived ones too, with its text, status and groups, in the order of the settings', async () => {
 		await test.store(
 			{
 				day: '2027-01-10',
@@ -1162,7 +1162,7 @@ describe('the metrics by question', () => {
 			{ day: '2027-01-11', text: 'See https://example.com/.', question: 'Which firm is best?' },
 			{ day: '2027-01-03', text: 'Example Ltd.', question: 'Who runs payroll?' }
 		);
-		// Which firm is best? first and paused, Who runs payroll? deleted, and Place before Area.
+		// Which firm is best? first and paused, Who runs payroll? archived, and Place before Area.
 		await test.importSettings(
 			settingsFile(
 				{},
@@ -1212,7 +1212,7 @@ describe('the metrics by question', () => {
 			},
 			{
 				text: 'Who runs payroll?',
-				status: 'deleted',
+				status: 'archived',
 				groups: [{ grouping: 'Area', group: 'Payroll' }],
 				basis: 0,
 				exposure: '0 of 0',

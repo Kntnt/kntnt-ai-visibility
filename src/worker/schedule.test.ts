@@ -350,7 +350,7 @@ describe('the schedule', () => {
 					question('A paused question?', 'paused = true'),
 					...more
 				);
-			await collection.importSettings(file(question('A deleted question?')));
+			await collection.importSettings(file(question('An archived question?')));
 			await collection.importSettings(file());
 
 			await askedInAWeek();

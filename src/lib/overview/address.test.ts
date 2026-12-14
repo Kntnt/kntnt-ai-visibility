@@ -56,7 +56,7 @@ const options: FilterOptions = {
 		{
 			id: 'bc3d4e5f-6a7b-4c8d-8e9f-0a1b2c3d4e5f',
 			text: 'Who does the tax in York?',
-			status: 'deleted',
+			status: 'archived',
 			groups: [
 				{ grouping: 'Area', group: 'Tax' },
 				{ grouping: 'Place', group: 'York' }
@@ -328,7 +328,7 @@ describe('the question', () => {
 		expect(read('').question).toBeUndefined();
 	});
 
-	test('is the one whose id q gives, a paused or deleted one too', () => {
+	test('is the one whose id q gives, a paused or archived one too', () => {
 		expect(read(`q=${leeds}`).question).toBe(leeds);
 		expect(read(`q=${best}`).question).toBe(best);
 		expect(read(`q=${york}`).question).toBe(york);
