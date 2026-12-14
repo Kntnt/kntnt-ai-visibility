@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The text each call asked. A call keeps its question's text as it was when the run made the call, and asks that text, even if the question's text has changed before the call is made. The side sheet shows "Asked as: …", "Ställd som: …" in Swedish, under an answer whose call asked another text than its question's now, as an answer from before a correction will, and nothing where they are the same. The upgrade gives the calls already stored their question's text, which is the text they asked, since no question could be corrected before, and changes no answer. For developers: the second answer of the run by hand in the template `measurement` was asked in an earlier wording of its question.
+
 ### Changed
 
 - Every competitor's curve in the Overview's charts now has a contrast of at least 3:1 with the card and the band, in both themes, as the own brand's has. In the light theme, four competitors' colours are darker: the 1st's goes from #f2a600 to #b57c00, the 2nd's from #ee7fac to #e74d8c, the 4th's from #f47230 to #ea570c and the 7th's from #00b894 to #00997b. In the dark theme, the 2nd's is a little lighter, from #e24d8b to #e35590. For developers: the contrast test of the charts checks the curves of seven competitors shown at once, rather than skipping them.
