@@ -28,7 +28,7 @@ describe('run', () => {
 				question('Which bank suits a bakery?')
 			)
 		);
-		// Left out of the file, so deleted.
+		// Left out of the file, so archived.
 		await collection.importSettings(
 			settingsFile(
 				{},

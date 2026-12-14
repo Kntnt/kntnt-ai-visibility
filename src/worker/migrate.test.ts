@@ -55,6 +55,41 @@ const filledBy020 = `
 			'Tracked company added: Sample Group, with the name variants "Sample Group".');
 `;
 
+/** The last migration of release 0.3.0. */
+const release030 = '0012_links';
+
+/**
+ * What a database of 0.3.0 holds after imports and a run, in its own words: a
+ * question left out of the settings file is deleted, and its change record
+ * says so.
+ */
+const filledBy030 = `
+	insert into organisation (id, name, slug, created_at, time_zone)
+	values ('org-example', 'Example Ltd', 'example', '2027-01-01 00:00', 'Europe/London');
+	insert into schedule (organisation_id, times_a_week, time_of_day)
+	values ('org-example', 7, '06:00');
+	insert into provider_setting (organisation_id, provider, switched_on, model, effort, web_search, country, longest_answer, position)
+	values ('org-example', 'claude', true, 'claude-model', 'medium', true, 'GB', 16000, 0);
+	insert into tracked_brand (id, organisation_id, name, own, name_variants, position)
+	values ('00000000-0000-4000-8000-000000000001', 'org-example', 'Example Ltd', true, '{"Example Ltd"}', 0);
+	insert into question (id, organisation_id, text, status, days, position) values
+		('00000000-0000-4000-8000-000000000002', 'org-example', 'Which firm is best?', 'active', '{1,2,3,4,5,6,7}', 0),
+		('00000000-0000-4000-8000-000000000003', 'org-example', 'Are there others?', 'deleted', null, 1);
+	insert into run (id, organisation_id, day, trigger, started_at, status)
+	values ('00000000-0000-4000-8000-000000000004', 'org-example', '2027-01-04', 'hand', '2027-01-04 09:30Z', 'complete');
+	insert into call (id, run_id, question_id, provider, status, attempts, started_at, ended_at, input_tokens, output_tokens, searches)
+	values ('00000000-0000-4000-8000-000000000005', '00000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000003',
+		'claude', 'done', 1, '2027-01-04 09:30Z', '2027-01-04 09:31Z', 10, 20, 1);
+	insert into answer (id, call_id, model_asked_for, model_that_answered, effort, web_search, country, longest_answer,
+		asked_at, answered_at, text, source_references, finish_reason, input_tokens, output_tokens, searches, raw_responses)
+	values ('00000000-0000-4000-8000-000000000006', '00000000-0000-4000-8000-000000000005', 'claude-model', 'claude-model',
+		'medium', true, 'GB', 16000, '2027-01-04 09:30Z', '2027-01-04 09:31Z', 'Example Ltd, and others.',
+		'[]', 'stop', 10, 20, 1, '[]');
+	insert into change_record (organisation_id, recorded_at, kind, description) values
+		('org-example', '2027-01-04 09:00Z', 'question', 'Question added: "Are there others?"'),
+		('org-example', '2027-01-05 09:00Z', 'question', 'Question deleted: "Are there others?"');
+`;
+
 describe('the migrations', () => {
 	let database: TestDatabase | undefined;
 	let collection: Collection | undefined;
@@ -101,10 +136,10 @@ describe('the migrations', () => {
 				},
 				{ name: 'Sample Group', own: false, nameVariants: ['Sample Group'], domains: [] }
 			],
-			// In the order they were listed in before, by name, with the deleted questions last.
+			// In the order they were listed in before, by name, with the deleted questions last, now archived.
 			questions: [
 				{ text: 'Which firm is best?', status: 'active', groups: [] },
-				{ text: 'Are there others?', status: 'deleted', groups: [] }
+				{ text: 'Are there others?', status: 'archived', groups: [] }
 			]
 		});
 		expect(await storedAnswers(db)).toEqual([{ text: 'Example Ltd is best.', country: 'GB' }]);
@@ -182,6 +217,35 @@ describe('the migrations', () => {
 			}
 		]);
 		expect(collection.logged).toEqual([]);
+	});
+
+	it('upgrade a database of 0.3.0 with its deleted questions archived, keeping their answers and the change records in their words', async () => {
+		database = await createTestDatabaseAt(inject('postgresUrl'), release030);
+		await database.db.$client.unsafe(filledBy030);
+
+		await migrate(database.url);
+
+		const { db } = database;
+		expect((await readSettings(db, 'example'))?.questions).toEqual([
+			{ text: 'Which firm is best?', status: 'active', groups: [] },
+			{ text: 'Are there others?', status: 'archived', groups: [] }
+		]);
+		expect(
+			await db
+				.select({ question: tables.question.text, answer: tables.answer.text })
+				.from(tables.answer)
+				.innerJoin(tables.call, eq(tables.call.id, tables.answer.callId))
+				.innerJoin(tables.question, eq(tables.question.id, tables.call.questionId))
+		).toEqual([{ question: 'Are there others?', answer: 'Example Ltd, and others.' }]);
+		expect(
+			await db
+				.select({ kind: tables.changeRecord.kind, description: tables.changeRecord.description })
+				.from(tables.changeRecord)
+				.orderBy(asc(tables.changeRecord.recordedAt))
+		).toEqual([
+			{ kind: 'question', description: 'Question added: "Are there others?"' },
+			{ kind: 'question', description: 'Question deleted: "Are there others?"' }
+		]);
 	});
 });
 

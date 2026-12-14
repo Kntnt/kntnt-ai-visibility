@@ -17,7 +17,7 @@ import { normalised, type Settings } from './settings.ts';
 
 /**
  * The settings of the organisation with the slug, as the database holds them,
- * in the order of the settings, deleted questions included. Undefined if
+ * in the order of the settings, archived questions included. Undefined if
  * there is no such organisation, or if no settings have been imported for it.
  */
 export async function readSettings(db: Executor, slug: string): Promise<Settings | undefined> {
@@ -126,7 +126,7 @@ export async function readSettings(db: Executor, slug: string): Promise<Settings
 /**
  * Makes the database hold the settings for the organisation, which must
  * exist, in their order. Every question the organisation has had must be
- * among them, the deleted ones too, since questions are never removed.
+ * among them, the archived ones too, since questions are never removed.
  */
 export async function writeSettings(
 	tx: Executor,
@@ -267,7 +267,7 @@ async function writeQuestions(
 
 /**
  * Gives each question its days of the week. The questions that have days keep
- * them, and the new ones are placed beside them; a deleted question loses its
+ * them, and the new ones are placed beside them; an archived question loses its
  * days. When the times a week change, every question's days are worked out
  * again, as for new questions.
  */
@@ -278,7 +278,7 @@ async function writeDays(tx: Executor, organisationId: string, timesAWeek: numbe
 		.where(
 			and(
 				eq(question.organisationId, organisationId),
-				eq(question.status, 'deleted'),
+				eq(question.status, 'archived'),
 				isNotNull(question.days)
 			)
 		);
@@ -287,7 +287,7 @@ async function writeDays(tx: Executor, organisationId: string, timesAWeek: numbe
 	const questions = await tx
 		.select({ id: question.id, days: question.days })
 		.from(question)
-		.where(and(eq(question.organisationId, organisationId), ne(question.status, 'deleted')))
+		.where(and(eq(question.organisationId, organisationId), ne(question.status, 'archived')))
 		.orderBy(asc(question.text));
 	// Days for another number of times a week are all worked out again.
 	const timesChanged = questions.some((q) => q.days !== null && q.days.length !== timesAWeek);
