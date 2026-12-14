@@ -87,7 +87,13 @@
 <div class={['mt-6 flex max-w-[900px] flex-col gap-6', draft.count > 0 && 'pb-28 sm:pb-16']}>
 	<OrganisationSection />
 	<ScheduleSection />
-	<ProvidersSection names={data.providers} declared={data.declared} status={data.providerStatus} />
+	<ProvidersSection
+		names={data.providers}
+		declared={data.declared}
+		status={data.providerStatus}
+		keys={data.keys}
+		keySecret={data.keySecret}
+	/>
 	<QuestionsSection />
 
 	<Card.Root>

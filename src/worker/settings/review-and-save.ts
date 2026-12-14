@@ -18,13 +18,14 @@ import {
 	recalculateHits,
 	type AnswersWithHits
 } from '#lib/server/hits.ts';
-import { lastFour, storeKeys, type KeySource } from '../keys.ts';
+import { storeKeys, type KeySource } from '../keys.ts';
 import { keyVariable, type Provider } from '../providers.ts';
 import { affectsHits, changesBetween, type Unrecorded } from './changes.ts';
 import { checkSettings } from './checks.ts';
 import {
 	applyEdits,
 	keysIn,
+	lastFour,
 	type Edit,
 	type HeldSettings,
 	type NotMade,

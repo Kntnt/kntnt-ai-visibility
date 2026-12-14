@@ -8,6 +8,7 @@ import { and, eq } from 'drizzle-orm';
 import type { Executor } from '#lib/server/db/index.ts';
 import { providerSetting } from '#lib/server/db/schema.ts';
 import { keyVariable, type Failure } from './providers.ts';
+import { lastFour } from './settings/edits.ts';
 
 /** The environment variable that holds the key secret. */
 export const keySecretVariable = 'AI_VISIBILITY_KEY_SECRET';
@@ -192,11 +193,6 @@ export async function storeKeys(
 				)
 			);
 	}
-}
-
-/** The last four characters of a key, which are all that is shown of it. */
-export function lastFour(key: string): string {
-	return [...key].slice(-4).join('');
 }
 
 // A sealed key is `v1:` and, in base64, the salt that the key it is encrypted

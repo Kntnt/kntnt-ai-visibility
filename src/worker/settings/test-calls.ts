@@ -6,7 +6,7 @@
 // fails. The answer is neither stored nor taken as the model the provider
 // reports.
 import type { CallKey } from '../keys.ts';
-import type { Provider } from '../providers.ts';
+import type { Failure, Provider } from '../providers.ts';
 import type { Review, Saved } from './review-and-save.ts';
 import type { ProviderSettings } from './settings.ts';
 
@@ -57,14 +57,7 @@ export function makeTestCalls(
 ): Promise<TestCalled[]> {
 	return Promise.all(
 		calls.map(({ settings, key }) =>
-			key.ok
-				? testCall(providers[settings.provider], settings, key.apiKey, timeLimit)
-				: {
-						provider: settings.provider,
-						ok: false,
-						error: key.failure.error,
-						retryable: key.failure.retryable
-					}
+			testCall(providers[settings.provider], settings, key, timeLimit)
 		)
 	);
 }
@@ -72,9 +65,11 @@ export function makeTestCalls(
 async function testCall(
 	provider: Provider,
 	settings: ProviderSettings,
-	apiKey: string | undefined,
+	key: CallKey,
 	timeLimit: number
 ): Promise<TestCalled> {
+	// A stored key that can't be read: the provider is not asked.
+	if (!key.ok) return { provider: settings.provider, ok: false, ...errorOf(key.failure) };
 	const aborting = new AbortController();
 	let timer: NodeJS.Timeout | undefined;
 	// The call is aborted at the time limit, and given up then even if it
@@ -85,7 +80,7 @@ async function testCall(
 			resolve('given up');
 		}, timeLimit);
 	});
-	const checked = provider.check(settings, { signal: aborting.signal, apiKey });
+	const checked = provider.check(settings, { signal: aborting.signal, apiKey: key.apiKey });
 	const outcome = await Promise.race([checked.then((c) => c.outcome), givenUp]);
 	clearTimeout(timer);
 
@@ -94,6 +89,10 @@ async function testCall(
 	if (outcome.ok) {
 		return { provider: name, ok: true, modelThatAnswered: outcome.answer.modelThatAnswered };
 	}
-	const { error, retryable } = outcome.failure;
-	return { provider: name, ok: false, error, retryable };
+	return { provider: name, ok: false, ...errorOf(outcome.failure) };
+}
+
+/** A failure's error, and whether trying again may help. */
+function errorOf({ error, retryable }: Failure): { error: string; retryable: boolean } {
+	return { error, retryable };
 }

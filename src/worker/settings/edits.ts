@@ -491,6 +491,11 @@ export function keysIn(edits: Edit[]): Record<string, string> {
 	return keys;
 }
 
+/** The last four characters of a key, which are all that is shown of it. */
+export function lastFour(key: string): string {
+	return [...key].slice(-4).join('');
+}
+
 /** The ids of every item of the settings. */
 export function idsIn(settings: HeldSettings): string[] {
 	return [

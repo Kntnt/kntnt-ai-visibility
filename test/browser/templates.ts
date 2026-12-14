@@ -127,6 +127,11 @@ export const templates = {
 		await setUpAdministrator(database, { name: 'Example Ltd', timeZone: 'Europe/London' });
 		await fillProviders(database);
 	},
+	/** As `providers`, for the tests of the API keys entered in Settings, which save them. */
+	'api-keys': async (database) => {
+		await setUpAdministrator(database, { name: 'Example Ltd', timeZone: 'Europe/London' });
+		await fillProviders(database);
+	},
 	/**
 	 * As `administrator`, with no measurement start, and a fifth question,
 	 * archived, with answers, which `settings-questions.ts` describes, for the
