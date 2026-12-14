@@ -722,6 +722,34 @@
 		}
 	],
 	"calls_a_month_no_schedule": "No calls until a schedule is saved.",
+	"questions_intro": "The questions put to each provider switched on, word for word, in the order of the settings, with the group each is in of each grouping. An archived question is no longer asked, but keeps its answers, and can be brought back.",
+	"questions_none": "No questions yet. Add the first below.",
+	"question_status": "Status",
+	"question_active": "Active",
+	"question_paused_status": "Paused",
+	"question_no_group": "None",
+	"question_archive": "Archive",
+	"question_bring_back": "Bring back",
+	"question_add_label": "Add a question",
+	"question_add_help": "Write it as a buyer would ask it, naming no tracked brand, since a name in the question steers the answer. It goes last.",
+	"question_add": "Add",
+	"questions_archived": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} archived question",
+				"countPlural=*": "{countText} archived questions"
+			}
+		}
+	],
+	"draft_question_added": "Added",
+	"draft_question_archived": "Archived",
+	"draft_question_brought_back": "Brought back",
 	"draft_changed": "Changed",
 	"draft_bar": "Changes not saved",
 	"draft_unsaved": [
