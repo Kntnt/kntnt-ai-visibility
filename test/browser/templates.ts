@@ -11,6 +11,7 @@ import { fillDraft } from './draft.ts';
 import { fillMeasurement } from './measurement.ts';
 import { fillProviders } from './providers.ts';
 import { fillCorrections } from './settings-corrections.ts';
+import { fillDomains } from './settings-domains.ts';
 import { fillQuestions } from './settings-questions.ts';
 import { fillTrackedBrands } from './settings-tracked-brands.ts';
 
@@ -128,6 +129,15 @@ export const templates = {
 	'settings-tracked-brands': async (database) => {
 		await importExampleWithAdministrator(database);
 		await fillTrackedBrands(database);
+	},
+	/**
+	 * As `administrator`, with a few answers whose source references point to
+	 * the tracked brands' domains, which `settings-domains.ts` describes, for
+	 * the tests of the domains in Settings, which save domains.
+	 */
+	'settings-domains': async (database) => {
+		await importExampleWithAdministrator(database);
+		await fillDomains(database);
 	},
 	/**
 	 * Example Ltd, made by the set-up page, with one administrator,
