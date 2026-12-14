@@ -146,3 +146,59 @@ test('a rename keeps the brand’s hits and its figures on the Overview, and wor
 	expect((await after.getByRole('cell').allInnerTexts()).slice(1)).toEqual(figures.slice(1));
 	await expect(brandRow(page, 'Sample & Co')).toHaveCount(0);
 });
+
+test('name variants are added and removed, and saving works the hits out again once, with each brand’s answers before and after', async ({
+	page
+}) => {
+	await openSettings(page);
+	const sample = brand(page, 'Sample & Co');
+	const sampleVariants = sample.getByRole('textbox', { name: 'Name variants' });
+	await sampleVariants.fill('Sample Company');
+	await sampleVariants.press('Enter');
+	await expect(nameVariants(sample)).toHaveText(['Sample & Co', 'Sample and Co', 'Sample Company']);
+	await expect(sampleVariants).toHaveValue('');
+	await expect(sampleVariants).toHaveAccessibleDescription(/^Changed/);
+
+	// A name variant removed and added again is no change.
+	const example = brand(page, 'Example Ltd');
+	const exampleVariants = example.getByRole('textbox', { name: 'Name variants' });
+	await example.getByRole('button', { name: 'Remove the name variant Exampel' }).click();
+	await expect(nameVariants(example)).toHaveText(['Example Limited', 'Example Ltd']);
+	await expect(bar(page)).toContainText('2 changes are not saved');
+	await exampleVariants.fill('Exampel');
+	await example.getByRole('button', { name: 'Add a name variant to Example Ltd' }).click();
+	await expect(exampleVariants).not.toHaveAccessibleDescription(/Changed/);
+	await expect(bar(page)).toContainText('1 change is not saved');
+
+	await example.getByRole('button', { name: 'Remove the name variant Example Limited' }).click();
+	await expect(bar(page)).toContainText('2 changes are not saved');
+	await expect(page).toBeAccessible();
+
+	const review = await openReview(page);
+	const records = [
+		'Name variant removed from Example Ltd: "Example Limited".',
+		'Name variant added to Sample & Co: "Sample Company".'
+	];
+	await expect(listed(review, 'The change records it makes')).toHaveText(records);
+	await expect(listed(review, 'What takes time or costs')).toHaveText([
+		`Recalculating the hits in ${answers.length} answers`
+	]);
+	await save(review);
+	await expect(listed(review, 'The change records made')).toHaveText(records);
+
+	// Counted from `answers`: "Sample Company" is now a mention of Sample & Co,
+	// and no answer wrote "Example Limited".
+	const hits = review.getByRole('region', {
+		name: `The hits of ${answers.length} answers, worked out again`
+	});
+	const rows = hits.getByRole('table').locator('tbody').getByRole('row');
+	await expect(rows.getByRole('rowheader')).toHaveText(trackedBrands.map((b) => b.name));
+	await expect(rows.nth(0).getByRole('cell')).toHaveText(['1', '1', '0', '0']);
+	await expect(rows.nth(1).getByRole('cell')).toHaveText(['2', '3', '1', '1']);
+	await expect(rows.nth(2).getByRole('cell')).toHaveText(['1', '1', '0', '0']);
+	await expect(page).toBeAccessible();
+
+	await review.getByRole('button', { name: 'Close' }).first().click();
+	await expect(nameVariants(sample)).toHaveText(['Sample & Co', 'Sample Company', 'Sample and Co']);
+	await expect(nameVariants(example)).toHaveText(['Exampel', 'Example Ltd']);
+});

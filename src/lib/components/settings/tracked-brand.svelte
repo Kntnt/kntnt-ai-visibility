@@ -1,4 +1,5 @@
 <script lang="ts">
+	import X from '@lucide/svelte/icons/x';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
@@ -27,7 +28,34 @@
 			name: 'name'
 		})
 	);
-	const nameVariants = $derived(brand.nameVariants);
+	/** The name variants as a set: their order means nothing. */
+	const asSet = (list: string[]) => JSON.stringify(list.toSorted());
+	const nameVariants = $derived(
+		draft.field<string[]>(`tracked-brand:${brand.id}.nameVariants`, {
+			held: () => brand.nameVariants,
+			edit: (value) => ({ edit: 'tracked-brand', id: brand.id, set: { nameVariants: value } }),
+			at: { item: 'tracked-brand', id: brand.id },
+			name: 'nameVariants',
+			same: (a, b) => asSet(a) === asSet(b)
+		})
+	);
+
+	/** The name variant being typed, which Enter or Add adds. */
+	let typed = $state('');
+	let typing = $state<HTMLInputElement | null>(null);
+
+	function addNameVariant() {
+		const variant = typed.trim();
+		if (variant === '') return;
+		nameVariants.value = [...nameVariants.value, variant];
+		typed = '';
+	}
+
+	/** Removes the name variant at a place, and moves the focus, which its button had, to the field. */
+	function removeNameVariant(at: number) {
+		nameVariants.value = nameVariants.value.filter((_, i) => i !== at);
+		typing?.focus();
+	}
 	const removeButton =
 		'text-destructive hover:text-destructive aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
 </script>
@@ -96,20 +124,54 @@
 
 		<DraftField
 			label={m.name_variants()}
-			changed={false}
-			errors={[]}
+			changed={nameVariants.changed}
+			errors={nameVariants.errors}
 			help={m.name_variants_help()}
-			printed={formatList(nameVariants)}
+			printed={formatList(nameVariants.value)}
 		>
 			{#snippet control({ id, describedBy, invalid })}
-				<ul aria-label={m.name_variants()} class="flex flex-wrap gap-2">
-					{#each nameVariants as variant, i (i)}
-						<li class="flex items-center gap-1 rounded-full border py-0.5 pr-1 pl-3 text-sm">
-							{variant}
-						</li>
-					{/each}
-				</ul>
-				<Input {id} autocomplete="off" aria-describedby={describedBy} aria-invalid={invalid} />
+				{#if nameVariants.value.length > 0}
+					<ul aria-label={m.name_variants()} class="flex flex-wrap gap-2">
+						<!-- By place, since a name variant may be given twice, which the check then reports. -->
+						{#each nameVariants.value as variant, i (i)}
+							<li class="flex items-center gap-1 rounded-full border py-0.5 pr-1 pl-3 text-sm">
+								{variant}
+								<Button
+									variant="ghost"
+									size="icon-xs"
+									class="rounded-full"
+									aria-label={m.remove_name_variant({ nameVariant: variant })}
+									onclick={() => removeNameVariant(i)}
+								>
+									<X aria-hidden="true" />
+								</Button>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+				<div class="flex gap-2">
+					<Input
+						{id}
+						autocomplete="off"
+						bind:ref={typing}
+						bind:value={typed}
+						onkeydown={(event) => {
+							if (event.key === 'Enter') {
+								event.preventDefault();
+								addNameVariant();
+							}
+						}}
+						aria-describedby={describedBy}
+						aria-invalid={invalid}
+					/>
+					<Button
+						variant="outline"
+						aria-label={m.add_name_variant({ brand: name.value })}
+						onclick={addNameVariant}
+					>
+						{m.add()}
+					</Button>
+				</div>
 			{/snippet}
 		</DraftField>
 
