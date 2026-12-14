@@ -2,13 +2,7 @@
 	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import {
-		changeInWords,
-		changeKinds,
-		kindName,
-		type ChangeKind,
-		type MadeBy
-	} from '#lib/change-records.ts';
+	import { changeInWords, changeKinds, kindName, type MadeBy } from '#lib/change-records.ts';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';

@@ -249,3 +249,64 @@ test('an administrator sees every change record, newest first, with who made it,
 	await expect(part.getByRole('button', { name: /^Show/ })).toHaveCount(0);
 	await expect(page).toBeAccessible();
 });
+
+test('the filter narrows the list to a kind, 50 at a time, and keeps it in the address', async ({
+	page
+}) => {
+	const ofKind = (kind: string) => newestFirst.filter((r) => r.en.kind === kind);
+	await page.goto('/status');
+	const part = changeRecords(page);
+	const filter = part.getByLabel('Kind');
+	await expect(filter).toHaveValue('');
+	await expect(filter.getByRole('option').first()).toHaveText('All kinds');
+
+	await filter.selectOption({ label: 'Question' });
+
+	await expect(page).toHaveURL(/\/status\?kind=question$/);
+	await expectRows(part, rowsOf(ofKind('Question').slice(0, 50)));
+	await part.getByRole('button', { name: 'Show 7 more of 7' }).click();
+	await expectRows(part, rowsOf(ofKind('Question')));
+	await expect(part.getByRole('button', { name: /^Show/ })).toHaveCount(0);
+
+	await page.reload();
+	await expect(filter).toHaveValue('question');
+	await expectRows(part, rowsOf(ofKind('Question')));
+
+	await filter.selectOption({ label: 'Model' });
+	await expect(page).toHaveURL(/\/status\?kind=model$/);
+	await expectRows(part, rowsOf(ofKind('Model')));
+	await expect(part.getByRole('button', { name: /^Show/ })).toHaveCount(0);
+
+	await filter.selectOption({ label: 'Endings' });
+	await expect(part).toContainText('No change records of this kind.');
+	await expect(part.getByRole('table')).toHaveCount(0);
+
+	await filter.selectOption({ label: 'All kinds' });
+	await expect(page).toHaveURL(/\/status$/);
+	await expectRows(part, rowsOf(newestFirst.slice(0, 50)));
+	await expect(part.getByRole('button', { name: 'Show 12 more of 12' })).toBeVisible();
+	await expect(page).toBeAccessible();
+});
+
+test.describe('in Swedish', () => {
+	test.use({ locale: 'sv-SE' });
+
+	test('the change records are in Swedish, but those from before 0.4.0 in their stored English', async ({
+		page
+	}) => {
+		await page.goto('/status');
+
+		const part = page.getByRole('region', { name: 'Ändringsposter', exact: true });
+		await expect(part).toContainText(
+			'Varje ändring av inställningarna som kan påverka mätetalen, den senaste först, med tider i Europe/London.'
+		);
+		await expect(part.getByLabel('Typ').getByRole('option').first()).toHaveText('Alla typer');
+		await expect(part.getByRole('columnheader')).toHaveText(['När', 'Typ', 'Ändring', 'Gjord av']);
+		await expectRows(part, rowsOf(newestFirst.slice(0, 50), 'sv'));
+
+		await part.getByRole('button', { name: 'Visa 12 till av 12' }).click();
+
+		await expectRows(part, rowsOf(newestFirst, 'sv'));
+		await expect(page).toBeAccessible();
+	});
+});

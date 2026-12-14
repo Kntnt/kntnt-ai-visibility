@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { changeInWords, type ChangeData, type ChangeKind, type Changes } from './change-records.ts';
+import {
+	changeInWords,
+	changeKinds,
+	kindName,
+	type ChangeData,
+	type ChangeKind,
+	type Changes
+} from './change-records.ts';
 
 // The words of every kind of change, in English, as the commands print them,
 // and in Swedish. The table is typed so that a kind of change without words
@@ -435,4 +442,25 @@ test('a change record from before 0.4.0 keeps its English description, in either
 
 	expect(changeInWords(record, 'en')).toBe('Question deleted: "Are there others?"');
 	expect(changeInWords(record, 'sv')).toBe('Question deleted: "Are there others?"');
+});
+
+/** The name of each kind, in English and in Swedish, in the order that lists of the kinds give them. */
+const kindNames: Record<ChangeKind, [string, string]> = {
+	schedule: ['Schedule', 'Schema'],
+	endings: ['Endings', 'Ändelser'],
+	'measurement-start': ['Measurement start', 'Mätstart'],
+	provider: ['Provider', 'Leverantör'],
+	model: ['Model', 'Modell'],
+	grouping: ['Grouping', 'Gruppering'],
+	'tracked-brand': ['Tracked brand', 'Bevakat varumärke'],
+	domain: ['Domain', 'Domän'],
+	question: ['Question', 'Fråga']
+};
+
+test('the kinds are every kind, each with its name in English and in Swedish', () => {
+	expect(changeKinds).toEqual(Object.keys(kindNames));
+	for (const [kind, [en, sv]] of Object.entries(kindNames) as [ChangeKind, [string, string]][]) {
+		expect(kindName(kind, 'en')).toBe(en);
+		expect(kindName(kind, 'sv')).toBe(sv);
+	}
 });

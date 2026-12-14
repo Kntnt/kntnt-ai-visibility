@@ -26,7 +26,11 @@ test('with no runs yet, each part of Status says so, and the page doesn’t upda
 	await expect(page.getByRole('region', { name: `Use in ${month}`, exact: true })).toContainText(
 		`No calls in ${month}.`
 	);
-	await expect(page.getByRole('table')).toHaveCount(0);
+	// The one table is the change records', which the import made.
+	await expect(page.getByRole('table')).toHaveCount(1);
+	const records = page.getByRole('region', { name: 'Change records', exact: true });
+	await expect(records.getByRole('table')).toBeVisible();
+	await expect(records.locator('tbody td:last-child').first()).toHaveText('The import');
 	await expect(page.getByText(/updates itself/)).toHaveCount(0);
 	await expect(page).toBeAccessible();
 });
