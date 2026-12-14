@@ -366,3 +366,32 @@ test('a save leaves a field that was changed elsewhere meanwhile as it was left 
 		'Example Group'
 	);
 });
+
+test('a field that breaks a rule shows its error at the field, and the review refuses to save', async ({
+	page
+}) => {
+	await openSettings(page);
+	const organisation = section(page, 'Organisation');
+	const name = organisation.getByLabel('Name', { exact: true });
+	const endings = organisation.getByLabel('Endings');
+	await name.fill('');
+	await endings.fill('s, ’s');
+
+	await expect(name).toHaveAccessibleDescription('Changed Must not be empty.');
+	await expect(endings).toHaveAccessibleDescription(
+		/The ending "’s" holds more than letters\. Give letters only, such as "s"\.$/
+	);
+	await expect(page).toBeAccessible();
+
+	await bar(page).getByRole('button', { name: 'Review and save' }).click();
+	const review = reviewDialog(page);
+	await expect(review).toContainText(
+		'2 rules are broken, as the fields show. Put them right, then save.'
+	);
+	await expect(review.getByRole('button', { name: 'Save' })).toBeDisabled();
+	await review.getByRole('button', { name: 'Cancel' }).click();
+
+	await name.fill('Example Group');
+	await expect(name).toHaveAccessibleDescription('Changed');
+	await expect(endings).toHaveAccessibleDescription(/holds more than letters/);
+});
