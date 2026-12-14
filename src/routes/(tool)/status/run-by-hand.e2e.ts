@@ -1,4 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
+import { eq, inArray } from 'drizzle-orm';
+import { providerSetting, question, run } from '#lib/server/db/schema.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 import { work } from '#test/browser/worker.ts';
 
@@ -49,4 +51,86 @@ test('an administrator starts a run after the confirmation, and Status shows it 
 
 	await expect(newestRun(page)).toHaveText([started, 'By hand', 'Complete', '6', '0', '0']);
 	await expect(page.getByText(/this page updates itself/)).toBeHidden();
+});
+
+test('with no provider switched on, or no active question, the button says why a run can’t start, and the server starts none', async ({
+	page,
+	app
+}) => {
+	const { db } = app.database;
+	const active = await db
+		.select({ id: question.id })
+		.from(question)
+		.where(eq(question.status, 'active'));
+	const switchedOn = await db
+		.select({ id: providerSetting.id })
+		.from(providerSetting)
+		.where(eq(providerSetting.switchedOn, true));
+	const button = page.getByRole('button', { name: 'Start a run' });
+	const runsBefore = await db.$count(run);
+
+	try {
+		await db.update(providerSetting).set({ switchedOn: false });
+		await page.goto('/status', { waitUntil: 'networkidle' });
+		const noProvider = 'A run can’t start: no provider is switched on.';
+		await expect(button).toHaveAttribute('aria-disabled', 'true');
+		await expect(button).toHaveAccessibleDescription(noProvider);
+		await button.hover();
+		await expect(page.getByRole('tooltip')).toHaveText(noProvider);
+		// Reached by the keyboard, it says why, and opens nothing.
+		await page.mouse.move(0, 0);
+		await button.focus();
+		await expect(page.getByRole('tooltip')).toHaveText(noProvider);
+		await page.keyboard.press('Enter');
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(page).toBeAccessible();
+
+		await db.update(question).set({ status: 'paused' });
+		await page.reload();
+		await expect(button).toHaveAccessibleDescription(
+			'A run can’t start: there is no active question, and no provider is switched on.'
+		);
+
+		await db
+			.update(providerSetting)
+			.set({ switchedOn: true })
+			.where(
+				inArray(
+					providerSetting.id,
+					switchedOn.map((p) => p.id)
+				)
+			);
+		await page.reload();
+		await expect(button).toHaveAccessibleDescription(
+			'A run can’t start: there is no active question.'
+		);
+
+		// The server refuses too, as when the page was loaded before the settings changed.
+		const response = await page.request.post('/status?/start', {
+			form: {},
+			headers: { origin: app.url }
+		});
+		expect(response.status()).toBe(409);
+		expect(await db.$count(run)).toBe(runsBefore);
+	} finally {
+		// As the template has it, for the tests after this one.
+		await db
+			.update(question)
+			.set({ status: 'active' })
+			.where(
+				inArray(
+					question.id,
+					active.map((q) => q.id)
+				)
+			);
+		await db
+			.update(providerSetting)
+			.set({ switchedOn: true })
+			.where(
+				inArray(
+					providerSetting.id,
+					switchedOn.map((p) => p.id)
+				)
+			);
+	}
 });
