@@ -12,7 +12,8 @@ test('the theme button on sign-in switches to Dark, and the choice holds on the 
 	page,
 	context
 }) => {
-	await page.goto('/sign-in');
+	// Once the page has hydrated, which it has when the browser has loaded all it needs.
+	await page.goto('/sign-in', { waitUntil: 'networkidle' });
 	await expect(page.locator('body')).toHaveCSS('background-color', background.light);
 
 	await page.getByRole('button', { name: 'Theme: Auto' }).click();
@@ -35,6 +36,8 @@ test('the theme button in the header of the tool switches the theme, which holds
 	await page.getByLabel('Password').fill(administrator.password);
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
+	// Once the Overview has hydrated, should signing in have loaded it whole.
+	await page.waitForLoadState('networkidle');
 
 	const button = page.getByRole('banner').getByRole('button', { name: 'Theme: Auto' });
 	await button.click();
@@ -60,7 +63,8 @@ test('the theme button in the header of the tool switches the theme, which holds
 test('the icon of the theme button shows the choice: a sun, a moon or a screen', async ({
 	page
 }) => {
-	await page.goto('/sign-in');
+	// Once the page has hydrated, which it has when the browser has loaded all it needs.
+	await page.goto('/sign-in', { waitUntil: 'networkidle' });
 
 	for (const [theme, icon] of [
 		['Light', 'sun'],
@@ -96,7 +100,8 @@ test.describe('in Swedish', () => {
 	test.use({ locale: 'sv-SE' });
 
 	test('the theme button and its menu are in Swedish', async ({ page }) => {
-		await page.goto('/sign-in');
+		// Once the page has hydrated, which it has when the browser has loaded all it needs.
+		await page.goto('/sign-in', { waitUntil: 'networkidle' });
 
 		await page.getByRole('button', { name: 'Tema: Auto' }).click();
 
@@ -114,7 +119,8 @@ test.describe('in Swedish', () => {
 });
 
 test('the choice is kept in the cookie kav-theme for a year', async ({ page, context }) => {
-	await page.goto('/sign-in');
+	// Once the page has hydrated, which it has when the browser has loaded all it needs.
+	await page.goto('/sign-in', { waitUntil: 'networkidle' });
 
 	await page.getByRole('button', { name: 'Theme: Auto' }).click();
 	await page.getByRole('menuitemradio', { name: 'Light' }).click();
