@@ -101,11 +101,12 @@ test('Settings prints with the tool’s own header and footer, and the users wit
 	await expect(users.getByRole('button')).toHaveCount(0);
 });
 
-test('Status prints with the tool’s own header and footer, and each of its parts, without the page’s header', async ({
+test('Status prints with the tool’s own header and footer, and each of its parts, without the page’s header or Start a run', async ({
 	page
 }) => {
 	await open(page, '/status');
 	await expect(page.getByRole('banner')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Start a run' })).toBeVisible();
 
 	await expectPrintedFrame(page, 'Status');
 
@@ -114,6 +115,7 @@ test('Status prints with the tool’s own header and footer, and each of its par
 	for (const part of ['Runs', 'Failed calls', 'Analysis', /^Use in /]) {
 		await expect(page.getByRole('region', { name: part, exact: true })).toBeVisible();
 	}
+	await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
 });
 
 test('an error page of a user signed in prints with the tool’s own header and footer, without the page’s header', async ({
