@@ -12,13 +12,15 @@
 	import type { HeldGrouping, HeldQuestion } from '../../../worker/settings/edits.ts';
 	import DraftField from './draft-field.svelte';
 	import QuestionGroups from './question-groups.svelte';
+	import QuestionText from './question-text.svelte';
 
 	/**
 	 * A question of the Questions section, active or paused, as the draft
-	 * holds it: its text, marked while the draft adds it or brings it back,
-	 * and below it, its status, which the draft changes, the group it is in
-	 * of each grouping, and Archive, or Remove for a question that the draft
-	 * adds. The row is a group named by the text, so that its fields are the
+	 * holds it: its text, which the draft changes, as a correction or a new
+	 * question, marked while the draft adds it or brings it back, and below
+	 * it, its status, which the draft changes, the group it is in of each
+	 * grouping, and Archive, or Remove for a question that the draft adds.
+	 * The row is a group named by the text, so that its fields are the
 	 * question's.
 	 */
 	let {
@@ -26,7 +28,11 @@
 		groupings,
 		onarchive
 	}: {
-		/** As the settings in the draft hold it. */
+		/**
+		 * As the settings in the draft hold it, under the id that its changes in
+		 * the draft are under: for a new question that the draft makes of a
+		 * question's changed text, the id of the question it replaces.
+		 */
 		question: HeldQuestion;
 		/** The groupings, as the settings in the draft hold them. */
 		groupings: HeldGrouping[];
@@ -42,11 +48,8 @@
 	const mark = $derived(
 		added ? m.draft_question_added() : broughtBack ? m.draft_question_brought_back() : undefined
 	);
-	/** The rules it breaks that no field of it shows, such as its text's. */
-	const errors = $derived([
-		...draft.errorsAt({ item: 'question', id: question.id }),
-		...draft.errorsAt({ item: 'question', id: question.id }, 'text')
-	]);
+	/** The rules it breaks that no field of it shows. */
+	const errors = $derived(draft.errorsAt({ item: 'question', id: question.id }));
 	const describedBy = $derived(
 		[mark && `${id}-mark`, errors.length > 0 && `${id}-error`].filter(Boolean).join(' ') ||
 			undefined
@@ -66,17 +69,18 @@
 		aria-describedby={describedBy}
 		class="flex flex-col gap-3 rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
 	>
-		<div class="flex flex-wrap items-baseline gap-2">
-			<p id="{id}-text" class="font-medium">{question.text}</p>
-			{#if mark}
-				<span
-					id="{id}-mark"
-					class="rounded-full bg-own-row px-2 text-xs font-medium whitespace-nowrap text-up"
-				>
-					{mark}
-				</span>
-			{/if}
-		</div>
+		<QuestionText id={question.id} inputId="{id}-text">
+			{#snippet marks()}
+				{#if mark}
+					<span
+						id="{id}-mark"
+						class="rounded-full bg-own-row px-2 text-xs font-medium whitespace-nowrap text-up"
+					>
+						{mark}
+					</span>
+				{/if}
+			{/snippet}
+		</QuestionText>
 		{#if errors.length > 0}
 			<div id="{id}-error" class="text-sm text-destructive">
 				{#each errors as error (error)}

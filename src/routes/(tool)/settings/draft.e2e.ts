@@ -257,7 +257,16 @@ test('leaving Settings with changes not saved asks first: by a link or back, in 
 	await expect(page).toHaveURL(/\/settings$/);
 	await expect(name).toHaveValue('Example Group');
 
-	// Settings' own tab keeps the page, and its draft.
+	// Settings' own tab keeps the page, and its draft, and loads nothing. Were
+	// it to load the page's data, slowly, as from a busy server, SvelteKit would
+	// ask nobody meanwhile, and back or closing the tab would lose the draft.
+	await page.route(
+		(url) => url.pathname.endsWith('/settings/__data.json'),
+		async (route) => {
+			await new Promise((resolve) => setTimeout(resolve, 2_000));
+			await route.continue();
+		}
+	);
 	await page.getByRole('banner').getByRole('link', { name: 'Settings' }).click();
 	await expect(bar(page)).toContainText('1 change is not saved');
 	await expect(asking).toBeHidden();

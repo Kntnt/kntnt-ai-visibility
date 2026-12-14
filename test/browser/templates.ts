@@ -10,6 +10,7 @@ import { addOrganisation, type TestDatabase } from '../database.ts';
 import { fillDraft } from './draft.ts';
 import { fillMeasurement } from './measurement.ts';
 import { fillProviders } from './providers.ts';
+import { fillCorrections } from './settings-corrections.ts';
 import { fillDomains } from './settings-domains.ts';
 import { fillQuestions } from './settings-questions.ts';
 import { fillTrackedBrands } from './settings-tracked-brands.ts';
@@ -154,6 +155,15 @@ export const templates = {
 	'settings-questions': async (database) => {
 		await importExampleWithAdministrator(database);
 		await fillQuestions(database);
+	},
+	/**
+	 * As `administrator`, with no measurement start, and answers to two of the
+	 * questions, which `settings-corrections.ts` describes, for the tests of
+	 * changing a question's text in Settings, which save questions.
+	 */
+	'settings-corrections': async (database) => {
+		await importExampleWithAdministrator(database);
+		await fillCorrections(database);
 	},
 	/**
 	 * The measurement that `measurement.ts` describes, with answers over two

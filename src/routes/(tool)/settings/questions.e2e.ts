@@ -415,9 +415,10 @@ test('a question added that another session has added meanwhile shows the rule i
 	await other.close();
 
 	await add(page);
-	await expect(questionNamed(page, added)).toHaveAccessibleDescription(
-		'Added Another question has this text.'
-	);
+	await expect(questionNamed(page, added)).toHaveAccessibleDescription('Added');
+	await expect(
+		questionNamed(page, added).getByRole('textbox', { name: 'Text', exact: true })
+	).toHaveAccessibleDescription('Another question has this text.');
 	await expect(page).toBeAccessible();
 	await bar(page).getByRole('button', { name: 'Review and save' }).click();
 	await expect(reviewDialog(page)).toContainText(

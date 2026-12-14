@@ -35,7 +35,8 @@
  * - Text: --foreground; secondary text: --secondary-foreground; muted text:
  *   --muted-foreground.
  * - Accent: --ring, the focus ring, and --chart-1, the own brand's colour.
- * - Up and down: --up and --down, the colours of a rise and a fall.
+ * - Up and down: --up and --down, the colours of a rise and a fall; --down is
+ *   also the orange of a warning.
  * - The charts: --chart-1 to --chart-8, the own brand first; the own brand's
  *   band, --chart-band, with its edges, --chart-band-edge; the comparison,
  *   --chart-comparison; and the grid and the axis, --chart-grid and
