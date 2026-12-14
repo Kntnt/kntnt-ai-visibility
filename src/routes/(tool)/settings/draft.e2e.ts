@@ -277,3 +277,92 @@ test('leaving Settings with changes not saved asks first: by a link or back, in 
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Status');
 	expect(questions).toEqual(['beforeunload']);
 });
+
+/** Saves a change made in Settings in another tab, as another session would, and closes it. */
+async function saveElsewhere(page: Page, change: (other: Page) => Promise<void>): Promise<void> {
+	const other = await page.context().newPage();
+	await openSettings(other);
+	await change(other);
+	await bar(other).getByRole('button', { name: 'Review and save' }).click();
+	await reviewDialog(other).getByRole('button', { name: 'Save' }).click();
+	await expect(reviewDialog(other)).toContainText('The changes are saved.');
+	await other.close();
+}
+
+test('a change made elsewhere after the review opened makes the save show the new review, and save nothing, until it is confirmed', async ({
+	page
+}) => {
+	await openSettings(page);
+	await section(page, 'Organisation').getByLabel('Name', { exact: true }).fill('Example Group');
+	await section(page, 'Schedule').getByLabel('Times a week').selectOption('4');
+	await bar(page).getByRole('button', { name: 'Review and save' }).click();
+	const review = reviewDialog(page);
+	await expect(listed(review, 'The change records it makes')).toHaveText([
+		'Times a week changed from 2 to 4.'
+	]);
+
+	await saveElsewhere(page, (other) =>
+		section(other, 'Schedule').getByLabel('Times a week').selectOption('3')
+	);
+	await review.getByRole('button', { name: 'Save' }).click();
+
+	await expect(review).toContainText(
+		'The settings changed after this review opened, so nothing was saved. This is what saving does now.'
+	);
+	await expect(listed(review, 'The change records it makes')).toHaveText([
+		'Times a week changed from 3 to 4.'
+	]);
+	// 3 active questions × 2 providers switched on × 3 times a week × 52 ÷ 12.
+	await expect(review).toContainText('About 104 calls a month, instead of 78');
+	await expect(page).toBeAccessible();
+
+	// Nothing was saved, as another tab shows.
+	const other = await page.context().newPage();
+	await openSettings(other);
+	await expect(section(other, 'Schedule').getByLabel('Times a week')).toHaveValue('3');
+	await expect(section(other, 'Organisation').getByLabel('Name', { exact: true })).toHaveValue(
+		held.name
+	);
+
+	await review.getByRole('button', { name: 'Save' }).click();
+	await expect(review).toContainText('The changes are saved.');
+	await expect(listed(review, 'The change records made')).toHaveText([
+		'Times a week changed from 3 to 4.'
+	]);
+	await other.reload();
+	await expect(section(other, 'Schedule').getByLabel('Times a week')).toHaveValue('4');
+	await expect(section(other, 'Organisation').getByLabel('Name', { exact: true })).toHaveValue(
+		'Example Group'
+	);
+});
+
+test('a save leaves a field that was changed elsewhere meanwhile as it was left there', async ({
+	page
+}) => {
+	await openSettings(page);
+	await section(page, 'Organisation').getByLabel('Name', { exact: true }).fill('Example Group');
+	await section(page, 'Schedule').getByLabel('Times a week').selectOption('4');
+
+	await saveElsewhere(page, (other) =>
+		section(other, 'Schedule').getByLabel('Time of day').fill('08:15')
+	);
+
+	await bar(page).getByRole('button', { name: 'Review and save' }).click();
+	const review = reviewDialog(page);
+	await expect(listed(review, 'The change records it makes')).toHaveText([
+		'Times a week changed from 2 to 4.'
+	]);
+	await review.getByRole('button', { name: 'Save' }).click();
+	await expect(review).toContainText('The changes are saved.');
+	await review.getByRole('button', { name: 'Close' }).first().click();
+
+	// The page shows the settings as they now are, the time of day as it was left elsewhere.
+	const schedule = section(page, 'Schedule');
+	await expect(schedule.getByLabel('Time of day')).toHaveValue('08:15');
+	await page.reload();
+	await expect(schedule.getByLabel('Time of day')).toHaveValue('08:15');
+	await expect(schedule.getByLabel('Times a week')).toHaveValue('4');
+	await expect(section(page, 'Organisation').getByLabel('Name', { exact: true })).toHaveValue(
+		'Example Group'
+	);
+});
