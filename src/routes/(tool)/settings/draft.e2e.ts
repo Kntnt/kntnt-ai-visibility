@@ -1,8 +1,9 @@
 import type { Locator, Page } from '@playwright/test';
 import { sql } from 'drizzle-orm';
-import { changeRecord } from '#lib/server/db/schema.ts';
+import { changeRecord, organisation } from '#lib/server/db/schema.ts';
 import { answers, held, putBack } from '#test/browser/draft.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
+import { addTestUser, signIn } from '#test/browser/users.ts';
 
 // The example organisation, with its administrator signed in, and a few
 // answers from Claude, which `draft.ts` describes. Each test starts from the
@@ -394,4 +395,136 @@ test('a field that breaks a rule shows its error at the field, and the review re
 	await name.fill('Example Group');
 	await expect(name).toHaveAccessibleDescription('Changed');
 	await expect(endings).toHaveAccessibleDescription(/holds more than letters/);
+});
+
+test('the measurement start can be moved, removed and set, and the time zone changed', async ({
+	page
+}) => {
+	await openSettings(page);
+	const organisation = section(page, 'Organisation');
+	const start = organisation.getByLabel('Measurement start');
+	const review = reviewDialog(page);
+	const openReview = () => bar(page).getByRole('button', { name: 'Review and save' }).click();
+
+	await start.fill('2026-11-01');
+	await organisation.getByLabel('Time zone').selectOption('Europe/Stockholm');
+	await expect(section(page, 'Schedule')).toContainText('In the organisation’s time zone, Europe/Stockholm.');
+	await openReview();
+	await expect(listed(review, 'The change records it makes')).toHaveText([
+		'Time zone changed from Europe/London to Europe/Stockholm.',
+		'Measurement start moved from 2027-01-01 to 2026-11-01.'
+	]);
+	await review.getByRole('button', { name: 'Cancel' }).click();
+
+	await start.fill('');
+	await organisation.getByLabel('Time zone').selectOption(held.timeZone);
+	await openReview();
+	await expect(listed(review, 'The change records it makes')).toHaveText([
+		'Measurement start removed: 2027-01-01.'
+	]);
+	await review.getByRole('button', { name: 'Save' }).click();
+	await expect(review).toContainText('The changes are saved.');
+	await review.getByRole('button', { name: 'Close' }).first().click();
+	await expect(start).toHaveValue('');
+
+	await start.fill('2026-11-02');
+	await openReview();
+	await expect(listed(review, 'The change records it makes')).toHaveText([
+		'Measurement start set: 2026-11-02.'
+	]);
+});
+
+test('at phone width, the sections, the bar and the review fit the screen, and pass the accessibility check', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await openSettings(page);
+	await changeNameEndingsAndSchedule(page);
+	await expect(bar(page).getByRole('button', { name: 'Review and save' })).toBeInViewport();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+	await expect(page).toBeAccessible();
+
+	await bar(page).getByRole('button', { name: 'Review and save' }).click();
+	const review = reviewDialog(page);
+	await expect(listed(review, 'The change records it makes')).toHaveText(records);
+	await review.getByRole('button', { name: 'Save' }).click();
+	await expect(review.getByRole('region', { name: /^The hits of/ })).toBeVisible();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+	await expect(page).toBeAccessible();
+});
+
+test.describe('in Swedish', () => {
+	test.use({ locale: 'sv-SE' });
+
+	test('the sections, the bar and the review are in Swedish, with the change records', async ({
+		page
+	}) => {
+		await openSettings(page);
+		const organisation = section(page, 'Organisation');
+		await expect(organisation.getByLabel('Kortnamn')).toHaveCount(0);
+		await expect(organisation).toContainText('Kortnamn');
+		const schedule = section(page, 'Schema');
+		await expect(schedule).toContainText(
+			'Ungefär 52 anrop i månaden: 3 frågor, 2 leverantörer, 2 gånger i veckan'
+		);
+
+		await organisation.getByLabel('Namn', { exact: true }).fill('Example Group');
+		await organisation.getByLabel('Ändelser').fill('s, es');
+		await schedule.getByLabel('Gånger i veckan').selectOption('4');
+		await expect(organisation.getByLabel('Namn', { exact: true })).toHaveAccessibleDescription(
+			'Ändrat'
+		);
+		const swedishBar = page.getByRole('region', { name: 'Ändringar som inte är sparade' });
+		await expect(swedishBar).toContainText('3 ändringar är inte sparade');
+		await expect(swedishBar.getByRole('button', { name: 'Släng' })).toBeVisible();
+
+		await swedishBar.getByRole('button', { name: 'Granska och spara' }).click();
+		const review = page.getByRole('dialog', { name: 'Granska och spara' });
+		await expect(listed(review, 'Ändringsposterna det gör')).toHaveText([
+			'Antal gånger i veckan ändrat från 2 till 4.',
+			'Ändelser ändrade från ”s” till ”es” och ”s”.'
+		]);
+		await expect(listed(review, 'Ändras utan ändringspost')).toHaveText([
+			'Organisationens namn, från ”Example Ltd” till ”Example Group”'
+		]);
+		await expect(listed(review, 'Det som tar tid eller kostar')).toHaveText([
+			'Räknar om träffarna i 5 svar'
+		]);
+		await expect(review).toContainText('Ungefär 104 anrop i månaden, i stället för 52');
+		await expect(page).toBeAccessible();
+
+		await review.getByRole('button', { name: 'Spara' }).click();
+		await expect(review).toContainText('Ändringarna är sparade.');
+		const hits = review.getByRole('region', { name: 'Träffarna i 5 svar, omräknade' });
+		await expect(hits.getByRole('columnheader')).toHaveText([
+			'Bevakat varumärke',
+			'Svar med omnämnande',
+			'Svar med hänvisning',
+			'Före',
+			'Efter',
+			'Före',
+			'Efter'
+		]);
+	});
+});
+
+test.describe('an observer', () => {
+	test.use({ storageState: { cookies: [], origins: [] } });
+
+	test('is refused a review and a save of the settings, with 403', async ({ page, app }) => {
+		const password = 'a password long enough';
+		const grace = await addTestUser(app, { name: 'Grace Hopper', password });
+		await signIn(page, grace.email, password);
+		const edits = JSON.stringify([{ edit: 'organisation', set: { name: 'Example Group' } }]);
+
+		for (const action of ['review', 'save']) {
+			const response = await page.request.post(`/settings?/${action}`, {
+				form: { edits, fingerprint: 'any' },
+				headers: { origin: app.url }
+			});
+			expect(response.status()).toBe(403);
+		}
+		const [{ name }] = await app.database.db.select({ name: organisation.name }).from(organisation);
+		expect(name).toBe(held.name);
+	});
 });
