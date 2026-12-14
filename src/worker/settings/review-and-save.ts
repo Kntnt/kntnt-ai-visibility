@@ -29,6 +29,8 @@ import {
 	type SettingsError
 } from './edits.ts';
 import { readHeldSettings, writeHeldSettings } from './held.ts';
+import { storeTested, type Tested } from './provider-status.ts';
+import type { ProviderSettings } from './settings.ts';
 
 export interface ReviewRequest {
 	organisationId: string;
@@ -47,8 +49,12 @@ export interface Review {
 	notMade: NotMade[];
 	/** Whether it would work out the hits again, and of how many answers; null if not. */
 	recalculation: { answers: number } | null;
-	/** The providers, by name, switched on after it, whose settings it changes, which get a test call first. */
-	testCalls: string[];
+	/**
+	 * The providers switched on after it whose settings it changes, which get a
+	 * test call first, in Settings: each with its settings after it, which the
+	 * test call is made with.
+	 */
+	testCalls: ProviderSettings[];
 	callsAMonth: { before: CallsAMonth; after: CallsAMonth };
 	/** The rules the edits break, at their items and fields. Saving refuses while there are any. */
 	errors: SettingsError[];
@@ -68,6 +74,8 @@ export interface SaveRequest extends ReviewRequest {
 	at: Date;
 	/** The fingerprint of the review that was confirmed. */
 	fingerprint: string;
+	/** The providers that their test calls have just tested, which it stores as tested at its time. */
+	tested?: Tested[];
 }
 
 /**
@@ -107,7 +115,7 @@ export async function review(db: Executor, request: ReviewRequest): Promise<Revi
  * transaction of the caller's, such as the import's, it saves in a savepoint.
  */
 export async function save(db: Executor, request: SaveRequest): Promise<Saved> {
-	const { organisationId, madeBy, at, fingerprint } = request;
+	const { organisationId, madeBy, at, fingerprint, tested = [] } = request;
 	return db.transaction(async (tx) => {
 		// The mode lets the rows that refer to the organisation be written
 		// meanwhile, so that a run can start and a call store its answer, while
@@ -127,6 +135,7 @@ export async function save(db: Executor, request: SaveRequest): Promise<Saved> {
 		// set beside those after.
 		const hitsBefore = review.recalculation ? await answersWithHits(tx, organisationId) : null;
 		await writeHeldSettings(tx, before, after);
+		await storeTested(tx, organisationId, at, tested);
 		await recordChanges(tx, { organisationId, recordedAt: at, madeBy }, review.records);
 		const hits = hitsBefore && (await workOutHitsAgain(tx, before, after, hitsBefore));
 		return { saved: true, review, hits };
@@ -152,12 +161,10 @@ async function reviewOf(
 		if (answers > 0 || before.schedule !== null) recalculation = { answers };
 	}
 
-	const testCalls = after.providers
-		.filter((p) => {
-			const b = before.providers.find((x) => x.provider === p.provider);
-			return p.switchedOn && JSON.stringify(b) !== JSON.stringify(p);
-		})
-		.map((p) => p.provider);
+	const testCalls = after.providers.filter((p) => {
+		const b = before.providers.find((x) => x.provider === p.provider);
+		return p.switchedOn && JSON.stringify(b) !== JSON.stringify(p);
+	});
 
 	return {
 		review: {

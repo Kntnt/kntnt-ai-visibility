@@ -13,6 +13,7 @@
 	import { callsAMonthChanged, notMadeInWords, unrecordedInWords } from '#lib/settings/words.ts';
 	import type { Edit } from '../../../worker/settings/edits.ts';
 	import type { HitsWorkedOutAgain, Review } from '../../../worker/settings/review-and-save.ts';
+	import type { FailedTestCall } from '../../../worker/settings/test-calls.ts';
 
 	/**
 	 * The review of the draft, which Review and save opens: what saving it will
@@ -26,7 +27,9 @@
 	 * and then what was saved, with the hits of each tracked brand before and
 	 * after, where they were worked out again. Where the settings have changed
 	 * since the review opened, nothing is saved, and the review as it is now
-	 * is shown, to confirm again.
+	 * is shown, to confirm again. Where a test call fails, nothing is saved,
+	 * and the review shows each provider's error and whether trying again may
+	 * help.
 	 */
 	let {
 		open = $bindable(false),
@@ -41,7 +44,7 @@
 
 	type Step =
 		| { step: 'reviewing' }
-		| { step: 'reviewed'; review: Review; changed: boolean }
+		| { step: 'reviewed'; review: Review; changed: boolean; failed?: FailedTestCall[] }
 		| { step: 'saving'; review: Review }
 		| { step: 'saved'; review: Review; hits: HitsWorkedOutAgain | null }
 		| { step: 'failed' };
@@ -84,7 +87,12 @@
 				draft.discard();
 			} else {
 				draft.errors = saved.review.errors;
-				step = { step: 'reviewed', review: saved.review, changed: saved.because === 'changed' };
+				step = {
+					step: 'reviewed',
+					review: saved.review,
+					changed: saved.because === 'changed',
+					failed: saved.because === 'test-calls' ? saved.failed : undefined
+				};
 			}
 			// The page shows the settings as they now are, where the draft holds no change.
 			await invalidateAll();
@@ -96,13 +104,23 @@
 	/** What is slow or costly, in words, without an ending. */
 	function slow(review: Review): string[] {
 		return [
-			...review.testCalls.map((provider) =>
+			...review.testCalls.map(({ provider }) =>
 				m.review_test_call({ provider: providers[provider] ?? provider })
 			),
 			...(review.recalculation
 				? [m.review_recalculation({ count: review.recalculation.answers })]
 				: [])
 		];
+	}
+
+	/** A test call that failed, in words: the provider's error, and whether trying again may help. */
+	function testCallFailedInWords({ provider, error, retryable }: FailedTestCall): string {
+		const said = m.review_test_call_failed({
+			provider: providers[provider] ?? provider,
+			error: error ?? m.review_test_call_no_answer()
+		});
+		const again = retryable ? m.review_test_call_may_help() : m.review_test_call_will_not_help();
+		return `${said} ${again}`;
 	}
 
 	const saving = $derived(step.step === 'saving');
@@ -159,6 +177,21 @@
 				{@const review = step.review}
 				{#if step.changed}
 					<p class="rounded-md border border-input bg-muted px-3 py-2">{m.review_changed()}</p>
+				{/if}
+				{#if step.failed}
+					<section
+						aria-labelledby="{id}-failed"
+						class="flex flex-col gap-1 rounded-md border border-destructive px-3 py-2"
+					>
+						<h3 id="{id}-failed" class="font-medium text-destructive">
+							{m.review_test_calls_failed()}
+						</h3>
+						<ul class="list-disc pl-5">
+							{#each step.failed as failed (failed.provider)}
+								<li>{testCallFailedInWords(failed)}</li>
+							{/each}
+						</ul>
+					</section>
 				{/if}
 				{@render records(review, m.review_records())}
 				{#if review.unrecorded.length > 0}

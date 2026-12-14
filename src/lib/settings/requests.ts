@@ -1,7 +1,8 @@
 import { applyAction, deserialize } from '$app/forms';
 import { resolve } from '$app/paths';
 import type { Edit } from '../../worker/settings/edits.ts';
-import type { Review, Saved } from '../../worker/settings/review-and-save.ts';
+import type { Review } from '../../worker/settings/review-and-save.ts';
+import type { SavedAfterTestCalls } from '../../worker/settings/test-calls.ts';
 
 // The draft's requests to Settings' actions, made from code rather than by a
 // form, since the edits are the draft's, not a form's fields.
@@ -12,9 +13,12 @@ export async function reviewDraft(edits: Edit[]): Promise<Review | undefined> {
 	return data?.review;
 }
 
-/** Saves the edits, as the review with the fingerprint confirmed. */
-export async function saveDraft(edits: Edit[], fingerprint: string): Promise<Saved | undefined> {
-	const data = await send<{ saved: Saved }>('save', {
+/** Saves the edits, as the review with the fingerprint confirmed, once their test calls have succeeded. */
+export async function saveDraft(
+	edits: Edit[],
+	fingerprint: string
+): Promise<SavedAfterTestCalls | undefined> {
+	const data = await send<{ saved: SavedAfterTestCalls }>('save', {
 		edits: JSON.stringify(edits),
 		fingerprint
 	});
