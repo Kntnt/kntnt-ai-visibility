@@ -29,7 +29,7 @@
 		{#if editable}
 			{@const field = groupField(draft, question.id, grouping.id)}
 			<DraftField
-				label={grouping.name}
+				label={grouping.name.trim() || m.grouping_no_name()}
 				changed={field.changed}
 				errors={field.errors}
 				printed={name}

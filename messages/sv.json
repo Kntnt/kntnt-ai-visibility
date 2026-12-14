@@ -752,6 +752,7 @@
 	"groupings_none": "Inga grupperingar ännu. Lägg till den första nedan.",
 	"grouping_groups": "Grupper",
 	"grouping_group": "Grupp {position}",
+	"grouping_no_name": "Gruppering utan namn",
 	"grouping_remove": "Ta bort grupperingen",
 	"grouping_add_label": "Lägg till en gruppering",
 	"grouping_add_help": "Den hamnar sist. Ge den minst en grupp.",

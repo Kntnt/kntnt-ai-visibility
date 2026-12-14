@@ -40,7 +40,8 @@
 	const id = $props.id();
 	const name = $derived(groupingNameField(draft, grouping.id));
 	const label = $derived(
-		draft.held.groupings.find((g) => g.id === grouping.id)?.name ?? grouping.name
+		draft.held.groupings.find((g) => g.id === grouping.id)?.name ??
+			(grouping.name.trim() || m.grouping_no_name())
 	);
 	/** The rules it breaks that no field of it shows, such as having no group. */
 	const errors = $derived([

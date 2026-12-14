@@ -26,6 +26,11 @@ function section(page: Page, name: string): Locator {
 	return page.getByRole('region', { name, exact: true });
 }
 
+/** The groupings in the Groupings section, each a group named by its name. */
+function groupingsListed(page: Page): Locator {
+	return section(page, 'Groupings').getByRole('list').first().locator(':scope > li > [role=group]');
+}
+
 /** A grouping in the Groupings section, by its name. */
 function groupingNamed(page: Page, name: string): Locator {
 	return section(page, 'Groupings').getByRole('group', { name, exact: true });
@@ -215,4 +220,191 @@ test('an administrator renames a grouping and a group, which keep their question
 	await expect(page.getByRole('region', { name: 'Exposure rate', exact: true })).toContainText(
 		'Basis: 5 answers · 2'
 	);
+});
+
+test('an administrator adds a grouping with a group, and a group to another grouping, each last, and removes a group, which takes its questions out of it', async ({
+	page
+}) => {
+	await openSettings(page);
+	const area = groupingNamed(page, 'Area');
+	await area.getByLabel('Add a group').fill(' Tax ');
+	await area.getByRole('button', { name: 'Add', exact: true }).click();
+	await expect(area.getByLabel('Add a group')).toHaveValue('');
+	await expect(groupFields(area)).toHaveCount(3);
+	await expect(groupFields(area).last()).toHaveValue('Tax');
+	await expect(groupFields(area).last()).toHaveAccessibleDescription('Added');
+	await expect(
+		questionNamed(page, questions.leeds).getByLabel('Area', { exact: true }).locator('option')
+	).toHaveText(['None', 'Accounting', 'Payroll', 'Tax']);
+
+	await area.getByRole('button', { name: 'Remove Payroll' }).click();
+	await expect(groupFields(area)).toHaveCount(2);
+	await expect(groupFields(area).first()).toHaveValue('Accounting');
+	await expect(area.getByLabel('Add a group')).toBeFocused();
+	// Its questions are taken out of it.
+	await expect(chosenGroup(questionNamed(page, questions.york), 'Area')).toHaveText('None');
+	await expect(chosenGroup(questionNamed(page, questions.outsource), 'Area')).toHaveText('None');
+
+	const groupingsSection = section(page, 'Groupings');
+	await groupingsSection.getByLabel('Add a grouping').fill('Channel');
+	await groupingsSection.getByRole('button', { name: 'Add', exact: true }).last().click();
+	const channel = groupingNamed(page, 'Channel');
+	await expect(groupingsListed(page).last()).toHaveAccessibleName('Channel');
+	await expect(channel).toHaveAccessibleDescription('Added');
+	await expect(channel.getByLabel('Add a group')).toBeFocused();
+	// A grouping must have a group, as the check of the draft shows.
+	await expect(channel.getByRole('list', { name: 'Groups' })).toHaveAccessibleDescription(
+		'Give at least one group.'
+	);
+	await expect(chosenGroup(questionNamed(page, questions.leeds), 'Channel')).toHaveText('None');
+	await expect(page).toBeAccessible();
+	await channel.getByLabel('Add a group').fill('Online');
+	await channel.getByLabel('Add a group').press('Enter');
+	await expect(groupFields(channel)).toHaveCount(1);
+	await expect(channel.getByRole('list', { name: 'Groups' })).not.toHaveAccessibleDescription(
+		/Give at least one group/
+	);
+	await expect(bar(page)).toContainText('4 changes are not saved');
+
+	await reviewAndSave(page, [
+		'Group added to Area: Tax.',
+		'Group removed from Area: Payroll.',
+		'Grouping added: Channel, with the groups Online.'
+	]);
+
+	await page.reload();
+	await expect(groupFields(area)).toHaveCount(2);
+	await expect(groupFields(area).last()).toHaveValue('Tax');
+	await expect(groupFields(area).last()).not.toHaveAccessibleDescription(/Added/);
+	await expect(groupingsListed(page).last()).toHaveAccessibleName('Channel');
+	await expect(groupFields(channel)).toHaveCount(1);
+	await expect(chosenGroup(questionNamed(page, questions.york), 'Area')).toHaveText('None');
+});
+
+test('an administrator removes a grouping, which takes its questions out of it, and one added and removed in the draft leaves nothing to save', async ({
+	page
+}) => {
+	await openSettings(page);
+	const groupingsSection = section(page, 'Groupings');
+	const toAdd = groupingsSection.getByLabel('Add a grouping');
+	await toAdd.fill('Channel');
+	await toAdd.press('Enter');
+	await groupingNamed(page, 'Channel').getByLabel('Add a group').fill('Online');
+	await groupingNamed(page, 'Channel').getByLabel('Add a group').press('Enter');
+	await questionNamed(page, questions.leeds)
+		.getByLabel('Channel', { exact: true })
+		.selectOption('Online');
+	await expect(bar(page)).toContainText('3 changes are not saved');
+	await groupingNamed(page, 'Channel').getByRole('button', { name: 'Remove grouping' }).click();
+	await expect(groupingNamed(page, 'Channel')).toHaveCount(0);
+	await expect(questionNamed(page, questions.leeds).getByLabel('Channel')).toHaveCount(0);
+	await expect(bar(page)).toBeHidden();
+	await expect(toAdd).toBeFocused();
+
+	await groupingNamed(page, 'Place').getByRole('button', { name: 'Remove grouping' }).click();
+	await expect(groupingsListed(page)).toHaveCount(1);
+	await expect(questionNamed(page, questions.leeds).getByLabel('Place')).toHaveCount(0);
+	await expect(bar(page)).toContainText('1 change is not saved');
+	await reviewAndSave(page, ['Grouping removed: Place.']);
+
+	await page.reload();
+	await expect(groupingNamed(page, 'Place')).toHaveCount(0);
+	await expect(questionNamed(page, questions.leeds).getByLabel('Place')).toHaveCount(0);
+	const rows = await changeRecordsInStatus(page);
+	await expect(rows.first()).toContainText('Grouping removed: Place.');
+	await expect(rows.first()).toContainText('Ada Lovelace');
+});
+
+test('a grouping or group must have a name of its own, and a grouping a group, as each field shows, and the review refuses to save', async ({
+	page
+}) => {
+	await openSettings(page);
+	const groupingsSection = section(page, 'Groupings');
+	const area = groupingNamed(page, 'Area');
+	const toAdd = area.getByLabel('Add a group');
+	await area.getByRole('button', { name: 'Add', exact: true }).click();
+	await expect(toAdd).toHaveAccessibleDescription('Must not be empty.');
+	// Group names are unique among the groups of all groupings.
+	await toAdd.fill('Leeds');
+	await toAdd.press('Enter');
+	await expect(toAdd).toHaveAccessibleDescription('The name "Leeds" is taken.');
+	await groupingsSection.getByLabel('Add a grouping').fill(' Area');
+	await groupingsSection.getByLabel('Add a grouping').press('Enter');
+	await expect(groupingsSection.getByLabel('Add a grouping')).toHaveAccessibleDescription(
+		/The name "Area" is taken\.$/
+	);
+	await expect(bar(page)).toBeHidden();
+	await expect(page).toBeAccessible();
+
+	await groupFields(area).first().fill('Payroll');
+	await expect(groupFields(area).first()).toHaveAccessibleDescription(
+		'Changed The name "Payroll" is taken.'
+	);
+	const place = groupingNamed(page, 'Place');
+	await place.getByLabel('Name', { exact: true }).fill('');
+	await expect(place.getByLabel('Name', { exact: true })).toHaveAccessibleDescription(
+		'Changed Must not be empty.'
+	);
+	await place.getByRole('button', { name: 'Remove Leeds' }).click();
+	await place.getByRole('button', { name: 'Remove York' }).click();
+	await expect(place.getByRole('list', { name: 'Groups' })).toHaveAccessibleDescription(
+		'Give at least one group.'
+	);
+	await expect(page).toBeAccessible();
+
+	await bar(page).getByRole('button', { name: 'Review and save' }).click();
+	await expect(reviewDialog(page)).toContainText(
+		'3 rules are broken, as the fields show. Put them right, then save.'
+	);
+	await expect(reviewDialog(page).getByRole('button', { name: 'Save' })).toBeDisabled();
+});
+
+test('an administrator puts questions in groups, moves them and takes them out, each marked changed, and a question added in a group added after it', async ({
+	page
+}) => {
+	await openSettings(page);
+	const startUp = questionNamed(page, questions.startUp).getByLabel('Place', { exact: true });
+	const leeds = questionNamed(page, questions.leeds).getByLabel('Area', { exact: true });
+	const york = questionNamed(page, questions.york).getByLabel('Place', { exact: true });
+
+	await startUp.selectOption('York');
+	await expect(startUp).toHaveAccessibleDescription('Changed');
+	await leeds.selectOption('Payroll');
+	await york.selectOption('None');
+	await expect(bar(page)).toContainText('3 changes are not saved');
+	// Set back as it is held, a group is no longer a change.
+	await leeds.selectOption('Accounting');
+	await expect(leeds).not.toHaveAccessibleDescription(/Changed/);
+	await expect(bar(page)).toContainText('2 changes are not saved');
+	await leeds.selectOption('Payroll');
+	await expect(page).toBeAccessible();
+
+	const added = 'Which bookkeeping app suits an online shop?';
+	const questionsSection = section(page, 'Questions');
+	await questionsSection.getByLabel('Add a question').fill(added);
+	await questionsSection.getByLabel('Add a question').press('Enter');
+	const groupingsSection = section(page, 'Groupings');
+	await groupingsSection.getByLabel('Add a grouping').fill('Channel');
+	await groupingsSection.getByLabel('Add a grouping').press('Enter');
+	await groupingNamed(page, 'Channel').getByLabel('Add a group').fill('Online');
+	await groupingNamed(page, 'Channel').getByLabel('Add a group').press('Enter');
+	const channel = questionNamed(page, added).getByLabel('Channel', { exact: true });
+	await channel.selectOption('Online');
+	await expect(channel).not.toHaveAccessibleDescription(/Changed/);
+
+	// The questions' by their texts.
+	await reviewAndSave(page, [
+		'Grouping added: Channel, with the groups Online.',
+		`Question put in York, in Place: "${questions.startUp}"`,
+		`Question moved from Accounting to Payroll, in Area: "${questions.leeds}"`,
+		`Question added, in Online: "${added}"`,
+		`Question taken out of York, in Place: "${questions.york}"`
+	]);
+
+	await page.reload();
+	await expect(chosenGroup(questionNamed(page, questions.startUp), 'Place')).toHaveText('York');
+	await expect(chosenGroup(questionNamed(page, questions.leeds), 'Area')).toHaveText('Payroll');
+	await expect(chosenGroup(questionNamed(page, questions.york), 'Place')).toHaveText('None');
+	await expect(chosenGroup(questionNamed(page, added), 'Channel')).toHaveText('Online');
+	await expect(startUp).not.toHaveAccessibleDescription(/Changed/);
 });

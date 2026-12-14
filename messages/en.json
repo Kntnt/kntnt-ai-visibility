@@ -752,6 +752,7 @@
 	"groupings_none": "No groupings yet. Add the first below.",
 	"grouping_groups": "Groups",
 	"grouping_group": "Group {position}",
+	"grouping_no_name": "Grouping with no name",
 	"grouping_remove": "Remove grouping",
 	"grouping_add_label": "Add a grouping",
 	"grouping_add_help": "It goes last. Give it at least one group.",
