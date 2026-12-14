@@ -122,6 +122,20 @@ const cases: { [K in ChangeKind]: { [C in keyof Changes[K]]: Case<Changes[K][C]>
 				en: 'Grouping removed: Place.',
 				sv: 'Gruppering borttagen: Place.'
 			}
+		],
+		renamed: [
+			{
+				data: { item: { grouping: 'Area' }, before: 'Area', after: 'Field' },
+				en: 'Grouping renamed from Area to Field.',
+				sv: 'Gruppering omdöpt från Area till Field.'
+			}
+		],
+		'group-renamed': [
+			{
+				data: { item: { grouping: 'Place', group: 'Leeds' }, before: 'Leeds', after: 'Leeds City' },
+				en: 'Group in Place renamed from Leeds to Leeds City.',
+				sv: 'Grupp i Place omdöpt från Leeds till Leeds City.'
+			}
 		]
 	},
 	'tracked-brand': {
@@ -174,6 +188,24 @@ const cases: { [K in ChangeKind]: { [C in keyof Changes[K]]: Case<Changes[K][C]>
 				data: { item: { trackedBrand: 'Demo Partners' } },
 				en: 'Tracked brand removed: Demo Partners.',
 				sv: 'Bevakat varumärke borttaget: Demo Partners.'
+			}
+		],
+		renamed: [
+			{
+				data: {
+					item: { trackedBrand: 'Sample & Co' },
+					before: 'Sample & Co',
+					after: 'Sample and Co'
+				},
+				en: 'Tracked brand renamed from Sample & Co to Sample and Co.',
+				sv: 'Bevakat varumärke omdöpt från Sample & Co till Sample and Co.'
+			}
+		],
+		'own-swapped': [
+			{
+				data: { before: 'Example Ltd', after: 'Sample & Co' },
+				en: 'Own brand swapped from Example Ltd to Sample & Co, which was a competitor. Example Ltd is now a competitor.',
+				sv: 'Eget varumärke bytt från Example Ltd till Sample & Co, som var en konkurrent. Example Ltd är nu en konkurrent.'
 			}
 		]
 	},
@@ -343,22 +375,33 @@ const cases: { [K in ChangeKind]: { [C in keyof Changes[K]]: Case<Changes[K][C]>
 				sv: 'Fråga tillagd, i Accounting och Leeds: ”Which firm is best?”'
 			}
 		],
-		'added-again': [
+		'brought-back': [
 			{
 				data: {
 					item: { question: 'Which firm is best?' },
 					after: { status: 'active', groups: [] }
 				},
-				en: 'Question added again: "Which firm is best?"',
-				sv: 'Fråga tillagd igen: ”Which firm is best?”'
+				en: 'Question brought back: "Which firm is best?"',
+				sv: 'Fråga återinförd: ”Which firm is best?”'
 			},
 			{
 				data: {
 					item: { question: 'Which firm is best?' },
 					after: { status: 'paused', groups: ['Accounting', 'Leeds'] }
 				},
-				en: 'Question added again, paused, in Accounting and Leeds: "Which firm is best?"',
-				sv: 'Fråga tillagd igen, pausad, i Accounting och Leeds: ”Which firm is best?”'
+				en: 'Question brought back, paused, in Accounting and Leeds: "Which firm is best?"',
+				sv: 'Fråga återinförd, pausad, i Accounting och Leeds: ”Which firm is best?”'
+			}
+		],
+		corrected: [
+			{
+				data: {
+					item: { question: 'Which firm is best for a smal business?' },
+					before: 'Which firm is best for a smal business?',
+					after: 'Which firm is best for a small business?'
+				},
+				en: 'Question corrected from "Which firm is best for a smal business?" to "Which firm is best for a small business?"',
+				sv: 'Fråga rättad från ”Which firm is best for a smal business?” till ”Which firm is best for a small business?”'
 			}
 		],
 		paused: [

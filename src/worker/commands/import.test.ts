@@ -483,7 +483,7 @@ describe('import', () => {
 
 			expect(await questions()).toEqual([['Which firm is best?', 'active']]);
 			expect((await changeRecords()).map((r) => r.description)).toContain(
-				'Question added again: "Which firm is best?"'
+				'Question brought back: "Which firm is best?"'
 			);
 		});
 	});

@@ -241,7 +241,7 @@ export function changesBetween(
 		if (!b || b.status === 'archived') {
 			add({
 				kind: 'question',
-				change: b ? 'added-again' : 'added',
+				change: b ? 'brought-back' : 'added',
 				item,
 				after: { status: q.status, groups: q.groups }
 			});
