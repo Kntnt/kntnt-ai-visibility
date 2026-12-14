@@ -239,7 +239,7 @@
 			</DraftField>
 
 			<div class="md:col-span-2">
-				<BrandDomains domains={brand.domains} />
+				<BrandDomains {brand} brandName={name.value || m.tracked_brand_unnamed()} />
 			</div>
 		</div>
 	{/if}
