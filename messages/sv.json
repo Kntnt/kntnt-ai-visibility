@@ -660,7 +660,7 @@
 	"schedule": "Schema",
 	"schedule_intro": "Hur många gånger i veckan varje aktiv fråga ställs till varje påslagen leverantör, jämnt fördelat över veckan, och vid vilken tid på dagen.",
 	"times_a_week": "Gånger i veckan",
-	"time_of_day": "Tid på dagen",
+	"time_of_day": "Klockslag",
 	"time_of_day_help": "I organisationens tidszon, {timeZone}.",
 	"not_set": "Inte angiven",
 	"choose": "Välj",

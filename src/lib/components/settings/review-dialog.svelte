@@ -102,6 +102,7 @@
 	}
 
 	const saving = $derived(step.step === 'saving');
+	const id = $props.id();
 </script>
 
 <Dialog.Root
@@ -154,8 +155,8 @@
 				{/if}
 				{@render records(review, m.review_records())}
 				{#if review.unrecorded.length > 0}
-					<section class="flex flex-col gap-1">
-						<h3 class="font-medium">{m.review_unrecorded()}</h3>
+					<section aria-labelledby="{id}-unrecorded" class="flex flex-col gap-1">
+						<h3 id="{id}-unrecorded" class="font-medium">{m.review_unrecorded()}</h3>
 						<ul class="list-disc pl-5">
 							{#each review.unrecorded as change, i (i)}
 								<li>{unrecordedInWords(change)}</li>
@@ -164,8 +165,8 @@
 					</section>
 				{/if}
 				{#if slow(review).length > 0}
-					<section class="flex flex-col gap-1">
-						<h3 class="font-medium">{m.review_slow()}</h3>
+					<section aria-labelledby="{id}-slow" class="flex flex-col gap-1">
+						<h3 id="{id}-slow" class="font-medium">{m.review_slow()}</h3>
 						<ul class="list-disc pl-5">
 							{#each slow(review) as line (line)}
 								<li>{line}</li>
@@ -179,8 +180,8 @@
 					</p>
 				{/if}
 				{#if review.notMade.length > 0}
-					<section class="flex flex-col gap-1">
-						<h3 class="font-medium">{m.review_not_made()}</h3>
+					<section aria-labelledby="{id}-not-made" class="flex flex-col gap-1">
+						<h3 id="{id}-not-made" class="font-medium">{m.review_not_made()}</h3>
 						<ul class="list-disc pl-5">
 							{#each review.notMade as notMade, i (i)}
 								<li>{notMadeInWords(notMade, draft.held)}</li>
@@ -221,8 +222,8 @@
 </Dialog.Root>
 
 {#snippet records(review: Review, title: string)}
-	<section class="flex flex-col gap-1">
-		<h3 class="font-medium">{title}</h3>
+	<section aria-labelledby="{id}-records" class="flex flex-col gap-1">
+		<h3 id="{id}-records" class="font-medium">{title}</h3>
 		{#if review.records.length > 0}
 			<ul class="list-disc pl-5">
 				{#each review.records as record, i (i)}
@@ -236,8 +237,8 @@
 {/snippet}
 
 {#snippet hits({ answers, trackedBrands }: HitsWorkedOutAgain)}
-	<section class="flex flex-col gap-2">
-		<h3 class="font-medium">{m.review_hits({ count: answers })}</h3>
+	<section aria-labelledby="{id}-hits" class="flex flex-col gap-2">
+		<h3 id="{id}-hits" class="font-medium">{m.review_hits({ count: answers })}</h3>
 		<Table.Root class="tabular-nums">
 				<Table.Caption class="sr-only">{m.review_hits_caption()}</Table.Caption>
 				<Table.Header>

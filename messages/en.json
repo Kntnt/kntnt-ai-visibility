@@ -836,7 +836,7 @@
 	"tracked_brand": "Tracked brand",
 	"before": "Before",
 	"after": "After",
-	"unrecorded_organisation_name": "The organisation’s name, from “{from}” to “{to}”",
+	"unrecorded_organisation_name": "The organisation’s name, from \"{from}\" to \"{to}\"",
 	"unrecorded_time_zone": "The time zone, from {from} to {to}, which takes effect with the schedule",
 	"unrecorded_order": "The order of the settings",
 	"not_made_removed": "A change to {item}: something it names has been removed meanwhile",
@@ -848,6 +848,6 @@
 	"item_group": "the group {group}",
 	"item_tracked_brand": "the tracked brand {brand}",
 	"item_domain": "the domain {domain}",
-	"item_question": "the question “{question}”",
+	"item_question": "the question \"{question}\"",
 	"item_gone": "an item removed meanwhile"
 }

@@ -1,4 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
+import { sql } from 'drizzle-orm';
+import { changeRecord } from '#lib/server/db/schema.ts';
 import { held, putBack } from '#test/browser/draft.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 
@@ -18,6 +20,39 @@ function section(page: Page, name: string): Locator {
 function bar(page: Page): Locator {
 	return page.getByRole('region', { name: 'Changes not saved' });
 }
+
+/** The dialog of the review, which Review and save opens. */
+function reviewDialog(page: Page): Locator {
+	return page.getByRole('dialog', { name: 'Review and save' });
+}
+
+/** The items of a list in a part of the review, by its heading. */
+function listed(review: Locator, part: string): Locator {
+	return review.getByRole('region', { name: part, exact: true }).getByRole('listitem');
+}
+
+/** Opens Settings, once it has hydrated, so that its fields change the draft. */
+async function openSettings(page: Page): Promise<void> {
+	await page.goto('/settings', { waitUntil: 'networkidle' });
+}
+
+/** Changes the name, the endings and the schedule, as four changes. */
+async function changeNameEndingsAndSchedule(page: Page): Promise<void> {
+	const organisation = section(page, 'Organisation');
+	await organisation.getByLabel('Name', { exact: true }).fill('Example Group');
+	await organisation.getByLabel('Endings').fill('s, es');
+	const schedule = section(page, 'Schedule');
+	await schedule.getByLabel('Times a week').selectOption('4');
+	await schedule.getByLabel('Time of day').fill('07:30');
+	await expect(bar(page)).toContainText('4 changes are not saved');
+}
+
+/** The change records of `changeNameEndingsAndSchedule`, in the order the review lists them. */
+const records = [
+	'Times a week changed from 2 to 4.',
+	'Time of day changed from 06:00 to 07:30.',
+	'Endings changed from "s" to "es" and "s".'
+];
 
 test('Organisation and Schedule show the settings, with the slug, which can’t be changed, and the calls a month', async ({
 	page
@@ -71,4 +106,62 @@ test('a changed field is marked, the bar counts the changes, and a field changed
 	await schedule.getByLabel('Times a week').selectOption('2');
 	await schedule.getByLabel('Time of day').fill('06:00');
 	await expect(bar(page)).toBeHidden();
+});
+
+test('an administrator changes the name, the endings and the schedule, reviews them and saves them at once, and their change records appear in Status and on the Overview', async ({
+	page,
+	app
+}) => {
+	await openSettings(page);
+	await changeNameEndingsAndSchedule(page);
+
+	await bar(page).getByRole('button', { name: 'Review and save' }).click();
+	const review = reviewDialog(page);
+	await expect(listed(review, 'The change records it makes')).toHaveText(records);
+	await expect(listed(review, 'Changed without a change record')).toHaveText([
+		'The organisation’s name, from "Example Ltd" to "Example Group"'
+	]);
+	await expect(listed(review, 'What takes time or costs')).toHaveText([
+		'Recalculating the hits in 5 answers'
+	]);
+	// 3 active questions × 2 providers switched on × 4 times a week × 52 ÷ 12.
+	await expect(review).toContainText('About 104 calls a month, instead of 52');
+	await expect(page).toBeAccessible();
+
+	await review.getByRole('button', { name: 'Save' }).click();
+	await expect(review).toContainText('The changes are saved.');
+	await expect(listed(review, 'The change records made')).toHaveText(records);
+	await review.getByRole('button', { name: 'Close' }).first().click();
+	await expect(review).toBeHidden();
+	await expect(bar(page)).toBeHidden();
+
+	// Saved, as the page shows once it has loaded them again.
+	await page.reload();
+	await expect(page.getByRole('banner')).toContainText('Example Group');
+	const organisation = section(page, 'Organisation');
+	await expect(organisation.getByLabel('Name', { exact: true })).toHaveValue('Example Group');
+	await expect(organisation.getByLabel('Endings')).toHaveValue('es, s');
+	const schedule = section(page, 'Schedule');
+	await expect(schedule.getByLabel('Times a week')).toHaveValue('4');
+	await expect(schedule.getByLabel('Time of day')).toHaveValue('07:30');
+
+	// Status lists them, newest first, of those made at once the last first, with who made them.
+	await page.goto('/status');
+	const rows = page
+		.getByRole('region', { name: 'Change records', exact: true })
+		.locator('tbody')
+		.getByRole('row');
+	for (const [i, record] of records.toReversed().entries()) {
+		await expect(rows.nth(i)).toContainText(record);
+		await expect(rows.nth(i)).toContainText('Ada Lovelace');
+	}
+
+	// The Overview lists a day's change records from the day after.
+	await app.database.db
+		.update(changeRecord)
+		.set({ recordedAt: sql`${changeRecord.recordedAt} - interval '1 day'` })
+		.where(sql`${changeRecord.madeBy}->>'by' = 'user'`);
+	await page.goto('/');
+	const card = page.locator('details', { hasText: 'change records in this period' });
+	for (const record of records) await expect(card).toContainText(record);
 });
