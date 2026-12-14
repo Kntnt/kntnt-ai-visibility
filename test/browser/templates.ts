@@ -97,6 +97,11 @@ export const templates = {
 	 */
 	status: importExampleWithAdministrator,
 	/**
+	 * As `administrator`, for the tests of Status's change records, which
+	 * replace the import's with their own.
+	 */
+	'change-records': importExampleWithAdministrator,
+	/**
 	 * The measurement that `measurement.ts` describes, with answers over two
 	 * years, set up through a set-up link with one administrator,
 	 * `administrator`.

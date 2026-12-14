@@ -114,6 +114,27 @@ export interface Changes {
 /** What a change record is about, such as `question`, which its pill shows. */
 export type ChangeKind = keyof Changes;
 
+/** The name of each kind, in the order that lists of the kinds give them. */
+const kindNames: Record<ChangeKind, (inputs: object, options: { locale: Language }) => string> = {
+	schedule: m.kind_schedule,
+	endings: m.kind_endings,
+	'measurement-start': m.kind_measurement_start,
+	provider: m.kind_provider,
+	model: m.kind_model,
+	grouping: m.kind_grouping,
+	'tracked-brand': m.kind_tracked_brand,
+	domain: m.kind_domain,
+	question: m.kind_question
+};
+
+/** Every kind of change record, in the order that lists of the kinds give them. */
+export const changeKinds = Object.keys(kindNames) as ChangeKind[];
+
+/** The name of a kind in the language, such as "Tracked brand", which its pill shows. */
+export function kindName(kind: ChangeKind, language: Language = getLocale()): string {
+	return kindNames[kind]({}, { locale: language });
+}
+
 /** The data of a change record of a kind, by what changed. */
 type DataOf<K extends ChangeKind> = {
 	[C in keyof Changes[K]]: { kind: K; change: C } & Changes[K][C];
