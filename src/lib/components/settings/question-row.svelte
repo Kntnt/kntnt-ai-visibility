@@ -36,8 +36,7 @@
 
 	const draft = useDraft();
 	const id = $props.id();
-	// A row is for one question, as the section's list keys it.
-	const status = statusField(draft, question.id);
+	const status = $derived(statusField(draft, question.id));
 	const added = $derived(isAdded(draft, question.id));
 	const broughtBack = $derived(isBroughtBack(draft, question.id));
 	const mark = $derived(

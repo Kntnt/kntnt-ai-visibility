@@ -397,3 +397,31 @@ test.describe('in Swedish', () => {
 		await expect(review).toContainText('Ungefär 69 anrop i månaden, i stället för 52');
 	});
 });
+
+test('a question added that another session has added meanwhile shows the rule it breaks at its row, and the review refuses to save', async ({
+	page
+}) => {
+	await openSettings(page);
+	const add = async (on: Page) => {
+		await section(on, 'Questions').getByLabel('Add a question').fill(added);
+		await section(on, 'Questions').getByRole('button', { name: 'Add', exact: true }).click();
+	};
+	const other = await page.context().newPage();
+	await openSettings(other);
+	await add(other);
+	await bar(other).getByRole('button', { name: 'Review and save' }).click();
+	await reviewDialog(other).getByRole('button', { name: 'Save' }).click();
+	await expect(reviewDialog(other)).toContainText('The changes are saved.');
+	await other.close();
+
+	await add(page);
+	await expect(questionNamed(page, added)).toHaveAccessibleDescription(
+		'Added Another question has this text.'
+	);
+	await expect(page).toBeAccessible();
+	await bar(page).getByRole('button', { name: 'Review and save' }).click();
+	await expect(reviewDialog(page)).toContainText(
+		'A field breaks a rule, as it shows. Put it right, then save.'
+	);
+	await expect(reviewDialog(page).getByRole('button', { name: 'Save' })).toBeDisabled();
+});

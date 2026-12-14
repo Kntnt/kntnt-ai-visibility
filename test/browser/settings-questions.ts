@@ -43,15 +43,6 @@ export const archivedAnswers = [
 	{ day: '2026-11-03', question: questions.soleTrader, text: 'Nobody.' }
 ];
 
-/** The organisation and its schedule, as settings.example.toml gives them. */
-export const held = {
-	/** Of the four questions not archived, one is paused. */
-	activeQuestions: 3,
-	/** Claude and ChatGPT; Gemini is switched off. */
-	providersSwitchedOn: 2,
-	timesAWeek: 2
-};
-
 /**
  * Fills the template, after the example's import: removes the measurement
  * start, adds the fifth question, stores its answers and archives it, each
