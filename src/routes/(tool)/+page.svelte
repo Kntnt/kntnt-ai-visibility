@@ -24,16 +24,18 @@
 
 	// The Overview is missing only where the root layout shows a notice instead of this page.
 	const overview = $derived(data.overview!);
+	const period = $derived(overview.choice.period);
+
+	/** What the settings still lack, which the note lists. */
 	const missing = $derived(data.missing!);
 
-	/** What the note says the settings lack, of each thing. */
+	/** What the note calls each thing the settings can lack. */
 	const missingInWords: Record<Missing, () => string> = {
 		schedule: m.missing_schedule,
 		provider: m.missing_provider,
 		'own-brand': m.missing_own_brand,
 		question: m.missing_question
 	};
-	const period = $derived(overview.choice.period);
 
 	/** The figure whose answers the side sheet shows, if it is open. */
 	let opened: OpenedFigure | undefined = $state.raw();
