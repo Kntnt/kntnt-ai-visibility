@@ -560,6 +560,7 @@ export async function fillMeasurement({ url, db }: Pick<TestDatabase, 'url' | 'd
 			boss: new PgBoss(url),
 			clock: { now: () => now },
 			providers,
+			keys: { env: {}, secret: undefined },
 			attemptTimeout,
 			log: () => {},
 			print: () => {}

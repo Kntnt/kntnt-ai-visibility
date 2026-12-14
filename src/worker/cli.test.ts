@@ -174,11 +174,11 @@ describe('the command line', () => {
 		);
 		expect(checked.stdout).toContain(
 			`claude, asking claude-sonnet-5-5 "What is one of today's main news stories? Answer in one sentence."\n` +
-				'  Failed, and retrying will not help: The environment variable AI_VISIBILITY_CLAUDE_API_KEY, with the API key, is not set.\n'
+				'  Failed, and retrying will not help: No API key is set: enter one in Settings, or set the environment variable AI_VISIBILITY_CLAUDE_API_KEY.\n'
 		);
 		expect(checked.stdout).toContain(
 			`chatgpt, asking gpt-6.2-astra "What is one of today's main news stories? Answer in one sentence."\n` +
-				'  Failed, and retrying will not help: The environment variable AI_VISIBILITY_CHATGPT_API_KEY, with the API key, is not set.\n'
+				'  Failed, and retrying will not help: No API key is set: enter one in Settings, or set the environment variable AI_VISIBILITY_CHATGPT_API_KEY.\n'
 		);
 		expect(checked.stderr).toMatch(/^The check failed for \d of \d providers\.\n$/);
 		expect(checked.status).toBe(1);

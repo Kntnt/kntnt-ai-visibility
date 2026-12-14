@@ -1,10 +1,12 @@
 // The test calls that a save in Settings makes first, outside its
 // transaction, so that no lock is held while a provider answers: to each
 // provider switched on whose settings it changes, the short call that `check`
-// makes, with the settings and key of the draft. Nothing is saved if any
+// makes, with the settings and key of the draft, or the key looked up as a
+// call looks it up. Nothing is saved if any
 // fails. The answer is neither stored nor taken as the model the provider
 // reports.
-import type { Provider } from '../providers.ts';
+import type { CallKey } from '../keys.ts';
+import type { Failure, Provider } from '../providers.ts';
 import type { Review, Saved } from './review-and-save.ts';
 import type { ProviderSettings } from './settings.ts';
 
@@ -14,8 +16,11 @@ export const testCallTimeLimit = 2 * 60 * 1000;
 /** A test call to make: to the provider of the settings, with them, and with the key. */
 export interface TestCall {
 	settings: ProviderSettings;
-	/** The API key to call with; with none, the provider's own, from `.env`. */
-	apiKey: string | undefined;
+	/**
+	 * The API key to call with: the draft's, or the one looked up as a call
+	 * looks it up, or the failure of a stored key that can't be read.
+	 */
+	key: CallKey;
 }
 
 /** What a test call gave. */
@@ -51,8 +56,8 @@ export function makeTestCalls(
 	{ timeLimit = testCallTimeLimit } = {}
 ): Promise<TestCalled[]> {
 	return Promise.all(
-		calls.map(({ settings, apiKey }) =>
-			testCall(providers[settings.provider], settings, apiKey, timeLimit)
+		calls.map(({ settings, key }) =>
+			testCall(providers[settings.provider], settings, key, timeLimit)
 		)
 	);
 }
@@ -60,9 +65,11 @@ export function makeTestCalls(
 async function testCall(
 	provider: Provider,
 	settings: ProviderSettings,
-	apiKey: string | undefined,
+	key: CallKey,
 	timeLimit: number
 ): Promise<TestCalled> {
+	// A stored key that can't be read: the provider is not asked.
+	if (!key.ok) return { provider: settings.provider, ok: false, ...errorOf(key.failure) };
 	const aborting = new AbortController();
 	let timer: NodeJS.Timeout | undefined;
 	// The call is aborted at the time limit, and given up then even if it
@@ -73,7 +80,7 @@ async function testCall(
 			resolve('given up');
 		}, timeLimit);
 	});
-	const checked = provider.check(settings, { signal: aborting.signal, apiKey });
+	const checked = provider.check(settings, { signal: aborting.signal, apiKey: key.apiKey });
 	const outcome = await Promise.race([checked.then((c) => c.outcome), givenUp]);
 	clearTimeout(timer);
 
@@ -82,6 +89,10 @@ async function testCall(
 	if (outcome.ok) {
 		return { provider: name, ok: true, modelThatAnswered: outcome.answer.modelThatAnswered };
 	}
-	const { error, retryable } = outcome.failure;
-	return { provider: name, ok: false, error, retryable };
+	return { provider: name, ok: false, ...errorOf(outcome.failure) };
+}
+
+/** A failure's error, and whether trying again may help. */
+function errorOf({ error, retryable }: Failure): { error: string; retryable: boolean } {
+	return { error, retryable };
 }

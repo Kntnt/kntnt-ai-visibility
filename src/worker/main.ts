@@ -6,14 +6,25 @@ import { connect } from '#lib/server/db/index.ts';
 import { requireEnv } from '#lib/server/env.ts';
 import { attemptTimeout } from './calls.ts';
 import { startWorker } from './jobs.ts';
+import { keySourceFrom } from './keys.ts';
 import { providers } from './providers.ts';
 import { startBoss } from './queue.ts';
 
 const url = requireEnv('DATABASE_URL');
+// A key secret too short is refused here, before the worker starts.
+const keys = keySourceFrom(process.env);
 const db = connect(url);
 const boss = await startBoss(url, providers, { worker: true });
 const log = (line: string) => console.log(line);
-const worker = await startWorker({ db, boss, clock: systemClock, providers, attemptTimeout, log });
+const worker = await startWorker({
+	db,
+	boss,
+	clock: systemClock,
+	providers,
+	keys,
+	attemptTimeout,
+	log
+});
 
 // Keep running until stopped.
 const running = setInterval(() => {}, 60_000);

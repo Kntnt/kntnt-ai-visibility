@@ -37,6 +37,9 @@ export const apiKeys = {
 	gemini: keyPlaying('overloaded')
 };
 
+/** The key secret that the app is given, as `.env` gives it, in the tests of the keys entered in Settings. */
+export const keySecret = 'a key secret of at least 32 characters, for the tests';
+
 /** Gives the organisation that the set-up page made a schedule and Claude, as the template has them. */
 export async function fillProviders({ db }: Pick<TestDatabase, 'db'>): Promise<void> {
 	const organisationId = await organisationIdIn(db);

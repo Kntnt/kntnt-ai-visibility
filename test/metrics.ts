@@ -81,6 +81,7 @@ export async function startMetricsTest(settings: string): Promise<MetricsTest> {
 			chatgpt: new FakeProvider(),
 			gemini: new FakeProvider()
 		},
+		keys: { env: {}, secret: undefined },
 		attemptTimeout,
 		log: () => {},
 		print: () => {}

@@ -71,7 +71,7 @@ describe.each(Object.entries(addresses))(
 			expect(outcome).toEqual({
 				ok: false,
 				failure: {
-					error: `The environment variable ${key}, with the API key, is not set.`,
+					error: `No API key is set: enter one in Settings, or set the environment variable ${key}.`,
 					retryable: false
 				}
 			});

@@ -5,9 +5,10 @@
 	import { formatCountry, formatDateTime, formatNumber } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { useDraft } from '#lib/settings/draft.svelte.ts';
+	import type { KeyStatus } from '../../../worker/keys.ts';
 	import type { Declaration } from '../../../worker/providers.ts';
 	import { countryCodes } from '../../../worker/providers/countries.ts';
-	import type { ProviderValues } from '../../../worker/settings/edits.ts';
+	import { lastFour, type ProviderValues } from '../../../worker/settings/edits.ts';
 	import type { ProviderStatus } from '../../../worker/settings/provider-status.ts';
 	import DraftField from './draft-field.svelte';
 
@@ -18,12 +19,18 @@
 	 * provider takes one, web search and the longest answer, which the draft
 	 * changes. It says when a test call last tested the provider, and which
 	 * model the provider last reported. A provider switched off is shown dimmed.
+	 *
+	 * Its API key can be entered, where no key comes from `.env` and a key
+	 * secret is set; the key is never shown, only its last four characters and
+	 * when it was saved. A stored key that can't be read is asked for again.
 	 */
 	let {
 		provider,
 		name,
 		declared,
-		status
+		status,
+		key,
+		keySecret
 	}: {
 		/** The settings' name for the provider, such as `claude`. */
 		provider: string;
@@ -32,6 +39,10 @@
 		declared: Declaration;
 		/** What it says beside its settings, or nothing for a provider new in the draft. */
 		status: ProviderStatus | undefined;
+		/** Where its API key comes from. */
+		key: KeyStatus;
+		/** Whether a key secret is set, without which no key can be entered. */
+		keySecret: boolean;
 	} = $props();
 
 	const draft = useDraft();
@@ -57,6 +68,53 @@
 	const country = field('country');
 	const webSearch = field('webSearch');
 	const longestAnswer = field('longestAnswer');
+
+	/** The API key entered, under `provider:<provider>.apiKey` in the draft, where none is held. */
+	function keyField() {
+		return draft.field<string>(`provider:${provider}.apiKey`, {
+			held: () => '',
+			edit: (entered) => ({ edit: 'api-key', provider, key: entered }),
+			at: { item: 'provider', provider },
+			name: 'apiKey'
+		});
+	}
+
+	const apiKey = keyField();
+
+	/** When the stored key was saved, in the organisation's time zone. */
+	const savedAt = $derived(
+		key.from === 'settings'
+			? formatDateTime(key.savedAt, draft.held.organisation.timeZone)
+			: undefined
+	);
+
+	/** What the key's field says of the key held, or of how to set the key secret. */
+	const keyHelp = $derived.by(() => {
+		if (key.from === 'env') return m.provider_key_from_env();
+		if (!keySecret) return m.provider_key_no_secret();
+		if (key.from === 'none') return m.provider_key_none();
+		if (key.readable) return m.provider_key_saved({ lastFour: key.lastFour, time: savedAt! });
+		return undefined;
+	});
+
+	/** A stored key that can't be read, which is asked for again, beside the rules the key entered breaks. */
+	const keyErrors = $derived.by(() => {
+		if (key.from !== 'settings' || key.readable || apiKey.changed) return apiKey.errors;
+		const unreadable = keySecret
+			? m.provider_key_unreadable({ lastFour: key.lastFour, time: savedAt! })
+			: m.provider_key_unreadable_no_secret({ lastFour: key.lastFour, time: savedAt! });
+		return [unreadable, ...apiKey.errors];
+	});
+
+	/** The key on paper: never the key, only where it comes from and its last four characters. */
+	const keyPrinted = $derived.by(() => {
+		if (apiKey.changed) return m.provider_key_printed_saved({ lastFour: lastFour(apiKey.value) });
+		if (key.from === 'env') return m.provider_key_printed_env();
+		if (key.from === 'none') return m.provider_key_printed_none();
+		return key.readable
+			? m.provider_key_printed_saved({ lastFour: key.lastFour })
+			: m.provider_key_printed_unreadable({ lastFour: key.lastFour });
+	});
 
 	/** The provider's efforts, with the one held, should they lack it. */
 	const efforts = $derived(
@@ -149,7 +207,26 @@
 			{/snippet}
 		</DraftField>
 
-		<!-- The API key's field goes here, beside the model, once a key can be entered. -->
+		<DraftField
+			label={m.provider_api_key()}
+			changed={apiKey.changed}
+			errors={keyErrors}
+			help={keyHelp}
+			printed={keyPrinted}
+		>
+			{#snippet control({ id, describedBy, invalid })}
+				<Input
+					{id}
+					type="password"
+					autocomplete="off"
+					spellcheck="false"
+					disabled={key.from === 'env' || !keySecret}
+					bind:value={() => apiKey.value, (value: string) => (apiKey.value = value)}
+					aria-describedby={describedBy}
+					aria-invalid={invalid}
+				/>
+			{/snippet}
+		</DraftField>
 
 		<DraftField
 			label={m.provider_effort()}

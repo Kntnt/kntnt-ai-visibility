@@ -40,6 +40,11 @@ export interface App {
  *
  *     test.use({ apiKeys: { claude: keyPlaying('answer-without-search') } });
  *
+ * It has no key secret either, unless a test file gives one, as `.env` would,
+ * for the keys entered in Settings:
+ *
+ *     test.use({ keySecret: 'a key secret of at least 32 characters' });
+ *
  * A test file whose tests reach the app through Caddy, from the image and with
  * the Caddyfile of an installation, says so at its top. Caddy serves it with
  * HTTPS from a certificate authority of its own, which the browser must
@@ -49,16 +54,23 @@ export interface App {
  */
 export const test = playwrightTest.extend<
 	object,
-	{ template: Template; behindCaddy: boolean; apiKeys: Record<string, string>; app: App }
+	{
+		template: Template;
+		behindCaddy: boolean;
+		apiKeys: Record<string, string>;
+		keySecret: string | undefined;
+		app: App;
+	}
 >({
 	template: ['migrated', { scope: 'worker', option: true }],
 	behindCaddy: [false, { scope: 'worker', option: true }],
 	apiKeys: [{}, { scope: 'worker', option: true }],
+	keySecret: [undefined, { scope: 'worker', option: true }],
 	app: [
-		async ({ template, behindCaddy, apiKeys }, use) => {
+		async ({ template, behindCaddy, apiKeys, keySecret }, use) => {
 			const run = handedOver();
 			const database = await createTestDatabase(run.serverUrl, template);
-			const reaching = { playback: run.playback, apiKeys };
+			const reaching = { playback: run.playback, apiKeys, keySecret };
 			const app = await startApp(run.app, database.url, reaching, { behindCaddy });
 			await use({ url: app.url, database });
 			await app.stop();

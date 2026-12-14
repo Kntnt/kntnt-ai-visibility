@@ -4,6 +4,7 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { useDraft } from '#lib/settings/draft.svelte.ts';
+	import type { KeyStatus } from '../../../worker/keys.ts';
 	import type { Declaration } from '../../../worker/providers.ts';
 	import type { ProviderStatus } from '../../../worker/settings/provider-status.ts';
 	import ProviderCard from './provider-card.svelte';
@@ -18,7 +19,9 @@
 	let {
 		names,
 		declared,
-		status
+		status,
+		keys,
+		keySecret
 	}: {
 		/** The name the interface gives each provider the tool can ask, by the settings' name for it. */
 		names: Record<string, string>;
@@ -26,6 +29,10 @@
 		declared: Record<string, Declaration>;
 		/** What each provider added says beside its settings. */
 		status: Record<string, ProviderStatus>;
+		/** Where each provider's API key comes from, by the settings' name for it. */
+		keys: Record<string, KeyStatus>;
+		/** Whether a key secret is set, without which no key can be entered. */
+		keySecret: boolean;
 	} = $props();
 
 	const draft = useDraft();
@@ -53,6 +60,8 @@
 			name={names[provider] ?? provider}
 			declared={declared[provider]}
 			status={status[provider]}
+			key={keys[provider] ?? { from: 'none' }}
+			{keySecret}
 		/>
 	{/each}
 	{#if addable.length > 0}

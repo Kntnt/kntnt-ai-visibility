@@ -42,6 +42,7 @@ const edit = z.discriminatedUnion('edit', [
 		values: z.strictObject(providerValues)
 	}),
 	z.strictObject({ edit: z.literal('provider'), provider: z.string(), set: set(providerValues) }),
+	z.strictObject({ edit: z.literal('api-key'), provider: z.string(), key: z.string() }),
 	z.strictObject({ edit: z.literal('add-grouping'), id, name: z.string() }),
 	z.strictObject({ edit: z.literal('grouping'), id, set: z.strictObject({ name: z.string() }) }),
 	z.strictObject({ edit: z.literal('remove-grouping'), id }),
