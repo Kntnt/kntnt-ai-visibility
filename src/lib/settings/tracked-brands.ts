@@ -5,19 +5,19 @@ import type { Edit, HeldTrackedBrand } from './edits.ts';
 // puts in the draft, each under a key of the brand's own,
 // `tracked-brand:<id>.<change>`, so that removing a brand takes every change
 // of it out of the draft together, and making a competitor the own brand,
-// under `own-brand`. A brand added in the draft is one change, which holds
-// its fields.
+// under `own-brand`. A name variant added or removed is a change of its own,
+// `tracked-brand:<id>.nameVariant:<name variant>`, so that a save keeps those
+// that another session added or removed meanwhile. A brand added in the
+// draft is one change, which holds its name and name variants.
 
 type Adding = Extract<Edit, { edit: 'add-tracked-brand' }>;
-
-/** The fields of a tracked brand that the draft changes. */
-export type BrandFields = Pick<HeldTrackedBrand, 'name' | 'nameVariants'>;
 
 /** The prefix of the keys of the tracked brand's changes in the draft. */
 const of = (id: string) => `tracked-brand:${id}.`;
 const keys = {
 	add: (id: string) => `${of(id)}add`,
-	field: (id: string, field: keyof BrandFields) => `${of(id)}${field}`,
+	name: (id: string) => `${of(id)}name`,
+	nameVariant: (id: string, nameVariant: string) => `${of(id)}nameVariant:${nameVariant}`,
 	remove: (id: string) => `${of(id)}remove`,
 	ownBrand: 'own-brand'
 };
@@ -76,39 +76,102 @@ export function makeOwnBrand(draft: Draft, id: string): void {
 }
 
 /**
- * A field of the tracked brand, as a field of the draft: of a brand held,
+ * The name of the tracked brand, as a field of the draft: of a brand held,
  * under a key of its own; of one that the draft adds, in the edit that adds
  * it, so that it is never a change of its own.
  */
-export function brandField<K extends keyof BrandFields>(
-	draft: Draft,
-	brand: HeldTrackedBrand,
-	field: K,
-	same?: (a: BrandFields[K], b: BrandFields[K]) => boolean
-): DraftField<BrandFields[K]> {
+export function nameField(draft: Draft, brand: HeldTrackedBrand): DraftField<string> {
 	const { id } = brand;
 	const at = { item: 'tracked-brand', id } as const;
 	const adding = () => draft.value<Adding>(keys.add(id));
 	if (!adding()) {
-		return draft.field<BrandFields[K]>(keys.field(id, field), {
-			held: () => brand[field],
-			edit: (value) => ({ edit: 'tracked-brand', id, set: { [field]: value } }),
+		return draft.field<string>(keys.name(id), {
+			held: () => brand.name,
+			edit: (name) => ({ edit: 'tracked-brand', id, set: { name } }),
 			at,
-			name: field,
-			same
+			name: 'name'
 		});
 	}
 	return {
 		get value() {
-			return adding()?.[field] ?? brand[field];
+			return adding()?.name ?? brand.name;
 		},
-		set value(value: BrandFields[K]) {
+		set value(name: string) {
 			const edit = adding();
-			if (edit) draft.set(keys.add(id), { ...edit, [field]: value });
+			if (edit) draft.set(keys.add(id), { ...edit, name });
 		},
 		changed: false,
 		get errors() {
-			return draft.errorsAt(at, field);
+			return draft.errorsAt(at, 'name');
 		}
 	};
+}
+
+/**
+ * The tracked brand's name variants, as the draft gives them: of a brand
+ * held, those held, less those the draft removes, and then those it adds, in
+ * the order added; of one that the draft adds, those it is added with.
+ */
+export function nameVariantsOf(draft: Draft, brand: HeldTrackedBrand): string[] {
+	const adding = draft.value<Adding>(keys.add(brand.id));
+	if (adding) return adding.nameVariants;
+	const ofBrand = draft.edits.filter(
+		(edit) =>
+			(edit.edit === 'add-name-variant' || edit.edit === 'remove-name-variant') &&
+			edit.trackedBrand === brand.id
+	);
+	const removed = new Set(
+		ofBrand.flatMap((edit) => (edit.edit === 'remove-name-variant' ? [edit.nameVariant] : []))
+	);
+	return [
+		...brand.nameVariants.filter((variant) => !removed.has(variant)),
+		...ofBrand.flatMap((edit) => (edit.edit === 'add-name-variant' ? [edit.nameVariant] : []))
+	];
+}
+
+/** Whether the draft adds or removes a name variant of the tracked brand, which it holds. */
+export function nameVariantsChanged(draft: Draft, brand: HeldTrackedBrand): boolean {
+	return draft.edits.some(
+		(edit) =>
+			(edit.edit === 'add-name-variant' || edit.edit === 'remove-name-variant') &&
+			edit.trackedBrand === brand.id
+	);
+}
+
+/**
+ * Adds a name variant to the tracked brand in the draft, unless it has it
+ * already, or takes the removal of one held out of the draft.
+ */
+export function addNameVariant(draft: Draft, brand: HeldTrackedBrand, nameVariant: string): void {
+	const adding = draft.value<Adding>(keys.add(brand.id));
+	if (adding) {
+		if (!adding.nameVariants.includes(nameVariant)) {
+			const nameVariants = [...adding.nameVariants, nameVariant];
+			draft.set(keys.add(brand.id), { ...adding, nameVariants });
+		}
+		return;
+	}
+	const key = keys.nameVariant(brand.id, nameVariant);
+	if (brand.nameVariants.includes(nameVariant)) draft.unset(key);
+	else draft.set(key, { edit: 'add-name-variant', trackedBrand: brand.id, nameVariant });
+}
+
+/**
+ * Removes a name variant of the tracked brand in the draft, or takes the
+ * draft's adding it out of the draft.
+ */
+export function removeNameVariant(
+	draft: Draft,
+	brand: HeldTrackedBrand,
+	nameVariant: string
+): void {
+	const adding = draft.value<Adding>(keys.add(brand.id));
+	if (adding) {
+		const nameVariants = adding.nameVariants.filter((variant) => variant !== nameVariant);
+		draft.set(keys.add(brand.id), { ...adding, nameVariants });
+		return;
+	}
+	const key = keys.nameVariant(brand.id, nameVariant);
+	if (!brand.nameVariants.includes(nameVariant)) draft.unset(key);
+	else draft.set(key, { edit: 'remove-name-variant', trackedBrand: brand.id, nameVariant });
 }

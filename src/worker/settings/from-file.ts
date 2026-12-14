@@ -1,13 +1,8 @@
 // A settings file as edits of the settings an organisation holds, which the
 // import reviews and saves through the settings module, as Settings does.
-import type {
-	Edit,
-	HeldSettings,
-	OrganisationValues,
-	ProviderValues
-} from '#lib/settings/edits.ts';
+import type { Edit, HeldSettings, ProviderValues } from '#lib/settings/edits.ts';
 import { where } from './file.ts';
-import { changedFields, sameItems } from './lists.ts';
+import { changedFields } from './lists.ts';
 import type { Settings } from './settings.ts';
 
 /** The edits a settings file makes, or the errors in its ids, each saying where it is. */
@@ -31,14 +26,15 @@ export function editsFromFile(held: HeldSettings, file: Settings): FileEdits {
 	const errors: string[] = [];
 	const newId = () => crypto.randomUUID();
 
-	const organisation: Partial<OrganisationValues> = {};
+	const organisation: Extract<Edit, { edit: 'organisation' }>['set'] = {};
 	const o = file.organisation;
 	const h = held.organisation;
 	if (o.name !== h.name) organisation.name = o.name;
 	if (o.timeZone !== h.timeZone) organisation.timeZone = o.timeZone;
-	if (!sameItems([...o.endings].sort(), h.endings)) organisation.endings = o.endings;
 	if (o.measurementStart !== h.measurementStart) organisation.measurementStart = o.measurementStart;
 	if (Object.keys(organisation).length > 0) edits.push({ edit: 'organisation', set: organisation });
+	for (const ending of added(h.endings, o.endings)) edits.push({ edit: 'add-ending', ending });
+	for (const ending of added(o.endings, h.endings)) edits.push({ edit: 'remove-ending', ending });
 
 	if (!held.schedule) edits.push({ edit: 'schedule', set: file.schedule });
 	else {
@@ -129,11 +125,15 @@ export function editsFromFile(held: HeldSettings, file: Settings): FileEdits {
 				nameVariants: brand.nameVariants
 			});
 		else {
-			const set: Extract<Edit, { edit: 'tracked-brand' }>['set'] = {};
-			if (was.name !== brand.name) set.name = brand.name;
-			if (!sameItems([...brand.nameVariants].sort(), was.nameVariants))
-				set.nameVariants = brand.nameVariants;
-			if (Object.keys(set).length > 0) edits.push({ edit: 'tracked-brand', id, set });
+			if (was.name !== brand.name) {
+				edits.push({ edit: 'tracked-brand', id, set: { name: brand.name } });
+			}
+			for (const nameVariant of added(was.nameVariants, brand.nameVariants)) {
+				edits.push({ edit: 'add-name-variant', trackedBrand: id, nameVariant });
+			}
+			for (const nameVariant of added(brand.nameVariants, was.nameVariants)) {
+				edits.push({ edit: 'remove-name-variant', trackedBrand: id, nameVariant });
+			}
 		}
 		const domainIds: string[] = [];
 		domains[id] = domainIds;
@@ -219,6 +219,11 @@ export function editsFromFile(held: HeldSettings, file: Settings): FileEdits {
 		questions: questionOrder
 	});
 	return errors.length > 0 ? { errors } : { edits };
+}
+
+/** The items of the second list that the first lacks: those added, going from the first to the second. */
+function added(from: string[], to: string[]): string[] {
+	return to.filter((item) => !from.includes(item));
 }
 
 /** The kinds of item that a settings file can give an id. */

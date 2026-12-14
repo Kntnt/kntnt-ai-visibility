@@ -47,11 +47,17 @@ export const edit = z.discriminatedUnion('edit', [
 		set: set({
 			name: z.string(),
 			timeZone: z.string(),
-			endings: z.array(z.string()),
 			/** As `YYYY-MM-DD`, or null for none. */
 			measurementStart: z.string().nullable()
 		})
 	}),
+	/**
+	 * An ending, added or removed alone, so that a save keeps those that
+	 * another session added or removed meanwhile. One there already is not
+	 * added again, and one gone already is not removed.
+	 */
+	z.strictObject({ edit: z.literal('add-ending'), ending: z.string() }),
+	z.strictObject({ edit: z.literal('remove-ending'), ending: z.string() }),
 	/** Both fields are needed while there is no schedule. */
 	z.strictObject({ edit: z.literal('schedule'), set: scheduleValues.partial() }),
 	z.strictObject({ edit: z.literal('add-provider'), provider: z.string(), values: providerValues }),
@@ -82,7 +88,21 @@ export const edit = z.discriminatedUnion('edit', [
 	z.strictObject({
 		edit: z.literal('tracked-brand'),
 		id,
-		set: set({ name: z.string(), nameVariants: z.array(z.string()) })
+		set: z.strictObject({ name: z.string() })
+	}),
+	/**
+	 * A tracked brand's name variant, added or removed alone, as an ending is,
+	 * so that a save keeps those that another session added or removed meanwhile.
+	 */
+	z.strictObject({
+		edit: z.literal('add-name-variant'),
+		trackedBrand: id,
+		nameVariant: z.string()
+	}),
+	z.strictObject({
+		edit: z.literal('remove-name-variant'),
+		trackedBrand: id,
+		nameVariant: z.string()
 	}),
 	/** Makes a competitor the own brand, and the own brand a competitor. */
 	z.strictObject({ edit: z.literal('make-own-brand'), id }),

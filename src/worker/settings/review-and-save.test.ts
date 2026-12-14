@@ -259,6 +259,49 @@ describe('the settings module', () => {
 			});
 		});
 
+		it('keeping a name variant and an ending added meanwhile, since they are added and removed one by one', async () => {
+			await setUp();
+			const mine: Edit[] = [
+				{ edit: 'add-name-variant', trackedBrand: id.sample, nameVariant: 'Sample and Co' },
+				{ edit: 'add-ending', ending: 'ns' }
+			];
+			const reviewed = await reviewOf(...mine);
+			// Meanwhile, Grace adds a name variant and an ending of her own.
+			await saveAsReviewed(
+				[
+					{ edit: 'add-name-variant', trackedBrand: id.sample, nameVariant: 'Sample Group' },
+					{ edit: 'add-ending', ending: 'es' }
+				],
+				grace,
+				at
+			);
+
+			const refused = await save(database.db, {
+				organisationId,
+				edits: mine,
+				providers,
+				madeBy: ada,
+				at: later,
+				fingerprint: reviewed.fingerprint
+			});
+			const saved = await saveAsReviewed(mine);
+
+			// The endings' change record names them all, so the review confirmed is no longer the one there would be.
+			expect(refused).toMatchObject({ saved: false, because: 'changed' });
+			expect(saved.saved).toBe(true);
+			const settings = await held();
+			expect(settings.trackedBrands[1].nameVariants).toEqual([
+				'Sample & Co',
+				'Sample Group',
+				'Sample and Co'
+			]);
+			expect(settings.organisation.endings).toEqual(['es', 'ns', 's']);
+			expect(await recordsAt()).toEqual([
+				'Endings changed from "es" and "s" to "es", "ns" and "s".',
+				'Name variant added to Sample & Co: "Sample and Co".'
+			]);
+		});
+
 		it('and nothing at all when they change nothing', async () => {
 			await setUp();
 
@@ -297,10 +340,10 @@ describe('the settings module', () => {
 					set: {
 						name: 'Example Group',
 						timeZone: 'Europe/London',
-						endings: ['s', 'es'],
 						measurementStart: '2027-02-01'
 					}
 				},
+				{ edit: 'add-ending', ending: 'es' },
 				{ edit: 'schedule', set: { timesAWeek: 3, timeOfDay: '07:30' } }
 			]);
 
@@ -375,11 +418,7 @@ describe('the settings module', () => {
 
 			await saveAsReviewed([
 				{ edit: 'tracked-brand', id: id.sample, set: { name: 'Sample and Co' } },
-				{
-					edit: 'tracked-brand',
-					id: id.example,
-					set: { nameVariants: ['Example Ltd', 'Example'] }
-				},
+				{ edit: 'add-name-variant', trackedBrand: id.example, nameVariant: 'Example' },
 				{ edit: 'domain', id: id.exampleCom, set: { pattern: '^https://example\\.com/shop/' } },
 				{
 					edit: 'add-domain',
@@ -737,7 +776,7 @@ describe('the settings module', () => {
 		it('to an item removed or a question archived meanwhile, and saves the others', async () => {
 			await setUp();
 			const edits: Edit[] = [
-				{ edit: 'tracked-brand', id: id.sample, set: { nameVariants: ['Sample'] } },
+				{ edit: 'add-name-variant', trackedBrand: id.sample, nameVariant: 'Sample' },
 				{
 					edit: 'add-domain',
 					id: randomUUID(),
@@ -825,12 +864,8 @@ describe('the settings module', () => {
 				{ day: '2027-01-12', text: 'Sample is cheaper: https://sample.test/' }
 			]);
 			const edits: Edit[] = [
-				{
-					edit: 'tracked-brand',
-					id: id.example,
-					set: { nameVariants: ['Example Ltd', 'Example'] }
-				},
-				{ edit: 'tracked-brand', id: id.sample, set: { nameVariants: ['Sample & Co', 'Sample'] } },
+				{ edit: 'add-name-variant', trackedBrand: id.example, nameVariant: 'Example' },
+				{ edit: 'add-name-variant', trackedBrand: id.sample, nameVariant: 'Sample' },
 				{
 					edit: 'add-domain',
 					id: randomUUID(),
@@ -838,7 +873,7 @@ describe('the settings module', () => {
 					name: 'sample.test',
 					pattern: '^https://sample\\.test/'
 				},
-				{ edit: 'organisation', set: { endings: [] } }
+				{ edit: 'remove-ending', ending: 's' }
 			];
 
 			const reviewed = await reviewOf(...edits);
@@ -1085,10 +1120,11 @@ describe('the settings module', () => {
 					set: {
 						name: ' ',
 						timeZone: 'Europe/Gothenburg',
-						endings: ['s', 'S', "'s"],
 						measurementStart: '2027-02-30'
 					}
 				},
+				{ edit: 'add-ending', ending: 'S' },
+				{ edit: 'add-ending', ending: "'s" },
 				{ edit: 'schedule', set: { timesAWeek: 8, timeOfDay: '6am' } },
 				{ edit: 'add-provider', provider: 'eliza', values: claude },
 				{ edit: 'add-provider', provider: 'claude', values: claude },
@@ -1100,7 +1136,8 @@ describe('the settings module', () => {
 				{ edit: 'add-grouping', id: id.area, name: 'Channel' },
 				{ edit: 'grouping', id: id.place, set: { name: 'Area' } },
 				{ edit: 'add-group', id: id.bath, grouping: id.place, name: 'Accounting' },
-				{ edit: 'tracked-brand', id: id.sample, set: { name: 'Example Ltd', nameVariants: [] } },
+				{ edit: 'tracked-brand', id: id.sample, set: { name: 'Example Ltd' } },
+				{ edit: 'remove-name-variant', trackedBrand: id.sample, nameVariant: 'Sample & Co' },
 				{ edit: 'add-domain', id: id.exampleCom, trackedBrand: id.sample, name: 'x', pattern: '' },
 				{ edit: 'domain', id: id.exampleCom, set: { pattern: '(' } },
 				{ edit: 'question', id: id.best, set: { groups: { [id.area]: id.leeds } } },

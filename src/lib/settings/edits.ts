@@ -162,12 +162,15 @@ export function applyEdits(before: HeldSettings, edits: Edit[], providers: strin
 
 	for (const edit of edits) {
 		switch (edit.edit) {
-			case 'organisation': {
-				const { endings, ...set } = edit.set;
-				Object.assign(after.organisation, defined(set));
-				if (endings) after.organisation.endings = [...endings].sort();
+			case 'organisation':
+				Object.assign(after.organisation, defined(edit.set));
 				break;
-			}
+			case 'add-ending':
+				after.organisation.endings = withItem(after.organisation.endings, edit.ending);
+				break;
+			case 'remove-ending':
+				after.organisation.endings = after.organisation.endings.filter((e) => e !== edit.ending);
+				break;
 			case 'schedule': {
 				const set = defined(edit.set);
 				if (after.schedule) Object.assign(after.schedule, set);
@@ -277,10 +280,17 @@ export function applyEdits(before: HeldSettings, edits: Edit[], providers: strin
 			case 'tracked-brand': {
 				const brand = byId(after.trackedBrands, edit.id);
 				if (!brand) notMade.push({ edit, because: 'removed' });
-				else {
-					if (edit.set.name !== undefined) brand.name = edit.set.name;
-					if (edit.set.nameVariants) brand.nameVariants = [...edit.set.nameVariants].sort();
-				}
+				else brand.name = edit.set.name;
+				break;
+			}
+			case 'add-name-variant':
+			case 'remove-name-variant': {
+				const brand = byId(after.trackedBrands, edit.trackedBrand);
+				const variant = edit.nameVariant;
+				if (!brand) notMade.push({ edit, because: 'removed' });
+				else if (edit.edit === 'add-name-variant') {
+					brand.nameVariants = withItem(brand.nameVariants, variant);
+				} else brand.nameVariants = brand.nameVariants.filter((v) => v !== variant);
 				break;
 			}
 			case 'make-own-brand': {
@@ -446,6 +456,11 @@ function inOrder<T>(items: T[], named: string[] | undefined, key: (item: T) => s
 	const first = items.filter((item) => place.has(key(item)));
 	first.sort((a, b) => place.get(key(a))! - place.get(key(b))!);
 	return [...first, ...items.filter((item) => !place.has(key(item)))];
+}
+
+/** A sorted list with the item in it, in its place, once. */
+function withItem(list: string[], item: string): string[] {
+	return list.includes(item) ? list : [...list, item].sort();
 }
 
 /** The fields given a value, leaving out those left undefined. */

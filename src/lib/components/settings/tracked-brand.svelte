@@ -7,12 +7,17 @@
 	import { formatList } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { useDraft } from '#lib/settings/draft.svelte.ts';
+	import { problemInWords } from '#lib/settings-errors.ts';
 	import {
-		brandField,
+		addNameVariant as addToDraft,
 		isAdded,
 		isRemoved,
 		keepTrackedBrand,
 		makeOwnBrand,
+		nameField,
+		nameVariantsChanged,
+		nameVariantsOf,
+		removeNameVariant as removeFromDraft,
 		removeTrackedBrand
 	} from '#lib/settings/tracked-brands.ts';
 	import type { HeldTrackedBrand } from '#lib/settings/edits.ts';
@@ -43,27 +48,35 @@
 	const added = $derived(isAdded(draft, brand.id));
 	const removed = $derived(isRemoved(draft, brand.id));
 
-	const name = $derived(brandField(draft, brand, 'name'));
-	/** The name variants as a set: their order means nothing. */
-	const asSet = (list: string[]) => JSON.stringify(list.toSorted());
-	const nameVariants = $derived(
-		brandField(draft, brand, 'nameVariants', (a, b) => asSet(a) === asSet(b))
-	);
+	const name = $derived(nameField(draft, brand));
+	const nameVariants = $derived(nameVariantsOf(draft, brand));
 
 	/** The name variant being typed, which Enter or Add adds. */
 	let typed = $state('');
 	let typing = $state<HTMLInputElement | null>(null);
+	/** A name variant typed that the brand has already, which is not added again. */
+	let given = $state<string | null>(null);
+	const nameVariantErrors = $derived([
+		...draft.errorsAt({ item: 'tracked-brand', id: brand.id }, 'nameVariants'),
+		...(given === null
+			? []
+			: [problemInWords({ problem: 'name-variant-twice', nameVariant: given })])
+	]);
 
 	function addNameVariant() {
 		const variant = typed.trim();
 		if (variant === '') return;
-		nameVariants.value = [...nameVariants.value, variant];
+		if (nameVariants.includes(variant)) {
+			given = variant;
+			return;
+		}
+		addToDraft(draft, brand, variant);
 		typed = '';
 	}
 
-	/** Removes the name variant at a place, and moves the focus, which its button had, to the field. */
-	function removeNameVariant(at: number) {
-		nameVariants.value = nameVariants.value.filter((_, i) => i !== at);
+	/** Removes a name variant, and moves the focus, which its button had, to the field. */
+	function removeNameVariant(variant: string) {
+		removeFromDraft(draft, brand, variant);
 		typing?.focus();
 	}
 
@@ -187,16 +200,15 @@
 
 			<DraftField
 				label={m.name_variants()}
-				changed={nameVariants.changed}
-				errors={nameVariants.errors}
+				changed={!added && nameVariantsChanged(draft, brand)}
+				errors={nameVariantErrors}
 				help={m.name_variants_help()}
-				printed={formatList(nameVariants.value)}
+				printed={formatList(nameVariants)}
 			>
 				{#snippet control({ id, describedBy, invalid })}
-					{#if nameVariants.value.length > 0}
+					{#if nameVariants.length > 0}
 						<ul aria-label={m.name_variants()} class="flex flex-wrap gap-2">
-							<!-- By place, since a name variant may be given twice, which the check then reports. -->
-							{#each nameVariants.value as variant, i (i)}
+							{#each nameVariants as variant (variant)}
 								<li class="flex items-center gap-1 rounded-full border py-0.5 pr-1 pl-3 text-sm">
 									{variant}
 									<Button
@@ -204,7 +216,7 @@
 										size="icon-xs"
 										class="rounded-full"
 										aria-label={m.remove_name_variant({ nameVariant: variant })}
-										onclick={() => removeNameVariant(i)}
+										onclick={() => removeNameVariant(variant)}
 									>
 										<X aria-hidden="true" />
 									</Button>
@@ -217,7 +229,13 @@
 							{id}
 							autocomplete="off"
 							bind:ref={typing}
-							bind:value={typed}
+							bind:value={
+								() => typed,
+								(value: string) => {
+									typed = value;
+									given = null;
+								}
+							}
 							onkeydown={(event: KeyboardEvent) => {
 								if (event.key === 'Enter') {
 									event.preventDefault();
