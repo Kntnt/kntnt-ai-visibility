@@ -83,7 +83,8 @@
 	aria-labelledby="{id}-name"
 	class={[
 		'flex flex-col gap-4 rounded-lg border p-4',
-		!switchedOn.value && 'border-dashed bg-muted'
+		// Dimmed, on a surface light enough for muted text's contrast of 4.5:1.
+		!switchedOn.value && 'border-dashed bg-muted/50'
 	]}
 >
 	<div class="flex flex-col gap-1">

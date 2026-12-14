@@ -148,3 +148,54 @@ test('a failed test call saves nothing, and the review shows each provider’s e
 	await review.getByRole('button', { name: 'Cancel' }).click();
 	await expect(bar(page)).toContainText('2 changes are not saved');
 });
+
+test('a provider switched off is shown dimmed, and saved without a test call', async ({
+	page,
+	app
+}) => {
+	await openSettings(page);
+	await providersSection(page).getByRole('button', { name: 'Add provider' }).click();
+	await page.getByRole('menuitem', { name: 'ChatGPT' }).click();
+	const chatgptCard = card(page, 'ChatGPT');
+	await expect(chatgptCard).not.toContainText('Switched off');
+	await chatgptCard.getByRole('switch', { name: 'Switched on' }).click();
+	await expect(chatgptCard).toContainText('Switched off');
+	await expect(chatgptCard).toHaveCSS('border-style', 'dashed');
+	await expect(card(page, 'Claude')).toHaveCSS('border-style', 'solid');
+
+	await bar(page).getByRole('button', { name: 'Review and save' }).click();
+	const review = reviewDialog(page);
+	await expect(review.getByRole('region', { name: 'The change records it makes' })).toBeVisible();
+	// ChatGPT's key is refused, so a test call would fail the save.
+	await expect(review.getByRole('region', { name: 'What takes time or costs' })).toHaveCount(0);
+	await review.getByRole('button', { name: 'Save' }).click();
+	await expect(review).toContainText('The changes are saved.');
+	await review.getByRole('button', { name: 'Close' }).first().click();
+
+	await expect(chatgptCard).not.toContainText('Added');
+	await expect(chatgptCard).toContainText('Switched off');
+	await expect(chatgptCard).not.toContainText('Tested');
+	const { chatgpt } = await heldProviders(app.database.db);
+	expect(chatgpt).toMatchObject({ switchedOn: false, testedAt: null });
+	await expect(page).toBeAccessible();
+});
+
+test('a provider that takes no country, such as Gemini, has no country on its card', async ({
+	page
+}) => {
+	await openSettings(page);
+	await providersSection(page).getByRole('button', { name: 'Add provider' }).click();
+	await page.getByRole('menuitem', { name: 'Gemini' }).click();
+
+	const geminiCard = card(page, 'Gemini');
+	await expect(geminiCard.getByLabel('Model', { exact: true })).toHaveValue('gemini-3.8-flash');
+	await expect(geminiCard.getByLabel('Effort').getByRole('option')).toHaveText([
+		'minimal',
+		'low',
+		'medium',
+		'high',
+		'xhigh'
+	]);
+	await expect(geminiCard.getByLabel('Country')).toHaveCount(0);
+	await expect(card(page, 'Claude').getByLabel('Country')).toHaveCount(1);
+});
