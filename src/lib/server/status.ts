@@ -3,11 +3,14 @@ import { dayIn } from './clock.ts';
 import type { Executor } from './db/index.ts';
 import { analysisFailure, answer, call, organisation, question, run } from './db/schema.ts';
 import { providerName } from '../../worker/providers.ts';
+import { readRunByHand, startRunByHand, type StartedRun, type ToAsk } from '../../worker/runs.ts';
+import type { Services } from '../../worker/services.ts';
 import { awaitingAnalysis } from './hits.ts';
 
 // How an organisation's collection is going: its runs, the calls that failed
 // in them, the analysis, and the month's use per provider. The `status`
-// command prints it, and Status shows it.
+// command prints it, and Status shows it, with what a run started by hand
+// would ask.
 
 /** A run, with when and how it started, its status, and how its calls went. */
 export interface RunOutcome {
@@ -178,6 +181,8 @@ export interface Status {
 	use: (ProviderUse & { providerName: string })[];
 	/** Whether a run is going, so that the page updates itself. */
 	running: boolean;
+	/** What a run started by hand now would ask, for **Start a run** to confirm, or to say why it can't start. */
+	runByHand: ToAsk;
 }
 
 /** What Status shows of the organisation's collection, at an instant. */
@@ -204,6 +209,31 @@ export async function readStatus(
 		analysis: await readAnalysis(db, organisationId),
 		month,
 		use: use.map((u) => ({ ...u, providerName: providerName(u.provider) })),
-		running: runs.some((r) => r.status === 'running')
+		running: runs.some((r) => r.status === 'running'),
+		runByHand: await readRunByHand(db, organisationId)
 	};
+}
+
+/** What **Start a run** did: started a run, or none, since it would have made no calls. */
+export type RunStart = { started: StartedRun } | { refused: ToAsk };
+
+/**
+ * Starts a run by hand for the organisation, as `run` does: puts every active
+ * question to every provider switched on, once, by putting the run's calls on
+ * the worker's queue, for the worker to make. Where there is no active
+ * question, or no provider switched on, it starts none, and gives what the
+ * run would have asked.
+ */
+export async function startRunFromStatus(
+	services: Pick<Services, 'db' | 'boss' | 'clock'>,
+	organisationId: string
+): Promise<RunStart> {
+	const { db } = services;
+	const toAsk = await readRunByHand(db, organisationId);
+	if (toAsk.questions === 0 || toAsk.providers === 0) return { refused: toAsk };
+	const [{ timeZone }] = await db
+		.select({ timeZone: organisation.timeZone })
+		.from(organisation)
+		.where(eq(organisation.id, organisationId));
+	return { started: await startRunByHand(services, { id: organisationId, timeZone }) };
 }

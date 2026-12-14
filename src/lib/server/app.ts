@@ -2,16 +2,20 @@ import { redirect } from '@sveltejs/kit';
 import { getRequestEvent } from '$app/server';
 import { parseSetCookieHeader, toCookieOptions } from 'better-auth/cookies';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
+import type { PgBoss } from 'pg-boss';
 import { createAuth, type Auth } from './auth.ts';
 import { connect, type Database } from './db/index.ts';
 import { requireEnv } from './env.ts';
+import { providers } from '../../worker/providers.ts';
+import { startBoss } from '../../worker/queue.ts';
 
-// The app's database and Better Auth are made at the first request that needs
-// them, so that building the app, which imports the pages' server code, needs
-// neither a database nor a secret. Only the app imports this module.
+// The app's database, Better Auth and job queue are made at the first request
+// that needs them, so that building the app, which imports the pages' server
+// code, needs neither a database nor a secret. Only the app imports this module.
 
 let db: Database | undefined;
 let betterAuth: Auth | undefined;
+let boss: Promise<PgBoss> | undefined;
 
 /** The app's database. */
 export function database(): Database {
@@ -24,6 +28,24 @@ export function database(): Database {
  */
 export function auth(): Auth {
 	return (betterAuth ??= createAuth(database(), [sveltekitCookies(getRequestEvent)]));
+}
+
+/**
+ * The worker's job queue, kept in the database, which the app only sends to,
+ * as the commands do: it puts the calls of a run started in Status there, and
+ * the worker makes them (ADR 0001). The app works no queue, plans no runs and
+ * leaves looking after the queue to the worker. If it can't be started, as
+ * when the database can't be reached, the next request that needs it tries
+ * again.
+ */
+export function queue(): Promise<PgBoss> {
+	boss ??= startBoss(requireEnv('DATABASE_URL'), providers, { worker: false }).catch(
+		(error: unknown) => {
+			boss = undefined;
+			throw error;
+		}
+	);
+	return boss;
 }
 
 /**

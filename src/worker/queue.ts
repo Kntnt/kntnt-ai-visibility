@@ -77,8 +77,8 @@ const noteQueueOptions = { retryLimit: 2 } satisfies Omit<Queue, 'name'>;
  * calls to each provider, one for the planner, one for the analysis and one
  * for the notes of the model a provider reported.
  * pg-boss installs its own tables, in the schema `pgboss`, if they are not
- * there yet. The worker's instance also looks after the queue; the commands'
- * instance only sends to it.
+ * there yet. The worker's instance also looks after the queue; those of the
+ * commands and the app only send to it.
  */
 export async function startBoss(
 	url: string,
