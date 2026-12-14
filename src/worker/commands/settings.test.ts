@@ -147,6 +147,20 @@ describe('settings', () => {
 		]);
 	});
 
+	it('writes each tracked brand’s domains in the order of the settings, not by name', async () => {
+		await collection.importSettings(
+			settingsFile({}, domain('example.org'), domain('example.com'), domain('example.co.uk'))
+		);
+
+		const domains = (await written()).split('\n').filter((line) => line.startsWith('domain = '));
+
+		expect(domains).toEqual([
+			'domain = "example.org"',
+			'domain = "example.com"',
+			'domain = "example.co.uk"'
+		]);
+	});
+
 	it('writes a file in which a new name for a tracked brand, a grouping or a group makes one rename each, which keeps its hits and its questions', async () => {
 		await collection.importSettings(
 			settingsFile(

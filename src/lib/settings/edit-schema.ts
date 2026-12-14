@@ -143,6 +143,8 @@ export const edit = z.discriminatedUnion('edit', [
 		/** The groups of each grouping, by the grouping's id. */
 		groups: z.record(z.string(), z.array(id)).optional(),
 		trackedBrands: z.array(id).optional(),
+		/** The domains of each tracked brand, by the tracked brand's id. */
+		domains: z.record(z.string(), z.array(id)).optional(),
 		questions: z.array(id).optional()
 	})
 ]);

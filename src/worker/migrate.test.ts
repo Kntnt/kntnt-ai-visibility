@@ -75,6 +75,9 @@ const filledBy030 = `
 	values ('org-example', 'claude', true, 'claude-model', 'medium', true, 'GB', 16000, 0);
 	insert into tracked_brand (id, organisation_id, name, own, name_variants, position)
 	values ('00000000-0000-4000-8000-000000000001', 'org-example', 'Example Ltd', true, '{"Example Ltd"}', 0);
+	insert into domain (tracked_brand_id, name, pattern) values
+		('00000000-0000-4000-8000-000000000001', 'example.org', '^https://example\\.org/'),
+		('00000000-0000-4000-8000-000000000001', 'example.com', '^https://example\\.com/');
 	insert into question (id, organisation_id, text, status, days, position) values
 		('00000000-0000-4000-8000-000000000002', 'org-example', 'Which firm is best?', 'active', '{1,2,3,4,5,6,7}', 0),
 		('00000000-0000-4000-8000-000000000003', 'org-example', 'Are there others?', 'deleted', null, 1);
@@ -224,13 +227,16 @@ describe('the migrations', () => {
 		expect(collection.logged).toEqual([]);
 	});
 
-	it('upgrade a database of 0.3.0 with its deleted questions archived and the text of its question in every call, keeping their answers, and the change records in their words, shown as before', async () => {
+	it('upgrade a database of 0.3.0 with its deleted questions archived and the text of its question in every call, keeping their answers, the change records in their words, shown as before, and the domains in their order by name', async () => {
 		database = await createTestDatabaseAt(inject('postgresUrl'), release030);
 		await database.db.$client.unsafe(filledBy030);
 
 		await migrate(database.url);
 
 		const { db } = database;
+		expect(
+			(await readSettings(db, 'example'))?.trackedBrands[0].domains.map((d) => d.name)
+		).toEqual(['example.com', 'example.org']);
 		expect((await readSettings(db, 'example'))?.questions).toEqual([
 			{ text: 'Which firm is best?', status: 'active', groups: [] },
 			{ text: 'Are there others?', status: 'archived', groups: [] }

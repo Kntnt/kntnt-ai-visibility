@@ -65,7 +65,8 @@ export async function readSettings(db: Executor, slug: string): Promise<Settings
 							domain.trackedBrandId,
 							brands.map((brand) => brand.id)
 						)
-					);
+					)
+					.orderBy(asc(domain.position));
 
 	const questions = await db
 		.select()

@@ -1191,6 +1191,36 @@ describe('import', () => {
 			expect(await changeRecords()).toEqual(records);
 		});
 
+		it('of each tracked brand’s domains, as the file gives it, and a new order with no change record', async () => {
+			const domains = async () =>
+				(await readSettings(database.db, 'example'))?.trackedBrands[0].domains.map((d) => d.name);
+			await importFile(
+				organisation,
+				schedule,
+				ownBrand,
+				domain('example.org'),
+				domain('example.com')
+			);
+			const records = await changeRecords();
+			output = [];
+
+			const ordered = await domains();
+			await importFile(
+				organisation,
+				schedule,
+				ownBrand,
+				domain('example.com'),
+				domain('example.org')
+			);
+
+			expect(ordered).toEqual(['example.org', 'example.com']);
+			expect(output[0]).toBe(
+				'The settings of Example Ltd (example) are unchanged, apart from their order, which is now the file’s.'
+			);
+			expect(await domains()).toEqual(['example.com', 'example.org']);
+			expect(await changeRecords()).toEqual(records);
+		});
+
 		it('with a provider and a question left out of the file after those it gives, in their order before', async () => {
 			await importFile(
 				organisation,
@@ -1438,8 +1468,8 @@ describe('import', () => {
 			[
 				'Sample & Co',
 				[
-					{ name: 'example.com', pattern: '^https://example\\.com/sample/' },
-					{ name: 'sample.test', pattern: proposedPattern('sample.test') }
+					{ name: 'sample.test', pattern: proposedPattern('sample.test') },
+					{ name: 'example.com', pattern: '^https://example\\.com/sample/' }
 				]
 			]
 		]);

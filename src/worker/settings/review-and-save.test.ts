@@ -495,6 +495,25 @@ describe('the settings module', () => {
 		});
 	});
 
+	describe('keeps the order of the settings', () => {
+		it('with a new domain last among its tracked brand’s, whatever its name', async () => {
+			await setUp();
+
+			await saveAsReviewed([
+				{
+					edit: 'add-domain',
+					id: randomUUID(),
+					trackedBrand: id.example,
+					name: 'example.co.uk',
+					pattern: '^https://example\\.co\\.uk/'
+				}
+			]);
+
+			const [example] = (await held()).trackedBrands;
+			expect(example.domains.map((d) => d.name)).toEqual(['example.com', 'example.co.uk']);
+		});
+	});
+
 	describe('changes a question’s text', () => {
 		/** The answers to a question, by its id. */
 		async function answersTo(questionId: string) {

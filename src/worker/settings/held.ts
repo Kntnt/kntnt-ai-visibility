@@ -72,7 +72,7 @@ export async function readHeldSettings(
 							brands.map((brand) => brand.id)
 						)
 					)
-					.orderBy(asc(domain.name));
+					.orderBy(asc(domain.position), asc(domain.name));
 	const questions = await db
 		.select()
 		.from(question)
@@ -273,13 +273,21 @@ export async function writeHeldSettings(
 		const removedDomains = gone(domainsBefore, byId(brand.domains));
 		if (removedDomains.length > 0)
 			await tx.delete(domain).where(inArray(domain.id, removedDomains));
-		for (const d of brand.domains) {
+		for (const [position, d] of brand.domains.entries()) {
 			const was = domainsBefore.get(d.id);
-			if (!was) await tx.insert(domain).values({ ...d, trackedBrandId: brand.id });
+			if (!was) await tx.insert(domain).values({ ...d, trackedBrandId: brand.id, position });
 			else if (was.pattern !== d.pattern) {
 				await tx.update(domain).set({ pattern: d.pattern }).where(eq(domain.id, d.id));
 			}
 		}
+		await place(
+			brand.domains.map((d) => d.id),
+			(id, position) =>
+				tx
+					.update(domain)
+					.set({ position })
+					.where(and(eq(domain.id, id), ne(domain.position, position)))
+		);
 	}
 	await place(
 		after.trackedBrands.map((brand) => brand.id),

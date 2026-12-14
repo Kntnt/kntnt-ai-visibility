@@ -62,7 +62,7 @@ export interface HeldTrackedBrand {
 	own: boolean;
 	/** Sorted. */
 	nameVariants: string[];
-	/** Sorted by name. */
+	/** In the order of the settings. */
 	domains: HeldDomain[];
 }
 
@@ -305,7 +305,6 @@ export function applyEdits(before: HeldSettings, edits: Edit[], providers: strin
 				if (!brand) notMade.push({ edit, because: 'removed' });
 				else if (isNew(edit.id, { item: 'domain', id: edit.id })) {
 					brand.domains.push({ id: edit.id, name: edit.name.toLowerCase(), pattern: edit.pattern });
-					brand.domains.sort((a, b) => compare(a.name, b.name));
 				}
 				break;
 			}
@@ -409,6 +408,9 @@ export function applyEdits(before: HeldSettings, edits: Edit[], providers: strin
 					grouping.groups = inOrder(grouping.groups, edit.groups?.[grouping.id], (g) => g.id);
 				}
 				after.trackedBrands = inOrder(after.trackedBrands, edit.trackedBrands, (b) => b.id);
+				for (const brand of after.trackedBrands) {
+					brand.domains = inOrder(brand.domains, edit.domains?.[brand.id], (d) => d.id);
+				}
 				after.questions = inOrder(after.questions, edit.questions, (q) => q.id);
 				break;
 			}
@@ -451,9 +453,4 @@ function defined<T extends object>(set: T): Partial<T> {
 	return Object.fromEntries(
 		Object.entries(set).filter(([, value]) => value !== undefined)
 	) as Partial<T>;
-}
-
-/** Compares two texts by their code units, as `Array.prototype.sort` does. */
-export function compare(a: string, b: string): number {
-	return a < b ? -1 : a > b ? 1 : 0;
 }

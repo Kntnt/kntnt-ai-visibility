@@ -200,7 +200,9 @@ export const domain = pgTable(
 			.references(() => trackedBrand.id, { onDelete: 'cascade' }),
 		name: text().notNull(),
 		/** A regular expression. */
-		pattern: text().notNull()
+		pattern: text().notNull(),
+		/** Its place in the order of the settings, among its tracked brand's domains, counting from 0. */
+		position: integer().notNull()
 	},
 	(t) => [unique().on(t.trackedBrandId, t.name)]
 );

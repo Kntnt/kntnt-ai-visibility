@@ -115,6 +115,8 @@ export function editsFromFile(held: HeldSettings, file: Settings): FileEdits {
 
 	// The tracked brands, known by id or name, with their domains, and the own brand.
 	const brands = new Map<string, string>();
+	/** The ids of each tracked brand's domains, in the file's order, by the tracked brand's id. */
+	const domains: Record<string, string[]> = {};
 	for (const [i, brand] of file.trackedBrands.entries()) {
 		const was = known(held.trackedBrands, 'tracked brand', ['tracked_brands', i], brand);
 		const id = was?.id ?? newId();
@@ -133,10 +135,13 @@ export function editsFromFile(held: HeldSettings, file: Settings): FileEdits {
 				set.nameVariants = brand.nameVariants;
 			if (Object.keys(set).length > 0) edits.push({ edit: 'tracked-brand', id, set });
 		}
+		const domainIds: string[] = [];
+		domains[id] = domainIds;
 		for (const d of brand.domains) {
 			const wasDomain = was?.domains.find((x) => x.name === d.name);
+			domainIds.push(wasDomain?.id ?? newId());
 			if (!wasDomain) {
-				edits.push({ edit: 'add-domain', id: newId(), trackedBrand: id, ...d });
+				edits.push({ edit: 'add-domain', id: domainIds.at(-1)!, trackedBrand: id, ...d });
 			} else if (wasDomain.pattern !== d.pattern) {
 				edits.push({ edit: 'domain', id: wasDomain.id, set: { pattern: d.pattern } });
 			}
@@ -210,6 +215,7 @@ export function editsFromFile(held: HeldSettings, file: Settings): FileEdits {
 			file.groupings.map((g) => [groupings.get(g.name)!, g.groups.map((x) => groups.get(x)!.group)])
 		),
 		trackedBrands: [...brands.values()],
+		domains,
 		questions: questionOrder
 	});
 	return errors.length > 0 ? { errors } : { edits };

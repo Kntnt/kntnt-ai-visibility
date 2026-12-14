@@ -328,11 +328,13 @@ function sameOrder(before: HeldSettings, after: HeldSettings): boolean {
 	};
 	const providers = (s: HeldSettings) => s.providers.map((p) => ({ id: p.provider }));
 	const groups = (s: HeldSettings) => s.groupings.flatMap((g) => g.groups);
+	const domains = (s: HeldSettings) => s.trackedBrands.flatMap((b) => b.domains);
 	return (
 		order(providers(before), providers(after)) &&
 		order(before.groupings, after.groupings) &&
 		order(groups(before), groups(after)) &&
 		order(before.trackedBrands, after.trackedBrands) &&
+		order(domains(before), domains(after)) &&
 		order(before.questions, after.questions)
 	);
 }

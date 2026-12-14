@@ -1,14 +1,14 @@
 import type { QuestionStatus } from '#lib/server/db/schema.ts';
 import type { ProviderSettings } from '#lib/settings/edits.ts';
-import { sortBy } from './lists.ts';
 
 export type { ProviderSettings };
 
 /**
  * An organisation's settings, as the settings file gives them and the database
  * holds them. The providers, the groupings with their groups, the tracked
- * brands and the questions are in the order of the settings, as the file gives
- * it. Every other list is sorted, so that two sets of settings can be compared.
+ * brands with their domains and the questions are in the order of the
+ * settings, as the file gives it. Every other list is sorted, so that two sets
+ * of settings can be compared.
  */
 export interface Settings {
 	organisation: {
@@ -81,8 +81,7 @@ export function normalised(settings: Settings): Settings {
 		groupings: settings.groupings,
 		trackedBrands: settings.trackedBrands.map((brand) => ({
 			...brand,
-			nameVariants: [...brand.nameVariants].sort(),
-			domains: sortBy(brand.domains, (d) => d.name)
+			nameVariants: [...brand.nameVariants].sort()
 		})),
 		questions: settings.questions.map((q) => ({ ...q, groups: [...q.groups].sort() }))
 	};

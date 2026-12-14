@@ -96,7 +96,7 @@ export async function putBack(db: Database): Promise<void> {
 			if (brand.domains.length > 0) {
 				await tx
 					.insert(domain)
-					.values(brand.domains.map((d) => ({ ...d, trackedBrandId: brandId })));
+					.values(brand.domains.map((d, i) => ({ ...d, trackedBrandId: brandId, position: i })));
 			}
 		}
 		await tx.delete(changeRecord).where(sql`${changeRecord.madeBy}->>'by' = 'user'`);
