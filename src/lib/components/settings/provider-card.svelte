@@ -149,6 +149,8 @@
 			{/snippet}
 		</DraftField>
 
+		<!-- The API key's field goes here, beside the model, once a key can be entered. -->
+
 		<DraftField
 			label={m.provider_effort()}
 			changed={effort.changed}
