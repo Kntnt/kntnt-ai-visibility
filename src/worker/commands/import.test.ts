@@ -15,6 +15,8 @@ import {
 	scheduleSettings
 } from '#test/settings-file.ts';
 import { count, eq, sql } from 'drizzle-orm';
+import { changeInWords } from '#lib/change-records.ts';
+import { recordedChange, recordedChangeColumns } from '#lib/server/change-records.ts';
 import { changeRecord, organisation as organisationTable } from '#lib/server/db/schema.ts';
 import { attemptTimeout } from '../calls.ts';
 import { CommandError, type Context } from '../command.ts';
@@ -500,6 +502,58 @@ describe('import', () => {
 				.filter((r) => r.recordedAt.getTime() === later)
 				.map((r) => `${r.kind}: ${r.description}`);
 		}
+
+		it('as data, with what changed, the item it changed and its values before and after, made by the import', async () => {
+			const before = [organisation, schedule, provider('claude'), ownBrand, question('Kept?')];
+			const after = [
+				organisation,
+				schedule,
+				provider('claude', { country: undefined }),
+				provider('gemini', { country: undefined }),
+				ownBrand,
+				question('Kept?', 'paused = true')
+			];
+			await importFile(...before);
+			context.clock = { now: () => later };
+			await importFile(...after);
+
+			expect(await storedChangeRecords(later)).toEqual([
+				{
+					kind: 'provider',
+					change: 'country',
+					item: { provider: 'claude' },
+					before: 'GB',
+					after: null,
+					madeBy: { by: 'import' },
+					description: null
+				},
+				{
+					kind: 'provider',
+					change: 'added',
+					item: { provider: 'gemini' },
+					before: null,
+					after: {
+						switchedOn: true,
+						model: 'gemini-model',
+						effort: 'medium',
+						webSearch: true,
+						country: null,
+						longestAnswer: 16000
+					},
+					madeBy: { by: 'import' },
+					description: null
+				},
+				{
+					kind: 'question',
+					change: 'paused',
+					item: { question: 'Kept?' },
+					before: null,
+					after: null,
+					madeBy: { by: 'import' },
+					description: null
+				}
+			]);
+		});
 
 		it('for every setting of a new organisation, with the time of the import', async () => {
 			await importFile(
@@ -1188,15 +1242,42 @@ describe('import', () => {
 		expect(notCovered.filter((url) => pattern.test(url))).toEqual([]);
 	});
 
-	/** Every change record of the organisation, as kind and description, oldest first. */
-	async function changeRecords() {
+	/** The change records written at a time, as stored, in the order they were made. */
+	async function storedChangeRecords(at: number) {
 		return database.db
 			.select({
-				recordedAt: changeRecord.recordedAt,
 				kind: changeRecord.kind,
+				change: changeRecord.change,
+				item: changeRecord.item,
+				before: changeRecord.before,
+				after: changeRecord.after,
+				madeBy: changeRecord.madeBy,
 				description: changeRecord.description
 			})
 			.from(changeRecord)
-			.orderBy(changeRecord.recordedAt, changeRecord.description);
+			.where(eq(changeRecord.recordedAt, new Date(at)))
+			.orderBy(changeRecord.number);
+	}
+
+	/**
+	 * Every change record of the organisation, as kind and description, in
+	 * English, as the commands print it: oldest first, and those of a time by
+	 * their description.
+	 */
+	async function changeRecords() {
+		const records = await database.db
+			.select({ recordedAt: changeRecord.recordedAt, ...recordedChangeColumns })
+			.from(changeRecord);
+		return records
+			.map((r) => ({
+				recordedAt: r.recordedAt,
+				kind: r.kind,
+				description: changeInWords(recordedChange(r), 'en')
+			}))
+			.sort(
+				(a, b) =>
+					a.recordedAt.getTime() - b.recordedAt.getTime() ||
+					a.description.localeCompare(b.description, 'en')
+			);
 	}
 });

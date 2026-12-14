@@ -23,7 +23,9 @@ import {
 	type Position,
 	type SourceReference
 } from '#lib/analysis/index.ts';
+import type { RecordedChange } from '#lib/change-records.ts';
 import { dayAfter, dayBefore, daysBefore, daysFrom, type Days } from '#lib/days.ts';
+import { recordedChange, recordedChangeColumns } from './change-records.ts';
 import type { FinishReason } from './db/collection.schema.ts';
 import type { Database, Executor } from './db/index.ts';
 import {
@@ -40,8 +42,7 @@ import {
 	questionGroup,
 	questionStatus,
 	run,
-	trackedBrand,
-	type ChangeKind
+	trackedBrand
 } from './db/schema.ts';
 import { analysisIsCurrent, awaitingAnalysis, readAnalysisSettings } from './hits.ts';
 import { newcombe, wilson, type Interval } from './intervals.ts';
@@ -133,17 +134,15 @@ export type Comparison = (
 	chosenByFallback: boolean;
 };
 
-/** A change record, on its day in the organisation's time zone. */
-export interface ChangeRecord {
+/** A change record, on its day in the organisation's time zone, which the words module puts into words. */
+export type ChangeRecord = RecordedChange & {
 	/** As `YYYY-MM-DD`. */
 	day: string;
-	kind: ChangeKind;
-	description: string;
 	/** Whether its day lies in the period. */
 	inPeriod: boolean;
 	/** Whether its day lies in the comparison, which a period of more than 365 days can overlap. */
 	inComparison: boolean;
-}
+};
 
 /** What a metric counts as a hit of a tracked brand in an answer. */
 export type Metric = 'exposure' | 'mention' | 'citation';
@@ -561,11 +560,7 @@ async function changeRecordsIn(
 	const windows = comparison === null ? [period] : [period, comparison];
 	const day = sql`(${changeRecord.recordedAt} at time zone ${organisation.timeZone})::date`;
 	const records = await tx
-		.select({
-			day: sql<string>`to_char(${day}, 'YYYY-MM-DD')`,
-			kind: changeRecord.kind,
-			description: changeRecord.description
-		})
+		.select({ day: sql<string>`to_char(${day}, 'YYYY-MM-DD')`, ...recordedChangeColumns })
 		.from(changeRecord)
 		.innerJoin(organisation, eq(organisation.id, changeRecord.organisationId))
 		.where(
@@ -574,11 +569,19 @@ async function changeRecordsIn(
 				or(...windows.map((w) => between(day, w.first, w.last)))
 			)
 		)
-		.orderBy(asc(changeRecord.recordedAt), asc(changeRecord.kind), asc(changeRecord.description));
+		// Those made at once by their kind, and then, from 0.4.0, in the order they
+		// were made, and before it, by their description.
+		.orderBy(
+			asc(changeRecord.recordedAt),
+			asc(changeRecord.kind),
+			asc(changeRecord.description),
+			asc(changeRecord.number)
+		);
 	const lies = (day: string, window: Days | null) =>
 		window !== null && window.first <= day && day <= window.last;
 	return records.map((r) => ({
-		...r,
+		...recordedChange(r),
+		day: r.day,
 		inPeriod: lies(r.day, period),
 		inComparison: lies(r.day, comparison)
 	}));

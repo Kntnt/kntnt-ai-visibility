@@ -1,14 +1,8 @@
 import { and, eq, lte, sql } from 'drizzle-orm';
 import { fromDrizzle } from 'pg-boss';
+import { recordChanges } from '#lib/server/change-records.ts';
 import { reasonOf } from '#lib/server/db/index.ts';
-import {
-	answer,
-	call,
-	changeRecord,
-	organisation,
-	providerSetting,
-	run
-} from '#lib/server/db/schema.ts';
+import { answer, call, organisation, providerSetting, run } from '#lib/server/db/schema.ts';
 import { count } from '#lib/server/words.ts';
 import { startAnalysis } from './analysis.ts';
 import type { Answer, Failure, Outcome, Provider, Usage } from './providers.ts';
@@ -361,12 +355,19 @@ export async function noteReportedModel(
 
 			await tx.update(providerSetting).set({ reportedModel: model }).where(which);
 			if (setting.reportedModel !== null) {
-				await tx.insert(changeRecord).values({
-					organisationId,
-					recordedAt: new Date(answeredAt),
-					kind: 'model',
-					description: `Provider ${provider}: the model that answers changed from ${setting.reportedModel} to ${model}.`
-				});
+				await recordChanges(
+					tx,
+					{ organisationId, recordedAt: new Date(answeredAt), madeBy: { by: 'provider' } },
+					[
+						{
+							kind: 'model',
+							change: 'reported',
+							item: { provider },
+							before: setting.reportedModel,
+							after: model
+						}
+					]
+				);
 			}
 		});
 	} catch (error) {

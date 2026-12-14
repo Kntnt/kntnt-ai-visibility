@@ -7,6 +7,7 @@ import {
 	foreignKey,
 	index,
 	integer,
+	jsonb,
 	pgEnum,
 	pgTable,
 	primaryKey,
@@ -17,7 +18,10 @@ import {
 	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core';
+import type { ChangeKind, MadeBy } from '../../change-records.ts';
 import { organisation } from './auth.schema.ts';
+
+export type { ChangeKind } from '../../change-records.ts';
 
 /** How many times a week every question is put to every provider, and when the runs start. */
 export const schedule = pgTable(
@@ -184,7 +188,11 @@ export const domain = pgTable(
 	(t) => [unique().on(t.trackedBrandId, t.name)]
 );
 
-/** A dated record of a change to the settings that can affect the metrics. */
+/**
+ * A dated record of a change to the settings that can affect the metrics.
+ * From release 0.4.0 it holds its data, as `Changes` in change-records.ts
+ * gives it for its kind, and who made it; before, its description in English.
+ */
 export const changeRecord = pgTable(
 	'change_record',
 	{
@@ -193,21 +201,27 @@ export const changeRecord = pgTable(
 			.notNull()
 			.references(() => organisation.id),
 		recordedAt: timestamp({ withTimezone: true }).notNull(),
+		/** The order the records were made in, which orders those made at once. */
+		number: integer().generatedAlwaysAsIdentity(),
 		/** What the change is to, such as `question` or `provider`. */
 		kind: text().$type<ChangeKind>().notNull(),
-		description: text().notNull()
+		/** What changed, such as `added` or `model`. */
+		change: text(),
+		/** The item it changed, such as a question, by name as it was then. */
+		item: jsonb(),
+		/** The item's value before the change. */
+		before: jsonb(),
+		/** The item's value after the change. */
+		after: jsonb(),
+		madeBy: jsonb().$type<MadeBy>(),
+		/** The record in English, from before release 0.4.0, which holds no data. */
+		description: text()
 	},
-	(t) => [index().on(t.organisationId, t.recordedAt)]
+	(t) => [
+		index().on(t.organisationId, t.recordedAt),
+		check(
+			'change_record_data_or_description',
+			sql`(${t.description} is null and ${t.change} is not null and ${t.madeBy} is not null) or (${t.description} is not null and ${t.change} is null and ${t.madeBy} is null)`
+		)
+	]
 );
-
-/** What a change record is about. `model` is a change of the model a provider reports, which the worker notices. */
-export type ChangeKind =
-	| 'schedule'
-	| 'endings'
-	| 'measurement-start'
-	| 'provider'
-	| 'model'
-	| 'grouping'
-	| 'tracked-brand'
-	| 'domain'
-	| 'question';

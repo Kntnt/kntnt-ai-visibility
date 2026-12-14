@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { asc, eq, sql } from 'drizzle-orm';
+import { changeInWords, type ChangeData } from '#lib/change-records.ts';
+import { recordChanges } from '#lib/server/change-records.ts';
 import type { Executor } from '#lib/server/db/index.ts';
-import { changeRecord, organisation } from '#lib/server/db/schema.ts';
+import { organisation } from '#lib/server/db/schema.ts';
 import { answersWithHits, recalculateHits, type AnswersWithHits } from '#lib/server/hits.ts';
 import { count, list, number } from '#lib/server/words.ts';
 import { CommandError, type Command } from '../command.ts';
@@ -94,7 +96,9 @@ export const importSettings: Command = async ({ db, print, clock, providers }, [
 		}
 		print(`Changes to the settings of ${name} (${slug}):`);
 		if (!org) print('  Organisation added.');
-		for (const change of changes) print(`  ${change.description}`);
+		for (const change of changes) {
+			print(`  ${change.kind === null ? change.description : changeInWords(change, 'en')}`);
+		}
 
 		// The answers with a hit are counted before the settings are written, to
 		// set beside those after. An organisation that had no settings has no
@@ -115,10 +119,11 @@ export const importSettings: Command = async ({ db, print, clock, providers }, [
 				.returning({ id: organisation.id });
 		}
 		await writeSettings(tx, org.id, after);
-		const records = changes.flatMap(({ kind, description }) =>
-			kind ? [{ organisationId: org.id, recordedAt: now, kind, description }] : []
+		await recordChanges(
+			tx,
+			{ organisationId: org.id, recordedAt: now, madeBy: { by: 'import' } },
+			changes.filter((change): change is ChangeData => change.kind !== null)
 		);
-		if (records.length > 0) await tx.insert(changeRecord).values(records);
 		const recalculated =
 			before && hitsBefore ? await workOutHitsAgain(tx, org.id, before, after, hitsBefore) : [];
 		print('The changes are applied.');
