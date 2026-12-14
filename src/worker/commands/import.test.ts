@@ -685,7 +685,7 @@ describe('import', () => {
 			]);
 		});
 
-		it('for the own brand changing', async () => {
+		it('for the own brand changing, as one swap', async () => {
 			const before = [organisation, schedule, ownBrand, brand('Sample & Co', ['Sample & Co'])];
 			const after = [
 				organisation,
@@ -695,8 +695,7 @@ describe('import', () => {
 			];
 
 			expect(await recordsOfChange(before, after)).toEqual([
-				'tracked-brand: Example Ltd is no longer the own brand.',
-				'tracked-brand: Sample & Co is now the own brand.'
+				'tracked-brand: Own brand swapped from Example Ltd to Sample & Co, which was a competitor. Example Ltd is now a competitor.'
 			]);
 		});
 

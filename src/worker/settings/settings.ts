@@ -90,37 +90,6 @@ export function normalised(settings: Settings): Settings {
 	};
 }
 
-/** The settings with every list sorted by name, also those in the order of the settings. */
-export function byName(settings: Settings): Settings {
-	const normal = normalised(settings);
-	return {
-		...normal,
-		providers: sortBy(normal.providers, (p) => p.provider),
-		groupings: sortBy(
-			normal.groupings.map((g) => ({ ...g, groups: [...g.groups].sort() })),
-			(g) => g.name
-		),
-		trackedBrands: sortBy(normal.trackedBrands, (c) => c.name),
-		questions: sortBy(normal.questions, (q) => q.text)
-	};
-}
-
-/**
- * Whether two sets of settings hold the same providers, groupings, groups,
- * tracked brands and questions in the same order. An order is no change to
- * what is measured, so it makes no change record.
- */
-export function sameOrder(a: Settings, b: Settings): boolean {
-	const order = (settings: Settings) =>
-		JSON.stringify([
-			settings.providers.map((p) => p.provider),
-			settings.groupings.map((g) => [g.name, g.groups]),
-			settings.trackedBrands.map((c) => c.name),
-			settings.questions.map((q) => q.text)
-		]);
-	return order(a) === order(b);
-}
-
 function sortBy<T>(items: T[], key: (item: T) => string): T[] {
 	return [...items].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
 }

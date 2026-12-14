@@ -1,0 +1,217 @@
+// The settings module: the one place that reviews and saves changes to an
+// organisation's settings, for Settings and the import alike, so that they
+// can never apply different rules. A change is a list of edits (`edits.ts`),
+// each to an item by its id with only the fields it changes. `review` says
+// what saving them would do against the settings as they are now, and `save`
+// writes them in one transaction, under the import's locks, with their
+// change records and one recalculation of the hits however many call for it.
+import { createHash } from 'node:crypto';
+import { eq, sql } from 'drizzle-orm';
+import { callsAMonth, type CallsAMonthParts } from '#lib/calls-a-month.ts';
+import type { ChangeData, MadeBy } from '#lib/change-records.ts';
+import { recordChanges } from '#lib/server/change-records.ts';
+import type { Executor } from '#lib/server/db/index.ts';
+import { organisation } from '#lib/server/db/schema.ts';
+import {
+	answersWithHits,
+	countAnswers,
+	recalculateHits,
+	type AnswersWithHits
+} from '#lib/server/hits.ts';
+import type { Provider } from '../providers.ts';
+import { affectsHits, changesBetween, type Unrecorded } from './changes.ts';
+import { checkSettings } from './checks.ts';
+import {
+	applyEdits,
+	type Edit,
+	type HeldSettings,
+	type NotMade,
+	type SettingsError
+} from './edits.ts';
+import { readHeldSettings, writeHeldSettings } from './held.ts';
+
+export interface ReviewRequest {
+	organisationId: string;
+	edits: Edit[];
+	/** The providers the tool can ask, by name, whose adapters check their settings. */
+	providers: Record<string, Provider>;
+}
+
+/** What saving the edits would do, against the settings as they are now. */
+export interface Review {
+	/** The change records it would make, as data, by kind and then by name. */
+	records: ChangeData[];
+	/** What it would change that makes no change record. */
+	unrecorded: Unrecorded[];
+	/** The edits that can no longer be made, which it would leave out. */
+	notMade: NotMade[];
+	/** Whether it would work out the hits again, and of how many answers; null if not. */
+	recalculation: { answers: number } | null;
+	/** The providers, by name, switched on after it, whose settings it changes, which get a test call first. */
+	testCalls: string[];
+	callsAMonth: { before: CallsAMonth; after: CallsAMonth };
+	/** The rules the edits break, at their items and fields. Saving refuses while there are any. */
+	errors: SettingsError[];
+	/** Of the changes, recorded and unrecorded, so that a save can tell whether they are still those reviewed. */
+	fingerprint: string;
+}
+
+/** The calls a month that a set of settings gives, with what they are worked out from. */
+export interface CallsAMonth extends CallsAMonthParts {
+	calls: number;
+}
+
+export interface SaveRequest extends ReviewRequest {
+	/** Who makes the changes, which their change records keep. */
+	madeBy: MadeBy;
+	/** When, which their change records keep. */
+	at: Date;
+	/** The fingerprint of the review that was confirmed. */
+	fingerprint: string;
+}
+
+/**
+ * What a save did: the review of what it saved, and the hits worked out
+ * again, if they were; or why it saved nothing, with the review as it is now.
+ */
+export type Saved =
+	| { saved: true; review: Review; hits: HitsWorkedOutAgain | null }
+	| { saved: false; because: 'errors' | 'changed'; review: Review };
+
+/** The answers with a hit of each tracked brand, before and after the hits were worked out again. */
+export interface HitsWorkedOutAgain {
+	answers: number;
+	/** The own brand first, and the others in the order of the settings. */
+	trackedBrands: {
+		id: string;
+		name: string;
+		own: boolean;
+		/** Null for a brand new in the save. */
+		before: AnswersWithHits | null;
+		after: AnswersWithHits;
+	}[];
+}
+
+/** What saving the edits would do, against the organisation's settings as they are now. */
+export async function review(db: Executor, request: ReviewRequest): Promise<Review> {
+	const before = await readHeldSettings(db, request.organisationId);
+	return (await reviewOf(db, before, request)).review;
+}
+
+/**
+ * Saves the edits in one transaction, under the locks the import takes, so
+ * that two saves never interleave. The edits are reviewed again against the
+ * settings as they are then, and nothing is saved if there are errors, or if
+ * the changes are no longer those of the review confirmed, as its fingerprint
+ * says. The edits that can no longer be made are left out. Inside a
+ * transaction of the caller's, such as the import's, it saves in a savepoint.
+ */
+export async function save(db: Executor, request: SaveRequest): Promise<Saved> {
+	const { organisationId, madeBy, at, fingerprint } = request;
+	return db.transaction(async (tx) => {
+		// The mode lets the rows that refer to the organisation be written
+		// meanwhile, so that a run can start and a call store its answer, while
+		// the worker's analysis of its answers waits, as another save does.
+		await tx.execute(sql`lock table ${organisation} in share row exclusive mode`);
+		await tx
+			.select({ id: organisation.id })
+			.from(organisation)
+			.where(eq(organisation.id, organisationId))
+			.for('no key update');
+		const before = await readHeldSettings(tx, organisationId);
+		const { review, after } = await reviewOf(tx, before, request);
+		if (review.errors.length > 0) return { saved: false, because: 'errors', review };
+		if (review.fingerprint !== fingerprint) return { saved: false, because: 'changed', review };
+
+		// The answers with a hit are counted before the settings are written, to
+		// set beside those after.
+		const hitsBefore = review.recalculation ? await answersWithHits(tx, organisationId) : null;
+		await writeHeldSettings(tx, before, after);
+		await recordChanges(tx, { organisationId, recordedAt: at, madeBy }, review.records);
+		const hits = hitsBefore && (await workOutHitsAgain(tx, before, after, hitsBefore));
+		return { saved: true, review, hits };
+	});
+}
+
+/** The review of the edits against the settings before them, with the settings after. */
+async function reviewOf(
+	db: Executor,
+	before: HeldSettings,
+	{ organisationId, edits, providers }: ReviewRequest
+): Promise<{ review: Review; after: HeldSettings }> {
+	const applied = applyEdits(before, edits, Object.keys(providers));
+	const { after } = applied;
+	const { records, unrecorded } = changesBetween(before, after);
+	const errors = [...applied.errors, ...checkSettings(before, after, providers)];
+
+	// Settings made from nothing have no hits to work out again, unless answers
+	// were asked for by hand meanwhile.
+	let recalculation: Review['recalculation'] = null;
+	if (records.some(affectsHits)) {
+		const answers = await countAnswers(db, organisationId);
+		if (answers > 0 || before.schedule !== null) recalculation = { answers };
+	}
+
+	const testCalls = after.providers
+		.filter((p) => {
+			const b = before.providers.find((x) => x.provider === p.provider);
+			return p.switchedOn && JSON.stringify(b) !== JSON.stringify(p);
+		})
+		.map((p) => p.provider);
+
+	return {
+		review: {
+			records,
+			unrecorded,
+			notMade: applied.notMade,
+			recalculation,
+			testCalls,
+			callsAMonth: { before: callsAMonthOf(before), after: callsAMonthOf(after) },
+			errors,
+			fingerprint: createHash('sha256')
+				.update(JSON.stringify({ records, unrecorded }))
+				.digest('hex')
+		},
+		after
+	};
+}
+
+function callsAMonthOf(settings: HeldSettings): CallsAMonth {
+	const parts = {
+		activeQuestions: settings.questions.filter((q) => q.status === 'active').length,
+		providersSwitchedOn: settings.providers.filter((p) => p.switchedOn).length,
+		timesAWeek: settings.schedule?.timesAWeek ?? 0
+	};
+	return { ...parts, calls: callsAMonth(parts) };
+}
+
+/**
+ * Works out the hits of every answer of the organisation again, once its
+ * settings are written, and gives how many answers held a mention and a
+ * citation of each tracked brand, before and after.
+ */
+async function workOutHitsAgain(
+	tx: Executor,
+	before: HeldSettings,
+	after: HeldSettings,
+	hitsBefore: Map<string, AnswersWithHits>
+): Promise<HitsWorkedOutAgain> {
+	const organisationId = after.organisation.id;
+	const answers = await recalculateHits(tx, organisationId);
+	const hitsAfter = await answersWithHits(tx, organisationId);
+	const none = { mentioning: 0, citing: 0 };
+	const brands = [
+		...after.trackedBrands.filter((c) => c.own),
+		...after.trackedBrands.filter((c) => !c.own)
+	];
+	return {
+		answers,
+		trackedBrands: brands.map(({ id, name, own }) => ({
+			id,
+			name,
+			own,
+			before: before.trackedBrands.some((c) => c.id === id) ? (hitsBefore.get(id) ?? none) : null,
+			after: hitsAfter.get(id) ?? none
+		}))
+	};
+}
