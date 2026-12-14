@@ -5,7 +5,7 @@ import {
 	type GoogleLanguageModelOptions
 } from '@ai-sdk/google';
 import { generateText, type APICallError } from 'ai';
-import type { Answer, Provider, SourceReference } from '../providers.ts';
+import type { Answer, Declaration, Provider, SourceReference } from '../providers.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
 import {
 	adapter,
@@ -39,6 +39,7 @@ export function gemini({ redirectTimeLimit = 10_000, ...options }: GeminiOptions
 			// A few at once: a call with Google Search reads few tokens, and
 			// Google's limits a minute are far above what a run asks.
 			concurrency: 4,
+			declared,
 			checkSettings,
 			ask: (call) => ask(call, redirectTimeLimit),
 			worthRetrying
@@ -57,6 +58,21 @@ function worthRetrying(error: APICallError): boolean | undefined {
 
 /** The efforts Gemini takes, its thinking levels, from the least to the most. */
 const efforts = ['minimal', 'low', 'medium', 'high', 'xhigh'];
+
+/** What Gemini takes, for its card in Settings: no country, since its web search can't be told one. */
+const declared: Declaration = {
+	efforts,
+	takesCountry: false,
+	longestAnswer: { least: 1, most: null },
+	defaults: {
+		switchedOn: true,
+		model: 'gemini-3.8-flash',
+		effort: 'medium',
+		webSearch: true,
+		country: null,
+		longestAnswer: 16_000
+	}
+};
 
 /**
  * What Gemini would refuse in the settings. Which efforts a model takes is

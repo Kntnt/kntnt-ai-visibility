@@ -1,8 +1,9 @@
 import type { SourceReference } from '#lib/analysis/index.ts';
 import type { FinishReason } from '#lib/server/db/collection.schema.ts';
-import { chatgpt, chatgptKeyVariable } from './providers/chatgpt.ts';
-import { claude, claudeKeyVariable } from './providers/claude.ts';
-import { gemini, geminiKeyVariable } from './providers/gemini.ts';
+import { chatgpt } from './providers/chatgpt.ts';
+import { claude } from './providers/claude.ts';
+import { gemini } from './providers/gemini.ts';
+import type { AdapterOptions, Fetch } from './providers/http.ts';
 import type { ProviderSettings } from './settings/settings.ts';
 
 export type { FinishReason, SourceReference };
@@ -19,6 +20,8 @@ export interface Provider {
 	name: string;
 	/** How many calls to the provider may run at once, so that a run does not trip its rate limits. */
 	concurrency: number;
+	/** What the provider takes, which Settings builds its card from. */
+	declared: Declaration;
 	/**
 	 * Returns what is wrong with the settings by the provider's own rules, such
 	 * as which efforts and countries it takes, one sentence each. The import
@@ -37,6 +40,23 @@ export interface Provider {
 	 * HTTP exchanges the call was made of, to be saved as test data.
 	 */
 	check(settings: ProviderSettings, options: AskOptions): Promise<Checked>;
+}
+
+/**
+ * What an adapter declares of what its provider takes, beside its name, so
+ * that Settings builds the provider's card from it, and from nothing
+ * particular to one provider. Settings built from it pass the adapter's own
+ * checks, as far as these go.
+ */
+export interface Declaration {
+	/** The efforts it takes, from the least to the most. */
+	efforts: string[];
+	/** Whether its web search can be told a country to act from. */
+	takesCountry: boolean;
+	/** The fewest and the most tokens it takes as the longest answer; null where it sets no most. */
+	longestAnswer: { least: number; most: number | null };
+	/** The settings of a new card, the default effort among them. */
+	defaults: Omit<ProviderSettings, 'provider'>;
 }
 
 /** What `check` gives. */
@@ -115,12 +135,32 @@ export interface Failure {
 	usage?: Usage;
 }
 
-/** The providers the tool can ask, by the name the settings file gives them. */
-export const providers: Record<string, Provider> = {
-	claude: claude({ apiKey: process.env[claudeKeyVariable], fetch }),
-	chatgpt: chatgpt({ apiKey: process.env[chatgptKeyVariable], fetch }),
-	gemini: gemini({ apiKey: process.env[geminiKeyVariable], fetch })
-};
+/** The adapters of the providers the tool can ask, by the name the settings file gives each. */
+const adapters: Record<string, (options: AdapterOptions) => Provider> = { claude, chatgpt, gemini };
+
+/**
+ * The providers the tool can ask, by the name the settings file gives them,
+ * each with its API key from the environment, `AI_VISIBILITY_<PROVIDER>_API_KEY`.
+ */
+export function providersFrom(
+	env: Record<string, string | undefined>,
+	fetch: Fetch
+): Record<string, Provider> {
+	return Object.fromEntries(
+		Object.entries(adapters).map(([provider, adapter]) => [
+			provider,
+			adapter({ apiKey: env[keyVariable(provider)], fetch })
+		])
+	);
+}
+
+/** The environment variable that holds a provider's API key, such as `AI_VISIBILITY_CLAUDE_API_KEY`. */
+export function keyVariable(provider: string): string {
+	return `AI_VISIBILITY_${provider.toUpperCase()}_API_KEY`;
+}
+
+/** The providers the tool can ask, by the name the settings file gives them, as the environment sets them up. */
+export const providers = providersFrom(process.env, fetch);
 
 /**
  * The name the interface gives a provider, by the name the settings file

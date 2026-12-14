@@ -5,7 +5,7 @@ import {
 	type OpenAILanguageModelResponsesOptions
 } from '@ai-sdk/openai';
 import { APICallError, generateText } from 'ai';
-import type { Answer, Provider } from '../providers.ts';
+import type { Answer, Declaration, Provider } from '../providers.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
 import { countryProblem } from './countries.ts';
 import {
@@ -33,6 +33,7 @@ export function chatgpt(options: AdapterOptions): Provider {
 			// Few at once: a call with web search reads many tokens, and OpenAI
 			// limits the tokens a minute.
 			concurrency: 2,
+			declared,
 			checkSettings,
 			ask,
 			worthRetrying
@@ -46,6 +47,21 @@ const efforts = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 
 /** The fewest tokens OpenAI takes as the longest answer. */
 const fewestTokens = 16;
+
+/** What ChatGPT takes, for its card in Settings. */
+const declared: Declaration = {
+	efforts,
+	takesCountry: true,
+	longestAnswer: { least: fewestTokens, most: null },
+	defaults: {
+		switchedOn: true,
+		model: 'gpt-6.2-astra',
+		effort: 'medium',
+		webSearch: true,
+		country: null,
+		longestAnswer: 16_000
+	}
+};
 
 /**
  * What ChatGPT would refuse in the settings. Which efforts a model takes is

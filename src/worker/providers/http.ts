@@ -6,6 +6,7 @@ import { list } from '#lib/server/words.ts';
 import type {
 	Answer,
 	Checked,
+	Declaration,
 	Exchange,
 	Failure,
 	FinishReason,
@@ -43,6 +44,8 @@ export interface AdapterDefinition {
 	/** The environment variable that holds the provider's API key, such as `AI_VISIBILITY_CLAUDE_API_KEY`. */
 	keyVariable: string;
 	concurrency: number;
+	/** What the provider takes, which Settings builds its card from, and which `checkSettings` agrees with. */
+	declared: Declaration;
 	checkSettings(settings: ProviderSettings): string[];
 	/** Asks the provider through the AI SDK, and gives the answer. Throws what the AI SDK throws. */
 	ask(attempt: Attempt): Promise<Answer>;
@@ -87,6 +90,7 @@ export function adapter(definition: AdapterDefinition, options: AdapterOptions):
 	return {
 		name: definition.name,
 		concurrency: definition.concurrency,
+		declared: definition.declared,
 		checkSettings: (settings) => definition.checkSettings(settings),
 		ask: (question, settings, { signal }) => attempt(question, settings, signal, options.fetch),
 		async check(settings, { signal }): Promise<Checked> {
