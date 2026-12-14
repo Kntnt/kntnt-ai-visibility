@@ -18,8 +18,8 @@
 	 * A question of the Questions section, active or paused, as the draft
 	 * holds it: its text, which the draft changes, as a correction or a new
 	 * question, marked while the draft adds it or brings it back, and below
-	 * it, its status, which the draft changes, the group it is in of each
-	 * grouping, and Archive, or Remove for a question that the draft adds.
+	 * it, its status and the group it is in of each grouping, which the draft
+	 * changes, and Archive, or Remove for a question that the draft adds.
 	 * The row is a group named by the text, so that its fields are the
 	 * question's.
 	 */
@@ -111,7 +111,7 @@
 					{/snippet}
 				</DraftField>
 			</div>
-			<QuestionGroups {question} {groupings} />
+			<QuestionGroups {question} {groupings} editable />
 			<Button
 				variant="outline"
 				size="sm"

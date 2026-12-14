@@ -60,6 +60,11 @@ function york(page: Page) {
 	};
 }
 
+/** The group chosen of a grouping for a question that is asked, as its field shows it. */
+function chosenGroup(question: Locator, grouping: string): Locator {
+	return question.getByLabel(grouping, { exact: true }).locator('option:checked');
+}
+
 /** The summary of the archived questions, which unfolds them. */
 function archivedSummary(page: Page): Locator {
 	return section(page, 'Questions').locator('details > summary');
@@ -281,8 +286,8 @@ test('a new question archives the old one with its answers, and takes its place,
 
 	// In the draft, the new question is in the old one's place, and the old one archived.
 	await expect(row).toHaveAccessibleName(reworded);
-	await expect(row).toContainText(/Area\s*Payroll/);
-	await expect(row).toContainText(/Place\s*York/);
+	await expect(chosenGroup(row, 'Area')).toHaveText('Payroll');
+	await expect(chosenGroup(row, 'Place')).toHaveText('York');
 	await expect(row.getByLabel('Status')).toHaveValue('active');
 	await expect(archivedSummary(page)).toHaveText(/^1 archived question\b/);
 	await archivedSummary(page).click();

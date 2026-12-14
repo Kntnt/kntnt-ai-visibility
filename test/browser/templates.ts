@@ -11,6 +11,8 @@ import { fillDraft } from './draft.ts';
 import { fillMeasurement } from './measurement.ts';
 import { fillProviders } from './providers.ts';
 import { fillCorrections } from './settings-corrections.ts';
+import { fillDomains } from './settings-domains.ts';
+import { fillGroupings } from './settings-groupings.ts';
 import { fillQuestions } from './settings-questions.ts';
 import { fillTrackedBrands } from './settings-tracked-brands.ts';
 
@@ -130,6 +132,15 @@ export const templates = {
 		await fillTrackedBrands(database);
 	},
 	/**
+	 * As `administrator`, with a few answers whose source references point to
+	 * the tracked brands' domains, which `settings-domains.ts` describes, for
+	 * the tests of the domains in Settings, which save domains.
+	 */
+	'settings-domains': async (database) => {
+		await importExampleWithAdministrator(database);
+		await fillDomains(database);
+	},
+	/**
 	 * Example Ltd, made by the set-up page, with one administrator,
 	 * `administrator`, a schedule, and Claude alone, which `providers.ts`
 	 * describes, for the tests of the providers in Settings, which save them.
@@ -160,6 +171,15 @@ export const templates = {
 	'settings-corrections': async (database) => {
 		await importExampleWithAdministrator(database);
 		await fillCorrections(database);
+	},
+	/**
+	 * As `administrator`, with no measurement start, and a few answers, which
+	 * `settings-groupings.ts` describes, for the tests of the groupings in
+	 * Settings, and of the questions put in their groups, which save them.
+	 */
+	'settings-groupings': async (database) => {
+		await importExampleWithAdministrator(database);
+		await fillGroupings(database);
 	},
 	/**
 	 * The measurement that `measurement.ts` describes, with answers over two

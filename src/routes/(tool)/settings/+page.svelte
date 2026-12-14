@@ -3,6 +3,7 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import FormField from '#lib/components/entry/form-field.svelte';
 	import DraftBar from '#lib/components/settings/draft-bar.svelte';
+	import GroupingsSection from '#lib/components/settings/groupings-section.svelte';
 	import LeaveGuard from '#lib/components/settings/leave-guard.svelte';
 	import OrganisationSection from '#lib/components/settings/organisation-section.svelte';
 	import PasswordLinkDialog from '#lib/components/settings/password-link-dialog.svelte';
@@ -97,6 +98,7 @@
 	/>
 	<TrackedBrandsSection />
 	<QuestionsSection />
+	<GroupingsSection />
 
 	<Card.Root>
 		<section aria-labelledby="users" class="flex flex-col gap-4 px-6">
