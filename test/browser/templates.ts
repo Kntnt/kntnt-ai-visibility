@@ -9,6 +9,7 @@ import { providers } from '../../src/worker/providers.ts';
 import { addOrganisation, type TestDatabase } from '../database.ts';
 import { fillDraft } from './draft.ts';
 import { fillMeasurement } from './measurement.ts';
+import { fillProviders } from './providers.ts';
 
 type Fill = (database: Pick<TestDatabase, 'url' | 'db'>) => Promise<void>;
 
@@ -114,6 +115,15 @@ export const templates = {
 	'settings-draft': async (database) => {
 		await importExampleWithAdministrator(database);
 		await fillDraft(database);
+	},
+	/**
+	 * Example Ltd, made by the set-up page, with one administrator,
+	 * `administrator`, a schedule, and Claude alone, which `providers.ts`
+	 * describes, for the tests of the providers in Settings, which save them.
+	 */
+	providers: async (database) => {
+		await setUpAdministrator(database, { name: 'Example Ltd', timeZone: 'Europe/London' });
+		await fillProviders(database);
 	},
 	/**
 	 * The measurement that `measurement.ts` describes, with answers over two

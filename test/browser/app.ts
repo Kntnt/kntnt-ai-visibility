@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, type AddressInfo } from 'node:net';
+import { addressVariable, keyVariable, providers } from '../../src/worker/providers.ts';
 import { startCaddy, type RunningCaddy } from './caddy.ts';
 
 /** The built app, running in a process of its own. */
@@ -15,22 +16,33 @@ export interface RunningApp {
 /** How many ports to try, should another process take a free port before the app does. */
 const attempts = 5;
 
+/** How the app reaches the providers. */
+export interface ProvidersOfApp {
+	/** The address of the playback server, which the app asks in place of every provider. */
+	playback: string;
+	/** The API key of each provider, as `.env` would give it, by the settings' name for it, which names the recording played back. */
+	apiKeys: Record<string, string>;
+}
+
 /**
  * Runs the app built at this path with Node, as the image does, against the
  * database at this URL, on a free port of the machine's own loopback address.
+ * It asks the playback server in place of every provider, with the keys
+ * given, and with none of the API keys of the environment the tests run in.
  * Behind Caddy, it is reached through Caddy, as in an installation, rather
  * than directly.
  */
 export async function startApp(
 	build: string,
 	databaseUrl: string,
+	reaching: ProvidersOfApp,
 	{ behindCaddy = false } = {}
 ): Promise<RunningApp> {
 	for (let attempt = 1; ; attempt++) {
 		const port = await freePort();
 		const caddy = behindCaddy ? await startCaddy(port) : undefined;
 		try {
-			return await startAppOn(port, build, databaseUrl, caddy);
+			return await startAppOn(port, build, databaseUrl, reaching, caddy);
 		} catch (error) {
 			await caddy?.stop();
 			if (!(error instanceof PortTaken) || attempt === attempts) throw error;
@@ -49,12 +61,14 @@ async function startAppOn(
 	port: number,
 	build: string,
 	databaseUrl: string,
+	reaching: ProvidersOfApp,
 	caddy: RunningCaddy | undefined
 ): Promise<RunningApp> {
 	const url = caddy?.url ?? `http://127.0.0.1:${port}`;
 	const app = spawn(process.execPath, [build], {
 		env: {
-			...process.env,
+			...withoutApiKeys(process.env),
+			...providersEnvironment(reaching),
 			DATABASE_URL: databaseUrl,
 			HOST: '127.0.0.1',
 			PORT: String(port),
@@ -98,6 +112,23 @@ async function startAppOn(
 			await once(app, 'exit');
 		}
 	};
+}
+
+/** The environment, with no API key of any provider in it. */
+function withoutApiKeys(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+	return Object.fromEntries(
+		Object.entries(env).filter(([name]) => !/^AI_VISIBILITY_\w+_API_KEY$/.test(name))
+	);
+}
+
+/** The variables that send each provider's calls to the playback server, with the keys given. */
+function providersEnvironment({ playback, apiKeys }: ProvidersOfApp): Record<string, string> {
+	return Object.fromEntries(
+		Object.keys(providers).flatMap((provider) => [
+			[addressVariable(provider), `${playback}/${provider}`],
+			...(provider in apiKeys ? [[keyVariable(provider), apiKeys[provider]]] : [])
+		])
+	);
 }
 
 /** A port that no process listens on now, as the system chooses one. */
