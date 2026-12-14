@@ -97,11 +97,34 @@ export function groupings(declared: Record<string, string[]>): string {
 		.join('');
 }
 
-/** A tracked brand, a competitor unless it is said to be the own brand. */
-export function brand(name: string, nameVariants: string[], { own = false } = {}): string {
+/**
+ * A grouping with its groups, each a name, or a name with an id, and the
+ * grouping's id if one is given.
+ */
+export function grouping(
+	name: string,
+	groups: (string | { id: string; name: string })[],
+	{ id }: { id?: string } = {}
+): string {
+	const items = groups.map((g) =>
+		typeof g === 'string' ? JSON.stringify(g) : `{ id = "${g.id}", name = "${g.name}" }`
+	);
+	return `
+[[groupings]]
+${id === undefined ? '' : `id = "${id}"\n`}name = "${name}"
+groups = [${items.join(', ')}]
+`;
+}
+
+/** A tracked brand, a competitor unless it is said to be the own brand, with an id if one is given. */
+export function brand(
+	name: string,
+	nameVariants: string[],
+	{ own = false, id }: { own?: boolean; id?: string } = {}
+): string {
 	return `
 [[tracked_brands]]
-name = "${name}"
+${id === undefined ? '' : `id = "${id}"\n`}name = "${name}"
 own = ${own}
 name_variants = ${JSON.stringify(nameVariants)}
 `;
