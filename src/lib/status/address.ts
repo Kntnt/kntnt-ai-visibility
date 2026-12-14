@@ -32,7 +32,7 @@ export function readChangeRecordsChoice(params: URLSearchParams): ChangeRecordsC
 }
 
 /** The query string of Status that chooses change records, such as `?kind=question&shown=100`, or none for the default. */
-export function statusQuery({ kind, shown }: ChangeRecordsChoice): string {
+export function statusQuery({ kind, shown }: ChangeRecordsChoice): '' | `?${string}` {
 	const params = new URLSearchParams();
 	if (kind !== null) params.set('kind', kind);
 	if (shown !== changeRecordsPerPage) params.set('shown', String(shown));

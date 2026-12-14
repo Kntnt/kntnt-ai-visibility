@@ -4,6 +4,7 @@
 	import ChangeRecords from '#lib/components/status/change-records.svelte';
 	import FailedCalls from '#lib/components/status/failed-calls.svelte';
 	import Runs from '#lib/components/status/runs.svelte';
+	import StartRun from '#lib/components/status/start-run.svelte';
 	import Use from '#lib/components/status/use.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -11,8 +12,9 @@
 	/**
 	 * Status, for administrators: whether the collection works. It shows the
 	 * runs and the failed calls of the last 14 days, how the analysis is
-	 * going, this month's use per provider, and every change record. While a
-	 * run is going, it updates itself every ten seconds.
+	 * going, this month's use per provider, and every change record, and
+	 * starts a run by hand. While a run is going, it updates itself every ten
+	 * seconds.
 	 */
 	let { data }: PageProps = $props();
 
@@ -32,6 +34,7 @@
 
 <div class="flex flex-wrap items-center justify-between gap-4">
 	<h1 class="text-2xl font-semibold">{m.status()}</h1>
+	<StartRun toAsk={data.status.runByHand} />
 </div>
 {#if data.status.running}
 	<p class="mt-2 text-sm text-secondary-foreground print:hidden">{m.status_running()}</p>

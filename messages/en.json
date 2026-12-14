@@ -111,6 +111,56 @@
 	"status_made_by": "Made by",
 	"status_made_by_import": "The import",
 	"status_made_by_provider": "The provider",
+	"start_run": "Start a run",
+	"start_run_title": "Start a run?",
+	"start_run_text": "Every active question is put to every provider switched on, once. The providers charge for the calls.",
+	"start_run_questions": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} question",
+				"countPlural=*": "{countText} questions"
+			}
+		}
+	],
+	"start_run_providers": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} provider",
+				"countPlural=*": "{countText} providers"
+			}
+		}
+	],
+	"start_run_calls": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} call",
+				"countPlural=*": "{countText} calls"
+			}
+		}
+	],
+	"start_run_sum": "{questions} × {providers} = {calls}",
+	"run_started": "Run started: {calls}.",
+	"start_run_no_questions": "A run can’t start: there is no active question.",
+	"start_run_no_providers": "A run can’t start: no provider is switched on.",
+	"start_run_nothing_to_ask": "A run can’t start: there is no active question, and no provider is switched on.",
 	"name": "Name",
 	"role": "Role",
 	"actions": "Actions",

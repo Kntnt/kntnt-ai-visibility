@@ -1,0 +1,38 @@
+import { systemClock } from '#lib/server/clock.ts';
+import { attemptTimeout } from '../../src/worker/calls.ts';
+import { startWorker } from '../../src/worker/jobs.ts';
+import { startBoss } from '../../src/worker/queue.ts';
+import { FakeProvider } from '../fake-provider.ts';
+import type { App } from './test.ts';
+
+/**
+ * Lets the worker make every call that waits in the app's job queue, as the
+ * worker's container does in an installation, and returns once none is left.
+ * No worker runs in the browser tests otherwise, so the jobs that the app
+ * sends stay in the queue until a test calls this. It runs the worker's jobs
+ * in the test's process, against the app's database, with fake providers
+ * named claude, chatgpt and gemini in place of the real ones, which give a
+ * plain answer to every question. Its job queue only works: it neither plans
+ * the scheduled runs nor looks after the queue.
+ */
+export async function work(app: App): Promise<void> {
+	const providers = {
+		claude: new FakeProvider(),
+		chatgpt: new FakeProvider(),
+		gemini: new FakeProvider()
+	};
+	const boss = await startBoss(app.database.url, providers, { worker: false });
+	const worker = await startWorker({
+		db: app.database.db,
+		boss,
+		clock: systemClock,
+		providers,
+		attemptTimeout,
+		log: () => {}
+	});
+	try {
+		await boss.drain();
+	} finally {
+		await worker.stop(1000);
+	}
+}

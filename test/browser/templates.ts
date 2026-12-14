@@ -102,6 +102,11 @@ export const templates = {
 	 */
 	'change-records': importExampleWithAdministrator,
 	/**
+	 * As `administrator`, for the tests of starting a run by hand in Status,
+	 * whose runs the worker makes, as the tests of other files expect none.
+	 */
+	'run-by-hand': importExampleWithAdministrator,
+	/**
 	 * The measurement that `measurement.ts` describes, with answers over two
 	 * years, set up through a set-up link with one administrator,
 	 * `administrator`.
