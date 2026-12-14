@@ -571,39 +571,38 @@ describe('the settings module', () => {
 		it('as a new question, which takes the old one’s place, groups and status, with new days and the id given it, and archives it', async () => {
 			await setUp();
 			await storeAnswers(database.db, organisationId, [
-				{ day: '2027-01-10', question: 'Which firm is cheapest?' }
+				{ day: '2027-01-10', question: 'Which firm is best?' }
 			]);
 			await saveAsReviewed(
-				[{ edit: 'question', id: id.cheapest, set: { groups: { [id.area]: id.payroll } } }],
+				[{ edit: 'question', id: id.best, set: { status: 'paused' } }],
 				grace,
 				at
 			);
 			const reworded = randomUUID();
+			const edits: Edit[] = [
+				{ edit: 'reword-question', id: id.best, newId: reworded, text: 'Which firm costs least?' }
+			];
 
-			await saveAsReviewed([
-				{
-					edit: 'reword-question',
-					id: id.cheapest,
-					newId: reworded,
-					text: 'Which firm costs least?'
-				}
-			]);
+			const reviewed = await reviewOf(...edits);
+			await saveAsReviewed(edits);
 
+			// The order of the questions asked is the same, so it isn't said to change.
+			expect(reviewed.unrecorded).toEqual([]);
 			expect(await recordsAt()).toEqual([
-				'Question added, paused, in Payroll: "Which firm costs least?"',
-				'Question archived: "Which firm is cheapest?"'
+				'Question added, paused, in Accounting and Leeds: "Which firm costs least?"',
+				'Question archived: "Which firm is best?"'
 			]);
 			const questions = (await held()).questions;
-			expect(questions.map((q) => [q.text, q.status])).toEqual([
-				['Which firm is best?', 'active'],
-				['Which firm costs least?', 'paused'],
-				['Which firm is cheapest?', 'archived']
+			expect(questions.map((q) => [q.id, q.text, q.status])).toEqual([
+				[reworded, 'Which firm costs least?', 'paused'],
+				[id.best, 'Which firm is best?', 'archived'],
+				[id.cheapest, 'Which firm is cheapest?', 'paused']
 			]);
-			expect(questions[1]).toMatchObject({ id: reworded, groups: { [id.area]: id.payroll } });
-			expect(questions[1].days).toHaveLength(2);
-			expect(questions[2]).toMatchObject({ id: id.cheapest, days: null });
-			expect(await answersTo(id.cheapest)).toBe(1);
-			expect(await answersTo(questions[1].id)).toBe(0);
+			expect(questions[0].groups).toEqual({ [id.area]: id.accounting, [id.place]: id.leeds });
+			expect(questions[0].days).toHaveLength(2);
+			expect(questions[1].days).toBeNull();
+			expect(await answersTo(id.best)).toBe(1);
+			expect(await answersTo(reworded)).toBe(0);
 		});
 
 		it('but not to the text of another question, archived or not', async () => {

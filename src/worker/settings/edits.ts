@@ -444,9 +444,10 @@ export function applyEdits(before: HeldSettings, edits: Edit[], providers: strin
 					groups: { ...q.groups },
 					days: null
 				};
-				// The new question takes its place, and it goes last, archived.
-				after.questions.splice(after.questions.indexOf(q), 1, reworded);
-				after.questions.push({ ...q, status: 'archived', days: null });
+				// The new question takes its place, and it stays just after it,
+				// archived, so that no other question moves.
+				after.questions.splice(after.questions.indexOf(q), 0, reworded);
+				Object.assign(q, { status: 'archived', days: null });
 				break;
 			}
 			case 'archive-question': {
