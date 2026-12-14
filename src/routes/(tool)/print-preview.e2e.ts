@@ -6,6 +6,8 @@ import { expect, test } from '#test/browser/signed-in.ts';
 // Example Ltd, with the administrator signed in. These tests also run in
 // Firefox and WebKit, whose layout of the pages may differ from Chromium's.
 test.use({ template: 'measurement' });
+// Room for the layout's wait in openPreview, and for what a test does after it.
+test.describe.configure({ timeout: 60_000 });
 
 /** The day the browser prints on, which its clock is set to, in its own time zone. */
 const printedOn = new Date('2026-12-13T10:00:00');
@@ -20,10 +22,12 @@ async function open(page: Page, path: string) {
 async function openPreview(page: Page): Promise<Locator> {
 	await page.getByRole('button', { name: 'Print', exact: true }).click();
 	const preview = page.getByRole('dialog', { name: 'Print preview' });
-	// The pages show one by one as they are laid out.
+	// The pages show one by one as they are laid out, which in WebKit on CI's
+	// runner takes longer than an assertion's 5 seconds for a long table.
 	await expect(preview.getByRole('region', { name: 'The pages' })).toHaveAttribute(
 		'aria-busy',
-		'false'
+		'false',
+		{ timeout: 20_000 }
 	);
 	return preview;
 }
