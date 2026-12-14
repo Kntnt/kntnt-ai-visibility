@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- For developers: Drizzle Kit and Testcontainers no longer bring in versions of esbuild, glob and minimatch with known vulnerabilities (GHSA-67mh-4wv8-2f99, GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4 and GHSA-c6wh-w8c3-cv3g). None of them was ever in the image.
+
 ## [0.3.0] – 2026-12-14
 
 ### Upgrading

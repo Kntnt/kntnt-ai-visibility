@@ -17,6 +17,15 @@ minimumReleaseAgeExclude:
   - '@ai-sdk/openai@4.0.133'
   - '@ai-sdk/provider-utils@5.0.91'
   - ai@7.1.4
+# Two development tools pull in versions with known vulnerabilities.
+overrides:
+  # drizzle-kit declares a loader that it never loads, and the loader brings
+  # esbuild 0.18 (GHSA-67mh-4wv8-2f99). Remove it.
+  drizzle-kit>@esbuild-kit/esm-loader: '-'
+  # Testcontainers' archiver uses archiver-utils, which asks for glob 10 and so
+  # minimatch 9 (GHSA-c6wh-w8c3-cv3g, GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4).
+  # A patched glob keeps the API that archiver-utils loads but never calls.
+  archiver-utils>glob: 14.0.9
 # The AI SDK ships skills for coding agents; the project does not install them.
 permissions:
   ai:
