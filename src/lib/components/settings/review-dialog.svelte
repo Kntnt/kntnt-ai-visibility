@@ -132,13 +132,13 @@
 				<p class="text-destructive">{m.review_failed()}</p>
 			{:else if step.step === 'saving'}
 				<ul class="flex flex-col gap-1">
-					{#each [m.review_saving(), ...slow(step.review).map((line) => `${line}…`)] as line (line)}
+					{#each [m.review_saving(), ...slow(step.review)] as line (line)}
 						<li class="flex items-center gap-2">
 							<LoaderCircle
 								class="size-4 animate-spin motion-reduce:animate-none"
 								aria-hidden="true"
 							/>
-							{line}
+							{line}…
 						</li>
 					{/each}
 				</ul>

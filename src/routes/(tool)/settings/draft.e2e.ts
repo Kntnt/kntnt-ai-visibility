@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { sql } from 'drizzle-orm';
 import { changeRecord } from '#lib/server/db/schema.ts';
-import { held, putBack } from '#test/browser/draft.ts';
+import { answers, held, putBack } from '#test/browser/draft.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 
 // The example organisation, with its administrator signed in, and a few
@@ -164,4 +164,51 @@ test('an administrator changes the name, the endings and the schedule, reviews t
 	await page.goto('/');
 	const card = page.locator('details', { hasText: 'change records in this period' });
 	for (const record of records) await expect(card).toContainText(record);
+});
+
+test('changing the endings recalculates the hits once, and shows the answers with a hit of each tracked brand before and after', async ({
+	page
+}) => {
+	await openSettings(page);
+	await section(page, 'Organisation').getByLabel('Endings').fill('es');
+	await bar(page).getByRole('button', { name: 'Review and save' }).click();
+	const review = reviewDialog(page);
+	await expect(listed(review, 'What takes time or costs')).toHaveText([
+		`Recalculating the hits in ${answers.length} answers`
+	]);
+
+	// While it saves, the dialog says what is happening, and can't be closed.
+	let release = () => {};
+	const released = new Promise<void>((resolve) => (release = resolve));
+	await page.route(
+		(url) => url.search === '?/save',
+		async (route) => {
+			await released;
+			await route.continue();
+		}
+	);
+	await review.getByRole('button', { name: 'Save' }).click();
+	await expect(review.getByRole('listitem')).toHaveText([
+		'Saving the changes…',
+		`Recalculating the hits in ${answers.length} answers…`
+	]);
+	await expect(review.getByRole('button', { name: 'Save' })).toBeDisabled();
+	await page.keyboard.press('Escape');
+	await expect(review).toBeVisible();
+	release();
+
+	// Counted from `answers`: two mentions were found only with the ending "s".
+	const hits = review.getByRole('region', { name: 'The hits of 5 answers, worked out again' });
+	const rows = hits.getByRole('table').locator('tbody').getByRole('row');
+	await expect(rows).toHaveCount(3);
+	await expect(rows.nth(0).getByRole('cell')).toHaveText(['2', '1', '1', '1']);
+	await expect(rows.nth(0).getByRole('rowheader')).toHaveText('Example Ltd');
+	await expect(rows.nth(1).getByRole('rowheader')).toHaveText('Sample & Co');
+	await expect(rows.nth(1).getByRole('cell')).toHaveText(['1', '0', '0', '0']);
+	await expect(rows.nth(2).getByRole('rowheader')).toHaveText('Demo Partners');
+	await expect(rows.nth(2).getByRole('cell')).toHaveText(['1', '1', '0', '0']);
+	await expect(listed(review, 'The change records made')).toHaveText([
+		'Endings changed from "s" to "es".'
+	]);
+	await expect(page).toBeAccessible();
 });
