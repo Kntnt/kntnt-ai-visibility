@@ -417,11 +417,13 @@ test('a name or name variants that break a rule show the error at the field, and
 	// The first of two, once a new competitor takes its name.
 	const example = brand(page, 'Example Ltd').first();
 	const exampleVariants = example.getByRole('textbox', { name: 'Name variants' });
+	// A name variant that the brand has already is not added again.
 	await exampleVariants.fill('Exampel');
 	await exampleVariants.press('Enter');
 	await expect(exampleVariants).toHaveAccessibleDescription(
-		/^Changed .* The name variant "Exampel" is given more than once\.$/
+		/^Every way .* The name variant "Exampel" is given more than once\.$/
 	);
+	await expect(exampleVariants).toHaveValue('Exampel');
 
 	// A new competitor's fields are checked too.
 	const newCompetitor = section(page).getByRole('textbox', { name: 'New competitor' });
@@ -436,15 +438,14 @@ test('a name or name variants that break a rule show the error at the field, and
 
 	const review = await openReview(page);
 	await expect(review).toContainText(
-		'4 rules are broken, as the fields show. Put them right, then save.'
+		'3 rules are broken, as the fields show. Put them right, then save.'
 	);
 	await expect(review.getByRole('button', { name: 'Save' })).toBeDisabled();
 	await review.getByRole('button', { name: 'Cancel' }).click();
 
-	// Put right, the errors go.
-	await example.getByRole('button', { name: 'Remove the name variant Exampel' }).last().click();
+	// Put right, the error goes.
+	await exampleVariants.fill('Example Group');
 	await expect(exampleVariants).toHaveAccessibleDescription(/^Every way .* choose Add\.$/);
-	await expect(exampleVariants).toBeFocused();
 });
 
 test.describe('in Swedish', () => {

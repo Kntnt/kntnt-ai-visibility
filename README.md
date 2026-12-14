@@ -123,7 +123,7 @@ docker compose exec worker node src/worker/cli.ts settings      # print the sett
 docker compose exec -T worker node src/worker/cli.ts settings > settings/acme.toml
 ```
 
-The file gives every setting in the order of the settings, after a comment that says when it was written, and the tracked brands, groupings and groups their ids, as [The settings file](#the-settings-file) describes. It leaves out the archived questions, which stay archived when it is imported, and never holds an API key. Imported as it is, it changes nothing. Where the settings have no schedule yet, the file says to add one before it is imported.
+The file gives every setting in the order of the settings, after a comment that says when it was written, and the tracked brands, groupings and groups their ids, as [The settings file](#the-settings-file) describes. It leaves out the archived questions, which stay archived when it is imported, and never holds an API key. Imported as it is, it changes nothing. While the settings lack a schedule or an own brand, as they may while they are built in Settings, `settings` writes no file and says what they lack, such as "The settings have no schedule yet: save one in Settings first."
 
 An import sets the settings to what its file says, so it overwrites what was changed in Settings wherever the file says otherwise. Write the settings out with `settings` before you change a file, rather than change one written earlier.
 

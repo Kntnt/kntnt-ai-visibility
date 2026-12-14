@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { addOrganisation } from '#test/database.ts';
 import { answer } from '#test/fake-provider.ts';
 import { organisation } from '#lib/server/db/schema.ts';
 import { brand, domain, groupings, provider, question, settingsFile } from '#test/settings-file.ts';
+import type { Edit } from '#lib/settings/edits.ts';
 import { readHeldSettings } from '../settings/held.ts';
 import { CommandError } from '../command.ts';
 import { review, save } from '../settings/review-and-save.ts';
@@ -201,21 +203,54 @@ describe('settings', () => {
 		expect(collection.output).toContain('  Sample and Co: 100.0% (20.7–100.0%) of 1 answer');
 	});
 
-	it('writes the settings of an organisation set up in the interface before it has a schedule, saying that the import needs one', async () => {
-		await addOrganisation(collection.database.db, 'example');
+	describe('refuses to write a file that import would refuse, naming what the settings lack, and prints nothing', () => {
+		/** Saves the edits in Settings, to the organisation that `link` set up. */
+		async function saveInSettings(edits: Edit[]) {
+			const { db } = collection.database;
+			const organisationId = await addOrganisation(db, 'example');
+			const request = { organisationId, edits, providers: collection.providers };
+			const { fingerprint } = await review(db, request);
+			const madeBy = { by: 'user' as const, id: 'user-ada', name: 'Ada Lovelace' };
+			expect(await save(db, { ...request, madeBy, at: new Date(), fingerprint })).toMatchObject({
+				saved: true
+			});
+		}
 
-		const lines = (await written()).split('\n');
+		it('with no schedule and no own brand', async () => {
+			await saveInSettings([]);
 
-		expect(lines.slice(lines.indexOf('[organisation]'))).toEqual([
-			'[organisation]',
-			'slug = "example"',
-			'name = "example"',
-			'time_zone = "UTC"',
-			'endings = ["s"]',
-			'',
-			'# There is no schedule yet. Give one in a [schedule] before you import the file.',
-			''
-		]);
+			await expect(collection.command(settings)).rejects.toThrow(
+				new CommandError(
+					'The settings have no schedule and no own brand yet: save them in Settings first.'
+				)
+			);
+			expect(collection.output).toEqual([]);
+		});
+
+		it('with no schedule', async () => {
+			await saveInSettings([
+				{
+					edit: 'add-tracked-brand',
+					id: randomUUID(),
+					name: 'Example Ltd',
+					nameVariants: ['Example Ltd']
+				}
+			]);
+
+			await expect(collection.command(settings)).rejects.toThrow(
+				new CommandError('The settings have no schedule yet: save one in Settings first.')
+			);
+			expect(collection.output).toEqual([]);
+		});
+
+		it('with no own brand', async () => {
+			await saveInSettings([{ edit: 'schedule', set: { timesAWeek: 2, timeOfDay: '06:00' } }]);
+
+			await expect(collection.command(settings)).rejects.toThrow(
+				new CommandError('The settings have no own brand yet: add one in Settings first.')
+			);
+			expect(collection.output).toEqual([]);
+		});
 	});
 
 	it('refuses to run before the installation holds an organisation', async () => {

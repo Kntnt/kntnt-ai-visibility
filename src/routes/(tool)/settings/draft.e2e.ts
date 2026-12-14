@@ -103,7 +103,7 @@ test('a changed field is marked, the bar counts the changes, and a field changed
 
 	await name.fill(held.name);
 	await expect(name).not.toHaveAccessibleDescription(/Changed/);
-	await expect(bar(page)).toContainText('2 changes are not saved');
+	await expect(bar(page)).toContainText('3 changes are not saved');
 	await schedule.getByLabel('Times a week').selectOption('2');
 	await schedule.getByLabel('Time of day').fill('06:00');
 	await expect(bar(page)).toBeHidden();
@@ -224,12 +224,13 @@ test('Discard asks first, and then throws the draft away', async ({ page }) => {
 
 	await bar(page).getByRole('button', { name: 'Discard' }).click();
 	const asking = page.getByRole('dialog', { name: 'Discard the changes?' });
-	await expect(asking).toContainText('The 2 changes that are not saved are thrown away.');
+	// The ending "s" removed and "es" added, each a change of its own.
+	await expect(asking).toContainText('The 3 changes that are not saved are thrown away.');
 	await expect(page).toBeAccessible();
 	await asking.getByRole('button', { name: 'Keep them' }).click();
 	await expect(asking).toBeHidden();
 	await expect(name).toHaveValue('Example Group');
-	await expect(bar(page)).toContainText('2 changes are not saved');
+	await expect(bar(page)).toContainText('3 changes are not saved');
 
 	await bar(page).getByRole('button', { name: 'Discard' }).click();
 	await asking.getByRole('button', { name: 'Discard' }).click();
