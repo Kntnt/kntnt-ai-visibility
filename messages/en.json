@@ -648,6 +648,7 @@
 	"problem_question_taken": "Another question has this text.",
 	"problem_archived_question_taken": "An archived question has this text. Bring it back instead.",
 	"problem_group_of_another_grouping": "The group is not in this grouping.",
+	"problem_more_than_a_correction": "This is more than a correction. Tick the box to save it as one anyway, or choose New question.",
 	"organisation_intro": "The organisation whose visibility the tool measures, and the rules for reading its answers.",
 	"slug": "Slug",
 	"slug_help": "The organisation’s name in the commands and the settings file. It can’t be changed.",

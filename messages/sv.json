@@ -648,6 +648,7 @@
 	"problem_question_taken": "En annan fråga har den här texten.",
 	"problem_archived_question_taken": "En arkiverad fråga har den här texten. Återinför den i stället.",
 	"problem_group_of_another_grouping": "Gruppen hör inte till den här grupperingen.",
+	"problem_more_than_a_correction": "Det här är mer än en rättelse. Kryssa i rutan för att ändå spara det som en rättelse, eller välj Ny fråga.",
 	"organisation_intro": "Organisationen vars synlighet verktyget mäter, och reglerna för att läsa dess svar.",
 	"slug": "Kortnamn",
 	"slug_help": "Organisationens namn i kommandona och inställningsfilen. Det kan inte ändras.",
