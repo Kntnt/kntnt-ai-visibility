@@ -65,6 +65,16 @@ const cases: {
 		en: 'Give a whole number of at least 1.',
 		sv: 'Ange ett heltal som är minst 1.'
 	},
+	'key-in-env': {
+		problem: { problem: 'key-in-env', variable: 'AI_VISIBILITY_CLAUDE_API_KEY' },
+		en: 'The key comes from .env, in AI_VISIBILITY_CLAUDE_API_KEY, which wins, so it can’t be entered here.',
+		sv: 'Nyckeln kommer från .env, i AI_VISIBILITY_CLAUDE_API_KEY, som går före, så den kan inte anges här.'
+	},
+	'no-key-secret': {
+		problem: { problem: 'no-key-secret' },
+		en: 'A key can be entered here only once the key secret, AI_VISIBILITY_KEY_SECRET, is set in .env.',
+		sv: 'En nyckel kan anges här först när nyckelhemligheten, AI_VISIBILITY_KEY_SECRET, är satt i .env.'
+	},
 	provider: {
 		problem: { problem: 'provider', message: 'Claude takes no effort "huge".' },
 		en: 'Claude takes no effort "huge".',

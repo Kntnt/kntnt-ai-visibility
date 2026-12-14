@@ -36,4 +36,20 @@ describe('the worker', () => {
 		);
 		expect(code).toBe(0);
 	});
+
+	it('refuses to start with a key secret shorter than 32 characters', async () => {
+		const worker = spawn(process.execPath, [main], {
+			env: { ...process.env, DATABASE_URL: database.url, AI_VISIBILITY_KEY_SECRET: 'too short' }
+		});
+		let output = '';
+		worker.stdout.on('data', (chunk) => (output += chunk));
+		worker.stderr.on('data', (chunk) => (output += chunk));
+		const code = await new Promise<number | null>((resolve) => worker.once('close', resolve));
+
+		expect(output).toContain(
+			'The key secret, AI_VISIBILITY_KEY_SECRET, has 9 characters, and needs at least 32'
+		);
+		expect(output).not.toContain('started');
+		expect(code).not.toBe(0);
+	});
 });

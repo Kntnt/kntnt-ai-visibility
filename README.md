@@ -89,7 +89,8 @@ docker compose up -d
 | `AI_VISIBILITY_SETTINGS` | The folder of the settings files, `settings/` beside `compose.yaml` when not set |
 | `POSTGRES_PASSWORD` | The database's password, in letters and digits only. It is set when the database is made, at the first start |
 | `BETTER_AUTH_SECRET` | The secret that signs the sessions of the users signed in, at least 32 random characters. A new one signs everybody out |
-| `AI_VISIBILITY_CLAUDE_API_KEY`, `AI_VISIBILITY_CHATGPT_API_KEY`, `AI_VISIBILITY_GEMINI_API_KEY` | The API key of each provider you switch on |
+| `AI_VISIBILITY_CLAUDE_API_KEY`, `AI_VISIBILITY_CHATGPT_API_KEY`, `AI_VISIBILITY_GEMINI_API_KEY` | The API key of each provider you switch on, unless it is entered in Settings. A key here wins over one entered there |
+| `AI_VISIBILITY_KEY_SECRET` | The key secret, at least 32 random characters, such as from `openssl rand -base64 32`, which encrypts the API keys entered in Settings. It is optional: without it, keys can't be entered there, and those in `.env` work as before. Keep it apart from the backups. A new one makes the keys entered unreadable, so they must be entered again |
 | `AI_VISIBILITY_HEALTH_THRESHOLD` | The share of failed calls, in per cent, at which `/health` fails, 10 when not set |
 | `DATABASE_URL`, `ORIGIN` | Only in development, outside Docker, as described under [Development](#development) |
 
@@ -195,6 +196,8 @@ bin/restore < ai-visibility.dump    # replace the database with the one in the f
 ```
 
 The restore stops `app` and `worker`, restores the dump into a new, empty database, puts it in place of the old one, and starts them again once the migrations have run. If the restore fails, it says so and exits with an error, and the old database is left as it was. While it runs, the disk needs room for both databases.
+
+**Keep the key secret apart from the backups.** A dump holds the API keys entered in Settings, encrypted with `AI_VISIBILITY_KEY_SECRET`, so a lost dump gives no key away as long as the secret is not kept with it. A dump restored where the secret is another, or missing, holds keys that can't be read: Settings then asks for them again.
 
 The tool is tied to no store. How often to back up, and where to keep the dumps and for how long, is for whoever runs it to decide, but keep them away from the machine that runs the tool. Here is an example with [restic](https://restic.net), which runs on the host, outside the tool's containers. It keeps the dumps encrypted in a repository of their own, here on another server over SFTP:
 
@@ -314,7 +317,7 @@ From the hits it works out three metrics for every tracked brand, on the same an
 
 An administrator sets up the following. Until the interface can change it, it is written in a settings file, as the next section describes, and the API keys are kept in `.env`.
 
-- **Providers:** which providers to ask, and for each an API key, the model, how much it reasons, whether web search is on, and the country for the search where the provider allows it. In the interface, a saved key will be stored encrypted and never shown in plain text again.
+- **Providers:** which providers to ask, and for each an API key, the model, how much it reasons, whether web search is on, and the country for the search where the provider allows it. A key is kept in `.env`, or entered on the provider's card in Settings, once the key secret `AI_VISIBILITY_KEY_SECRET` is set. A key entered there is stored encrypted with the secret, never shown again, only its last four characters and when it was saved, and used from the next call, with no restart. A key in `.env` wins, and the card then says so.
 - **Questions:** plain text, asked word for word. A question can be paused and archived. Reword it, and it becomes a new question; the old answers belong to the old wording.
 - **Groupings and groups:** groupings of your own, such as area and place, each with its groups, such as the places. A question belongs to at most one group in each grouping, and every metric can be broken down by group.
 - **Tracked brands:** your own brand and its competitors, each with the name variants that count, such as other spellings or the name written as two words.
@@ -421,7 +424,7 @@ Each provider is asked through its API, with its own web search, and the setting
 - **ChatGPT** is asked through OpenAI's Responses API, with the API key in the environment variable `AI_VISIBILITY_CHATGPT_API_KEY`. The web search acts from the country where one is set. The effort is one of `none`, `minimal`, `low`, `medium`, `high`, `xhigh` and `max`, as far as the model takes it. ChatGPT does not search with `minimal`, so that effort needs web search off. The longest answer is at least 16 tokens. The import refuses other settings. OpenAI is told to keep no copy of the responses. The reason an answer ended is OpenAI's own for an answer cut short, such as `max_output_tokens`, and otherwise the response's status, `completed`. Its source references are the sources its answer cites, in the order it first cites them, each once, with their addresses as ChatGPT gives them. The pages it searched but did not cite are in the raw responses.
 - **Gemini** is asked through Google's Gemini API, with the API key in the environment variable `AI_VISIBILITY_GEMINI_API_KEY`. Its web search is Google Search. It takes no country, since its web search cannot be told one, so the import refuses one. The effort is Gemini's thinking level, one of `minimal`, `low`, `medium`, `high` and `xhigh`, as far as the model takes it; the import refuses others. The model that answered is the one the response names, which may be newer than the model asked for. An answer that Gemini gives in several requests, each continuing the one before, keeps every raw response. Its source references are the sources its answer cites, in the order it first cites them, each once. Each is a redirect of Google's own, with the site's domain as its title. Google's redirects stop working after a while, so the call follows each one before the answer is stored, and stores the address it led to beside it. Only Google's redirects are followed, never the sites they lead to, and each gets ten seconds. One that fails, takes longer or loops is kept as it is, marked as not followed, and the answer is stored all the same. Two redirects that lead to the same page are both kept. The sources it found but did not cite are in the raw responses. A failure because the prepaid credits have run out is not retried.
 
-The tool reads each key from its own variable, never from the providers' usual ones, such as `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`.
+The tool reads each key from its own variable, never from the providers' usual ones, such as `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`, or else uses the key entered in Settings. A call whose key was entered in Settings but can't be read, since the key secret has changed or is missing, fails with an error that says so.
 
 ### Checking the providers
 

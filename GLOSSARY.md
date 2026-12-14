@@ -21,6 +21,16 @@ An AI service that the tool puts questions to through its API, such as Claude, G
 _Avoid_: engine, LLM, vendor, platform
 _Swedish_: leverantör
 
+**API key**:
+A provider's key to its API, which the tool asks it with: from `.env`, or entered in Settings and stored encrypted with the key secret. A key in `.env` wins.
+_Avoid_: token, credential
+_Swedish_: API-nyckel
+
+**Key secret**:
+The secret in `.env`, `AI_VISIBILITY_KEY_SECRET`, that encrypts the API keys entered in Settings, so that a copy of the database alone gives no key away.
+_Avoid_: encryption key, master key
+_Swedish_: nyckelhemlighet
+
 **Model**:
 The particular model of a provider that answers the questions.
 _Avoid_: version, engine

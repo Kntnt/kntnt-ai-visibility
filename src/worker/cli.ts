@@ -12,6 +12,7 @@ import { metrics } from './commands/metrics.ts';
 import { run } from './commands/run.ts';
 import { settings } from './commands/settings.ts';
 import { status } from './commands/status.ts';
+import { keySourceFrom } from './keys.ts';
 import { providers } from './providers.ts';
 import { startBoss } from './queue.ts';
 
@@ -36,6 +37,7 @@ if (!command) {
 	process.exitCode = 1;
 } else {
 	const url = requireEnv('DATABASE_URL');
+	const keys = keySourceFrom(process.env);
 	const db = connect(url);
 	const boss = await startBoss(url, providers, { worker: false });
 	try {
@@ -48,6 +50,7 @@ if (!command) {
 				log: print,
 				clock: systemClock,
 				providers,
+				keys,
 				attemptTimeout,
 				publicAddress: publicAddress()
 			},

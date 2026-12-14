@@ -1,6 +1,7 @@
 import type { PgBoss } from 'pg-boss';
 import type { Clock } from '#lib/server/clock.ts';
 import type { Database } from '#lib/server/db/index.ts';
+import type { KeySource } from './keys.ts';
 import type { Provider } from './providers.ts';
 
 /**
@@ -14,6 +15,12 @@ export interface Services {
 	clock: Clock;
 	/** The providers the tool can ask, by the name the settings file gives them. */
 	providers: Record<string, Provider>;
+	/**
+	 * Where their API keys come from beside the database: `.env`, with the key
+	 * secret that opens the keys entered in Settings. Each call looks its key
+	 * up as it is made.
+	 */
+	keys: KeySource;
 	/**
 	 * How long an attempt of a call may take, in milliseconds, before it is
 	 * given up as a failure worth retrying.

@@ -36,6 +36,7 @@ const importExample: Fill = (database) =>
 			boss: new PgBoss(database.url),
 			clock: { now: () => Date.parse('2026-01-05T09:30:00Z') },
 			providers,
+			keys: { env: {}, secret: undefined },
 			attemptTimeout,
 			log: () => {},
 			print: () => {}
@@ -135,6 +136,11 @@ export const templates = {
 	 * describes, for the tests of the providers in Settings, which save them.
 	 */
 	providers: async (database) => {
+		await setUpAdministrator(database, { name: 'Example Ltd', timeZone: 'Europe/London' });
+		await fillProviders(database);
+	},
+	/** As `providers`, for the tests of the API keys entered in Settings, which save them. */
+	'api-keys': async (database) => {
 		await setUpAdministrator(database, { name: 'Example Ltd', timeZone: 'Europe/London' });
 		await fillProviders(database);
 	},

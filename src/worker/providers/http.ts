@@ -22,7 +22,7 @@ export type Fetch = typeof globalThis.fetch;
 
 /** What an adapter is made with. */
 export interface AdapterOptions {
-	/** The provider's API key, or undefined if its environment variable is not set. */
+	/** The provider's API key in the environment, or undefined if its variable is not set, which a call can give in its place. */
 	apiKey: string | undefined;
 	/** How the adapter reaches the provider: Node's own fetch, or a recording played back in the tests. */
 	fetch: Fetch;
@@ -80,7 +80,7 @@ export function adapter(definition: AdapterDefinition, options: AdapterOptions):
 		fetch: Fetch
 	): Promise<Outcome> => {
 		if (!apiKey) {
-			const error = `The environment variable ${definition.keyVariable}, with the API key, is not set.`;
+			const error = `No API key is set: enter one in Settings, or set the environment variable ${definition.keyVariable}.`;
 			return { ok: false, failure: { error, retryable: false } };
 		}
 		try {

@@ -5,7 +5,8 @@ import { reasonOf } from '#lib/server/db/index.ts';
 import { answer, call, organisation, providerSetting, run } from '#lib/server/db/schema.ts';
 import { count } from '#lib/server/words.ts';
 import { startAnalysis } from './analysis.ts';
-import type { Answer, Failure, Outcome, Provider, Usage } from './providers.ts';
+import { keyForCall, storedColumns, storedKeyOf } from './keys.ts';
+import type { Answer, AskOptions, Failure, Outcome, Provider, Usage } from './providers.ts';
 import { callQueue, noteQueue, type CallJob, type NoteJob } from './queue.ts';
 import { completeIfDone, lockRun } from './runs.ts';
 import type { Services } from './services.ts';
@@ -107,7 +108,8 @@ async function makeAttempt(services: Services, claimed: Call, signal: AbortSigna
 				webSearch: providerSetting.webSearch,
 				country: providerSetting.country,
 				longestAnswer: providerSetting.longestAnswer
-			} satisfies Record<keyof ProviderSettings, unknown>
+			} satisfies Record<keyof ProviderSettings, unknown>,
+			key: storedColumns
 		})
 		.from(call)
 		.innerJoin(run, eq(run.id, call.runId))
@@ -121,14 +123,20 @@ async function makeAttempt(services: Services, claimed: Call, signal: AbortSigna
 		)
 		.where(eq(call.id, claimed.id));
 
+	// The key is looked up now, so that a key saved in Settings since the
+	// worker started is used.
+	const key = keyForCall(services.keys, claimed.provider, storedKeyOf(asked.key));
 	const askedAt = new Date(clock.now());
-	const outcome = await attempt(
-		providers[claimed.provider],
-		asked.question,
-		asked.settings,
-		signal,
-		services.attemptTimeout
-	);
+	const outcome = key.ok
+		? await attempt(
+				providers[claimed.provider],
+				asked.question,
+				asked.settings,
+				key.apiKey,
+				signal,
+				services.attemptTimeout
+			)
+		: { ok: false as const, failure: key.failure };
 	const endedAt = new Date(clock.now());
 
 	if (outcome.ok) {
@@ -151,11 +159,15 @@ async function attempt(
 	provider: Provider | undefined,
 	text: string,
 	settings: ProviderSettings,
+	apiKey: string | undefined,
 	signal: AbortSignal,
 	timeout: number
 ): Promise<Outcome> {
 	const timedOut = AbortSignal.timeout(timeout);
-	const outcome = await ask(provider, text, settings, AbortSignal.any([signal, timedOut]));
+	const outcome = await ask(provider, text, settings, {
+		signal: AbortSignal.any([signal, timedOut]),
+		apiKey
+	});
 	if (!outcome.ok && signal.aborted) {
 		return { ok: false, failure: { error: cutShort, retryable: true } };
 	}
@@ -190,7 +202,7 @@ async function ask(
 	provider: Provider | undefined,
 	text: string,
 	settings: ProviderSettings,
-	signal: AbortSignal
+	options: AskOptions
 ): Promise<Outcome> {
 	if (!provider) {
 		return {
@@ -199,7 +211,7 @@ async function ask(
 		};
 	}
 	try {
-		return await provider.ask(text, settings, { signal });
+		return await provider.ask(text, settings, options);
 	} catch (error) {
 		return { ok: false, failure: { error: String(error), retryable: true } };
 	}

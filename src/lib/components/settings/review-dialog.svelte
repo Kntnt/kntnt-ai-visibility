@@ -199,7 +199,7 @@
 						<h3 id="{id}-unrecorded" class="font-medium">{m.review_unrecorded()}</h3>
 						<ul class="list-disc pl-5">
 							{#each review.unrecorded as change, i (i)}
-								<li>{unrecordedInWords(change)}</li>
+								<li>{unrecordedInWords(change, providers)}</li>
 							{/each}
 						</ul>
 					</section>

@@ -69,6 +69,14 @@ export const providerSetting = pgTable(
 		 */
 		testedAt: timestamp({ withTimezone: true }),
 		modelThatAnsweredTest: text(),
+		/**
+		 * The API key entered in Settings, sealed with the key secret
+		 * (`src/worker/keys.ts`), with its last four characters and when it was
+		 * saved, which the card shows in its place. Never in the settings.
+		 */
+		sealedApiKey: text(),
+		apiKeyLastFour: text(),
+		apiKeySavedAt: timestamp({ withTimezone: true }),
 		/** Its place in the order of the settings, among the organisation's providers, counting from 0, as the import writes it. */
 		position: integer().notNull()
 	},

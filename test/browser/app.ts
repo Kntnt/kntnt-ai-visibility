@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, type AddressInfo } from 'node:net';
+import { keySecretVariable } from '../../src/worker/keys.ts';
 import { addressVariable, keyVariable, providers } from '../../src/worker/providers.ts';
 import { startCaddy, type RunningCaddy } from './caddy.ts';
 
@@ -22,13 +23,16 @@ export interface ProvidersOfApp {
 	playback: string;
 	/** The API key of each provider, as `.env` would give it, by the settings' name for it, which names the recording played back. */
 	apiKeys: Record<string, string>;
+	/** The key secret, as `.env` would give it, which seals the keys entered in Settings; by default none. */
+	keySecret?: string;
 }
 
 /**
  * Runs the app built at this path with Node, as the image does, against the
  * database at this URL, on a free port of the machine's own loopback address.
- * It asks the playback server in place of every provider, with the keys
- * given, and with none of the API keys of the environment the tests run in.
+ * It asks the playback server in place of every provider, with the keys and
+ * the key secret given, and with none of the API keys, nor the key secret,
+ * of the environment the tests run in.
  * Behind Caddy, it is reached through Caddy, as in an installation, rather
  * than directly.
  */
@@ -114,16 +118,23 @@ async function startAppOn(
 	};
 }
 
-/** The environment, with no API key of any provider in it. */
+/** The environment, with no API key of any provider in it, and no key secret. */
 function withoutApiKeys(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 	return Object.fromEntries(
-		Object.entries(env).filter(([name]) => !/^AI_VISIBILITY_\w+_API_KEY$/.test(name))
+		Object.entries(env).filter(
+			([name]) => !/^AI_VISIBILITY_\w+_API_KEY$/.test(name) && name !== keySecretVariable
+		)
 	);
 }
 
-/** The variables that send each provider's calls to the playback server, with the keys given. */
-function providersEnvironment({ playback, apiKeys }: ProvidersOfApp): Record<string, string> {
+/** The variables that send each provider's calls to the playback server, with the keys and the key secret given. */
+function providersEnvironment({
+	playback,
+	apiKeys,
+	keySecret
+}: ProvidersOfApp): Record<string, string> {
 	const variables: Record<string, string> = {};
+	if (keySecret !== undefined) variables[keySecretVariable] = keySecret;
 	for (const provider of Object.keys(providers)) {
 		variables[addressVariable(provider)] = `${playback}/${provider}`;
 		if (provider in apiKeys) variables[keyVariable(provider)] = apiKeys[provider];

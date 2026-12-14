@@ -53,6 +53,7 @@ describe('import', () => {
 				chatgpt: new FakeProvider(),
 				gemini: new FakeProvider()
 			},
+			keys: { env: {}, secret: undefined },
 			attemptTimeout,
 			log: () => {}
 		};

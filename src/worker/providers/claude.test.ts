@@ -326,7 +326,7 @@ describe('Claude', () => {
 			ok: false,
 			failure: {
 				error:
-					'The environment variable AI_VISIBILITY_CLAUDE_API_KEY, with the API key, is not set.',
+					'No API key is set: enter one in Settings, or set the environment variable AI_VISIBILITY_CLAUDE_API_KEY.',
 				retryable: false
 			}
 		});

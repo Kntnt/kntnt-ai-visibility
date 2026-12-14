@@ -41,7 +41,8 @@ services:
         condition: service_healthy
 
   # The SvelteKit server: the interface, and /health. It has the API keys for
-  # the short test call that saving a provider in Settings makes first.
+  # the short test call that saving a provider in Settings makes first, and
+  # the key secret, which seals the keys entered there.
   app:
     <<: *tool
     environment:
@@ -52,6 +53,7 @@ services:
       AI_VISIBILITY_CLAUDE_API_KEY: ${AI_VISIBILITY_CLAUDE_API_KEY:-}
       AI_VISIBILITY_CHATGPT_API_KEY: ${AI_VISIBILITY_CHATGPT_API_KEY:-}
       AI_VISIBILITY_GEMINI_API_KEY: ${AI_VISIBILITY_GEMINI_API_KEY:-}
+      AI_VISIBILITY_KEY_SECRET: ${AI_VISIBILITY_KEY_SECRET:-}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -81,6 +83,7 @@ services:
       AI_VISIBILITY_CLAUDE_API_KEY: ${AI_VISIBILITY_CLAUDE_API_KEY:-}
       AI_VISIBILITY_CHATGPT_API_KEY: ${AI_VISIBILITY_CHATGPT_API_KEY:-}
       AI_VISIBILITY_GEMINI_API_KEY: ${AI_VISIBILITY_GEMINI_API_KEY:-}
+      AI_VISIBILITY_KEY_SECRET: ${AI_VISIBILITY_KEY_SECRET:-}
     volumes:
       - ${AI_VISIBILITY_SETTINGS:-./settings}:/settings:ro
     depends_on:

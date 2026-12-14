@@ -27,6 +27,7 @@ export async function work(app: App): Promise<void> {
 		boss,
 		clock: systemClock,
 		providers,
+		keys: { env: {}, secret: undefined },
 		attemptTimeout,
 		log: () => {}
 	});

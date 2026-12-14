@@ -27,8 +27,15 @@ export function callsAMonthChanged(before: number, after: number): string {
 	});
 }
 
-/** A change that a save makes and records nothing of: `The organisation’s name, from "Example Ltd" to "Example Group"`. */
-export function unrecordedInWords(change: Unrecorded): string {
+/**
+ * A change that a save makes and records nothing of: `The organisation’s
+ * name, from "Example Ltd" to "Example Group"`. A provider is named by the
+ * name the interface gives it, of those given, by the settings' name for it.
+ */
+export function unrecordedInWords(
+	change: Unrecorded,
+	providers: Record<string, string> = {}
+): string {
 	switch (change.change) {
 		case 'organisation-name':
 			return m.unrecorded_organisation_name({ from: change.before, to: change.after });
@@ -36,6 +43,11 @@ export function unrecordedInWords(change: Unrecorded): string {
 			return m.unrecorded_time_zone({ from: change.before, to: change.after });
 		case 'order':
 			return m.unrecorded_order();
+		case 'api-key':
+			return m.unrecorded_api_key({
+				provider: providers[change.provider] ?? change.provider,
+				lastFour: change.lastFour
+			});
 	}
 }
 
@@ -68,6 +80,7 @@ function itemInWords(edit: Edit, held: HeldSettings): string {
 			return m.item_settings();
 		case 'add-provider':
 		case 'provider':
+		case 'api-key':
 			return m.item_provider({ provider: edit.provider });
 		case 'add-grouping':
 			return m.item_grouping({ grouping: edit.name });

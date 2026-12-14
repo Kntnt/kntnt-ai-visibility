@@ -1,6 +1,7 @@
 import { isHttpError, isRedirect, redirect } from '@sveltejs/kit';
-import { sequence, type Handle } from '@sveltejs/kit/hooks';
-import { auth, database } from '#lib/server/app.ts';
+import { sequence, type Handle, type ServerInit } from '@sveltejs/kit/hooks';
+import { building } from '$app/env';
+import { auth, database, keySource } from '#lib/server/app.ts';
 import { member } from '#lib/server/db/schema.ts';
 import { failurePage } from '#lib/server/failure-page.ts';
 import { readInstallation, type Organisation, type Role } from '#lib/server/installation.ts';
@@ -9,6 +10,14 @@ import { languages } from '#lib/language.ts';
 import { chosenTheme, themeCookie } from '#lib/theme.ts';
 import { extractLocaleFromRequest, getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
+
+/**
+ * Refuses to start the app with a key secret shorter than 32 characters, as
+ * the worker does. Building the app needs no secret.
+ */
+export const init: ServerInit = () => {
+	if (!building) keySource();
+};
 
 /**
  * Responds to a request for a page with an error page of the tool's own, 500,
