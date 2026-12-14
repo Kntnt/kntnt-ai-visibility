@@ -5,6 +5,7 @@ import { APICallError, type ContentPart, type ToolSet } from 'ai';
 import { list } from '#lib/server/words.ts';
 import type {
 	Answer,
+	AskOptions,
 	Checked,
 	Declaration,
 	Exchange,
@@ -71,12 +72,11 @@ export interface AdapterDefinition {
  * turns what the adapter throws into a failure.
  */
 export function adapter(definition: AdapterDefinition, options: AdapterOptions): Provider {
-	const { apiKey } = options;
 	const address = options.address ?? definition.address;
 	const attempt = async (
 		question: string,
 		settings: ProviderSettings,
-		signal: AbortSignal,
+		{ signal, apiKey = options.apiKey }: AskOptions,
 		fetch: Fetch
 	): Promise<Outcome> => {
 		if (!apiKey) {
@@ -102,11 +102,11 @@ export function adapter(definition: AdapterDefinition, options: AdapterOptions):
 		concurrency: definition.concurrency,
 		declared: definition.declared,
 		checkSettings: (settings) => definition.checkSettings(settings),
-		ask: (question, settings, { signal }) => attempt(question, settings, signal, options.fetch),
-		async check(settings, { signal }): Promise<Checked> {
+		ask: (question, settings, asked) => attempt(question, settings, asked, options.fetch),
+		async check(settings, asked): Promise<Checked> {
 			const exchanges: Exchange[] = [];
-			const fetch = recording(options.fetch, exchanges, apiKey);
-			const outcome = await attempt(checkQuestion, settings, signal, fetch);
+			const fetch = recording(options.fetch, exchanges, asked.apiKey ?? options.apiKey);
+			const outcome = await attempt(checkQuestion, settings, asked, fetch);
 			return { question: checkQuestion, outcome, exchanges };
 		}
 	};

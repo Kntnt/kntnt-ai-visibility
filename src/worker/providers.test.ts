@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { playback, recording } from '#test/playback.ts';
 import { providersFrom } from './providers.ts';
+import type { Fetch } from './providers/http.ts';
 
 // The providers as an environment sets them up: each with its API key, and,
 // in the browser tests alone, an API address in place of its provider's own.
@@ -43,6 +44,24 @@ describe.each(Object.entries(addresses))(
 			};
 
 			expect(await requestedIn(env)).toBe(`${address}${path}`);
+		});
+
+		it('asks with the key a call gives, in place of the environment’s, and leaves it out of the exchanges', async () => {
+			const { settings, exchanges } = await recording(`${name}/answer-without-search`);
+			const sent: string[] = [];
+			const played = playback(exchanges);
+			const fetch: Fetch = (input, init) => {
+				sent.push(JSON.stringify(Object.fromEntries(new Headers(init?.headers))));
+				return played(input, init);
+			};
+			const provider = providersFrom({ [key]: 'key-in-env' }, fetch)[name];
+
+			const checked = await provider.check(settings, { signal, apiKey: 'key-given' });
+
+			expect(checked.outcome.ok).toBe(true);
+			expect(sent[0]).toContain('key-given');
+			expect(sent[0]).not.toContain('key-in-env');
+			expect(JSON.stringify(checked.exchanges)).not.toContain('key-given');
 		});
 
 		it('has no key where the environment gives none', async () => {

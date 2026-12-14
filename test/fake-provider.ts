@@ -52,8 +52,8 @@ export class FakeProvider implements Provider {
 	name: string;
 	concurrency: number;
 	declared: Declaration;
-	/** The questions it has been asked, in the order it was asked them. */
-	readonly asked: { question: string; settings: ProviderSettings }[] = [];
+	/** The questions it has been asked, in the order it was asked them, with the key where a call gave one. */
+	readonly asked: { question: string; settings: ProviderSettings; apiKey?: string }[] = [];
 	/** The most calls it has had at once. */
 	mostAtOnce = 0;
 
@@ -107,9 +107,9 @@ export class FakeProvider implements Provider {
 	async ask(
 		question: string,
 		settings: ProviderSettings,
-		{ signal }: AskOptions
+		{ signal, apiKey }: AskOptions
 	): Promise<Outcome> {
-		this.asked.push({ question, settings });
+		this.asked.push({ question, settings, ...(apiKey === undefined ? {} : { apiKey }) });
 		this.mostAtOnce = Math.max(this.mostAtOnce, ++this.#atOnce);
 		try {
 			if (this.#callTime > 0) await setTimeout(this.#callTime, undefined, { signal });

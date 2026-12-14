@@ -94,6 +94,8 @@ export interface Exchange {
 export interface AskOptions {
 	/** Aborts the call, such as when the worker stops. */
 	signal: AbortSignal;
+	/** The API key to call with, in place of the one the provider was made with, such as a test call's. */
+	apiKey?: string;
 }
 
 /** What a call to a provider gives: an answer, or a failure. */
