@@ -2,6 +2,11 @@
 # change it, and import it with `import <file>`. The import checks the whole
 # file, prints what it changes, and applies the changes all at once.
 #
+# The same settings can be changed in Settings, in the interface. An import
+# sets them to what its file says, so it overwrites what was changed there
+# wherever the file says otherwise: write the settings out with the `settings`
+# command before you change a file.
+#
 # Every string is in quotes. A line that starts with # is a comment.
 #
 # The tool lists the providers, the groupings and their groups, the tracked
@@ -15,9 +20,9 @@
 # The ids are optional, and this file gives none: an item without one is known
 # by its name. The import refuses an id that the installation doesn't know.
 
-# The organisation the settings belong to. The first import creates it, and the
-# import refuses a file with another slug, since an installation holds one
-# organisation.
+# The organisation the settings belong to. The first import creates it, unless
+# the set-up has, and the import refuses a file with another slug, since an
+# installation holds one organisation.
 [organisation]
 slug = "example"
 name = "Example Ltd"
@@ -117,9 +122,10 @@ own = false
 name_variants = ["Demo Partners"]
 
 # The questions, each asked word for word. A question is known by its text:
-# reword it, and it becomes a new question. Leave one out, and it is archived:
-# no longer asked, but it keeps its answers. Each is in at most one group of
-# each grouping.
+# reword it, and it becomes a new question. A correction, which keeps the
+# question, is made in Settings. Leave one out, and it is archived: no longer
+# asked, but it keeps its answers. Each is in at most one group of each
+# grouping.
 [[questions]]
 text = "Which accounting firm in Leeds is best for a small business?"
 groups = ["Accounting", "Leeds"]
