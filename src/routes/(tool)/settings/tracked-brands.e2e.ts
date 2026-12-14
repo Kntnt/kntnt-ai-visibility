@@ -51,17 +51,13 @@ test('Tracked brands shows the own brand and the competitors, with their name va
 		await expect(shown.getByLabel('Name', { exact: true })).toHaveValue(name);
 		// Their order means nothing, so they are held sorted.
 		await expect(nameVariants(shown)).toHaveText(variants.toSorted());
+		// Their patterns are domains.e2e.ts's.
 		const listed = shown.getByRole('list', { name: 'Domains' }).getByRole('listitem');
 		if (domains.length === 0) await expect(shown).toContainText('No domains');
 		else {
 			await expect(listed).toHaveCount(domains.length);
-			for (const [i, d] of domains.entries()) {
-				await expect(listed.nth(i)).toContainText(d.name);
-				await expect(listed.nth(i)).toContainText(d.pattern);
-			}
+			for (const [i, d] of domains.entries()) await expect(listed.nth(i)).toContainText(d.name);
 		}
-		// The domains are shown, not edited, here.
-		await expect(shown.getByRole('textbox', { name: /domain/i })).toHaveCount(0);
 	}
 
 	// The own brand offers no removal, and says why; a competitor can be removed or made the own brand.
@@ -229,7 +225,7 @@ test('an administrator adds, renames and removes competitors, and the review and
 		'Trial Partners'
 	]);
 	const trial = brand(page, 'Trial Partners');
-	await expect(trial).toContainText('New');
+	await expect(trial.getByText('New', { exact: true })).toBeVisible();
 	await expect(trial).toContainText('Competitor');
 	await expect(nameVariants(trial)).toHaveText(['Trial Partners']);
 	// Its fields are part of adding it, which is one change.
@@ -281,7 +277,7 @@ test('an administrator adds, renames and removes competitors, and the review and
 	await review.getByRole('button', { name: 'Close' }).first().click();
 
 	await expect(shownBrands(page)).toHaveText(['Example Ltd', 'Sample Group', 'Trial Partners']);
-	await expect(brand(page, 'Trial Partners')).not.toContainText('New');
+	await expect(brand(page, 'Trial Partners').getByText('New', { exact: true })).toHaveCount(0);
 	await page.reload();
 	await expect(shownBrands(page)).toHaveText(['Example Ltd', 'Sample Group', 'Trial Partners']);
 
@@ -432,7 +428,7 @@ test('a name or name variants that break a rule show the error at the field, and
 	await newCompetitor.fill('Example Ltd');
 	await newCompetitor.press('Enter');
 	const added = section(page).getByRole('region', { name: 'Example Ltd', exact: true }).last();
-	await expect(added).toContainText('New');
+	await expect(added.getByText('New', { exact: true })).toBeVisible();
 	await expect(added.getByLabel('Name', { exact: true })).toHaveAccessibleDescription(
 		'The name "Example Ltd" is taken.'
 	);

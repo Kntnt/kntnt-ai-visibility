@@ -23,8 +23,8 @@ export function findCitations(
 	// Each address once, in the order of the text and then of the source references.
 	const addresses = new Map<string, Position[]>();
 	for (const { address, position } of webAddresses) {
-		const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(address) ? address : `https://${address}`;
-		addresses.set(withScheme, [...(addresses.get(withScheme) ?? []), position]);
+		const tested = withScheme(address);
+		addresses.set(tested, [...(addresses.get(tested) ?? []), position]);
 	}
 	for (const reference of sourceReferences) {
 		const address = addressOf(reference);
@@ -44,6 +44,11 @@ export function findCitations(
 				}));
 		})
 	);
+}
+
+/** A web address in the text as it is tested: with `https://` before it where it has no scheme. */
+export function withScheme(address: string): string {
+	return /^[a-z][a-z0-9+.-]*:\/\//i.test(address) ? address : `https://${address}`;
 }
 
 /**

@@ -2,6 +2,7 @@
 // changes by, as the import has checked a settings file. The patterns of
 // the values are shared with the settings file's own checks.
 import { isDay } from '#lib/days.ts';
+import { domainName } from '#lib/domain-patterns.ts';
 import { isTimeZone } from '#lib/server/clock.ts';
 import type { Problem } from '#lib/settings-errors.ts';
 import type { Provider } from '../providers.ts';
@@ -13,9 +14,6 @@ export const ending = /^(?:\p{L}\p{M}*)+$/u;
 export const timeOfDay = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export const country = /^[A-Z]{2}$/;
-
-/** A domain alone, with no scheme and no path. */
-export const domainName = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$/i;
 
 /** Why a pattern does not compile as a regular expression, or undefined if it does. */
 export function compileError(pattern: string): string | undefined {

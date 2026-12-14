@@ -3,17 +3,10 @@ import { parse } from 'smol-toml';
 import { z } from 'zod';
 import type { Provider } from '../providers.ts';
 import { isDay } from '#lib/days.ts';
+import { domainName, patternFor } from '#lib/domain-patterns.ts';
 import { isTimeZone } from '#lib/server/clock.ts';
 import { list } from '#lib/server/words.ts';
-import {
-	compileError,
-	country,
-	domainName,
-	duplicates,
-	ending,
-	endingsTwice,
-	timeOfDay
-} from './checks.ts';
+import { compileError, country, duplicates, ending, endingsTwice, timeOfDay } from './checks.ts';
 import { normalised, type ProviderSettings, type Settings } from './settings.ts';
 
 /** The settings in a file, or every error in it, each saying where it is. */
@@ -409,10 +402,10 @@ function toProviderSettings(p: File['providers'][number]): ProviderSettings {
 
 /**
  * The pattern a domain gets when the file gives none: links to the domain and
- * all its subdomains, over HTTP or HTTPS.
+ * all its subdomains, over HTTP or HTTPS, as the simple mode's default.
  */
 export function proposedPattern(domain: string): string {
-	return `^https?://([a-z0-9-]+\\.)*${domain.replaceAll('.', '\\.')}(:[0-9]+)?([/?#]|$)`;
+	return patternFor(domain, { choice: 'subdomains' });
 }
 
 /** Where in the file a path points, such as `questions[3].groups`, counting from 1. */
