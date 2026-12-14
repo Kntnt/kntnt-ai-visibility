@@ -1,13 +1,14 @@
+import { fail } from '@sveltejs/kit';
 import { administratorOnly } from '#lib/server/access.ts';
-import { database } from '#lib/server/app.ts';
+import { database, queue } from '#lib/server/app.ts';
 import { systemClock } from '#lib/server/clock.ts';
-import { readStatus } from '#lib/server/status.ts';
-import type { PageServerLoad } from './$types';
+import { readStatus, startRunFromStatus } from '#lib/server/status.ts';
+import type { Actions, PageServerLoad } from './$types';
 
 /**
  * Status, for administrators: how the collection is going. An observer gets
- * 403. While a run is going, the page loads it again every ten seconds, by
- * invalidating `app:status`.
+ * 403, from the page and from its action. While a run is going, the page
+ * loads it again every ten seconds, by invalidating `app:status`.
  */
 export const load: PageServerLoad = async ({ locals, depends }) => {
 	const { organisation } = administratorOnly(locals);
@@ -18,4 +19,21 @@ export const load: PageServerLoad = async ({ locals, depends }) => {
 			now: new Date(systemClock.now())
 		})
 	};
+};
+
+export const actions: Actions = {
+	/**
+	 * **Start a run**: starts a run by hand, as `run` does, whose calls the
+	 * worker makes, and gives how many. Refused with 409 where it would make no
+	 * calls, as when the settings have changed since the page was loaded.
+	 */
+	start: async ({ locals }) => {
+		const { organisation } = administratorOnly(locals);
+		const start = await startRunFromStatus(
+			{ db: database(), boss: await queue(), clock: systemClock },
+			organisation.id
+		);
+		if ('refused' in start) return fail(409, { toAsk: start.refused });
+		return { calls: start.started.calls };
+	}
 };

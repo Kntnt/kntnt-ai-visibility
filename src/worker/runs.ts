@@ -81,26 +81,11 @@ async function startRun(
 		if (!started) return undefined;
 		const runId = started.id;
 
-		// A scheduled run asks the questions whose days include its day.
-		const questions = await tx
-			.select({ id: question.id, text: question.text })
-			.from(question)
-			.where(
-				and(
-					eq(question.organisationId, organisation.id),
-					eq(question.status, 'active'),
-					trigger === 'schedule' ? arrayContains(question.days, [weekdayOf(day)]) : undefined
-				)
-			);
-		const providers = await tx
-			.select({ name: providerSetting.provider })
-			.from(providerSetting)
-			.where(
-				and(
-					eq(providerSetting.organisationId, organisation.id),
-					eq(providerSetting.switchedOn, true)
-				)
-			);
+		const { questions, providers } = await readWhatToAsk(
+			tx,
+			organisation.id,
+			trigger === 'schedule' ? day : undefined
+		);
 
 		const calls = providers.flatMap((p) =>
 			questions.map((q) => ({
@@ -131,6 +116,50 @@ async function startRun(
 
 		return { runId, calls: calls.length, questions: questions.length, providers: providers.length };
 	});
+}
+
+/** How many questions a run started by hand now would ask, and of how many providers. */
+export interface ToAsk {
+	/** The organisation's active questions. */
+	questions: number;
+	/** The providers switched on. */
+	providers: number;
+}
+
+/**
+ * What a run started by hand now would ask, as `startRunByHand` does: every
+ * active question, of every provider switched on. With none of either, it
+ * would make no calls.
+ */
+export async function readRunByHand(db: Executor, organisationId: string): Promise<ToAsk> {
+	const { questions, providers } = await readWhatToAsk(db, organisationId);
+	return { questions: questions.length, providers: providers.length };
+}
+
+/**
+ * What a run asks: the organisation's active questions, for a scheduled run
+ * those whose days include the run's day, and the providers switched on.
+ */
+async function readWhatToAsk(db: Executor, organisationId: string, scheduledDay?: string) {
+	const questions = await db
+		.select({ id: question.id, text: question.text })
+		.from(question)
+		.where(
+			and(
+				eq(question.organisationId, organisationId),
+				eq(question.status, 'active'),
+				scheduledDay === undefined
+					? undefined
+					: arrayContains(question.days, [weekdayOf(scheduledDay)])
+			)
+		);
+	const providers = await db
+		.select({ name: providerSetting.provider })
+		.from(providerSetting)
+		.where(
+			and(eq(providerSetting.organisationId, organisationId), eq(providerSetting.switchedOn, true))
+		);
+	return { questions, providers };
 }
 
 /**
