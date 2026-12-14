@@ -7,12 +7,12 @@ import {
 	putBack,
 	removeTrackedBrands,
 	trackedBrands
-} from '#test/browser/tracked-brands.ts';
+} from '#test/browser/settings-tracked-brands.ts';
 
 // Settings' Tracked brands section, over the example organisation, with its
 // administrator signed in, and a few answers from Claude, which
-// `tracked-brands.ts` describes. Each test starts from its tracked brands.
-test.use({ template: 'tracked-brands' });
+// `settings-tracked-brands.ts` describes. Each test starts from its tracked brands.
+test.use({ template: 'settings-tracked-brands' });
 
 test.beforeEach(async ({ app }) => putBack(app.database.db));
 
@@ -114,7 +114,7 @@ function brandRow(page: Page, name: string): Locator {
 		.filter({ has: page.getByRole('cell', { name: new RegExp(`^${escaped}( own brand)?$`) }) });
 }
 
-/** The answers that mention or cite a tracked brand, of those `tracked-brands.ts` describes. */
+/** The answers that mention or cite a tracked brand, of those `settings-tracked-brands.ts` describes. */
 function exposing(name: string): Counted {
 	const withHit = answers.filter((a) => a.mentions.includes(name) || a.cites.includes(name));
 	return { withHit: withHit.length, basis: answers.length };

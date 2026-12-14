@@ -6,6 +6,7 @@
 	import LeaveGuard from '#lib/components/settings/leave-guard.svelte';
 	import OrganisationSection from '#lib/components/settings/organisation-section.svelte';
 	import PasswordLinkDialog from '#lib/components/settings/password-link-dialog.svelte';
+	import QuestionsSection from '#lib/components/settings/questions-section.svelte';
 	import RemoveDialog from '#lib/components/settings/remove-dialog.svelte';
 	import RoleSelect from '#lib/components/settings/role-select.svelte';
 	import ScheduleSection from '#lib/components/settings/schedule-section.svelte';
@@ -87,6 +88,7 @@
 	<OrganisationSection />
 	<ScheduleSection />
 	<TrackedBrandsSection />
+	<QuestionsSection />
 
 	<Card.Root>
 		<section aria-labelledby="users" class="flex flex-col gap-4 px-6">

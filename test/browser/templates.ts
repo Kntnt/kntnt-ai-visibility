@@ -9,7 +9,8 @@ import { providers } from '../../src/worker/providers.ts';
 import { addOrganisation, type TestDatabase } from '../database.ts';
 import { fillDraft } from './draft.ts';
 import { fillMeasurement } from './measurement.ts';
-import { fillTrackedBrands } from './tracked-brands.ts';
+import { fillQuestions } from './settings-questions.ts';
+import { fillTrackedBrands } from './settings-tracked-brands.ts';
 
 type Fill = (database: Pick<TestDatabase, 'url' | 'db'>) => Promise<void>;
 
@@ -118,12 +119,21 @@ export const templates = {
 	},
 	/**
 	 * As `administrator`, with no measurement start and a few answers that
-	 * `tracked-brands.ts` describes, for the tests of Settings' Tracked
-	 * brands section, which save tracked brands.
+	 * `settings-tracked-brands.ts` describes, for the tests of the Tracked
+	 * brands section of Settings, which save tracked brands.
 	 */
-	'tracked-brands': async (database) => {
+	'settings-tracked-brands': async (database) => {
 		await importExampleWithAdministrator(database);
 		await fillTrackedBrands(database);
+	},
+	/**
+	 * As `administrator`, with no measurement start, and a fifth question,
+	 * archived, with answers, which `settings-questions.ts` describes, for the
+	 * tests of the Questions section of Settings, which save questions.
+	 */
+	'settings-questions': async (database) => {
+		await importExampleWithAdministrator(database);
+		await fillQuestions(database);
 	},
 	/**
 	 * The measurement that `measurement.ts` describes, with answers over two

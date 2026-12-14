@@ -7,7 +7,7 @@ import { proposedPattern } from '../../src/worker/settings/file.ts';
 import type { TestDatabase } from '../database.ts';
 
 // The settings that the browser tests of Settings' Tracked brands section
-// start from, in the template `tracked-brands`: the example organisation,
+// start from, in the template `settings-tracked-brands`: the example organisation,
 // imported from settings.example.toml, with its administrator, no
 // measurement start, so that every answer counts on the Overview, and a few
 // answers from Claude, analysed by the real analysis. Each test starts from

@@ -722,6 +722,34 @@
 		}
 	],
 	"calls_a_month_no_schedule": "Inga anrop förrän ett schema har sparats.",
+	"questions_intro": "Frågorna som ställs till varje påslagen leverantör, ordagrant, i inställningarnas ordning, med den grupp i varje gruppering som var och en ligger i. En arkiverad fråga ställs inte längre, men behåller sina svar och kan återinföras.",
+	"questions_none": "Inga frågor ännu. Lägg till den första nedan.",
+	"question_status": "Status",
+	"question_active": "Aktiv",
+	"question_paused_status": "Pausad",
+	"question_no_group": "Ingen",
+	"question_archive": "Arkivera",
+	"question_bring_back": "Återinför",
+	"question_add_label": "Lägg till en fråga",
+	"question_add_help": "Skriv den som en köpare skulle fråga, utan att nämna något bevakat varumärke, eftersom ett namn i frågan styr svaret. Den hamnar sist.",
+	"question_add": "Lägg till",
+	"questions_archived": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural",
+				"local countText = count: number"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{countText} arkiverad fråga",
+				"countPlural=*": "{countText} arkiverade frågor"
+			}
+		}
+	],
+	"draft_question_added": "Tillagd",
+	"draft_question_archived": "Arkiverad",
+	"draft_question_brought_back": "Återinförd",
 	"draft_changed": "Ändrat",
 	"draft_bar": "Ändringar som inte är sparade",
 	"draft_unsaved": [
