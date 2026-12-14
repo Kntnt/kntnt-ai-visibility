@@ -63,6 +63,7 @@ export function parseSettingsFile(text: string, providers: Record<string, Provid
 	if (file.providers) checkProviders(file.providers, providers, error);
 	const groupingOf = file.groupings && checkGroupings(file.groupings, error);
 	if (file.tracked_brands) checkTrackedBrands(file.tracked_brands, error);
+	checkIds(file.groupings ?? [], file.tracked_brands ?? [], error);
 	if (file.questions) checkQuestions(file.questions, groupingOf, error);
 
 	if (errors.length > 0) return { errors };
@@ -248,6 +249,30 @@ function checkGroupings(groupings: File['groupings'], error: Report): Map<string
 	return groupingOf;
 }
 
+/** Checks that no id is given to more than one item, of any kind. */
+function checkIds(
+	groupings: File['groupings'],
+	brands: File['tracked_brands'],
+	error: Report
+): void {
+	const given = [
+		...groupings.flatMap((g, i) => [
+			{ id: g.id, at: ['groupings', i] },
+			...g.groups.map((x, j) => ({
+				id: typeof x === 'string' ? undefined : x.id,
+				at: ['groupings', i, 'groups', j]
+			}))
+		]),
+		...brands.map((c, i) => ({ id: c.id, at: ['tracked_brands', i] }))
+	];
+	const seen = new Set<string>();
+	for (const { id, at } of given) {
+		if (id === undefined) continue;
+		if (seen.has(id)) error([...at, 'id'], `The id "${id}" is given more than once.`);
+		seen.add(id);
+	}
+}
+
 /** A group's name, whether the file gives the name alone or with an id. */
 function groupName(group: File['groupings'][number]['groups'][number]): string {
 	return typeof group === 'string' ? group : group.name;
@@ -391,7 +416,7 @@ export function proposedPattern(domain: string): string {
 }
 
 /** Where in the file a path points, such as `questions[3].groups`, counting from 1. */
-function where(path: PropertyKey[]): string {
+export function where(path: PropertyKey[]): string {
 	if (path.length === 0) return 'The file';
 	return path
 		.map((key, i) =>

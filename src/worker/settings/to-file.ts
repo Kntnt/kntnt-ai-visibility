@@ -86,17 +86,20 @@ export function settingsFileOf(settings: HeldSettings, writtenAt: Date): string[
 	return lines;
 }
 
-/** Control characters, which only a string in double quotes can hold, as escapes. */
-const control = /[\u0000-\u0008\u000a-\u001f\u007f]/;
-
 /**
  * A string in TOML: in single quotes, in which a backslash is just a
  * backslash, where it holds one and single quotes can hold it, as a pattern
  * mostly can; otherwise in double quotes, with escapes.
  */
 function string(text: string): string {
-	if (text.includes('\\') && !text.includes("'") && !control.test(text)) return `'${text}'`;
+	if (text.includes('\\') && !text.includes("'") && ![...text].some(isControl)) return `'${text}'`;
 	return JSON.stringify(text).replaceAll('\u007f', '\\u007f');
+}
+
+/** Whether a character is a control character, which only a string in double quotes can hold, as an escape. */
+function isControl(character: string): boolean {
+	const code = character.codePointAt(0)!;
+	return (code < 0x20 && code !== 0x09) || code === 0x7f;
 }
 
 function strings(texts: string[]): string {

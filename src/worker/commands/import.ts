@@ -45,15 +45,7 @@ export const importSettings: Command = async ({ db, print, clock, providers }, [
 	}
 
 	const parsed = parseSettingsFile(text, providers);
-	if (parsed.errors) {
-		const errors = parsed.errors.length === 1 ? 'an error' : count(parsed.errors.length, 'error');
-		throw new CommandError(
-			[
-				`The settings file has ${errors}, and nothing was changed:`,
-				...parsed.errors.map((e) => `  ${e}`)
-			].join('\n')
-		);
-	}
+	if (parsed.errors) throw errorsInFile(parsed.errors);
 	const file = parsed.settings;
 	const { slug, name } = file.organisation;
 	const now = new Date(clock.now());
@@ -97,13 +89,11 @@ export const importSettings: Command = async ({ db, print, clock, providers }, [
 				.returning({ id: organisation.id });
 		}
 
-		const request = {
-			organisationId: org.id,
-			edits: editsFromFile(await readHeldSettings(tx, org.id), file),
-			providers
-		};
+		const fromFile = editsFromFile(await readHeldSettings(tx, org.id), file);
+		if (fromFile.errors) throw errorsInFile(fromFile.errors);
+		const request = { organisationId: org.id, edits: fromFile.edits, providers };
 		const reviewed = await review(tx, request);
-		if (reviewed.errors.length > 0) throw new CommandError(errorsInFile(reviewed.errors));
+		if (reviewed.errors.length > 0) throw errorsInFile(reviewed.errors.map(errorInSettings));
 		const { records, unrecorded, fingerprint } = reviewed;
 		const save = async () => {
 			const saved = await saveSettings(tx, {
@@ -173,22 +163,26 @@ function aboutTheHits({ answers, trackedBrands }: HitsWorkedOutAgain): string[] 
 	];
 }
 
+/** The refusal of a settings file with errors, each saying where it is. */
+function errorsInFile(errors: string[]): CommandError {
+	return new CommandError(
+		[
+			`The settings file has ${errors.length === 1 ? 'an error' : count(errors.length, 'error')}, and nothing was changed:`,
+			...errors.map((e) => `  ${e}`)
+		].join('\n')
+	);
+}
+
 /**
- * The errors that the settings module finds in the settings that the file
- * gives, beyond those of the file itself, each at its item and field.
+ * An error that the settings module finds in the settings that the file
+ * gives, beyond those of the file itself, at its item and field.
  */
-function errorsInFile(errors: SettingsError[]): string {
-	const where = ({ at, field }: SettingsError) => {
-		const item =
-			at.item === 'organisation' || at.item === 'schedule'
-				? at.item
-				: at.item === 'provider'
-					? `provider ${at.provider}`
-					: `${at.item} ${at.id}`;
-		return field === undefined ? item : `${item}.${field}`;
-	};
-	return [
-		`The settings file has ${errors.length === 1 ? 'an error' : count(errors.length, 'error')}, and nothing was changed:`,
-		...errors.map((e) => `  ${where(e)}: ${problemInWords(e.problem, 'en')}`)
-	].join('\n');
+function errorInSettings({ at, field, problem }: SettingsError): string {
+	const item =
+		at.item === 'organisation' || at.item === 'schedule'
+			? at.item
+			: at.item === 'provider'
+				? `provider ${at.provider}`
+				: `${at.item} ${at.id}`;
+	return `${field === undefined ? item : `${item}.${field}`}: ${problemInWords(problem, 'en')}`;
 }

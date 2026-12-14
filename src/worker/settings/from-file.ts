@@ -1,7 +1,11 @@
 // A settings file as edits of the settings an organisation holds, which the
 // import reviews and saves through the settings module, as Settings does.
 import type { Edit, HeldSettings, OrganisationValues, ProviderValues } from './edits.ts';
+import { where } from './file.ts';
 import type { Settings } from './settings.ts';
+
+/** The edits a settings file makes, or the errors in its ids, each saying where it is. */
+export type FileEdits = { edits: Edit[]; errors?: never } | { errors: string[] };
 
 /**
  * The edits that make the settings held those of the file, with the file's
@@ -12,9 +16,13 @@ import type { Settings } from './settings.ts';
  * leaves out is kept: a provider is switched off, and a question archived,
  * and they come after those the file gives, in their order before, while a
  * question archived before keeps its place.
+ *
+ * An id that the settings held give no item of the kind, as in a file from
+ * another installation, is an error, and the file then makes no edits.
  */
-export function editsFromFile(held: HeldSettings, file: Settings): Edit[] {
+export function editsFromFile(held: HeldSettings, file: Settings): FileEdits {
 	const edits: Edit[] = [];
+	const errors: string[] = [];
 	const newId = () => crypto.randomUUID();
 
 	const organisation: Partial<OrganisationValues> = {};
@@ -53,22 +61,33 @@ export function editsFromFile(held: HeldSettings, file: Settings): Edit[] {
 		...file.groupings.flatMap((g) => [g.id, ...Object.values(g.groupIds ?? {})]),
 		...file.trackedBrands.map((c) => c.id)
 	]);
-	const known = <T extends { id: string; name: string }>(items: T[], id?: string, name?: string) =>
-		id === undefined
-			? items.find((x) => x.name === name && !givenIds.has(x.id))
-			: items.find((x) => x.id === id);
+	const kinds = kindsOf(held);
+	/** The item of the kind that the file gives, by its id, or by its name if it gives none. */
+	const known = <T extends { id: string; name: string }>(
+		items: T[],
+		kind: Kind,
+		at: PropertyKey[],
+		{ id, name }: { id?: string; name: string }
+	) => {
+		if (id === undefined) return items.find((x) => x.name === name && !givenIds.has(x.id));
+		const item = items.find((x) => x.id === id);
+		if (!item) errors.push(`${where([...at, 'id'])}: ${notOfKind(id, kind, kinds.get(id))}`);
+		return item;
+	};
 	const groupings = new Map<string, string>();
 	const groups = new Map<string, { grouping: string; group: string }>();
-	for (const g of file.groupings) {
-		const was = known(held.groupings, g.id, g.name);
+	for (const [i, g] of file.groupings.entries()) {
+		const was = known(held.groupings, 'grouping', ['groupings', i], g);
 		const grouping = was?.id ?? newId();
 		groupings.set(g.name, grouping);
 		if (!was) edits.push({ edit: 'add-grouping', id: grouping, name: g.name });
 		else if (was.name !== g.name) {
 			edits.push({ edit: 'grouping', id: grouping, set: { name: g.name } });
 		}
-		for (const name of g.groups) {
-			const wasGroup = known(was?.groups ?? [], g.groupIds?.[name], name);
+		for (const [j, name] of g.groups.entries()) {
+			const id = g.groupIds?.[name];
+			const at = ['groupings', i, 'groups', j];
+			const wasGroup = known(was?.groups ?? [], 'group', at, { id, name });
 			const group = wasGroup?.id ?? newId();
 			groups.set(name, { grouping, group });
 			if (!wasGroup) edits.push({ edit: 'add-group', id: group, grouping, name });
@@ -86,8 +105,8 @@ export function editsFromFile(held: HeldSettings, file: Settings): Edit[] {
 
 	// The tracked brands, known by id or name, with their domains, and the own brand.
 	const brands = new Map<string, string>();
-	for (const c of file.trackedBrands) {
-		const was = known(held.trackedBrands, c.id, c.name);
+	for (const [i, c] of file.trackedBrands.entries()) {
+		const was = known(held.trackedBrands, 'tracked brand', ['tracked_brands', i], c);
 		const id = was?.id ?? newId();
 		brands.set(c.name, id);
 		if (!was)
@@ -177,7 +196,46 @@ export function editsFromFile(held: HeldSettings, file: Settings): Edit[] {
 		trackedBrands: [...brands.values()],
 		questions: questionOrder
 	});
-	return edits;
+	return errors.length > 0 ? { errors } : { edits };
+}
+
+/** The kinds of item that a settings file can give an id. */
+type Kind = 'grouping' | 'group' | 'tracked brand';
+
+/** The kind of item an id is, and for a group, the name of its grouping. */
+interface KindOfId {
+	kind: string;
+	grouping?: string;
+}
+
+/** What kind of item each id of the settings is. */
+function kindsOf(held: HeldSettings): Map<string, KindOfId> {
+	const kinds = new Map<string, KindOfId>();
+	for (const g of held.groupings) {
+		kinds.set(g.id, { kind: 'grouping' });
+		for (const x of g.groups) kinds.set(x.id, { kind: 'group', grouping: g.name });
+	}
+	for (const b of held.trackedBrands) {
+		kinds.set(b.id, { kind: 'tracked brand' });
+		for (const d of b.domains) kinds.set(d.id, { kind: 'domain' });
+	}
+	for (const q of held.questions) kinds.set(q.id, { kind: 'question' });
+	return kinds;
+}
+
+/** Why the id is not that of an item of the kind where the file gives it. */
+function notOfKind(id: string, kind: Kind, is: KindOfId | undefined): string {
+	if (!is) {
+		return `There is no ${kind} with the id "${id}" in this installation. Leave the id out to know the ${kind} by its name.`;
+	}
+	if (is.kind === kind) {
+		return `The id "${id}" is that of a group of the grouping "${is.grouping}". A group can't move to another grouping.`;
+	}
+	return `The id "${id}" is that of ${article(is.kind)} ${is.kind}, not of ${article(kind)} ${kind}.`;
+}
+
+function article(noun: string): string {
+	return /^[aeiou]/.test(noun) ? 'an' : 'a';
 }
 
 /** The fields whose values differ, with their values in the file, or undefined if none does. */
