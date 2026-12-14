@@ -3,6 +3,7 @@ import type {
 	Answer,
 	AskOptions,
 	Checked,
+	Declaration,
 	Failure,
 	Outcome,
 	Provider
@@ -36,6 +37,8 @@ export interface FakeProviderOptions {
 	concurrency?: number;
 	/** The provider's own rules for its settings; by default it takes any. */
 	checkSettings?: (settings: ProviderSettings) => string[];
+	/** What it declares for its card, in place of the fake's own. */
+	declared?: Partial<Declaration>;
 	/** How long each call takes, in real milliseconds, so that calls can overlap. */
 	callTime?: number;
 }
@@ -48,8 +51,9 @@ export interface FakeProviderOptions {
 export class FakeProvider implements Provider {
 	name: string;
 	concurrency: number;
-	/** The questions it has been asked, in the order it was asked them. */
-	readonly asked: { question: string; settings: ProviderSettings }[] = [];
+	declared: Declaration;
+	/** The questions it has been asked, in the order it was asked them, with the key where a call gave one. */
+	readonly asked: { question: string; settings: ProviderSettings; apiKey?: string }[] = [];
 	/** The most calls it has had at once. */
 	mostAtOnce = 0;
 
@@ -63,10 +67,25 @@ export class FakeProvider implements Provider {
 		name = 'Fake',
 		concurrency = 4,
 		checkSettings = () => [],
+		declared = {},
 		callTime = 0
 	}: FakeProviderOptions = {}) {
 		this.name = name;
 		this.concurrency = concurrency;
+		this.declared = {
+			efforts: ['low', 'medium', 'high'],
+			takesCountry: true,
+			longestAnswer: { least: 1, most: null },
+			defaults: {
+				switchedOn: true,
+				model: 'fake-model',
+				effort: 'medium',
+				webSearch: true,
+				country: null,
+				longestAnswer: 16_000
+			},
+			...declared
+		};
 		this.#rules = checkSettings;
 		this.#callTime = callTime;
 	}
@@ -88,9 +107,9 @@ export class FakeProvider implements Provider {
 	async ask(
 		question: string,
 		settings: ProviderSettings,
-		{ signal }: AskOptions
+		{ signal, apiKey }: AskOptions
 	): Promise<Outcome> {
-		this.asked.push({ question, settings });
+		this.asked.push({ question, settings, ...(apiKey === undefined ? {} : { apiKey }) });
 		this.mostAtOnce = Math.max(this.mostAtOnce, ++this.#atOnce);
 		try {
 			if (this.#callTime > 0) await setTimeout(this.#callTime, undefined, { signal });

@@ -13,6 +13,7 @@ import {
 	TEMPLATE_DATABASE,
 	type DatabaseServer
 } from '../database.ts';
+import { startPlaybackServer } from './playback-server.ts';
 import { handOver } from './run.ts';
 import { templates } from './templates.ts';
 
@@ -23,8 +24,9 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
  * the run's own, makes the templates in it, and builds the app once, into a
  * folder of the run's own, so that runs in other checkouts or at the same
  * time share nothing. Each worker then runs the built app against a copy of a
- * template (see `test.ts`). Returns the teardown, which stops the container
- * and removes the folder.
+ * template (see `test.ts`). It also starts the playback server, which every
+ * app asks in place of the providers. Returns the teardown, which stops the
+ * container and the playback server, and removes the folder.
  */
 export default async function globalSetup(): Promise<() => Promise<void>> {
 	const folder = await mkdtemp(join(tmpdir(), 'ai-visibility-browser-tests-'));
@@ -37,8 +39,10 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
 	}
 
 	const server = started.value;
-	handOver({ serverUrl: server.url, app: built.value });
+	const playback = await startPlaybackServer();
+	handOver({ serverUrl: server.url, app: built.value, playback: playback.url });
 	return async () => {
+		await playback.stop();
 		await server.stop();
 		await removeFolder();
 	};

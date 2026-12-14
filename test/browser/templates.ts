@@ -9,8 +9,10 @@ import { providers } from '../../src/worker/providers.ts';
 import { addOrganisation, type TestDatabase } from '../database.ts';
 import { fillDraft } from './draft.ts';
 import { fillMeasurement } from './measurement.ts';
+import { fillProviders } from './providers.ts';
 import { fillGroupings } from './settings-groupings.ts';
 import { fillQuestions } from './settings-questions.ts';
+import { fillTrackedBrands } from './settings-tracked-brands.ts';
 
 type Fill = (database: Pick<TestDatabase, 'url' | 'db'>) => Promise<void>;
 
@@ -116,6 +118,24 @@ export const templates = {
 	'settings-draft': async (database) => {
 		await importExampleWithAdministrator(database);
 		await fillDraft(database);
+	},
+	/**
+	 * As `administrator`, with no measurement start and a few answers that
+	 * `settings-tracked-brands.ts` describes, for the tests of the Tracked
+	 * brands section of Settings, which save tracked brands.
+	 */
+	'settings-tracked-brands': async (database) => {
+		await importExampleWithAdministrator(database);
+		await fillTrackedBrands(database);
+	},
+	/**
+	 * Example Ltd, made by the set-up page, with one administrator,
+	 * `administrator`, a schedule, and Claude alone, which `providers.ts`
+	 * describes, for the tests of the providers in Settings, which save them.
+	 */
+	providers: async (database) => {
+		await setUpAdministrator(database, { name: 'Example Ltd', timeZone: 'Europe/London' });
+		await fillProviders(database);
 	},
 	/**
 	 * As `administrator`, with no measurement start, and a fifth question,

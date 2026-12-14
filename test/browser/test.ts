@@ -33,6 +33,13 @@ export interface App {
  *
  *     await page.setExtraHTTPHeaders({ 'X-Forwarded-For': newClientAddress() });
  *
+ * The app never reaches a provider: it asks the playback server in place of
+ * each (see `playback-server.ts`), with no API keys, unless a test file gives
+ * keys at its top, as `.env` would. Each key names the recording that the
+ * provider's calls get, from `test/recordings/<provider>/`:
+ *
+ *     test.use({ apiKeys: { claude: keyPlaying('answer-without-search') } });
+ *
  * A test file whose tests reach the app through Caddy, from the image and with
  * the Caddyfile of an installation, says so at its top. Caddy serves it with
  * HTTPS from a certificate authority of its own, which the browser must
@@ -42,15 +49,17 @@ export interface App {
  */
 export const test = playwrightTest.extend<
 	object,
-	{ template: Template; behindCaddy: boolean; app: App }
+	{ template: Template; behindCaddy: boolean; apiKeys: Record<string, string>; app: App }
 >({
 	template: ['migrated', { scope: 'worker', option: true }],
 	behindCaddy: [false, { scope: 'worker', option: true }],
+	apiKeys: [{}, { scope: 'worker', option: true }],
 	app: [
-		async ({ template, behindCaddy }, use) => {
+		async ({ template, behindCaddy, apiKeys }, use) => {
 			const run = handedOver();
 			const database = await createTestDatabase(run.serverUrl, template);
-			const app = await startApp(run.app, database.url, { behindCaddy });
+			const reaching = { playback: run.playback, apiKeys };
+			const app = await startApp(run.app, database.url, reaching, { behindCaddy });
 			await use({ url: app.url, database });
 			await app.stop();
 			await database.drop();
