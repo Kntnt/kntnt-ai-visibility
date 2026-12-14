@@ -7,7 +7,10 @@
 # runs `link`, checks that the page its set-up link leads to responds behind
 # Caddy and opens the link, sets the tool up with it, and checks that the app
 # signs the administrator in. It runs `link` with the administrator's email,
-# and checks the page of that password link the same way. Then it backs the
+# and checks the page of that password link the same way. It checks that the
+# app and the worker run without a key secret, with Settings saying how to set
+# one; that they start again with one, with Settings taking API keys; and that
+# they refuse to start with one shorter than 32 characters. Then it backs the
 # database up with bin/backup, restores the dump with bin/restore into a fresh
 # database, and checks that it holds the same data. It sets no API key, so no
 # provider is asked.
@@ -72,6 +75,38 @@ app_and_worker_run() {
 	local running
 	running="$(docker compose ps --status running --format '{{.Service}}')"
 	[[ $'\n'$running$'\n' == *$'\napp\n'* && $'\n'$running$'\n' == *$'\nworker\n'* ]]
+}
+
+# Whether the worker has started, in the container it runs in now: it says so
+# once it has reached the database.
+worker_started() {
+	local logs
+	for _ in $(seq 60); do
+		logs="$(docker compose logs --no-log-prefix worker 2>&1)"
+		[[ $logs == *'The worker has started and reached the database.'* ]] && return 0
+		sleep 1
+	done
+	return 1
+}
+
+# Whether a service has refused to start, saying why: its log holds the reason,
+# and its process has ended, so that its container has stopped or restarted.
+refused_to_start() {
+	local service="$1" reason="$2" logs container state
+	for _ in $(seq 60); do
+		logs="$(docker compose logs --no-log-prefix "$service" 2>&1)"
+		container="$(docker compose ps --all --quiet "$service")"
+		state="$(docker inspect --format '{{.State.Status}} {{.RestartCount}}' "$container" 2>/dev/null)"
+		if [[ $logs == *"$reason"* && $state != 'running 0' ]]; then return 0; fi
+		sleep 1
+	done
+	return 1
+}
+
+# The page of Settings, as the administrator signed in sees it.
+settings_page() {
+	curl --silent --show-error --fail --cacert "$work/root.crt" --cookie "$work/cookies" \
+		"https://localhost:$https_port/settings" 2>&1
 }
 
 cleanup() {
@@ -196,6 +231,33 @@ page="$(curl --silent --show-error --fail --cacert "$work/root.crt" "https://loc
 [[ $page == *'Choose a password'* ]] || fail '/set-password does not ask to choose a password'
 opened="$(open_link /set-password "${rescue##*#}")" || fail "/set-password did not open the link: $opened"
 [[ $opened == *'\"valid\"'* && $opened == *'ada@example.com'* ]] || fail "/set-password opened the link as: $opened"
+
+step 'Without a key secret, app and worker run, and Settings says how to set one'
+app_and_worker_run || fail 'app and worker do not run without a key secret'
+worker_started || fail 'the worker did not start without a key secret'
+page="$(settings_page)" || fail "/settings responded: $page"
+[[ $page == *'To enter a key here, set the key secret AI_VISIBILITY_KEY_SECRET in .env'* ]] ||
+	fail '/settings does not say how to set the key secret'
+
+step 'With a key secret, app and worker start again, and Settings takes API keys'
+echo "AI_VISIBILITY_KEY_SECRET=$(openssl rand -base64 32)" >>"$work/.env"
+docker compose up --detach --wait --wait-timeout 300 || fail 'the stack did not start with a key secret'
+app_and_worker_run || fail 'app and worker do not run with a key secret'
+worker_started || fail 'the worker did not start with a key secret'
+page="$(settings_page)" || fail "/settings responded with a key secret: $page"
+[[ $page == *'No key is saved yet.'* && $page != *'set the key secret'* ]] ||
+	fail '/settings does not take API keys with a key secret'
+status="$(cli status 2>&1)" || fail "status failed with a key secret: $status"
+
+step 'With a key secret shorter than 32 characters, app and worker refuse to start'
+AI_VISIBILITY_KEY_SECRET=too-short docker compose up --detach --no-deps app worker >/dev/null 2>&1 ||
+	fail 'app and worker could not be given a short key secret'
+for service in app worker; do
+	refused_to_start "$service" 'The key secret, AI_VISIBILITY_KEY_SECRET, has 9 characters, and needs at least 32' ||
+		fail "$service did not refuse to start with a short key secret"
+done
+docker compose up --detach --wait --wait-timeout 300 || fail 'the stack did not start again with the key secret'
+worker_started || fail 'the worker did not start again with the key secret'
 
 step 'bin/backup writes a dump in custom format to standard output, and nothing else'
 bin/backup >"$work/backup.dump" 2>"$work/backup.err" || fail "bin/backup failed: $(<"$work/backup.err")"
