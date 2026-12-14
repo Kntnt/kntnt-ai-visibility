@@ -63,6 +63,12 @@ export const providerSetting = pgTable(
 		 * so that it notices when the provider changes the model.
 		 */
 		reportedModel: text(),
+		/**
+		 * When a test call last tested the provider, as Settings saved its settings,
+		 * and the model that answered it. A test call changes no reported model.
+		 */
+		testedAt: timestamp({ withTimezone: true }),
+		modelThatAnsweredTest: text(),
 		/** Its place in the order of the settings, among the organisation's providers, counting from 0, as the import writes it. */
 		position: integer().notNull()
 	},

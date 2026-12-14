@@ -6,10 +6,11 @@ import { addOrganisation, createTestDatabase, type TestDatabase } from '#test/da
 import { FakeProvider } from '#test/fake-provider.ts';
 import { changeInWords, type MadeBy } from '#lib/change-records.ts';
 import { recordedChange, recordedChangeColumns } from '#lib/server/change-records.ts';
-import { answer, call, changeRecord } from '#lib/server/db/schema.ts';
+import { answer, call, changeRecord, providerSetting } from '#lib/server/db/schema.ts';
 import { answersWithHits } from '#lib/server/hits.ts';
 import type { Edit, ProviderValues } from './edits.ts';
 import { readHeldSettings } from './held.ts';
+import { readProviderStatus } from './provider-status.ts';
 import { review, save, type Saved } from './review-and-save.ts';
 import { readSettings } from './store.ts';
 
@@ -836,7 +837,40 @@ describe('the settings module', () => {
 				{ edit: 'provider', provider: 'gemini', set: { switchedOn: false } }
 			);
 
-			expect(reviewed.testCalls).toEqual(['claude']);
+			// With the settings to test, those after the save.
+			expect(reviewed.testCalls).toEqual([{ provider: 'claude', ...claude, effort: 'high' }]);
+		});
+
+		it('stores when the providers a test call tested were tested, and the model that answered, and leaves the model they reported', async () => {
+			await setUp();
+			await database.db
+				.update(providerSetting)
+				.set({ reportedModel: 'claude-model-20261201' })
+				.where(eq(providerSetting.organisationId, organisationId));
+			const edits: Edit[] = [
+				{ edit: 'provider', provider: 'claude', set: { model: 'claude-model-2' } },
+				{ edit: 'add-provider', provider: 'chatgpt', values: { ...claude, switchedOn: false } }
+			];
+			const { fingerprint } = await reviewOf(...edits);
+
+			const saved = await save(database.db, {
+				organisationId,
+				edits,
+				providers,
+				madeBy: ada,
+				at: later,
+				fingerprint,
+				tested: [{ provider: 'claude', modelThatAnswered: 'claude-model-2-20270201' }]
+			});
+
+			expect(saved.saved).toBe(true);
+			expect(await readProviderStatus(database.db, organisationId)).toEqual({
+				claude: {
+					reportedModel: 'claude-model-20261201',
+					tested: { at: later, modelThatAnswered: 'claude-model-2-20270201' }
+				},
+				chatgpt: { reportedModel: null, tested: null }
+			});
 		});
 
 		it('the calls a month before and after', async () => {

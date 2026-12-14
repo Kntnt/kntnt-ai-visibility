@@ -5,7 +5,9 @@ import { APICallError, type ContentPart, type ToolSet } from 'ai';
 import { list } from '#lib/server/words.ts';
 import type {
 	Answer,
+	AskOptions,
 	Checked,
+	Declaration,
 	Exchange,
 	Failure,
 	FinishReason,
@@ -24,6 +26,11 @@ export interface AdapterOptions {
 	apiKey: string | undefined;
 	/** How the adapter reaches the provider: Node's own fetch, or a recording played back in the tests. */
 	fetch: Fetch;
+	/**
+	 * The address of the provider's API, in place of its own, which only the
+	 * browser tests give, so that the app asks a server that plays recordings back.
+	 */
+	address?: string;
 }
 
 /** One attempt of a call, as an adapter makes it. */
@@ -32,6 +39,8 @@ export interface Attempt {
 	settings: ProviderSettings;
 	apiKey: string;
 	fetch: Fetch;
+	/** The address of the provider's API: its own, or the one the adapter was made with. */
+	address: string;
 	/** Aborts the attempt, such as when it has taken too long or the worker stops. */
 	signal: AbortSignal;
 }
@@ -42,7 +51,11 @@ export interface AdapterDefinition {
 	name: string;
 	/** The environment variable that holds the provider's API key, such as `AI_VISIBILITY_CLAUDE_API_KEY`. */
 	keyVariable: string;
+	/** The address of the provider's API, such as `https://api.anthropic.com/v1`. */
+	address: string;
 	concurrency: number;
+	/** What the provider takes, which Settings builds its card from, and which `checkSettings` agrees with. */
+	declared: Declaration;
 	checkSettings(settings: ProviderSettings): string[];
 	/** Asks the provider through the AI SDK, and gives the answer. Throws what the AI SDK throws. */
 	ask(attempt: Attempt): Promise<Answer>;
@@ -59,11 +72,11 @@ export interface AdapterDefinition {
  * turns what the adapter throws into a failure.
  */
 export function adapter(definition: AdapterDefinition, options: AdapterOptions): Provider {
-	const { apiKey } = options;
+	const address = options.address ?? definition.address;
 	const attempt = async (
 		question: string,
 		settings: ProviderSettings,
-		signal: AbortSignal,
+		{ signal, apiKey = options.apiKey }: AskOptions,
 		fetch: Fetch
 	): Promise<Outcome> => {
 		if (!apiKey) {
@@ -71,7 +84,7 @@ export function adapter(definition: AdapterDefinition, options: AdapterOptions):
 			return { ok: false, failure: { error, retryable: false } };
 		}
 		try {
-			const answer = await definition.ask({ question, settings, apiKey, fetch, signal });
+			const answer = await definition.ask({ question, settings, apiKey, fetch, address, signal });
 			return { ok: true, answer };
 		} catch (error) {
 			const failure = failureFrom(error, definition.worthRetrying);
@@ -87,12 +100,13 @@ export function adapter(definition: AdapterDefinition, options: AdapterOptions):
 	return {
 		name: definition.name,
 		concurrency: definition.concurrency,
+		declared: definition.declared,
 		checkSettings: (settings) => definition.checkSettings(settings),
-		ask: (question, settings, { signal }) => attempt(question, settings, signal, options.fetch),
-		async check(settings, { signal }): Promise<Checked> {
+		ask: (question, settings, asked) => attempt(question, settings, asked, options.fetch),
+		async check(settings, asked): Promise<Checked> {
 			const exchanges: Exchange[] = [];
-			const fetch = recording(options.fetch, exchanges, apiKey);
-			const outcome = await attempt(checkQuestion, settings, signal, fetch);
+			const fetch = recording(options.fetch, exchanges, asked.apiKey ?? options.apiKey);
+			const outcome = await attempt(checkQuestion, settings, asked, fetch);
 			return { question: checkQuestion, outcome, exchanges };
 		}
 	};
