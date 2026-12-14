@@ -43,11 +43,17 @@ export interface ProviderSettings {
 }
 
 export interface Grouping {
+	/** The id a settings file gives it, which it is known by rather than by its name. */
+	id?: string;
 	name: string;
 	groups: string[];
+	/** The ids a settings file gives its groups, by the group's name. */
+	groupIds?: Record<string, string>;
 }
 
 export interface TrackedBrand {
+	/** The id a settings file gives it, which it is known by rather than by its name. */
+	id?: string;
 	name: string;
 	own: boolean;
 	nameVariants: string[];
