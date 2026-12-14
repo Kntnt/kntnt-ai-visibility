@@ -747,6 +747,18 @@
 			}
 		}
 	],
+	"groupings": "Groupings",
+	"groupings_intro": "The ways of sorting the questions, such as area or place, each with its groups, which the Overview breaks its figures down by. A question is in at most one group of each grouping, chosen at the question. Renaming a grouping or a group keeps its questions.",
+	"groupings_none": "No groupings yet. Add the first below.",
+	"grouping_groups": "Groups",
+	"grouping_group": "Group {position}",
+	"grouping_remove": "Remove grouping",
+	"grouping_add_label": "Add a grouping",
+	"grouping_add_help": "It goes last. Give it at least one group.",
+	"group_add_label": "Add a group",
+	"add": "Add",
+	"remove_named": "Remove {name}",
+	"draft_added": "Added",
 	"draft_question_added": "Added",
 	"draft_question_archived": "Archived",
 	"draft_question_brought_back": "Brought back",

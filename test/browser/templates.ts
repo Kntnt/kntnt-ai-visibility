@@ -9,6 +9,7 @@ import { providers } from '../../src/worker/providers.ts';
 import { addOrganisation, type TestDatabase } from '../database.ts';
 import { fillDraft } from './draft.ts';
 import { fillMeasurement } from './measurement.ts';
+import { fillGroupings } from './settings-groupings.ts';
 import { fillQuestions } from './settings-questions.ts';
 
 type Fill = (database: Pick<TestDatabase, 'url' | 'db'>) => Promise<void>;
@@ -124,6 +125,15 @@ export const templates = {
 	'settings-questions': async (database) => {
 		await importExampleWithAdministrator(database);
 		await fillQuestions(database);
+	},
+	/**
+	 * As `administrator`, with no measurement start, and a few answers, which
+	 * `settings-groupings.ts` describes, for the tests of the groupings in
+	 * Settings, and of the questions put in their groups, which save them.
+	 */
+	'settings-groupings': async (database) => {
+		await importExampleWithAdministrator(database);
+		await fillGroupings(database);
 	},
 	/**
 	 * The measurement that `measurement.ts` describes, with answers over two

@@ -747,6 +747,18 @@
 			}
 		}
 	],
+	"groupings": "Grupperingar",
+	"groupings_intro": "Sätten att sortera frågorna, som område eller ort, var och en med sina grupper, som översikten delar upp sina siffror efter. En fråga ligger i högst en grupp i varje gruppering, som väljs vid frågan. En gruppering eller grupp som döps om behåller sina frågor.",
+	"groupings_none": "Inga grupperingar ännu. Lägg till den första nedan.",
+	"grouping_groups": "Grupper",
+	"grouping_group": "Grupp {position}",
+	"grouping_remove": "Ta bort grupperingen",
+	"grouping_add_label": "Lägg till en gruppering",
+	"grouping_add_help": "Den hamnar sist. Ge den minst en grupp.",
+	"group_add_label": "Lägg till en grupp",
+	"add": "Lägg till",
+	"remove_named": "Ta bort {name}",
+	"draft_added": "Tillagd",
 	"draft_question_added": "Tillagd",
 	"draft_question_archived": "Arkiverad",
 	"draft_question_brought_back": "Återinförd",

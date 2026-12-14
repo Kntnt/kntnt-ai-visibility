@@ -6,7 +6,10 @@ import type { Edit, HeldSettings } from '../../worker/settings/edits.ts';
 // that the changes to one question can be taken out of the draft together.
 // A question added in the draft, and one archived or brought back there, is
 // one change; archiving or bringing back a question undoes a change of the
-// other kind, rather than adding one.
+// other kind, rather than adding one. The group a question is in of a
+// grouping is a change of its own, `question:<id>.groups.<grouping id>`, for
+// a question added in the draft too, so that the groups it is put in may be
+// added in the draft after it.
 
 /** What a question's status can be set to: an archived question is archived, or brought back. */
 export type QuestionStatus = 'active' | 'paused';
@@ -17,7 +20,8 @@ const keys = {
 	add: (id: string) => `${of(id)}add`,
 	status: (id: string) => `${of(id)}status`,
 	archive: (id: string) => `${of(id)}archive`,
-	bringBack: (id: string) => `${of(id)}bring-back`
+	bringBack: (id: string) => `${of(id)}bring-back`,
+	group: (id: string, grouping: string) => `${of(id)}groups.${grouping}`
 };
 
 /** Puts a new question, active and in no group, last in the draft, and gives its id. */
@@ -91,6 +95,60 @@ export function statusField(draft: Draft, id: string): DraftField<QuestionStatus
 			return field.errors;
 		}
 	};
+}
+
+/**
+ * The group the question is in of the grouping, by its id, or null for none,
+ * as a field of the draft. A question that the draft adds is in none until
+ * it is put in one, and its field is not marked changed, as the question is
+ * marked added.
+ */
+export function groupField(draft: Draft, id: string, grouping: string): DraftField<string | null> {
+	const field = draft.field<string | null>(keys.group(id, grouping), {
+		held: () => heldGroup(draft, id, grouping),
+		edit: (group) => ({ edit: 'question', id, set: { groups: { [grouping]: group } } }),
+		at: { item: 'question', id },
+		name: 'groups'
+	});
+	return {
+		get value() {
+			return field.value;
+		},
+		set value(group: string | null) {
+			field.value = group;
+		},
+		get changed() {
+			return field.changed && !isAdded(draft, id);
+		},
+		get errors() {
+			return field.errors;
+		}
+	};
+}
+
+/** The group the question is held in of the grouping, or null. */
+function heldGroup(draft: Draft, id: string, grouping: string): string | null {
+	return draft.held.questions.find((q) => q.id === id)?.groups[grouping] ?? null;
+}
+
+/**
+ * Takes the questions out of the group in the draft, as removing the group
+ * does: those that the draft puts in it, and those held in it that the draft
+ * takes out, which removing it takes out all the same.
+ */
+export function leaveGroup(draft: Draft, grouping: string, group: string): void {
+	for (const { id } of draft.after.questions) {
+		const key = keys.group(id, grouping);
+		if (!draft.has(key)) continue;
+		const field = groupField(draft, id, grouping);
+		if (field.value === group) field.value = null;
+		if (field.value === null && heldGroup(draft, id, grouping) === group) draft.unset(key);
+	}
+}
+
+/** Takes the questions' changes of their groups in the grouping out of the draft, as removing the grouping does. */
+export function leaveGrouping(draft: Draft, grouping: string): void {
+	for (const { id } of draft.after.questions) draft.unset(keys.group(id, grouping));
 }
 
 /** The question whose text is the one given, among those the settings in the draft hold, if any. */

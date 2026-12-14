@@ -36,6 +36,11 @@ function questionNamed(page: Page, text: string): Locator {
 	return section(page, 'Questions').getByRole('group', { name: text, exact: true });
 }
 
+/** The group chosen of a grouping for a question that is asked, as its field shows it. */
+function chosenGroup(question: Locator, grouping: string): Locator {
+	return question.getByLabel(grouping, { exact: true }).locator('option:checked');
+}
+
 /** The summary of the archived questions, which unfolds them. */
 function archivedSummary(page: Page): Locator {
 	return section(page, 'Questions').locator('details > summary');
@@ -72,12 +77,12 @@ test('Questions lists the questions in the order of the settings, with their gro
 	}
 	const leeds = questionNamed(page, questions.leeds);
 	await expect(leeds.getByLabel('Status')).toHaveValue('active');
-	await expect(leeds).toContainText(/Area\s*Accounting/);
-	await expect(leeds).toContainText(/Place\s*Leeds/);
+	await expect(chosenGroup(leeds, 'Area')).toHaveText('Accounting');
+	await expect(chosenGroup(leeds, 'Place')).toHaveText('Leeds');
 	const outsource = questionNamed(page, questions.outsource);
 	await expect(outsource.getByLabel('Status')).toHaveValue('paused');
-	await expect(outsource).toContainText(/Area\s*Payroll/);
-	await expect(outsource).toContainText(/Place\s*None/);
+	await expect(chosenGroup(outsource, 'Area')).toHaveText('Payroll');
+	await expect(chosenGroup(outsource, 'Place')).toHaveText('None');
 
 	await expect(archivedSummary(page)).toHaveText(/^1 archived question\b/);
 	await expect(page.getByText(questions.soleTrader)).toBeHidden();
@@ -106,7 +111,7 @@ test('an administrator adds a question, which goes last, and the calls a month, 
 	await expect(listed(page).last()).toContainText(added);
 	await expect(row).toHaveAccessibleDescription('Added');
 	await expect(row.getByLabel('Status')).toHaveValue('active');
-	await expect(row).toContainText(/Area\s*None/);
+	await expect(chosenGroup(row, 'Area')).toHaveText('None');
 	await expect(bar(page)).toContainText('1 change is not saved');
 	// 4 active questions × 2 providers switched on × 2 times a week × 52 ÷ 12.
 	await expect(section(page, 'Schedule')).toContainText(
@@ -267,7 +272,7 @@ test('an administrator brings an archived question back, as the same question wi
 	await expect(soleTrader).toBeFocused();
 	await expect(soleTrader).toHaveAccessibleDescription('Brought back');
 	await expect(soleTrader.getByLabel('Status')).toHaveValue('active');
-	await expect(soleTrader).toContainText(/Area\s*Accounting/);
+	await expect(chosenGroup(soleTrader, 'Area')).toHaveText('Accounting');
 	await expect(archivedSummary(page)).toHaveCount(0);
 	// 4 active questions × 2 providers switched on × 2 times a week × 52 ÷ 12.
 	await expect(section(page, 'Schedule')).toContainText('About 69 calls a month: 4 questions');
@@ -361,9 +366,9 @@ test.describe('in Swedish', () => {
 		const york = questionsSection.getByRole('group', { name: questions.york, exact: true });
 		await expect(york.getByLabel('Status')).toHaveValue('active');
 		await expect(york.getByLabel('Status').locator('option')).toHaveText(['Aktiv', 'Pausad']);
-		await expect(questionsSection.getByRole('group', { name: questions.outsource })).toContainText(
-			/Place\s*Ingen/
-		);
+		await expect(
+			chosenGroup(questionsSection.getByRole('group', { name: questions.outsource }), 'Place')
+		).toHaveText('Ingen');
 		await expect(questionsSection.locator('details > summary')).toHaveText(/^1 arkiverad fråga\b/);
 
 		await york.getByRole('button', { name: 'Arkivera' }).click();
