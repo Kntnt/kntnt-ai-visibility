@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Every competitor's curve in the Overview's charts now has a contrast of at least 3:1 with the card and the band, in both themes, as the own brand's has. In the light theme, four competitors' colours are darker: the 1st's goes from #f2a600 to #b57c00, the 2nd's from #ee7fac to #e74d8c, the 4th's from #f47230 to #ea570c and the 7th's from #00b894 to #00997b. In the dark theme, the 2nd's is a little lighter, from #e24d8b to #e35590. For developers: the contrast test of the charts checks the curves of seven competitors shown at once, rather than skipping them.
+
 ### Security
 
 - For developers: Drizzle Kit and Testcontainers no longer bring in versions of esbuild, glob and minimatch with known vulnerabilities (GHSA-67mh-4wv8-2f99, GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4 and GHSA-c6wh-w8c3-cv3g). None of them was ever in the image.
