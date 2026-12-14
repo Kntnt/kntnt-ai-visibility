@@ -18,6 +18,11 @@ export interface CallOptions {
 	provider?: string;
 	/** The question's text; by default the first of the organisation's questions, in the order of their texts. */
 	question?: string;
+	/**
+	 * The text the call asked, where it is another than the question's text
+	 * now, as for a call made before a correction; the question's text unless given.
+	 */
+	askedAs?: string;
 	/** How its run started; by the schedule unless given. */
 	trigger?: 'schedule' | 'hand';
 }
@@ -143,7 +148,7 @@ async function storeCalls(
 		values.push({
 			runId: runs.get(key)!,
 			questionId: asked.id,
-			questionText: asked.text,
+			questionText: c.askedAs ?? asked.text,
 			provider: c.provider ?? 'claude',
 			status,
 			attempts: 1,

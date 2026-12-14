@@ -257,6 +257,7 @@
 	"ended_length": "Avbrutet vid längdgränsen",
 	"ended_content_filter": "Stoppat av leverantörens innehållsfilter",
 	"ended_other": "Avslutat av annat skäl",
+	"asked_as": "Ställd som: {question}",
 	"asked": "Ställd",
 	"asked_by_schedule": "{time}, från den schemalagda körningen",
 	"asked_by_hand": "{time}, från en manuellt startad körning",

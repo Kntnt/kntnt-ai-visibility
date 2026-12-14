@@ -55,6 +55,9 @@ import {
 //   the rates differ from one half-year to the next. The run by hand gives
 //   the one answer in Markdown, with HTML and every kind of mark, and was
 //   cut off at the length limit.
+// - **The text asked** is the question's, except in the run by hand's call
+//   of York's question, which asked an earlier wording, "payrol", as a call
+//   made before a correction would have.
 // - **The settings** change at the imports in `imports`, each of which writes
 //   the change records in `changeRecords`.
 
@@ -380,6 +383,8 @@ export interface StoredAnswer {
 	/** The country its web search acted from, if one was set. */
 	country: string | null;
 	question: string;
+	/** The text its call asked, where it is another than the question's text now. */
+	askedAs?: string;
 	/** How its run was started. */
 	trigger: 'schedule' | 'hand';
 	/** When it was asked, as an ISO 8601 time in UTC. */
@@ -415,7 +420,7 @@ const askedInRun = new Map<string, number>();
 
 function answer(
 	fields: Pick<StoredAnswer, 'day' | 'provider' | 'question' | 'trigger' | 'analysed'> &
-		Partial<Pick<StoredAnswer, 'finishReason'>>,
+		Partial<Pick<StoredAnswer, 'finishReason' | 'askedAs'>>,
 	kind: KindName
 ): StoredAnswer {
 	const { text, mentions, citations, ...rest } = kinds[kind] as Kind;
@@ -493,7 +498,8 @@ for (const [i, [start, pattern]] of patterns.entries()) {
 	}
 }
 
-// A run started by hand, on a Wednesday, whose first answer is the one in Markdown, with HTML, and was cut off.
+// A run started by hand, on a Wednesday, whose first answer is the one in Markdown, with HTML, and
+// was cut off, and whose second was asked in an earlier wording of its question, as before a correction.
 storedAnswers.push(
 	answer(
 		{
@@ -511,6 +517,7 @@ storedAnswers.push(
 			day: '2026-03-11',
 			provider: 'claude',
 			question: questions.york,
+			askedAs: 'Who can run the payrol for a café with ten staff in York?',
 			trigger: 'hand',
 			analysed: true
 		},
@@ -558,6 +565,7 @@ export async function fillMeasurement({ url, db }: Pick<TestDatabase, 'url' | 'd
 				day: a.day,
 				provider: a.provider,
 				question: a.question,
+				askedAs: a.askedAs,
 				trigger: a.trigger,
 				model: a.model,
 				webSearch: a.webSearch,

@@ -257,6 +257,7 @@
 	"ended_length": "Cut off at the length limit",
 	"ended_content_filter": "Stopped by the provider’s content filter",
 	"ended_other": "Ended for another reason",
+	"asked_as": "Asked as: {question}",
 	"asked": "Asked",
 	"asked_by_schedule": "{time}, from the scheduled run",
 	"asked_by_hand": "{time}, from a run started by hand",
