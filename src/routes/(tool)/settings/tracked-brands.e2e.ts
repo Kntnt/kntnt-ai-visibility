@@ -99,12 +99,13 @@ async function save(review: Locator): Promise<void> {
 	await expect(review).toContainText('The changes are saved.');
 }
 
-/** The row of a tracked brand in the Overview's brand table. */
+/** The row of a tracked brand in the Overview's brand table, whose first cell is its name, marked if it is the own brand. */
 function brandRow(page: Page, name: string): Locator {
+	const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	return breakdownCard(page)
 		.getByRole('tabpanel')
 		.locator('tbody tr')
-		.filter({ has: page.getByRole('cell').first().getByText(name, { exact: true }) });
+		.filter({ has: page.getByRole('cell', { name: new RegExp(`^${escaped}( own brand)?$`) }) });
 }
 
 /** The answers that mention or cite a tracked brand, of those `tracked-brands.ts` describes. */
@@ -288,4 +289,52 @@ test('an administrator adds, renames and removes competitors, and the review and
 		await expect(rows.nth(i)).toContainText(record);
 		await expect(rows.nth(i)).toContainText('Ada Lovelace');
 	}
+});
+
+test('Make own brand swaps a competitor and the own brand, with one change record and nothing worked out again', async ({
+	page
+}) => {
+	await openSettings(page);
+	const sample = brand(page, 'Sample & Co');
+	const example = brand(page, 'Example Ltd');
+	await sample.getByRole('button', { name: 'Make own brand' }).click();
+	await expect(sample.getByRole('heading', { name: 'Sample & Co' })).toBeFocused();
+	await expect(sample).toContainText('Own brand');
+	await expect(sample.getByRole('button', { name: 'Make own brand' })).toHaveCount(0);
+	await expect(sample.getByRole('button', { name: 'Remove Sample & Co' })).toHaveAttribute(
+		'aria-disabled',
+		'true'
+	);
+	await expect(example).toContainText('Competitor');
+	await expect(example.getByRole('button', { name: 'Remove Example Ltd' })).not.toHaveAttribute(
+		'aria-disabled'
+	);
+	await expect(bar(page)).toContainText('1 change is not saved');
+	await expect(page).toBeAccessible();
+
+	// Made the own brand again, the own brand held is no change.
+	await example.getByRole('button', { name: 'Make own brand' }).click();
+	await expect(example).toContainText('Own brand');
+	await expect(sample).toContainText('Competitor');
+	await expect(bar(page)).toBeHidden();
+
+	await sample.getByRole('button', { name: 'Make own brand' }).click();
+	const review = await openReview(page);
+	const records = [
+		'Own brand swapped from Example Ltd to Sample & Co, which was a competitor. Example Ltd is now a competitor.'
+	];
+	await expect(listed(review, 'The change records it makes')).toHaveText(records);
+	await expect(review.getByRole('region', { name: 'What takes time or costs' })).toHaveCount(0);
+	await save(review);
+	await expect(listed(review, 'The change records made')).toHaveText(records);
+	await expect(review.getByRole('region', { name: /^The hits of/ })).toHaveCount(0);
+
+	await page.reload();
+	await expect(brand(page, 'Sample & Co')).toContainText('Own brand');
+	await expect(brand(page, 'Example Ltd')).toContainText('Competitor');
+	// The Overview's brand table marks the own brand, with its hits.
+	await page.goto(`/?from=${november.from}&to=${november.to}&t=brand`);
+	const own = brandRow(page, 'Sample & Co');
+	await expect(own.getByRole('cell').first()).toHaveText(/^Sample & Co\s*own brand$/);
+	await expect(own).toContainText(percent(exposing('Sample & Co')));
 });

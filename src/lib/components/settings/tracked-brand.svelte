@@ -115,9 +115,17 @@
 			draft.edits.find((e) => e.edit === 'add-tracked-brand')?.id
 	);
 
-	function makeOwnBrand() {
+	let heading = $state<HTMLElement | null>(null);
+
+	/**
+	 * Makes the brand the own brand, and the own brand a competitor, and
+	 * moves the focus, which its button had, to its heading.
+	 */
+	async function makeOwnBrand() {
 		if (ownUnlessMade === brand.id) draft.unset(ownBrandKey);
 		else draft.set(ownBrandKey, { edit: 'make-own-brand', id: brand.id });
+		await tick();
+		heading?.focus();
 	}
 
 	let removeButton = $state<HTMLElement | null>(null);
@@ -154,7 +162,9 @@
 <section aria-labelledby="{id}-name" class="flex flex-col gap-4 rounded-lg border p-4">
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<div class="flex flex-wrap items-center gap-2">
-			<h3 id="{id}-name" class="font-medium">{name.value || m.tracked_brand_unnamed()}</h3>
+			<h3 id="{id}-name" bind:this={heading} tabindex="-1" class="font-medium outline-none">
+				{name.value || m.tracked_brand_unnamed()}
+			</h3>
 			{#if removed}
 				<span class={[mark, 'font-medium']}>{m.tracked_brand_removed()}</span>
 			{:else}
