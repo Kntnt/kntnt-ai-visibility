@@ -23,18 +23,21 @@
 		overviewQuery?: OverviewQuery;
 	} = $props();
 
-	/** A tab, the current one underlined. Settings is for administrators alone. */
+	/** A tab, the current one underlined. Settings and Status are for administrators alone. */
 	const tab =
 		'py-2 text-sm font-medium underline-offset-8 aria-[current=page]:underline aria-[current=page]:decoration-2';
 </script>
 
+<!-- Where the screen is too narrow for one row, what doesn't fit wraps to the next, in order. -->
 <header class="border-b print:hidden">
-	<div class="mx-auto flex max-w-[1320px] items-center gap-8 px-4 py-2">
+	<div
+		class="mx-auto flex max-w-[1320px] flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 sm:gap-x-8"
+	>
 		<div class="leading-tight">
 			<a href={resolve('/(tool)')} class="font-semibold">{m.product()}</a>
 			<div class="text-sm text-muted-foreground">{organisation?.name}</div>
 		</div>
-		<nav aria-label={m.views()} class="flex gap-6">
+		<nav aria-label={m.views()} class="flex gap-4 sm:gap-6">
 			<a
 				href={resolve(`/(tool)${overviewQuery}`)}
 				aria-current={page.url.pathname === '/' ? 'page' : undefined}
@@ -49,6 +52,13 @@
 					class={tab}
 				>
 					{m.settings()}
+				</a>
+				<a
+					href={resolve('/(tool)/status')}
+					aria-current={page.url.pathname.startsWith('/status') ? 'page' : undefined}
+					class={tab}
+				>
+					{m.status()}
 				</a>
 			{/if}
 		</nav>

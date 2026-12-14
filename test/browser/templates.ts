@@ -92,6 +92,11 @@ export const templates = {
 	 */
 	users: importExampleWithAdministrator,
 	/**
+	 * As `administrator`, for the tests of Status, which store runs, calls
+	 * and answers of their own, relative to when they run.
+	 */
+	status: importExampleWithAdministrator,
+	/**
 	 * The measurement that `measurement.ts` describes, with answers over two
 	 * years, set up through a set-up link with one administrator,
 	 * `administrator`.

@@ -38,6 +38,8 @@ export function viewName({
 			return m.overview();
 		case '/(tool)/settings':
 			return m.settings();
+		case '/(tool)/status':
+			return m.status();
 		case '/sign-in':
 			return m.sign_in();
 		case '/set-up':

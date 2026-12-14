@@ -6,6 +6,7 @@ import {
 	formatDateTime,
 	formatList,
 	formatMargin,
+	formatMonth,
 	formatNumber,
 	formatPercentage,
 	formatPoints
@@ -85,6 +86,17 @@ describe('a time', () => {
 		['en', 'Asia/Tokyo', '2026-12-31T15:30:00Z', '1 Jan 2027, 00:30']
 	] as const)('in %s and %s, %s is written %s', ([language, timeZone, instant, text]) => {
 		expect(formatDateTime(new Date(instant), timeZone, language)).toBe(text);
+	});
+});
+
+describe('a month', () => {
+	test.for([
+		['en', '2026-12', 'December 2026'],
+		['sv', '2026-12', 'december 2026'],
+		['en', '2027-01', 'January 2027'],
+		['sv', '2027-01', 'januari 2027']
+	] as const)('in %s, %s is written %s', ([language, month, text]) => {
+		expect(formatMonth(month, language)).toBe(text);
 	});
 });
 
