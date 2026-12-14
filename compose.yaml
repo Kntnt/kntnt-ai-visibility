@@ -40,7 +40,8 @@ services:
       postgres:
         condition: service_healthy
 
-  # The SvelteKit server: the interface, and /health.
+  # The SvelteKit server: the interface, and /health. It has the API keys for
+  # the short test call that saving a provider in Settings makes first.
   app:
     <<: *tool
     environment:
@@ -48,6 +49,9 @@ services:
       DATABASE_URL: *database-url
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env}
       AI_VISIBILITY_HEALTH_THRESHOLD: ${AI_VISIBILITY_HEALTH_THRESHOLD:-}
+      AI_VISIBILITY_CLAUDE_API_KEY: ${AI_VISIBILITY_CLAUDE_API_KEY:-}
+      AI_VISIBILITY_CHATGPT_API_KEY: ${AI_VISIBILITY_CHATGPT_API_KEY:-}
+      AI_VISIBILITY_GEMINI_API_KEY: ${AI_VISIBILITY_GEMINI_API_KEY:-}
     depends_on:
       migrate:
         condition: service_completed_successfully
