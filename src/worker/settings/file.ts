@@ -5,6 +5,15 @@ import type { Provider } from '../providers.ts';
 import { isDay } from '#lib/days.ts';
 import { isTimeZone } from '#lib/server/clock.ts';
 import { list } from '#lib/server/words.ts';
+import {
+	compileError,
+	country,
+	domainName,
+	duplicates,
+	ending,
+	endingsTwice,
+	timeOfDay
+} from './checks.ts';
 import { normalised, type ProviderSettings, type Settings } from './settings.ts';
 
 /** The settings in a file, or every error in it, each saying where it is. */
@@ -108,10 +117,7 @@ const sections = {
 		time_zone: z
 			.string()
 			.refine(isTimeZone, 'There is no such time zone. Give one such as "Europe/London".'),
-		// Letters as the analysis takes them: letters of any alphabet, each with its combining marks.
-		endings: z
-			.array(z.string().regex(/^(?:\p{L}\p{M}*)+$/u, 'Give letters only, such as "s".'))
-			.default(['s']),
+		endings: z.array(z.string().regex(ending, 'Give letters only, such as "s".')).default(['s']),
 		measurement_start: z
 			.string()
 			.refine(isDay, 'Give a date as YYYY-MM-DD, such as "2027-01-01".')
@@ -119,9 +125,7 @@ const sections = {
 	}),
 	schedule: z.strictObject({
 		times_a_week: z.int().min(1).max(7),
-		time_of_day: z
-			.string()
-			.regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Give the time as HH:MM, such as "06:00".')
+		time_of_day: z.string().regex(timeOfDay, 'Give the time as HH:MM, such as "06:00".')
 	}),
 	providers: z
 		.array(
@@ -133,7 +137,7 @@ const sections = {
 				web_search: z.boolean(),
 				country: z
 					.string()
-					.regex(/^[A-Z]{2}$/, 'Give the country as two capital letters, such as "GB".')
+					.regex(country, 'Give the country as two capital letters, such as "GB".')
 					.optional(),
 				longest_answer: z.int().min(1)
 			})
@@ -152,7 +156,7 @@ const sections = {
 							domain: z
 								.string()
 								.regex(
-									/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$/i,
+									domainName,
 									'Give the domain alone, such as "example.com", with no "https://" and no path.'
 								),
 							pattern: z.string().optional()
@@ -176,9 +180,7 @@ const sections = {
 type File = { [K in keyof typeof sections]: z.infer<(typeof sections)[K]> };
 
 function checkOrganisation(organisation: File['organisation'], error: Report): void {
-	// The analysis ignores case and compares letters in Unicode normal form NFC.
-	const endings = organisation.endings.map((e) => e.normalize('NFC').toLowerCase());
-	for (const ending of duplicates(endings)) {
+	for (const ending of endingsTwice(organisation.endings)) {
 		error(['organisation', 'endings'], `The ending "${ending}" is given more than once.`);
 	}
 }
@@ -360,16 +362,6 @@ export function proposedPattern(domain: string): string {
 	return `^https?://([a-z0-9-]+\\.)*${domain.replaceAll('.', '\\.')}(:[0-9]+)?([/?#]|$)`;
 }
 
-/** Why a pattern does not compile as a regular expression, or undefined if it does. */
-function compileError(pattern: string): string | undefined {
-	try {
-		new RegExp(pattern, 'u');
-		return undefined;
-	} catch (error) {
-		return (error as Error).message;
-	}
-}
-
 /** Where in the file a path points, such as `questions[3].groups`, counting from 1. */
 function where(path: PropertyKey[]): string {
 	if (path.length === 0) return 'The file';
@@ -409,7 +401,3 @@ const typeNames: Record<string, string> = {
 	array: 'a list',
 	object: 'a table'
 };
-
-function duplicates(items: string[]): string[] {
-	return [...new Set(items.filter((item, i) => items.indexOf(item) !== i))];
-}

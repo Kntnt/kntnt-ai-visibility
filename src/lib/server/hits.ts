@@ -1,6 +1,6 @@
 // The hits stored for the answers: how the hits the analysis finds are written,
 // with the settings they are found by, and which answers' hits are current.
-import { asc, countDistinct, eq, inArray, not, sql, type SQL } from 'drizzle-orm';
+import { asc, count, countDistinct, eq, inArray, not, sql, type SQL } from 'drizzle-orm';
 import {
 	analyse,
 	rulesVersion,
@@ -170,25 +170,36 @@ export interface AnswersWithHits {
 
 /**
  * How many of the organisation's answers hold a hit of each of its tracked
- * brands, as the hits stand, by the brand's name. A brand with no hits
- * is left out.
+ * brands, as the hits stand, by the brand's id, which a rename keeps. A brand
+ * with no hits is left out.
  */
 export async function answersWithHits(
 	db: Executor,
 	organisationId: string
 ): Promise<Map<string, AnswersWithHits>> {
 	const counted = await db
-		.select({ name: trackedBrand.name, kind: hit.kind, answers: countDistinct(hit.answerId) })
+		.select({ id: trackedBrand.id, kind: hit.kind, answers: countDistinct(hit.answerId) })
 		.from(hit)
 		.innerJoin(trackedBrand, eq(trackedBrand.id, hit.trackedBrandId))
 		.where(eq(trackedBrand.organisationId, organisationId))
-		.groupBy(trackedBrand.name, hit.kind);
+		.groupBy(trackedBrand.id, hit.kind);
 	const byBrand = new Map<string, AnswersWithHits>();
-	for (const { name, kind, answers } of counted) {
-		const counts = byBrand.get(name) ?? { mentioning: 0, citing: 0 };
+	for (const { id, kind, answers } of counted) {
+		const counts = byBrand.get(id) ?? { mentioning: 0, citing: 0 };
 		if (kind === 'mention') counts.mentioning = answers;
 		else counts.citing = answers;
-		byBrand.set(name, counts);
+		byBrand.set(id, counts);
 	}
 	return byBrand;
+}
+
+/** How many answers the organisation has, which `recalculateHits` would work through. */
+export async function countAnswers(db: Executor, organisationId: string): Promise<number> {
+	const [{ answers }] = await db
+		.select({ answers: count() })
+		.from(answer)
+		.innerJoin(call, eq(call.id, answer.callId))
+		.innerJoin(run, eq(run.id, call.runId))
+		.where(eq(run.organisationId, organisationId));
+	return answers;
 }

@@ -106,14 +106,15 @@ export async function createTestDatabaseAt(serverUrl: string, tag: string): Prom
 
 /**
  * Adds an organisation with the slug, and no settings, beside those the
- * database holds, as an installation from before 0.3.0 could hold several.
- * The import no longer adds a second one, but updates any of them, so
- * importing a settings file with the slug then sets this one up.
+ * database holds, as an installation from before 0.3.0 could hold several,
+ * and gives its id. The import no longer adds a second one, but updates any
+ * of them, so importing a settings file with the slug then sets this one up.
+ * Alone, it is the organisation that `link` or the set-up page makes.
  */
-export async function addOrganisation(db: Database, slug: string): Promise<void> {
-	await db
-		.insert(organisation)
-		.values({ id: randomUUID(), slug, name: slug, createdAt: new Date() });
+export async function addOrganisation(db: Database, slug: string): Promise<string> {
+	const id = randomUUID();
+	await db.insert(organisation).values({ id, slug, name: slug, createdAt: new Date() });
+	return id;
 }
 
 /** The URL of another database on the same server. */

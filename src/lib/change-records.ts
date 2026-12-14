@@ -67,6 +67,10 @@ export interface Changes {
 		'group-added': OfGroup;
 		'group-removed': OfGroup;
 		removed: OfGrouping;
+		/** By the name it had before. */
+		renamed: OfGrouping & Changed<string>;
+		/** A group of the grouping, by the name it had before, in the grouping by its name after. */
+		'group-renamed': OfGroup & Changed<string>;
 	};
 	'tracked-brand': {
 		added: OfTrackedBrand & { after: { own: boolean; nameVariants: string[] } };
@@ -75,6 +79,10 @@ export interface Changes {
 		'name-variant-added': OfTrackedBrand & { after: string };
 		'name-variant-removed': OfTrackedBrand & { before: string };
 		removed: OfTrackedBrand;
+		/** By the name it had before. */
+		renamed: OfTrackedBrand & Changed<string>;
+		/** A competitor made the own brand, and the own brand made a competitor: the own brand's name before and after. */
+		'own-swapped': Changed<string>;
 	};
 	/** A domain of any tracked brand, with its pattern. */
 	domain: {
@@ -97,8 +105,10 @@ export interface Changes {
 	};
 	question: {
 		added: QuestionAdded;
-		/** An archived question that comes back. */
-		'added-again': QuestionAdded;
+		/** An archived question brought back, as the same question. */
+		'brought-back': QuestionAdded;
+		/** Its text, corrected, as the same question, by the text it had before. */
+		corrected: OfQuestion & Changed<string>;
 		paused: OfQuestion;
 		resumed: OfQuestion;
 		/** From one group to another of a grouping. */
@@ -209,7 +219,11 @@ const words: {
 			),
 		'group-added': ({ item }, locale) => m.changed_group_added(item, { locale }),
 		'group-removed': ({ item }, locale) => m.changed_group_removed(item, { locale }),
-		removed: ({ item }, locale) => m.changed_grouping_removed(item, { locale })
+		removed: ({ item }, locale) => m.changed_grouping_removed(item, { locale }),
+		renamed: ({ before, after }, locale) =>
+			m.changed_grouping_renamed({ from: before, to: after }, { locale }),
+		'group-renamed': ({ item, before, after }, locale) =>
+			m.changed_group_renamed({ grouping: item.grouping, from: before, to: after }, { locale })
 	},
 	'tracked-brand': {
 		added: ({ item, after }, locale) =>
@@ -239,7 +253,11 @@ const words: {
 				{ locale }
 			),
 		removed: ({ item }, locale) =>
-			m.changed_tracked_brand_removed({ brand: item.trackedBrand }, { locale })
+			m.changed_tracked_brand_removed({ brand: item.trackedBrand }, { locale }),
+		renamed: ({ before, after }, locale) =>
+			m.changed_tracked_brand_renamed({ from: before, to: after }, { locale }),
+		'own-swapped': ({ before, after }, locale) =>
+			m.changed_own_brand_swapped({ from: before, to: after }, { locale })
 	},
 	domain: {
 		added: ({ item, after }, locale) =>
@@ -318,9 +336,14 @@ const words: {
 				{ details: questionDetails(after, locale), question: quoted(item.question, locale) },
 				{ locale }
 			),
-		'added-again': ({ item, after }, locale) =>
-			m.changed_question_added_again(
+		'brought-back': ({ item, after }, locale) =>
+			m.changed_question_brought_back(
 				{ details: questionDetails(after, locale), question: quoted(item.question, locale) },
+				{ locale }
+			),
+		corrected: ({ before, after }, locale) =>
+			m.changed_question_corrected(
+				{ from: quoted(before, locale), to: quoted(after, locale) },
 				{ locale }
 			),
 		paused: ({ item }, locale) =>
