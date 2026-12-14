@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -56,14 +57,13 @@
 		[mark && `${id}-mark`, invalid && `${id}-error`].filter(Boolean).join(' ') || undefined
 	);
 	const label = $derived(m.grouping_group({ position }));
-	const markClass = 'rounded-full bg-own-row px-2 text-xs font-medium whitespace-nowrap text-up';
 </script>
 
 <li class="flex flex-col gap-1">
 	{#if removed}
 		<div class="flex min-h-9 flex-wrap items-center gap-2">
 			<span class="text-secondary-foreground">{group.name}</span>
-			<span id="{id}-mark" class={markClass}>{mark}</span>
+			<Badge id="{id}-mark" variant="changed">{mark}</Badge>
 			<Button
 				id="undo-{group.id}"
 				variant="outline"
@@ -87,7 +87,7 @@
 				aria-invalid={invalid}
 			/>
 			{#if mark}
-				<span id="{id}-mark" class={markClass}>{mark}</span>
+				<Badge id="{id}-mark" variant="changed">{mark}</Badge>
 			{/if}
 			<Button
 				id="remove-{group.id}"

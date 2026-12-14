@@ -448,6 +448,29 @@ test('a name or name variants that break a rule show the error at the field, and
 	await expect(exampleVariants).toHaveAccessibleDescription(/^Every way .* choose Add\.$/);
 });
 
+test('the marks of the brands and of the draft pass the accessibility check in the dark theme too', async ({
+	page,
+	context,
+	app
+}) => {
+	await context.addCookies([{ name: 'kav-theme', value: 'dark', url: app.url }]);
+	await openSettings(page);
+	const newCompetitor = section(page).getByRole('textbox', { name: 'New competitor' });
+	await newCompetitor.fill('Trial Partners');
+	await newCompetitor.press('Enter');
+	const sample = brand(page, 'Sample & Co');
+	const variants = sample.getByRole('textbox', { name: 'Name variants' });
+	await variants.fill('Sample Group');
+	await variants.press('Enter');
+	await sample.getByRole('button', { name: 'Remove the domain sample.example' }).click();
+	await brand(page, 'Demo Partners').getByRole('button', { name: 'Remove Demo Partners' }).click();
+
+	await expect(brand(page, 'Trial Partners').getByText('New', { exact: true })).toBeVisible();
+	await expect(variants).toHaveAccessibleDescription(/^Changed /);
+	await expect(sample.getByText('Removed when saved', { exact: true })).toBeVisible();
+	await expect(page).toBeAccessible();
+});
+
 test.describe('in Swedish', () => {
 	test.use({ locale: 'sv-SE' });
 

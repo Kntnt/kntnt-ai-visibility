@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
@@ -150,14 +151,10 @@
 		<div class="flex flex-wrap items-center gap-2">
 			<h3 id="{id}-name" class="font-medium">{name}</h3>
 			{#if !held}
-				<span class="rounded-full bg-own-row px-2 text-xs font-medium whitespace-nowrap text-up">
-					{m.provider_added()}
-				</span>
+				<Badge variant="changed">{m.provider_added()}</Badge>
 			{/if}
 			{#if !switchedOn.value}
-				<span class="rounded-full border px-2 text-xs whitespace-nowrap">
-					{m.provider_switched_off()}
-				</span>
+				<Badge variant="outline" class="font-normal">{m.provider_switched_off()}</Badge>
 			{/if}
 		</div>
 		{#if status?.tested}

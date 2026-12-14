@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { tick } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -111,7 +112,6 @@
 		document.getElementById(`remove-${group}`)?.focus();
 	}
 
-	const markClass = 'rounded-full bg-own-row px-2 text-xs font-medium whitespace-nowrap text-up';
 	const removeClass = 'text-destructive hover:text-destructive print:hidden';
 </script>
 
@@ -126,7 +126,7 @@
 	>
 		{#if removed}
 			<p class="font-medium">{label}</p>
-			<span id="{id}-mark" class={markClass}>{mark}</span>
+			<Badge id="{id}-mark" variant="changed">{mark}</Badge>
 			<Button
 				bind:ref={undoButton}
 				variant="outline"
@@ -166,7 +166,7 @@
 						{m.grouping_remove()}
 					</Button>
 					{#if mark}
-						<span id="{id}-mark" class={markClass}>{mark}</span>
+						<Badge id="{id}-mark" variant="changed">{mark}</Badge>
 					{/if}
 				</div>
 			</div>

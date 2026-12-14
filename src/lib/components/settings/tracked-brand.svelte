@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import X from '@lucide/svelte/icons/x';
 	import { tick } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -116,7 +117,6 @@
 
 	const removeClass =
 		'text-destructive hover:text-destructive aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
-	const mark = 'rounded-full border px-2 py-0.5 text-xs whitespace-nowrap';
 </script>
 
 <section aria-labelledby="{id}-name" class="flex flex-col gap-4 rounded-lg border p-4">
@@ -126,13 +126,13 @@
 				{name.value || m.tracked_brand_unnamed()}
 			</h3>
 			{#if removed}
-				<span class={[mark, 'font-medium']}>{m.tracked_brand_removed()}</span>
+				<Badge variant="outline">{m.tracked_brand_removed()}</Badge>
 			{:else}
-				<span class={[mark, own ? 'font-medium' : 'text-secondary-foreground']}>
+				<Badge variant="outline" class={own ? undefined : 'font-normal text-secondary-foreground'}>
 					{own ? m.tracked_brand_own() : m.tracked_brand_competitor()}
-				</span>
+				</Badge>
 				{#if added}
-					<span class={[mark, 'font-medium']}>{m.tracked_brand_new()}</span>
+					<Badge variant="outline">{m.tracked_brand_new()}</Badge>
 				{/if}
 			{/if}
 		</div>

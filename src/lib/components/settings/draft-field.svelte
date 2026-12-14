@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import type { Snippet } from 'svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -42,12 +43,9 @@
 		<div class="flex flex-wrap items-center gap-2">
 			<Field.Label for={id}>{label}</Field.Label>
 			{#if changed}
-				<span
-					id="{id}-changed"
-					class="rounded-full bg-own-row px-2 text-xs font-medium whitespace-nowrap text-up"
-				>
+				<Badge id="{id}-changed" variant="changed">
 					{m.draft_changed()}
-				</span>
+				</Badge>
 			{/if}
 		</div>
 		{@render control({ id, describedBy, invalid })}

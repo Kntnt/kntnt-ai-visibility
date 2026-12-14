@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import type { Snippet } from 'svelte';
 	import { untrack } from 'svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -80,12 +81,9 @@
 			/>
 			{@render marks?.()}
 			{#if text.changed}
-				<span
-					id="{uid}-changed"
-					class="rounded-full bg-own-row px-2 text-xs font-medium whitespace-nowrap text-up"
-				>
+				<Badge id="{uid}-changed" variant="changed">
 					{m.draft_changed()}
-				</span>
+				</Badge>
 			{/if}
 		</div>
 		{#if invalid}

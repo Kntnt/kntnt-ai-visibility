@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -67,12 +68,9 @@
 		<QuestionText id={question.id} inputId="{id}-text">
 			{#snippet marks()}
 				{#if mark}
-					<span
-						id="{id}-mark"
-						class="rounded-full bg-own-row px-2 text-xs font-medium whitespace-nowrap text-up"
-					>
+					<Badge id="{id}-mark" variant="changed">
 						{mark}
-					</span>
+					</Badge>
 				{/if}
 			{/snippet}
 		</QuestionText>

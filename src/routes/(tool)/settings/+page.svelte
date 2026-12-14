@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { toast } from 'svelte-sonner';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import FormField from '#lib/components/entry/form-field.svelte';
@@ -121,11 +122,9 @@
 							<Table.Cell>
 								<span class="font-medium">{user.name}</span>
 								{#if user.awaitingPassword}
-									<span
-										class="ml-2 rounded-full border px-2 py-0.5 text-xs whitespace-nowrap text-secondary-foreground"
-									>
+									<Badge variant="outline" class="ml-2 font-normal text-secondary-foreground">
 										{m.awaiting_password()}
-									</span>
+									</Badge>
 								{/if}
 							</Table.Cell>
 							<Table.Cell>{user.email}</Table.Cell>
