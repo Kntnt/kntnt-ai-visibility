@@ -68,7 +68,7 @@
 					<Button {...props} variant="outline">{m.stay()}</Button>
 				{/snippet}
 			</Dialog.Close>
-			<Button variant="destructive" onclick={leaveAnyway}>{m.leave()}</Button>
+			<Button onclick={leaveAnyway}>{m.leave()}</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

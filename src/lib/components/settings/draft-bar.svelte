@@ -73,7 +73,6 @@
 				{/snippet}
 			</Dialog.Close>
 			<Button
-				variant="destructive"
 				onclick={() => {
 					draft.discard();
 					discarding = false;

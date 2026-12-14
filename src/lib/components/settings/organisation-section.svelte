@@ -64,12 +64,7 @@
 
 <Section title={m.organisation()} intro={m.organisation_intro()}>
 	<div class="grid gap-6 md:grid-cols-2">
-		<DraftField
-			label={m.name()}
-			changed={name.changed}
-			errors={name.errors}
-			printed={name.value}
-		>
+		<DraftField label={m.name()} changed={name.changed} errors={name.errors} printed={name.value}>
 			{#snippet control({ id, describedBy, invalid })}
 				<Input
 					{id}

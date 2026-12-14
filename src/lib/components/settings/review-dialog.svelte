@@ -114,7 +114,10 @@
 		}
 	}
 >
-	<Dialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl" showCloseButton={!saving}>
+	<Dialog.Content
+		class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl"
+		showCloseButton={!saving}
+	>
 		<Dialog.Header>
 			<Dialog.Title level={2} class="text-base">{m.review_and_save()}</Dialog.Title>
 			<Dialog.Description class="text-secondary-foreground">
@@ -240,39 +243,39 @@
 	<section aria-labelledby="{id}-hits" class="flex flex-col gap-2">
 		<h3 id="{id}-hits" class="font-medium">{m.review_hits({ count: answers })}</h3>
 		<Table.Root class="tabular-nums">
-				<Table.Caption class="sr-only">{m.review_hits_caption()}</Table.Caption>
-				<Table.Header>
+			<Table.Caption class="sr-only">{m.review_hits_caption()}</Table.Caption>
+			<Table.Header>
+				<Table.Row>
+					<Table.Head rowspan={2} scope="col">{m.tracked_brand()}</Table.Head>
+					<Table.Head colspan={2} scope="colgroup" class="text-center">
+						{m.review_hits_mentioning()}
+					</Table.Head>
+					<Table.Head colspan={2} scope="colgroup" class="text-center">
+						{m.review_hits_citing()}
+					</Table.Head>
+				</Table.Row>
+				<Table.Row>
+					<Table.Head scope="col" class="text-right">{m.before()}</Table.Head>
+					<Table.Head scope="col" class="text-right">{m.after()}</Table.Head>
+					<Table.Head scope="col" class="text-right">{m.before()}</Table.Head>
+					<Table.Head scope="col" class="text-right">{m.after()}</Table.Head>
+				</Table.Row>
+			</Table.Header>
+			<Table.Body>
+				{#each trackedBrands as brand (brand.id)}
 					<Table.Row>
-						<Table.Head rowspan={2} scope="col">{m.tracked_brand()}</Table.Head>
-						<Table.Head colspan={2} scope="colgroup" class="text-center">
-							{m.review_hits_mentioning()}
-						</Table.Head>
-						<Table.Head colspan={2} scope="colgroup" class="text-center">
-							{m.review_hits_citing()}
-						</Table.Head>
+						<Table.Head scope="row" class="font-normal">{brand.name}</Table.Head>
+						<Table.Cell class="text-right">
+							{brand.before ? formatNumber(brand.before.mentioning) : '–'}
+						</Table.Cell>
+						<Table.Cell class="text-right">{formatNumber(brand.after.mentioning)}</Table.Cell>
+						<Table.Cell class="text-right">
+							{brand.before ? formatNumber(brand.before.citing) : '–'}
+						</Table.Cell>
+						<Table.Cell class="text-right">{formatNumber(brand.after.citing)}</Table.Cell>
 					</Table.Row>
-					<Table.Row>
-						<Table.Head scope="col" class="text-right">{m.before()}</Table.Head>
-						<Table.Head scope="col" class="text-right">{m.after()}</Table.Head>
-						<Table.Head scope="col" class="text-right">{m.before()}</Table.Head>
-						<Table.Head scope="col" class="text-right">{m.after()}</Table.Head>
-					</Table.Row>
-				</Table.Header>
-				<Table.Body>
-					{#each trackedBrands as brand (brand.id)}
-						<Table.Row>
-							<Table.Head scope="row" class="font-normal">{brand.name}</Table.Head>
-							<Table.Cell class="text-right">
-								{brand.before ? formatNumber(brand.before.mentioning) : '–'}
-							</Table.Cell>
-							<Table.Cell class="text-right">{formatNumber(brand.after.mentioning)}</Table.Cell>
-							<Table.Cell class="text-right">
-								{brand.before ? formatNumber(brand.before.citing) : '–'}
-							</Table.Cell>
-							<Table.Cell class="text-right">{formatNumber(brand.after.citing)}</Table.Cell>
-						</Table.Row>
-					{/each}
-				</Table.Body>
+				{/each}
+			</Table.Body>
 		</Table.Root>
 	</section>
 {/snippet}

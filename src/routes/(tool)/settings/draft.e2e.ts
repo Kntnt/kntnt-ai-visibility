@@ -212,3 +212,68 @@ test('changing the endings recalculates the hits once, and shows the answers wit
 	]);
 	await expect(page).toBeAccessible();
 });
+
+test('Discard asks first, and then throws the draft away', async ({ page }) => {
+	await openSettings(page);
+	const organisation = section(page, 'Organisation');
+	const name = organisation.getByLabel('Name', { exact: true });
+	const endings = organisation.getByLabel('Endings');
+	await name.fill('Example Group');
+	await endings.fill('es');
+
+	await bar(page).getByRole('button', { name: 'Discard' }).click();
+	const asking = page.getByRole('dialog', { name: 'Discard the changes?' });
+	await expect(asking).toContainText('The 2 changes that are not saved are thrown away.');
+	await expect(page).toBeAccessible();
+	await asking.getByRole('button', { name: 'Keep them' }).click();
+	await expect(asking).toBeHidden();
+	await expect(name).toHaveValue('Example Group');
+	await expect(bar(page)).toContainText('2 changes are not saved');
+
+	await bar(page).getByRole('button', { name: 'Discard' }).click();
+	await asking.getByRole('button', { name: 'Discard' }).click();
+	await expect(bar(page)).toBeHidden();
+	await expect(name).toHaveValue(held.name);
+	await expect(name).not.toHaveAccessibleDescription(/Changed/);
+	await expect(endings).toHaveValue('s');
+});
+
+test('leaving Settings with changes not saved asks first: by a link or back, in a dialog, and by reloading or closing the tab, in the browser’s own question', async ({
+	page
+}) => {
+	await page.goto('/');
+	await page.getByRole('banner').getByRole('link', { name: 'Settings' }).click();
+	await page.waitForLoadState('networkidle');
+	const name = section(page, 'Organisation').getByLabel('Name', { exact: true });
+	await name.fill('Example Group');
+
+	const asking = page.getByRole('dialog', { name: 'Leave without saving?' });
+	await page.getByRole('banner').getByRole('link', { name: 'Status' }).click();
+	await expect(asking).toContainText('1 change is not saved, and is lost if you leave.');
+	await expect(page).toBeAccessible();
+	await asking.getByRole('button', { name: 'Stay' }).click();
+	await expect(asking).toBeHidden();
+	await expect(page).toHaveURL(/\/settings$/);
+	await expect(name).toHaveValue('Example Group');
+
+	await page.goBack();
+	await expect(asking).toBeVisible();
+	await asking.getByRole('button', { name: 'Stay' }).click();
+	await expect(page).toHaveURL(/\/settings$/);
+
+	// The browser's own question, which the test answers by staying.
+	const questions: string[] = [];
+	page.on('dialog', (dialog) => {
+		questions.push(dialog.type());
+		void dialog.dismiss();
+	});
+	await page.close({ runBeforeUnload: true });
+	await expect.poll(() => questions).toEqual(['beforeunload']);
+	expect(page.isClosed()).toBe(false);
+	await expect(name).toHaveValue('Example Group');
+
+	await page.getByRole('banner').getByRole('link', { name: 'Status' }).click();
+	await asking.getByRole('button', { name: 'Leave' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Status');
+	expect(questions).toEqual(['beforeunload']);
+});
