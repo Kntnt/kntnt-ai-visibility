@@ -4,6 +4,7 @@ import { wilson } from '#lib/server/intervals.ts';
 import {
 	changeRecordsIn,
 	cites,
+	competitors,
 	countedIn,
 	exposes,
 	mentions,
@@ -378,56 +379,76 @@ function rgba(css: string): number[] {
 	return [r, g, b, a];
 }
 
-test('every mark of the charts has a contrast of at least 3:1 with the card and the band, in both themes', async ({
+test('every mark of the charts, each competitor’s curve too, has a contrast of at least 3:1 with the card and the band, in both themes', async ({
 	page
 }) => {
 	await page.goto(`/?from=${quarter.first}&to=${quarter.last}`, { waitUntil: 'networkidle' });
 	const figure = chart(page, 'Exposure rate');
-	await figure.getByRole('application').focus();
+	const competitorsGroup = overTime(page).getByRole('group', { name: 'Competitors' });
 
-	for (const theme of ['light', 'dark']) {
-		await page.evaluate(
-			(theme) => document.documentElement.setAttribute('data-theme', theme),
-			theme
-		);
-		const colours = await figure.evaluate(async (figure) => {
-			// Once the colours have changed to the theme's.
-			await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
-			const style = (element: Element, property: string) =>
-				getComputedStyle(element).getPropertyValue(property);
-			const properties: Record<string, string> = {
-				own: 'stroke',
-				'band-edge': 'stroke',
-				comparison: 'stroke',
-				crosshair: 'stroke',
-				dot: 'fill'
-			};
-			return {
-				card: getComputedStyle(figure.closest('section')!).backgroundColor,
-				band: style(figure.querySelector('[data-mark="band"]')!, 'fill'),
-				marks: [...figure.querySelectorAll('[data-mark]')].flatMap((element) => {
-					const mark = element.getAttribute('data-mark')!;
-					if (mark === 'change-record')
-						return [[mark, style(element.querySelector('path')!, 'fill')]];
-					return mark in properties ? [[mark, style(element, properties[mark])]] : [];
-				})
-			};
-		});
-		expect(new Set(colours.marks.map(([mark]) => mark))).toEqual(
-			new Set(['own', 'band-edge', 'comparison', 'change-record', 'crosshair', 'dot'])
-		);
-		const card = rgba(colours.card);
-		const [r, g, b, a] = rgba(colours.band);
-		const band = [r, g, b].map((c, i) => c * a + card[i] * (1 - a));
-		for (const [mark, colour] of colours.marks) {
-			for (const [behind, background] of [
-				['card', card],
-				['band', band]
-			] as const) {
-				expect(
-					contrast(rgba(colour), background),
-					`${mark} on the ${behind} in the ${theme} theme`
-				).toBeGreaterThanOrEqual(3);
+	// First the comparison's curve, then seven competitors' curves, each in a
+	// colour of its own, which hide it.
+	for (const shown of [[], competitors.slice(0, 7)]) {
+		for (const name of shown) {
+			await competitorsGroup.getByRole('button', { name, exact: true }).click();
+		}
+		await expect(figure.locator('[data-mark="competitor"]')).toHaveCount(shown.length);
+		await figure.getByRole('application').focus();
+
+		for (const theme of ['light', 'dark']) {
+			await page.evaluate(
+				(theme) => document.documentElement.setAttribute('data-theme', theme),
+				theme
+			);
+			const colours = await figure.evaluate(async (figure) => {
+				// Once the colours have changed to the theme's.
+				await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
+				const style = (element: Element, property: string) =>
+					getComputedStyle(element).getPropertyValue(property);
+				const properties: Record<string, string> = {
+					own: 'stroke',
+					competitor: 'stroke',
+					'band-edge': 'stroke',
+					comparison: 'stroke',
+					crosshair: 'stroke',
+					dot: 'fill'
+				};
+				return {
+					card: getComputedStyle(figure.closest('section')!).backgroundColor,
+					band: style(figure.querySelector('[data-mark="band"]')!, 'fill'),
+					marks: [...figure.querySelectorAll('[data-mark]')].flatMap((element) => {
+						const mark = element.getAttribute('data-mark')!;
+						if (mark === 'change-record')
+							return [[mark, style(element.querySelector('path')!, 'fill')]];
+						return mark in properties ? [[mark, style(element, properties[mark])]] : [];
+					})
+				};
+			});
+			expect(new Set(colours.marks.map(([mark]) => mark))).toEqual(
+				new Set([
+					'own',
+					'band-edge',
+					shown.length === 0 ? 'comparison' : 'competitor',
+					'change-record',
+					'crosshair',
+					'dot'
+				])
+			);
+			const competitorColours = colours.marks.filter(([mark]) => mark === 'competitor');
+			expect(new Set(competitorColours.map(([, colour]) => colour)).size).toBe(shown.length);
+			const card = rgba(colours.card);
+			const [r, g, b, a] = rgba(colours.band);
+			const band = [r, g, b].map((c, i) => c * a + card[i] * (1 - a));
+			for (const [mark, colour] of colours.marks) {
+				for (const [behind, background] of [
+					['card', card],
+					['band', band]
+				] as const) {
+					expect(
+						contrast(rgba(colour), background),
+						`${mark} ${colour} on the ${behind} in the ${theme} theme`
+					).toBeGreaterThanOrEqual(3);
+				}
 			}
 		}
 	}

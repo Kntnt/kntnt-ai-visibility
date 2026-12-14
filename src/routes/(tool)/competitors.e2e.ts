@@ -47,8 +47,8 @@ const dateOf = (day: string) =>
 
 /** The competitors' colours, in the order of their slots, as CSS gives them in each theme. */
 const colours = {
-	light: ['#f2a600', '#ee7fac', '#ec4647', '#f47230', '#008a17', '#6a4ce2', '#00b894'],
-	dark: ['#d28e05', '#e24d8b', '#eb6263', '#e76624', '#0aac23', '#9887ef', '#00a888']
+	light: ['#b57c00', '#e74d8c', '#ec4647', '#ea570c', '#008a17', '#6a4ce2', '#00997b'],
+	dark: ['#d28e05', '#e35590', '#eb6263', '#e76624', '#0aac23', '#9887ef', '#00a888']
 };
 const rgb = (hex: string) =>
 	`rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;

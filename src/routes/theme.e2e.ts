@@ -178,13 +178,13 @@ const colours: { variable: string; light?: string; dark: string }[] = [
 	{ variable: 'up', light: '#1b64be', dark: '#6aabf1' },
 	{ variable: 'down', light: '#c2410c', dark: '#fb923c' },
 	{ variable: 'chart-1', light: '#257de0', dark: '#338ced' },
-	{ variable: 'chart-2', light: '#f2a600', dark: '#d28e05' },
-	{ variable: 'chart-3', light: '#ee7fac', dark: '#e24d8b' },
+	{ variable: 'chart-2', light: '#b57c00', dark: '#d28e05' },
+	{ variable: 'chart-3', light: '#e74d8c', dark: '#e35590' },
 	{ variable: 'chart-4', light: '#ec4647', dark: '#eb6263' },
-	{ variable: 'chart-5', light: '#f47230', dark: '#e76624' },
+	{ variable: 'chart-5', light: '#ea570c', dark: '#e76624' },
 	{ variable: 'chart-6', light: '#008a17', dark: '#0aac23' },
 	{ variable: 'chart-7', light: '#6a4ce2', dark: '#9887ef' },
-	{ variable: 'chart-8', light: '#00b894', dark: '#00a888' }
+	{ variable: 'chart-8', light: '#00997b', dark: '#00a888' }
 ];
 
 /** A colour such as `#257de0` as the browser computes it, `rgb(37, 125, 224)`. */
