@@ -881,7 +881,10 @@
 	"provider_key_printed_unreadable": "Slutar på {lastFour}, och kan inte läsas",
 	"review_test_calls_failed": "Ett testanrop misslyckades, så inget sparades",
 	"review_test_call_failed": "{provider}: {error}",
-	"review_test_call_no_answer": "Inget svar kom inom två minuter.",
+	"failure_no_key": "Ingen API-nyckel är satt: ange en i Inställningar, eller sätt miljövariabeln {variable}.",
+	"failure_unreadable_key": "API-nyckeln som sparats i Inställningar kan inte läsas, eftersom nyckelhemligheten har ändrats eller saknas. Ange nyckeln igen i Inställningar.",
+	"failure_unfinished": "{provider} hade inte gjort klart svaret efter {continuations} fortsättningar av sin pausade tur.",
+	"failure_no_answer": "Inget svar kom inom två minuter.",
 	"review_test_call_may_help": "Att försöka igen kan hjälpa.",
 	"review_test_call_will_not_help": "Att försöka igen hjälper inte.",
 	"review_recalculation": [

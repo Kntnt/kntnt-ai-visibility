@@ -145,6 +145,7 @@ describe('Claude', () => {
 				ok: false,
 				failure: {
 					error: 'Claude had not finished the answer after 5 continuations of its paused turn.',
+					own: { failure: 'unfinished', provider: 'Claude', continuations: 5 },
 					retryable: true,
 					usage: { inputTokens: 6 * 455071, outputTokens: 6 * 980, searches: 6 * 10 }
 				}
@@ -331,6 +332,7 @@ describe('Claude', () => {
 			failure: {
 				error:
 					'No API key is set: enter one in Settings, or set the environment variable AI_VISIBILITY_CLAUDE_API_KEY.',
+				own: { failure: 'no-key', variable: 'AI_VISIBILITY_CLAUDE_API_KEY' },
 				retryable: false
 			}
 		});

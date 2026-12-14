@@ -3,7 +3,7 @@ import { asc, count, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, inject, it } from 'vitest';
 import { storeAnswers } from '#test/answers.ts';
 import { addOrganisation, createTestDatabase, type TestDatabase } from '#test/database.ts';
-import { FakeProvider } from '#test/fake-provider.ts';
+import { FakeProvider, answer as fakeAnswer, failure as fakeFailure } from '#test/fake-provider.ts';
 import { changeForCommands, type MadeBy } from '#lib/change-records.ts';
 import { recordedChange, recordedChangeColumns } from '#lib/server/change-records.ts';
 import { answer, call, changeRecord, providerSetting } from '#lib/server/db/schema.ts';
@@ -14,6 +14,7 @@ import { readHeldSettings } from './held.ts';
 import { readProviderStatus } from './provider-status.ts';
 import { review, save, type Saved } from './review-and-save.ts';
 import { readSettings } from './store.ts';
+import { saveWithTestCalls } from './test-calls.ts';
 
 // The settings module, seen from the outside: what review says that saving
 // edits would do, and what save stores, against a real PostgreSQL.
@@ -994,6 +995,126 @@ describe('the settings module', () => {
 				before: { activeQuestions: 1, providersSwitchedOn: 1, timesAWeek: 2, calls: 9 },
 				after: { activeQuestions: 2, providersSwitchedOn: 2, timesAWeek: 4, calls: 69 }
 			});
+		});
+	});
+
+	describe('saves as Settings does, after a test call to each provider switched on whose settings or key change', () => {
+		const secret = 'a key secret of at least 32 characters';
+		const keys: KeySource = { env: {}, secret };
+		/** The question a fake provider's check asks. */
+		const checkQuestion = 'What is the capital of the United Kingdom?';
+
+		/** Reviews the edits, and saves them as Settings does, as the review was confirmed. */
+		async function saveInSettings(
+			edits: Edit[],
+			called: Record<string, FakeProvider>,
+			{ source = keys, confirmed = undefined as string | undefined } = {}
+		) {
+			const asked = { organisationId, edits, providers: called, keys: source };
+			const fingerprint = confirmed ?? (await review(database.db, asked)).fingerprint;
+			return saveWithTestCalls(database.db, { ...asked, madeBy: ada, at: later, fingerprint });
+		}
+
+		/** Saves the settings of most tests, and ChatGPT, switched off, with a key entered in Settings. */
+		async function setUpWithChatgpt() {
+			await setUp();
+			const saved = await saveInSettings(
+				[
+					{ edit: 'add-provider', provider: 'chatgpt', values: { ...claude, switchedOn: false } },
+					{ edit: 'api-key', provider: 'chatgpt', key: 'sk-proj-entered-earlier-1234' }
+				],
+				{ claude: new FakeProvider(), chatgpt: new FakeProvider() }
+			);
+			expect(saved.saved).toBe(true);
+		}
+
+		it('with the key entered in the draft, or else the key the provider has, and stores the model that answered', async () => {
+			await setUpWithChatgpt();
+			const called = { claude: new FakeProvider(), chatgpt: new FakeProvider() };
+			called.claude.gives(
+				checkQuestion,
+				fakeAnswer({ modelThatAnswered: 'claude-model-20270201' })
+			);
+
+			const saved = await saveInSettings(
+				[
+					{ edit: 'api-key', provider: 'claude', key: 'sk-ant-entered-now-7f3a' },
+					{ edit: 'provider', provider: 'chatgpt', set: { switchedOn: true } }
+				],
+				called
+			);
+
+			expect(saved.saved).toBe(true);
+			expect(called.claude.asked.map((a) => a.apiKey)).toEqual(['sk-ant-entered-now-7f3a']);
+			expect(called.chatgpt.asked.map((a) => a.apiKey)).toEqual(['sk-proj-entered-earlier-1234']);
+			expect(await readProviderStatus(database.db, organisationId)).toEqual({
+				claude: {
+					reportedModel: null,
+					tested: { at: later, modelThatAnswered: 'claude-model-20270201' }
+				},
+				chatgpt: { reportedModel: null, tested: { at: later, modelThatAnswered: 'claude-model' } }
+			});
+		});
+
+		it('saving nothing where a test call fails, and giving the provider’s error, or the tool’s own failure as data', async () => {
+			await setUpWithChatgpt();
+			const called = { claude: new FakeProvider(), chatgpt: new FakeProvider() };
+			called.claude.gives(checkQuestion, fakeFailure('HTTP 529: Overloaded', { retryable: true }));
+			const edits: Edit[] = [
+				{ edit: 'provider', provider: 'claude', set: { effort: 'high' } },
+				{ edit: 'provider', provider: 'chatgpt', set: { switchedOn: true } }
+			];
+
+			// ChatGPT's key, sealed with the key secret before it changed, can't be read.
+			const changed = { env: {}, secret: 'the key secret after it was changed, long enough' };
+			const saved = await saveInSettings(edits, called, { source: changed });
+
+			expect(saved).toMatchObject({
+				saved: false,
+				because: 'test-calls',
+				failed: [
+					{ provider: 'claude', ok: false, error: 'HTTP 529: Overloaded', retryable: true },
+					{
+						provider: 'chatgpt',
+						ok: false,
+						error:
+							'The API key saved in Settings can’t be read, since the key secret has changed or is missing. Enter the key again in Settings.',
+						own: { failure: 'unreadable-key' },
+						retryable: false
+					}
+				]
+			});
+			expect(called.chatgpt.asked).toEqual([]);
+			expect((await held()).providers.map((p) => [p.provider, p.effort, p.switchedOn])).toEqual([
+				['claude', 'medium', true],
+				['chatgpt', 'medium', false]
+			]);
+		});
+
+		it('making no test call where the settings changed since the review, or the edits break a rule', async () => {
+			await setUp();
+			const called = { claude: new FakeProvider() };
+			const edits: Edit[] = [{ edit: 'provider', provider: 'claude', set: { effort: 'high' } }];
+			const { fingerprint } = await review(database.db, {
+				organisationId,
+				edits,
+				providers: called
+			});
+			// Grace changes the effort meanwhile, so the change is no longer the one reviewed.
+			await saveAsReviewed(
+				[{ edit: 'provider', provider: 'claude', set: { effort: 'low' } }],
+				grace
+			);
+
+			const outdated = await saveInSettings(edits, called, { confirmed: fingerprint });
+			const breaking = await saveInSettings(
+				[{ edit: 'provider', provider: 'claude', set: { model: '' } }],
+				called
+			);
+
+			expect(outdated).toMatchObject({ saved: false, because: 'changed' });
+			expect(breaking).toMatchObject({ saved: false, because: 'errors' });
+			expect(called.claude.asked).toEqual([]);
 		});
 	});
 

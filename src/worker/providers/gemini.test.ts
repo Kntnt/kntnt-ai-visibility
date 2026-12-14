@@ -486,6 +486,7 @@ describe('Gemini', () => {
 			failure: {
 				error:
 					'No API key is set: enter one in Settings, or set the environment variable AI_VISIBILITY_GEMINI_API_KEY.',
+				own: { failure: 'no-key', variable: 'AI_VISIBILITY_GEMINI_API_KEY' },
 				retryable: false
 			}
 		});

@@ -142,7 +142,7 @@ async function ask({
 	// An answer is never stored half-finished.
 	if (response.rawFinishReason === 'pause_turn') {
 		throw new UnfinishedAnswer(
-			`Claude had not finished the answer after ${mostContinuations} continuations of its paused turn.`,
+			{ failure: 'unfinished', provider: name, continuations: mostContinuations },
 			usage
 		);
 	}

@@ -2,6 +2,7 @@
 // HTTP through the AI SDK, with a fetch of its own, so that `check` can save
 // the exchanges and the tests can play them back.
 import { APICallError, type ContentPart, type ToolSet } from 'ai';
+import { failureInWords, type ToolFailure } from '#lib/call-failures.ts';
 import type { ProviderProblem } from '#lib/settings-errors.ts';
 import type {
 	Answer,
@@ -94,8 +95,8 @@ export function adapter(definition: AdapterDefinition, options: AdapterOptions):
 		fetch: Fetch
 	): Promise<Outcome> => {
 		if (!apiKey) {
-			const error = `No API key is set: enter one in Settings, or set the environment variable ${definition.keyVariable}.`;
-			return { ok: false, failure: { error, retryable: false } };
+			const own: ToolFailure = { failure: 'no-key', variable: definition.keyVariable };
+			return { ok: false, failure: ownFailure(own, { retryable: false }) };
 		}
 		try {
 			const answer = await definition.ask({ question, settings, apiKey, fetch, address, signal });
@@ -150,12 +151,19 @@ export function sourceReferencesIn(content: ContentPart<ToolSet>[]): SourceRefer
  * answer is never stored half-finished, with what the attempt used.
  */
 export class UnfinishedAnswer extends Error {
+	readonly own: ToolFailure;
 	readonly usage: Usage;
 
-	constructor(message: string, usage: Usage) {
-		super(message);
+	constructor(own: ToolFailure, usage: Usage) {
+		super(failureInWords(own, 'en'));
+		this.own = own;
 		this.usage = usage;
 	}
+}
+
+/** A failure of the tool's own, with its words in English, which the worker stores. */
+export function ownFailure(own: ToolFailure, { retryable }: { retryable: boolean }): Failure {
+	return { error: failureInWords(own, 'en'), own, retryable };
 }
 
 /**
@@ -193,7 +201,7 @@ export function normalisedFinishReason(reason: string): FinishReason {
  */
 function failureFrom(error: unknown, worthRetrying: AdapterDefinition['worthRetrying']): Failure {
 	if (error instanceof UnfinishedAnswer) {
-		return { error: error.message, retryable: true, usage: error.usage };
+		return { ...ownFailure(error.own, { retryable: true }), usage: error.usage };
 	}
 	if (APICallError.isInstance(error)) {
 		const retryable = worthRetrying?.(error) ?? error.isRetryable;

@@ -10,13 +10,12 @@ import { linkAddress } from '#lib/server/links.ts';
 import { readEdits } from '#lib/server/settings-edits.ts';
 import { addUser, changeRole, givePasswordLink, listUsers, removeUser } from '#lib/server/users.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { lookUpKey, readKeyStatus, type CallKey } from '../../../worker/keys.ts';
+import { readKeyStatus } from '../../../worker/keys.ts';
 import { providers } from '../../../worker/providers.ts';
-import { keysIn } from '#lib/settings/edits.ts';
 import { readHeldSettings } from '../../../worker/settings/held.ts';
-import { readProviderStatus, type Tested } from '../../../worker/settings/provider-status.ts';
-import { review, save } from '../../../worker/settings/review-and-save.ts';
-import { makeTestCalls, type SavedAfterTestCalls } from '../../../worker/settings/test-calls.ts';
+import { readProviderStatus } from '../../../worker/settings/provider-status.ts';
+import { review } from '../../../worker/settings/review-and-save.ts';
+import { saveWithTestCalls } from '../../../worker/settings/test-calls.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -89,13 +88,9 @@ export const actions: Actions = {
 
 	/**
 	 * Saves the draft's edits, as the review whose fingerprint is sent with
-	 * them confirmed, with the administrator as who made the changes. Where the
-	 * changes are no longer those reviewed, since the settings have changed
-	 * meanwhile, nothing is saved, and the review as it is now is given. Each
-	 * provider switched on whose settings or key change gets a test call
-	 * first, with the key in the draft, or else the key looked up as a call
-	 * looks it up, and where any fails, nothing is saved, and the failures are
-	 * given.
+	 * them confirmed, with the administrator as who made the changes, after a
+	 * test call to each provider switched on whose settings or key change, as
+	 * `saveWithTestCalls` says.
 	 */
 	save: async ({ locals, request }) => {
 		const { organisation, user } = administratorOnly(locals);
@@ -103,47 +98,14 @@ export const actions: Actions = {
 		const edits = readEdits(field(form, 'edits'));
 		const fingerprint = field(form, 'fingerprint');
 		if (!edits || !fingerprint) return fail(400, { unreadable: true });
-		const db = database();
-		const asked = { organisationId: organisation.id, edits, providers, keys: keySource() };
-
-		// The review before the transaction, which names the providers whose
-		// test calls come first, outside it.
-		const now = await review(db, asked);
-		if (now.fingerprint !== fingerprint) {
-			const saved: SavedAfterTestCalls = { saved: false, because: 'changed', review: now };
-			return { saved };
-		}
-		// A draft that breaks a rule is saved by no one, so it is tested by no one.
-		const tested: Tested[] = [];
-		if (now.errors.length === 0) {
-			const entered = keysIn(edits);
-			const keyOf = async (provider: string): Promise<CallKey> =>
-				provider in entered
-					? { ok: true, apiKey: entered[provider] }
-					: lookUpKey(db, organisation.id, provider, keySource());
-			const calls = await Promise.all(
-				now.testCalls.map(async (settings) => ({ settings, key: await keyOf(settings.provider) }))
-			);
-			const called = await makeTestCalls(providers, calls);
-			const failed = called.filter((c) => !c.ok);
-			if (failed.length > 0) {
-				const saved: SavedAfterTestCalls = {
-					saved: false,
-					because: 'test-calls',
-					review: now,
-					failed
-				};
-				return { saved };
-			}
-			for (const c of called) if (c.ok) tested.push(c);
-		}
-
-		const saved: SavedAfterTestCalls = await save(db, {
-			...asked,
+		const saved = await saveWithTestCalls(database(), {
+			organisationId: organisation.id,
+			edits,
+			providers,
+			keys: keySource(),
 			madeBy: { by: 'user', id: user.id, name: user.name },
 			at: new Date(systemClock.now()),
-			fingerprint,
-			tested
+			fingerprint
 		});
 		return { saved };
 	},

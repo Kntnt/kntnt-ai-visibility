@@ -103,7 +103,7 @@ test('a changed field is marked, the bar counts the changes, and a field changed
 
 	await name.fill(held.name);
 	await expect(name).not.toHaveAccessibleDescription(/Changed/);
-	await expect(bar(page)).toContainText('3 changes are not saved');
+	await expect(bar(page)).toContainText('2 changes are not saved');
 	await schedule.getByLabel('Times a week').selectOption('2');
 	await schedule.getByLabel('Time of day').fill('06:00');
 	await expect(bar(page)).toBeHidden();

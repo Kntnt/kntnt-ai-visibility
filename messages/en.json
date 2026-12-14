@@ -881,7 +881,10 @@
 	"provider_key_printed_unreadable": "Ending in {lastFour}, which can’t be read",
 	"review_test_calls_failed": "A test call failed, so nothing was saved",
 	"review_test_call_failed": "{provider}: {error}",
-	"review_test_call_no_answer": "No answer came within two minutes.",
+	"failure_no_key": "No API key is set: enter one in Settings, or set the environment variable {variable}.",
+	"failure_unreadable_key": "The API key saved in Settings can’t be read, since the key secret has changed or is missing. Enter the key again in Settings.",
+	"failure_unfinished": "{provider} had not finished the answer after {continuations} continuations of its paused turn.",
+	"failure_no_answer": "No answer came within two minutes.",
 	"review_test_call_may_help": "Trying again may help.",
 	"review_test_call_will_not_help": "Trying again will not help.",
 	"review_recalculation": [

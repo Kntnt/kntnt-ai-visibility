@@ -61,12 +61,16 @@ describe('the test calls', () => {
 	it('fail a provider whose stored key can’t be read, without asking it, as trying again will not help', async () => {
 		const claude = new FakeProvider();
 		const error = 'The API key saved in Settings can’t be read.';
+		const own = { failure: 'unreadable-key' } as const;
 
 		const called = await makeTestCalls({ claude }, [
-			{ settings: settings('claude'), key: { ok: false, failure: { error, retryable: false } } }
+			{
+				settings: settings('claude'),
+				key: { ok: false, failure: { error, own, retryable: false } }
+			}
 		]);
 
-		expect(called).toEqual([{ provider: 'claude', ok: false, error, retryable: false }]);
+		expect(called).toEqual([{ provider: 'claude', ok: false, error, own, retryable: false }]);
 		expect(claude.asked).toEqual([]);
 	});
 
@@ -94,7 +98,7 @@ describe('the test calls', () => {
 		expect(called.map((c) => c.ok)).toEqual([true, true]);
 	});
 
-	it('give up on a provider that hasn’t answered within the time limit, as one that may answer if tried again', async () => {
+	it('give up on a provider that hasn’t answered within the time limit, as a failure of the tool’s own that trying again may help', async () => {
 		const claude = new FakeProvider();
 		const chatgpt = new FakeProvider();
 		claude.gives(checkQuestion, stuck());
@@ -109,7 +113,13 @@ describe('the test calls', () => {
 		);
 
 		expect(called).toEqual([
-			{ provider: 'claude', ok: false, error: null, retryable: true },
+			{
+				provider: 'claude',
+				ok: false,
+				error: 'No answer came within two minutes.',
+				own: { failure: 'no-answer' },
+				retryable: true
+			},
 			{ provider: 'chatgpt', ok: true, modelThatAnswered: 'chatgpt-model' }
 		]);
 		claude.release();
