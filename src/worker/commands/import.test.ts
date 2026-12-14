@@ -629,10 +629,12 @@ describe('import', () => {
 			const broken = importFile(
 				organisation,
 				schedule,
-				grouping('Area', [{ id: id.Leeds, name: 'Accounting' }, 'Payroll'], {
-					id: id['Sample & Co']
-				}),
-				grouping('Place', [{ id: id['Which firm is best?'], name: 'Leeds' }]),
+				grouping('Area', [
+					{ id: id.Leeds, name: 'Accounting' },
+					{ id: id['Which firm is best?'], name: 'Payroll' }
+				]),
+				// The ids of the groups of a grouping whose own id is wrong go unchecked.
+				grouping('Place', [{ id: id.Accounting, name: 'Leeds' }], { id: id['Sample & Co'] }),
 				ownBrand,
 				brand('Sample & Co', ['Sample & Co'], { id: id.Area }),
 				question('Which firm is best?')
@@ -642,9 +644,9 @@ describe('import', () => {
 				new CommandError(
 					[
 						'The settings file has 4 errors, and nothing was changed:',
-						`  groupings[1].id: The id "${id['Sample & Co']}" is that of a tracked brand, not of a grouping.`,
 						`  groupings[1].groups[1].id: The id "${id.Leeds}" is that of a group of the grouping "Place". A group can't move to another grouping.`,
-						`  groupings[2].groups[1].id: The id "${id['Which firm is best?']}" is that of a question, not of a group.`,
+						`  groupings[1].groups[2].id: The id "${id['Which firm is best?']}" is that of a question, not of a group.`,
+						`  groupings[2].id: The id "${id['Sample & Co']}" is that of a tracked brand, not of a grouping.`,
 						`  tracked_brands[2].id: The id "${id.Area}" is that of a grouping, not of a tracked brand.`
 					].join('\n')
 				)

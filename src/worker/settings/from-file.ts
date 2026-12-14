@@ -84,16 +84,20 @@ export function editsFromFile(held: HeldSettings, file: Settings): FileEdits {
 		else if (was.name !== g.name) {
 			edits.push({ edit: 'grouping', id: grouping, set: { name: g.name } });
 		}
+		// The groups of a grouping whose id is wrong are not looked up, so
+		// that their ids are not reported as those of another grouping.
+		const wrongId = g.id !== undefined && !was;
+		const kept = new Set<string>();
 		for (const [j, name] of g.groups.entries()) {
 			const id = g.groupIds?.[name];
 			const at = ['groupings', i, 'groups', j];
-			const wasGroup = known(was?.groups ?? [], 'group', at, { id, name });
+			const wasGroup = wrongId ? undefined : known(was?.groups ?? [], 'group', at, { id, name });
 			const group = wasGroup?.id ?? newId();
 			groups.set(name, { grouping, group });
+			kept.add(group);
 			if (!wasGroup) edits.push({ edit: 'add-group', id: group, grouping, name });
 			else if (wasGroup.name !== name) edits.push({ edit: 'group', id: group, set: { name } });
 		}
-		const kept = new Set([...groups.values()].map((x) => x.group));
 		for (const x of was?.groups ?? []) {
 			if (!kept.has(x.id)) edits.push({ edit: 'remove-group', id: x.id });
 		}
