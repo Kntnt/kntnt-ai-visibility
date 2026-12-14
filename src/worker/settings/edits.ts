@@ -2,6 +2,7 @@
 // settings module knows them: each item by an id of its own, so that a name
 // is a label that can change. The edits are applied here, with no database,
 // to give the settings that saving them would leave.
+import { correctionVerdict } from '#lib/correction-rule.ts';
 import type { Problem } from '#lib/settings-errors.ts';
 import type { Weekday } from '#lib/server/db/schema.ts';
 import type { ProviderSettings } from './settings.ts';
@@ -130,14 +131,19 @@ export type Edit =
 			id: string;
 			set: { status?: 'active' | 'paused'; groups?: Record<string, string | null> };
 	  }
-	/** A new text for the same question, which keeps its answers and days. */
-	| { edit: 'correct-question'; id: string; text: string }
 	/**
-	 * A new question for a new text, which takes the question's place in the
-	 * order, its groups and its status, and gets new days, while the question
-	 * is archived with its answers. It comes after the question's other edits.
+	 * A new text for the same question, which keeps its answers and days. A
+	 * text outside the correction rule needs `moreThanACorrection`, which says
+	 * that the administrator knows it is more than a correction.
 	 */
-	| { edit: 'reword-question'; id: string; text: string }
+	| { edit: 'correct-question'; id: string; text: string; moreThanACorrection?: boolean }
+	/**
+	 * A new question for a new text, with the id given it, which takes the
+	 * question's place in the order, its groups and its status, and gets new
+	 * days, while the question is archived with its answers. It comes after the
+	 * question's other edits.
+	 */
+	| { edit: 'reword-question'; id: string; newId: string; text: string }
 	| { edit: 'archive-question'; id: string }
 	/** Makes an archived question active again, with new days. */
 	| { edit: 'bring-back-question'; id: string }
@@ -198,9 +204,10 @@ export function applyEdits(before: HeldSettings, edits: Edit[], providers: strin
 	const errors: SettingsError[] = [];
 	const ids = new Set(idsIn(after));
 
-	const isNew = (edit: Edit & { id: string }, at: ItemRef) => {
-		if (/^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(edit.id) && !ids.has(edit.id)) {
-			ids.add(edit.id);
+	/** Whether the id given a new item is a UUID that no item has, which it then has. */
+	const isNew = (id: string, at: ItemRef) => {
+		if (/^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id) && !ids.has(id)) {
+			ids.add(id);
 			return true;
 		}
 		errors.push({ at, field: 'id', problem: { problem: 'id' } });
@@ -291,7 +298,7 @@ export function applyEdits(before: HeldSettings, edits: Edit[], providers: strin
 				break;
 			}
 			case 'add-grouping':
-				if (isNew(edit, { item: 'grouping', id: edit.id })) {
+				if (isNew(edit.id, { item: 'grouping', id: edit.id })) {
 					after.groupings.push({ id: edit.id, name: edit.name, groups: [] });
 				}
 				break;
@@ -312,7 +319,7 @@ export function applyEdits(before: HeldSettings, edits: Edit[], providers: strin
 			case 'add-group': {
 				const grouping = byId(after.groupings, edit.grouping);
 				if (!grouping) notMade.push({ edit, because: 'removed' });
-				else if (isNew(edit, { item: 'group', id: edit.id })) {
+				else if (isNew(edit.id, { item: 'group', id: edit.id })) {
 					grouping.groups.push({ id: edit.id, name: edit.name });
 				}
 				break;
@@ -335,7 +342,7 @@ export function applyEdits(before: HeldSettings, edits: Edit[], providers: strin
 				break;
 			}
 			case 'add-tracked-brand':
-				if (isNew(edit, { item: 'tracked-brand', id: edit.id })) {
+				if (isNew(edit.id, { item: 'tracked-brand', id: edit.id })) {
 					after.trackedBrands.push({
 						id: edit.id,
 						name: edit.name,
@@ -374,7 +381,7 @@ export function applyEdits(before: HeldSettings, edits: Edit[], providers: strin
 			case 'add-domain': {
 				const brand = byId(after.trackedBrands, edit.trackedBrand);
 				if (!brand) notMade.push({ edit, because: 'removed' });
-				else if (isNew(edit, { item: 'domain', id: edit.id })) {
+				else if (isNew(edit.id, { item: 'domain', id: edit.id })) {
 					brand.domains.push({ id: edit.id, name: edit.name.toLowerCase(), pattern: edit.pattern });
 					brand.domains.sort((a, b) => compare(a.name, b.name));
 				}
@@ -395,7 +402,7 @@ export function applyEdits(before: HeldSettings, edits: Edit[], providers: strin
 			case 'add-question': {
 				const groups = edit.groups.map(groupOf);
 				if (groups.some((g) => g === undefined)) notMade.push({ edit, because: 'removed' });
-				else if (isNew(edit, { item: 'question', id: edit.id })) {
+				else if (isNew(edit.id, { item: 'question', id: edit.id })) {
 					after.questions.push({
 						id: edit.id,
 						text: edit.text.trim(),
@@ -433,24 +440,32 @@ export function applyEdits(before: HeldSettings, edits: Edit[], providers: strin
 			}
 			case 'correct-question': {
 				const q = question(edit);
-				if (q) q.text = edit.text.trim();
+				if (!q) break;
+				const text = edit.text.trim();
+				if (correctionVerdict(q.text, text) === 'outside' && !edit.moreThanACorrection) {
+					errors.push({
+						at: { item: 'question', id: q.id },
+						field: 'moreThanACorrection',
+						problem: { problem: 'more-than-a-correction' }
+					});
+				}
+				q.text = text;
 				break;
 			}
 			case 'reword-question': {
 				const q = question(edit);
-				if (!q) break;
-				const id = crypto.randomUUID();
-				ids.add(id);
+				if (!q || !isNew(edit.newId, { item: 'question', id: edit.newId })) break;
 				const reworded: HeldQuestion = {
-					id,
+					id: edit.newId,
 					text: edit.text.trim(),
 					status: q.status,
 					groups: { ...q.groups },
 					days: null
 				};
-				// The new question takes its place, and it goes last, archived.
-				after.questions.splice(after.questions.indexOf(q), 1, reworded);
-				after.questions.push({ ...q, status: 'archived', days: null });
+				// The new question takes its place, and it stays just after it,
+				// archived, so that no other question moves.
+				after.questions.splice(after.questions.indexOf(q), 0, reworded);
+				Object.assign(q, { status: 'archived', days: null });
 				break;
 			}
 			case 'archive-question': {

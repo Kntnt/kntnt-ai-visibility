@@ -10,7 +10,9 @@ import { addOrganisation, type TestDatabase } from '../database.ts';
 import { fillDraft } from './draft.ts';
 import { fillMeasurement } from './measurement.ts';
 import { fillProviders } from './providers.ts';
+import { fillCorrections } from './settings-corrections.ts';
 import { fillQuestions } from './settings-questions.ts';
+import { fillTrackedBrands } from './settings-tracked-brands.ts';
 
 type Fill = (database: Pick<TestDatabase, 'url' | 'db'>) => Promise<void>;
 
@@ -119,6 +121,15 @@ export const templates = {
 		await fillDraft(database);
 	},
 	/**
+	 * As `administrator`, with no measurement start and a few answers that
+	 * `settings-tracked-brands.ts` describes, for the tests of the Tracked
+	 * brands section of Settings, which save tracked brands.
+	 */
+	'settings-tracked-brands': async (database) => {
+		await importExampleWithAdministrator(database);
+		await fillTrackedBrands(database);
+	},
+	/**
 	 * Example Ltd, made by the set-up page, with one administrator,
 	 * `administrator`, a schedule, and Claude alone, which `providers.ts`
 	 * describes, for the tests of the providers in Settings, which save them.
@@ -140,6 +151,15 @@ export const templates = {
 	'settings-questions': async (database) => {
 		await importExampleWithAdministrator(database);
 		await fillQuestions(database);
+	},
+	/**
+	 * As `administrator`, with no measurement start, and answers to two of the
+	 * questions, which `settings-corrections.ts` describes, for the tests of
+	 * changing a question's text in Settings, which save questions.
+	 */
+	'settings-corrections': async (database) => {
+		await importExampleWithAdministrator(database);
+		await fillCorrections(database);
 	},
 	/**
 	 * The measurement that `measurement.ts` describes, with answers over two

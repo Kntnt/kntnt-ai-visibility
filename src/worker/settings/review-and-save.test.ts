@@ -514,7 +514,12 @@ describe('the settings module', () => {
 			const days = (await held()).questions[0].days;
 
 			await saveAsReviewed([
-				{ edit: 'correct-question', id: id.best, text: 'Which firm is the best?' }
+				{
+					edit: 'correct-question',
+					id: id.best,
+					text: 'Which firm is the best?',
+					moreThanACorrection: true
+				}
 			]);
 
 			expect(await recordsAt()).toEqual([
@@ -530,36 +535,76 @@ describe('the settings module', () => {
 			expect(await answersTo(id.best)).toBe(1);
 		});
 
-		it('as a new question, which takes the old one’s place, groups and status, with new days, and archives it', async () => {
+		it('only where the administrator knows that a change outside the correction rule is more than a correction', async () => {
+			await setUp();
+			const outside: Edit = {
+				edit: 'correct-question',
+				id: id.best,
+				text: 'Which firm is the best?'
+			};
+
+			const refused = await reviewOf(outside);
+			const saved = await saveAsReviewed([outside]);
+			const known = await reviewOf({ ...outside, moreThanACorrection: true });
+			const within = await reviewOf({
+				edit: 'correct-question',
+				id: id.best,
+				text: 'Which firms is best?'
+			});
+			const punctuation = await reviewOf({
+				edit: 'correct-question',
+				id: id.best,
+				text: 'which firm is best'
+			});
+
+			expect(refused.errors).toEqual([
+				{
+					at: { item: 'question', id: id.best },
+					field: 'moreThanACorrection',
+					problem: { problem: 'more-than-a-correction' }
+				}
+			]);
+			expect(saved).toMatchObject({ saved: false, because: 'errors' });
+			expect(known.errors).toEqual([]);
+			expect(within.errors).toEqual([]);
+			expect(punctuation.errors).toEqual([]);
+		});
+
+		it('as a new question, which takes the old one’s place, groups and status, with new days and the id given it, and archives it', async () => {
 			await setUp();
 			await storeAnswers(database.db, organisationId, [
-				{ day: '2027-01-10', question: 'Which firm is cheapest?' }
+				{ day: '2027-01-10', question: 'Which firm is best?' }
 			]);
 			await saveAsReviewed(
-				[{ edit: 'question', id: id.cheapest, set: { groups: { [id.area]: id.payroll } } }],
+				[{ edit: 'question', id: id.best, set: { status: 'paused' } }],
 				grace,
 				at
 			);
+			const reworded = randomUUID();
+			const edits: Edit[] = [
+				{ edit: 'reword-question', id: id.best, newId: reworded, text: 'Which firm costs least?' }
+			];
 
-			await saveAsReviewed([
-				{ edit: 'reword-question', id: id.cheapest, text: 'Which firm costs least?' }
-			]);
+			const reviewed = await reviewOf(...edits);
+			await saveAsReviewed(edits);
 
+			// The order of the questions asked is the same, so it isn't said to change.
+			expect(reviewed.unrecorded).toEqual([]);
 			expect(await recordsAt()).toEqual([
-				'Question added, paused, in Payroll: "Which firm costs least?"',
-				'Question archived: "Which firm is cheapest?"'
+				'Question added, paused, in Accounting and Leeds: "Which firm costs least?"',
+				'Question archived: "Which firm is best?"'
 			]);
 			const questions = (await held()).questions;
-			expect(questions.map((q) => [q.text, q.status])).toEqual([
-				['Which firm is best?', 'active'],
-				['Which firm costs least?', 'paused'],
-				['Which firm is cheapest?', 'archived']
+			expect(questions.map((q) => [q.id, q.text, q.status])).toEqual([
+				[reworded, 'Which firm costs least?', 'paused'],
+				[id.best, 'Which firm is best?', 'archived'],
+				[id.cheapest, 'Which firm is cheapest?', 'paused']
 			]);
-			expect(questions[1].groups).toEqual({ [id.area]: id.payroll });
-			expect(questions[1].days).toHaveLength(2);
-			expect(questions[2]).toMatchObject({ id: id.cheapest, days: null });
-			expect(await answersTo(id.cheapest)).toBe(1);
-			expect(await answersTo(questions[1].id)).toBe(0);
+			expect(questions[0].groups).toEqual({ [id.area]: id.accounting, [id.place]: id.leeds });
+			expect(questions[0].days).toHaveLength(2);
+			expect(questions[1].days).toBeNull();
+			expect(await answersTo(id.best)).toBe(1);
+			expect(await answersTo(reworded)).toBe(0);
 		});
 
 		it('but not to the text of another question, archived or not', async () => {
@@ -570,11 +615,13 @@ describe('the settings module', () => {
 			const corrected = await reviewOf({
 				edit: 'correct-question',
 				id: id.best,
-				text: 'Which firm is cheapest?'
+				text: 'Which firm is cheapest?',
+				moreThanACorrection: true
 			});
 			const reworded = await reviewOf({
 				edit: 'reword-question',
 				id: id.best,
+				newId: randomUUID(),
 				text: 'Which firm is cheapest?'
 			});
 			const new_ = await reviewOf({
@@ -680,7 +727,12 @@ describe('the settings module', () => {
 					pattern: '^https://sample\\.test/'
 				},
 				{ edit: 'question', id: id.best, set: { status: 'paused' } },
-				{ edit: 'correct-question', id: id.cheapest, text: 'Which firm is the cheapest?' },
+				{
+					edit: 'correct-question',
+					id: id.cheapest,
+					text: 'Which firm is the cheapest?',
+					moreThanACorrection: true
+				},
 				{ edit: 'bring-back-question', id: id.cheapest },
 				{ edit: 'schedule', set: { timesAWeek: 3 } }
 			];
@@ -1033,7 +1085,8 @@ describe('the settings module', () => {
 				{ edit: 'add-domain', id: id.exampleCom, trackedBrand: id.sample, name: 'x', pattern: '' },
 				{ edit: 'domain', id: id.exampleCom, set: { pattern: '(' } },
 				{ edit: 'question', id: id.best, set: { groups: { [id.area]: id.leeds } } },
-				{ edit: 'add-question', id: 'not-an-id', text: 'Who?', status: 'active', groups: [] }
+				{ edit: 'add-question', id: 'not-an-id', text: 'Who?', status: 'active', groups: [] },
+				{ edit: 'reword-question', id: id.cheapest, newId: id.best, text: 'Who is cheap?' }
 			];
 
 			const reviewed = await reviewOf(...edits);
@@ -1062,6 +1115,7 @@ describe('the settings module', () => {
 					problem: { problem: 'group-of-another-grouping' }
 				},
 				{ at: { item: 'question', id: 'not-an-id' }, field: 'id', problem: { problem: 'id' } },
+				{ at: { item: 'question', id: id.best }, field: 'id', problem: { problem: 'id' } },
 				{ at: { item: 'organisation' }, field: 'name', problem: { problem: 'empty' } },
 				{ at: { item: 'organisation' }, field: 'timeZone', problem: { problem: 'time-zone' } },
 				{
