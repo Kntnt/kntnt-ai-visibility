@@ -30,6 +30,17 @@
 	let chips: HTMLElement | undefined = $state();
 
 	/**
+	 * The bar's height, which the page gives as `--filter-bar-height`, so that
+	 * what is scrolled into view comes out below the bar rather than under it.
+	 */
+	let height = $state(0);
+	$effect(() => {
+		const root = document.documentElement;
+		root.style.setProperty('--filter-bar-height', `${height}px`);
+		return () => root.style.removeProperty('--filter-bar-height');
+	});
+
+	/**
 	 * Shows the Overview with the filters given, then moves the focus to the
 	 * chip that has taken the place of the one removed, or the one before it,
 	 * and to the providers' button where no chip is left.
@@ -44,6 +55,7 @@
 </script>
 
 <section
+	bind:offsetHeight={height}
 	aria-label={m.filters()}
 	class="mb-6 rounded-xl border bg-card px-4 py-3 md:sticky md:top-0 md:z-30 md:shadow-sm print:hidden"
 >

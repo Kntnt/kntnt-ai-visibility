@@ -193,6 +193,16 @@
 	html {
 		@apply font-sans;
 	}
+	/*
+	 * What is scrolled into view, by the focus, a click or a link, comes out
+	 * below the Overview's filter bar, which stays at the top from md up and
+	 * gives its height.
+	 */
+	@media (width >= 48rem) {
+		html {
+			scroll-padding-top: calc(var(--filter-bar-height, 0px) + 0.5rem);
+		}
+	}
 }
 
 /*
