@@ -192,7 +192,9 @@ export const templates = {
 	},
 	/**
 	 * An organisation made by the set-up page, Example Ltd in London, with no
-	 * settings imported, and one administrator, `administrator`.
+	 * other settings, as `link` leaves an installation, and one
+	 * administrator, `administrator`, for the tests of the Overview's note,
+	 * which fill the settings in.
 	 */
 	'no-settings': async (database) => {
 		await setUpAdministrator(database, { name: 'Example Ltd', timeZone: 'Europe/London' });

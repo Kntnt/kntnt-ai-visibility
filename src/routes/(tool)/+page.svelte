@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Command from '#lib/components/entry/command.svelte';
+	import { resolve } from '$app/paths';
 	import AnswersSheet from '#lib/components/overview/answers-sheet.svelte';
 	import Breakdown from '#lib/components/overview/breakdown.svelte';
 	import ChangeRecords from '#lib/components/overview/change-records.svelte';
@@ -16,6 +16,7 @@
 	import type { OpenedFigure } from '#lib/overview/answers.ts';
 	import { filtersOn } from '#lib/overview/filters.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { Missing } from '../../worker/settings/missing.ts';
 	import type { PageProps } from './$types';
 
 	/** The Overview of the measurement, for the period, comparison and filters its address chooses. */
@@ -24,6 +25,17 @@
 	// The Overview is missing only where the root layout shows a notice instead of this page.
 	const overview = $derived(data.overview!);
 	const period = $derived(overview.choice.period);
+
+	/** What the settings still lack, which the note lists. */
+	const missing = $derived(data.missing!);
+
+	/** What the note calls each thing the settings can lack. */
+	const missingInWords: Record<Missing, () => string> = {
+		schedule: m.missing_schedule,
+		provider: m.missing_provider,
+		'own-brand': m.missing_own_brand,
+		question: m.missing_question
+	};
 
 	/** The figure whose answers the side sheet shows, if it is open. */
 	let opened: OpenedFigure | undefined = $state.raw();
@@ -102,21 +114,35 @@
 	/>
 {/if}
 
-{#if !overview.hasSettings && data.administrator}
+{#if missing.length > 0}
+	<!-- What an administrator has left to do in Settings, which a printout leaves out. -->
 	<section
-		aria-labelledby="no-settings"
-		class="mb-4 flex max-w-[75ch] flex-col gap-3 rounded-xl border bg-card px-5 py-4"
+		aria-labelledby="settings-missing"
+		class="mb-4 flex max-w-[75ch] flex-col gap-3 rounded-xl border bg-card px-5 py-4 print:hidden"
 	>
-		<h2 id="no-settings" class="text-lg font-semibold">{m.note_no_settings_title()}</h2>
-		<p>{m.note_no_settings_text()}</p>
-		<Command command={m.import_command()} />
-		<p>
-			<a class="underline" href="https://github.com/Kntnt/kntnt-ai-visibility#the-settings-file">
-				{m.readme_says_how()}
-			</a>
-		</p>
+		<h2 id="settings-missing" class="text-lg font-semibold">
+			{m.note_settings_missing_title()}
+		</h2>
+		<div>
+			<p>{m.note_settings_missing_text()}</p>
+			<ul class="mt-1 list-disc pl-6">
+				{#each missing as lacking (lacking)}
+					<li>{missingInWords[lacking]()}</li>
+				{/each}
+			</ul>
+		</div>
+		{#if data.administrator}
+			<p>
+				<a class="underline" href={resolve('/(tool)/settings')}>
+					{m.note_settings_missing_link()}
+				</a>
+			</p>
+		{:else}
+			<p>{m.note_settings_missing_observer()}</p>
+		{/if}
 	</section>
-{:else if overview.values.basis === 0}
+{/if}
+{#if overview.ownBrand !== null && overview.values.basis === 0}
 	<p class="mb-4 rounded-xl border border-input bg-muted px-4 py-3">{m.note_no_answers()}</p>
 {/if}
 
