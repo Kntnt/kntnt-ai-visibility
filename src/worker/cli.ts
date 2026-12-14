@@ -10,6 +10,7 @@ import { importSettings } from './commands/import.ts';
 import { link } from './commands/link.ts';
 import { metrics } from './commands/metrics.ts';
 import { run } from './commands/run.ts';
+import { settings } from './commands/settings.ts';
 import { status } from './commands/status.ts';
 import { providers } from './providers.ts';
 import { startBoss } from './queue.ts';
@@ -20,6 +21,7 @@ const commands: Record<string, Command> = {
 	link,
 	metrics,
 	run,
+	settings,
 	status
 };
 

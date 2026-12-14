@@ -112,7 +112,18 @@ docker compose exec worker node src/worker/cli.ts run           # start a run by
 docker compose exec worker node src/worker/cli.ts status        # show the latest runs, the failed calls and the month's use
 docker compose exec worker node src/worker/cli.ts metrics       # print the metrics for the 28 days up to yesterday
 docker compose exec worker node src/worker/cli.ts check         # make one short call to each provider switched on
+docker compose exec worker node src/worker/cli.ts settings      # print the settings as a settings file
 ```
+
+`settings` prints the organisation's settings as a settings file that `import` reads, to standard output, since the worker sees the folder of settings files read-only. Write it to a file on the host, with `-T`, so that Compose gives the command no terminal:
+
+```bash
+docker compose exec -T worker node src/worker/cli.ts settings > settings/acme.toml
+```
+
+The file gives every setting in the order of the settings, after a comment that says when it was written, and the tracked brands, groupings and groups their ids, as [The settings file](#the-settings-file) describes. It leaves out the archived questions, which stay archived when it is imported, and never holds an API key. Imported as it is, it changes nothing.
+
+An import sets the settings to what its file says, so it overwrites what was changed in the interface wherever the file says otherwise. Write the settings out with `settings` before you change a file, rather than change one written earlier.
 
 An installation holds one organisation, and whoever measures several runs one installation for each. The first import creates the organisation, and a settings file for another one is refused. Until the first import, the other commands say that there is no organisation yet. An installation from before 0.3.0 may hold several organisations until it is split, as [Splitting an installation](#splitting-an-installation) describes. The worker goes on collecting for all of them, and the import updates the one its file is for but creates none. The other commands refuse to run there, listing the organisations, unless `--organisation <slug>` names the one to work on, as in `status --organisation acme`.
 
@@ -328,6 +339,7 @@ Until the interface can change them, an administrator writes the organisation's 
 | `[[tracked_brands]]` | One for each tracked brand, with its name and its name variants. The own brand is marked with `own = true`. A brand's domains follow it, each in a `[[tracked_brands.domains]]` with an optional pattern |
 | `[[questions]]` | One for each question, with its text, its groups, and `paused = true` if it is not to be asked for a while |
 
+- **Ids are optional.** A tracked brand, a grouping and a group may have an `id`, which `settings` writes, such as `id = "…"` in a `[[tracked_brands]]`, and a group in a grouping's `groups` as `{ id = "…", name = "Leeds" }`. With an id, the item is that one, under whatever name the file gives it, so a new name renames it, with one change record, and it keeps its hits and its questions. Without one, the item is known by its name, and a new name makes a new item. A file with an id that the installation doesn't know, as from another installation, or that is another kind of item's, is refused.
 - **A question is known by its text.** Spaces at either end do not count, but any other change makes it a new question. A question left out of the file is archived: it is no longer asked, but stays in the database with its answers, and if it comes back word for word it is the same question again.
 - **Groups are declared.** A question names its groups, at most one of each grouping, and a group that no grouping declares is an error, not a new group. A group's name is therefore unique across all the groupings.
 - **One own brand.** Exactly one tracked brand is the own brand.
@@ -340,7 +352,7 @@ Until the interface can change them, an administrator writes the organisation's 
 
 `import <file>` does this:
 
-1. It checks the whole file. A file with errors is refused with every error and where it is, such as `questions[3].groups` for the groups of the third question, and nothing is changed. A key of 0.2.0 is such an error, which names the key that replaced it: `[[tracked_companies]]` is now `[[tracked_brands]]`, and a provider's `location` is now `country`.
+1. It checks the whole file. A file with errors is refused with every error and where it is, such as `questions[3].groups` for the groups of the third question, and nothing is changed. A key of 0.2.0 is such an error, which names the key that replaced it: `[[tracked_companies]]` is now `[[tracked_brands]]`, and a provider's `location` is now `country`. So is an id that the installation doesn't know, which the error names.
 2. It checks the file's slug. The first import creates the organisation, and a later one updates it. A file with another slug is refused, and nothing is changed, with an error that names the organisation the installation holds, such as "This installation holds Example Ltd (example). The file is for demo. An installation holds one organisation."
 3. It prints what it is about to change, and then applies every change at once, in one transaction.
 4. It saves each change that can affect the metrics with its date, as a change record: questions added, paused, resumed, archived or moved between groups; groupings and groups; tracked brands and name variants; any brand's domains and patterns; the endings; the measurement start; the schedule and the time zone; and a provider's model, effort, web search, country, longest answer and being switched on or off. It stores the order the file gives, and a provider or a question left out of the file comes after those it gives. A file with no changes changes nothing, and one that only reorders the settings stores the new order and says so.

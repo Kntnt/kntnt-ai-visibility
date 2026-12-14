@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +9,7 @@ import { FakeProvider } from '#test/fake-provider.ts';
 import {
 	brand,
 	domain,
+	grouping,
 	groupings,
 	organisationSettings,
 	provider,
@@ -21,6 +23,7 @@ import { changeRecord, organisation as organisationTable } from '#lib/server/db/
 import { attemptTimeout } from '../calls.ts';
 import { CommandError, type Context } from '../command.ts';
 import { proposedPattern } from '../settings/file.ts';
+import { readHeldSettings } from '../settings/held.ts';
 import { readSettings } from '../settings/store.ts';
 import { importSettings } from './import.ts';
 
@@ -484,6 +487,227 @@ describe('import', () => {
 			expect(await questions()).toEqual([['Which firm is best?', 'active']]);
 			expect((await changeRecords()).map((r) => r.description)).toContain(
 				'Question brought back: "Which firm is best?"'
+			);
+		});
+
+		it('and refuses one with an id', async () => {
+			const withId = `\n[[questions]]\nid = "${randomUUID()}"\ntext = "Which firm is best?"\n`;
+
+			await expect(importFile(organisation, schedule, ownBrand, withId)).rejects.toThrow(
+				new CommandError(
+					'The settings file has an error, and nothing was changed:\n  questions[1]: Unknown key "id".'
+				)
+			);
+		});
+	});
+
+	describe('knows a tracked brand, grouping or group by the id the file gives it', () => {
+		/** The settings that the tests change, without ids. */
+		const first = [
+			organisation,
+			schedule,
+			grouping('Area', ['Accounting', 'Payroll']),
+			grouping('Place', ['Leeds']),
+			ownBrand,
+			brand('Sample & Co', ['Sample & Co']),
+			question('Which firm is best?', 'groups = ["Accounting", "Leeds"]')
+		];
+
+		/** The ids of the settings' items, by the name of each. */
+		async function ids() {
+			const [org] = await database.db.select().from(organisationTable);
+			const held = await readHeldSettings(database.db, org.id);
+			return Object.fromEntries([
+				...held.groupings.flatMap((g) => [[g.name, g.id], ...g.groups.map((x) => [x.name, x.id])]),
+				...held.trackedBrands.map((b) => [b.name, b.id]),
+				...held.questions.map((q) => [q.text, q.id])
+			]) as Record<string, string>;
+		}
+
+		it('so that a new name makes a rename, with one change record, and a name with no id is known as before', async () => {
+			await importFile(...first);
+			const id = await ids();
+			output = [];
+
+			await importFile(
+				organisation,
+				schedule,
+				grouping('Field', [{ id: id.Accounting, name: 'Bookkeeping' }, 'Payroll'], { id: id.Area }),
+				grouping('Place', [{ id: id.Leeds, name: 'Leeds City' }]),
+				ownBrand,
+				brand('Sample and Co', ['Sample & Co'], { id: id['Sample & Co'] }),
+				question('Which firm is best?', 'groups = ["Bookkeeping", "Leeds City"]')
+			);
+
+			expect(output.slice(0, -1)).toEqual([
+				'Changes to the settings of Example Ltd (example):',
+				'  Grouping renamed from Area to Field.',
+				'  Group in Field renamed from Accounting to Bookkeeping.',
+				'  Group in Place renamed from Leeds to Leeds City.',
+				'  Tracked brand renamed from Sample & Co to Sample and Co.',
+				'The changes are applied.'
+			]);
+			// The same items, under their new names.
+			const { Area, Accounting, Leeds, 'Sample & Co': sample, ...others } = id;
+			expect(await ids()).toEqual({
+				...others,
+				Field: Area,
+				Bookkeeping: Accounting,
+				'Leeds City': Leeds,
+				'Sample and Co': sample
+			});
+		});
+
+		it('so that the name of an item that the file gives another name, by its id, is a new item', async () => {
+			await importFile(...first);
+			const id = await ids();
+			output = [];
+
+			await importFile(
+				organisation,
+				schedule,
+				grouping('Area', ['Accounting', 'Payroll']),
+				grouping('Place', [{ id: id.Leeds, name: 'Leeds City' }, 'Leeds']),
+				ownBrand,
+				brand('Sample Holdings', ['Sample & Co'], { id: id['Sample & Co'] }),
+				brand('Sample & Co', ['Sample & Co']),
+				question('Which firm is best?', 'groups = ["Accounting", "Leeds City"]')
+			);
+
+			expect(output.slice(0, -1)).toEqual([
+				'Changes to the settings of Example Ltd (example):',
+				'  Group added to Place: Leeds.',
+				'  Group in Place renamed from Leeds to Leeds City.',
+				'  Tracked brand added: Sample & Co, with the name variants "Sample & Co".',
+				'  Tracked brand renamed from Sample & Co to Sample Holdings.',
+				'The changes are applied.',
+				'The hits of 0 answers are worked out again. The answers with a hit, before and after:',
+				'  Mentioning Example Ltd: 0 before, 0 after.',
+				'  Citing Example Ltd: 0 before, 0 after.',
+				'  Mentioning Sample Holdings: 0 before, 0 after.',
+				'  Citing Sample Holdings: 0 before, 0 after.',
+				'  Mentioning Sample & Co: – before, 0 after.',
+				'  Citing Sample & Co: – before, 0 after.'
+			]);
+		});
+
+		it('and refuses an id the installation does not know, naming it, and changes nothing', async () => {
+			await importFile(...first);
+			const before = await readSettings(database.db, 'example');
+			const records = await changeRecords();
+			const [unknown1, unknown2, unknown3] = [randomUUID(), randomUUID(), randomUUID()];
+
+			const broken = importFile(
+				organisation,
+				schedule,
+				grouping('Area', ['Accounting', 'Payroll'], { id: unknown1 }),
+				grouping('Place', [{ id: unknown2, name: 'Leeds' }]),
+				ownBrand,
+				brand('Sample & Co', ['Sample & Co'], { id: unknown3 }),
+				question('Which firm is best?')
+			);
+
+			await expect(broken).rejects.toThrow(
+				new CommandError(
+					[
+						'The settings file has 3 errors, and nothing was changed:',
+						`  groupings[1].id: There is no grouping with the id "${unknown1}" in this installation. Leave the id out to know the grouping by its name.`,
+						`  groupings[2].groups[1].id: There is no group with the id "${unknown2}" in this installation. Leave the id out to know the group by its name.`,
+						`  tracked_brands[2].id: There is no tracked brand with the id "${unknown3}" in this installation. Leave the id out to know the tracked brand by its name.`
+					].join('\n')
+				)
+			);
+			expect(await readSettings(database.db, 'example')).toEqual(before);
+			expect(await changeRecords()).toEqual(records);
+		});
+
+		it('and refuses an id of another kind of item, or of a group of another grouping, and changes nothing', async () => {
+			await importFile(...first);
+			const id = await ids();
+			const before = await readSettings(database.db, 'example');
+
+			const broken = importFile(
+				organisation,
+				schedule,
+				grouping('Area', [
+					{ id: id.Leeds, name: 'Accounting' },
+					{ id: id['Which firm is best?'], name: 'Payroll' }
+				]),
+				// The ids of the groups of a grouping whose own id is wrong go unchecked.
+				grouping('Place', [{ id: id.Accounting, name: 'Leeds' }], { id: id['Sample & Co'] }),
+				ownBrand,
+				brand('Sample & Co', ['Sample & Co'], { id: id.Area }),
+				question('Which firm is best?')
+			);
+
+			await expect(broken).rejects.toThrow(
+				new CommandError(
+					[
+						'The settings file has 4 errors, and nothing was changed:',
+						`  groupings[1].groups[1].id: The id "${id.Leeds}" is that of a group of the grouping "Place". A group can't move to another grouping.`,
+						`  groupings[1].groups[2].id: The id "${id['Which firm is best?']}" is that of a question, not of a group.`,
+						`  groupings[2].id: The id "${id['Sample & Co']}" is that of a tracked brand, not of a grouping.`,
+						`  tracked_brands[2].id: The id "${id.Area}" is that of a grouping, not of a tracked brand.`
+					].join('\n')
+				)
+			);
+			expect(await readSettings(database.db, 'example')).toEqual(before);
+		});
+
+		it('and refuses any id in a first import, and creates no organisation', async () => {
+			const unknown = randomUUID();
+
+			const broken = importFile(
+				organisation,
+				schedule,
+				brand('Example Ltd', ['Example Ltd'], { own: true, id: unknown })
+			);
+
+			await expect(broken).rejects.toThrow(
+				`  tracked_brands[1].id: There is no tracked brand with the id "${unknown}" in this installation.`
+			);
+			expect(await database.db.select().from(organisationTable)).toEqual([]);
+		});
+
+		it('and refuses an id given more than once', async () => {
+			const twice = randomUUID();
+
+			const broken = importFile(
+				organisation,
+				schedule,
+				grouping('Area', [{ id: twice, name: 'Accounting' }], { id: twice }),
+				ownBrand,
+				brand('Sample & Co', ['Sample & Co'], { id: twice })
+			);
+
+			await expect(broken).rejects.toThrow(
+				new CommandError(
+					[
+						'The settings file has 2 errors, and nothing was changed:',
+						`  groupings[1].groups[1].id: The id "${twice}" is given more than once.`,
+						`  tracked_brands[2].id: The id "${twice}" is given more than once.`
+					].join('\n')
+				)
+			);
+		});
+
+		it('and refuses a group that is neither a name nor a table of its id and name', async () => {
+			const broken = importFile(
+				organisation,
+				schedule,
+				`\n[[groupings]]\nname = "Area"\ngroups = ["Accounting", 7, { name = "Tax", id = "" }, { name = "Payroll", ids = "x" }]\n`,
+				ownBrand
+			);
+
+			await expect(broken).rejects.toThrow(
+				new CommandError(
+					[
+						'The settings file has 3 errors, and nothing was changed:',
+						'  groupings[1].groups[2]: Give the group\'s name in quotes, such as "Leeds", or a table with its id and name, such as { id = "…", name = "Leeds" }.',
+						'  groupings[1].groups[3].id: Must not be empty.',
+						'  groupings[1].groups[4]: Unknown key "ids".'
+					].join('\n')
+				)
 			);
 		});
 	});

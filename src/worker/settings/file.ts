@@ -63,6 +63,7 @@ export function parseSettingsFile(text: string, providers: Record<string, Provid
 	if (file.providers) checkProviders(file.providers, providers, error);
 	const groupingOf = file.groupings && checkGroupings(file.groupings, error);
 	if (file.tracked_brands) checkTrackedBrands(file.tracked_brands, error);
+	checkIds(file.groupings ?? [], file.tracked_brands ?? [], error);
 	if (file.questions) checkQuestions(file.questions, groupingOf, error);
 
 	if (errors.length > 0) return { errors };
@@ -104,6 +105,18 @@ function isTable(value: unknown): value is Record<string, unknown> {
 
 const name = z.string().refine((s) => s.trim() !== '', 'Must not be empty.');
 
+/** The id of an item, which the `settings` command writes, so that a new name makes a rename. */
+const id = z
+	.string()
+	.refine((s) => s.trim() !== '', 'Must not be empty.')
+	.optional();
+
+/** A group: its name, or a table of its name and its id. */
+const group = z.union([name, z.strictObject({ id, name })], {
+	error:
+		'Give the group\'s name in quotes, such as "Leeds", or a table with its id and name, such as { id = "…", name = "Leeds" }.'
+});
+
 /** The parts of a settings file. */
 const sections = {
 	organisation: z.strictObject({
@@ -143,10 +156,11 @@ const sections = {
 			})
 		)
 		.default([]),
-	groupings: z.array(z.strictObject({ name, groups: z.array(name).min(1) })).default([]),
+	groupings: z.array(z.strictObject({ id, name, groups: z.array(group).min(1) })).default([]),
 	tracked_brands: z
 		.array(
 			z.strictObject({
+				id,
 				name,
 				own: z.boolean().default(false),
 				name_variants: z.array(name).min(1),
@@ -219,7 +233,7 @@ function checkGroupings(groupings: File['groupings'], error: Report): Map<string
 			error(['groupings', i, 'name'], `The grouping "${g.name}" is declared more than once.`);
 		}
 		seen.add(g.name);
-		for (const group of g.groups) {
+		for (const group of g.groups.map(groupName)) {
 			const other = groupingOf.get(group);
 			if (other === undefined) groupingOf.set(group, g.name);
 			else if (other === g.name) {
@@ -233,6 +247,35 @@ function checkGroupings(groupings: File['groupings'], error: Report): Map<string
 		}
 	});
 	return groupingOf;
+}
+
+/** Checks that no id is given to more than one item, of any kind. */
+function checkIds(
+	groupings: File['groupings'],
+	brands: File['tracked_brands'],
+	error: Report
+): void {
+	const given = [
+		...groupings.flatMap((g, i) => [
+			{ id: g.id, at: ['groupings', i] },
+			...g.groups.map((x, j) => ({
+				id: typeof x === 'string' ? undefined : x.id,
+				at: ['groupings', i, 'groups', j]
+			}))
+		]),
+		...brands.map((c, i) => ({ id: c.id, at: ['tracked_brands', i] }))
+	];
+	const seen = new Set<string>();
+	for (const { id, at } of given) {
+		if (id === undefined) continue;
+		if (seen.has(id)) error([...at, 'id'], `The id "${id}" is given more than once.`);
+		seen.add(id);
+	}
+}
+
+/** A group's name, whether the file gives the name alone or with an id. */
+function groupName(group: File['groupings'][number]['groups'][number]): string {
+	return typeof group === 'string' ? group : group.name;
 }
 
 function checkTrackedBrands(brands: File['tracked_brands'], error: Report): void {
@@ -324,8 +367,18 @@ function toSettings(file: File): Settings {
 			timeOfDay: file.schedule.time_of_day
 		},
 		providers: file.providers.map(toProviderSettings),
-		groupings: file.groupings,
+		groupings: file.groupings.map((g) => ({
+			...(g.id === undefined ? {} : { id: g.id }),
+			name: g.name,
+			groups: g.groups.map(groupName),
+			groupIds: Object.fromEntries(
+				g.groups.flatMap((x) =>
+					typeof x === 'string' || x.id === undefined ? [] : [[x.name, x.id]]
+				)
+			)
+		})),
 		trackedBrands: file.tracked_brands.map((c) => ({
+			...(c.id === undefined ? {} : { id: c.id }),
 			name: c.name,
 			own: c.own,
 			nameVariants: c.name_variants,
@@ -363,7 +416,7 @@ export function proposedPattern(domain: string): string {
 }
 
 /** Where in the file a path points, such as `questions[3].groups`, counting from 1. */
-function where(path: PropertyKey[]): string {
+export function where(path: PropertyKey[]): string {
 	if (path.length === 0) return 'The file';
 	return path
 		.map((key, i) =>

@@ -7,6 +7,13 @@
 # The tool lists the providers, the groupings and their groups, the tracked
 # brands and the questions in the order this file gives them, with the own
 # brand first. An order alone changes nothing that is measured.
+#
+# A tracked brand, a grouping and a group may have an id, which the `settings`
+# command writes, such as id = "…" in a [[tracked_brands]], and a group as
+# { id = "…", name = "Leeds" }. With an id, the item is that one, whatever its
+# name, so that a new name renames it and it keeps its hits and its questions.
+# The ids are optional, and this file gives none: an item without one is known
+# by its name. The import refuses an id that the installation doesn't know.
 
 # The organisation the settings belong to. The first import creates it, and the
 # import refuses a file with another slug, since an installation holds one
