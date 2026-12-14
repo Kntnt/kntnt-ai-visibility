@@ -431,6 +431,29 @@ test('an administrator puts questions in groups, moves them and takes them out, 
 	await expect(startUp).not.toHaveAccessibleDescription(/Changed/);
 });
 
+test('a question whose text is changed into a new question goes in the groups chosen at its row', async ({
+	page
+}) => {
+	const reworded = 'Who can run the payroll for a restaurant with ten staff in York?';
+	await openSettings(page);
+	await questionNamed(page, questions.york)
+		.getByRole('textbox', { name: 'Text', exact: true })
+		.fill(reworded);
+	const row = questionNamed(page, reworded);
+	await expect(row.getByRole('radio', { name: 'New question' })).toBeChecked();
+	await row.getByLabel('Area', { exact: true }).selectOption('Accounting');
+	await expect(row.getByLabel('Area', { exact: true })).toHaveAccessibleDescription('Changed');
+
+	await reviewAndSave(page, [
+		`Question archived: "${questions.york}"`,
+		`Question added, in Accounting and York: "${reworded}"`
+	]);
+
+	await page.reload();
+	await expect(chosenGroup(questionNamed(page, reworded), 'Area')).toHaveText('Accounting');
+	await expect(chosenGroup(questionNamed(page, reworded), 'Place')).toHaveText('York');
+});
+
 test('at phone width, the groupings and their groups fit the screen', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await openSettings(page);

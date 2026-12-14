@@ -1,4 +1,4 @@
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import type { Database } from '#lib/server/db/index.ts';
 import {
 	changeRecord,
@@ -61,8 +61,9 @@ export async function fillGroupings({ db }: Pick<TestDatabase, 'db'>): Promise<v
 	await storeAnswers(db, id, answers);
 }
 
-/** The organisation's groupings as they are held, with their groups and the questions in them, to put back. */
+/** The organisation's groupings as they are held, with their groups, and the questions and the groups they are in, to put back. */
 export interface HeldGroupings {
+	questions: (typeof question.$inferSelect)[];
 	groupings: (typeof grouping.$inferSelect)[];
 	groups: (typeof group.$inferSelect)[];
 	questionGroups: (typeof questionGroup.$inferSelect)[];
@@ -74,6 +75,7 @@ export async function groupingsHeld(db: Database): Promise<HeldGroupings> {
 	const groupings = await db.select().from(grouping).where(eq(grouping.organisationId, id));
 	const ids = groupings.map((g) => g.id);
 	return {
+		questions: await db.select().from(question).where(eq(question.organisationId, id)),
 		groupings,
 		groups: await db.select().from(group).where(inArray(group.groupingId, ids)),
 		questionGroups: await db
@@ -84,14 +86,22 @@ export async function groupingsHeld(db: Database): Promise<HeldGroupings> {
 }
 
 /**
- * Puts the groupings, their groups and the questions in them back as they
- * were held, removing those added since, and the change records that a user
- * made, for the test after one that saved.
+ * Puts the groupings, their groups, the questions and the groups they are in
+ * back as they were held, removing those added since, of which no call has
+ * asked a question, and the change records that a user made, for the test
+ * after one that saved.
  */
 export async function putGroupingsBack(db: Database, held: HeldGroupings): Promise<void> {
 	const id = await organisationId(db);
 	await db.transaction(async (tx) => {
-		// Removing a grouping removes its groups, and takes the questions out of them.
+		const ofOrganisation = eq(question.organisationId, id);
+		const questions = tx.select({ id: question.id }).from(question).where(ofOrganisation);
+		await tx.delete(questionGroup).where(inArray(questionGroup.questionId, questions));
+		const ids = held.questions.map((q) => q.id);
+		await tx.delete(question).where(and(ofOrganisation, notInArray(question.id, ids)));
+		for (const { id, text, status, days, position } of held.questions) {
+			await tx.update(question).set({ text, status, days, position }).where(eq(question.id, id));
+		}
 		await tx.delete(grouping).where(eq(grouping.organisationId, id));
 		await tx.insert(grouping).values(held.groupings);
 		await tx.insert(group).values(held.groups);
