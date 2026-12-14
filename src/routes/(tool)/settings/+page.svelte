@@ -9,6 +9,7 @@
 	import RemoveDialog from '#lib/components/settings/remove-dialog.svelte';
 	import RoleSelect from '#lib/components/settings/role-select.svelte';
 	import ScheduleSection from '#lib/components/settings/schedule-section.svelte';
+	import TrackedBrandsSection from '#lib/components/settings/tracked-brands-section.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -85,6 +86,7 @@
 <div class={['mt-6 flex max-w-[900px] flex-col gap-6', draft.count > 0 && 'pb-28 sm:pb-16']}>
 	<OrganisationSection />
 	<ScheduleSection />
+	<TrackedBrandsSection />
 
 	<Card.Root>
 		<section aria-labelledby="users" class="flex flex-col gap-4 px-6">
