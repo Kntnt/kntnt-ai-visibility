@@ -12,7 +12,7 @@ export interface Change {
 /**
  * The settings the database is to hold after importing a file. What the file
  * leaves out is kept, so that nothing is lost: a provider is switched off, and
- * a question is deleted, keeping its groups that are still there. Those come
+ * a question is archived, keeping its groups that are still there. Those come
  * after the providers and questions the file gives, in their order before.
  */
 export function afterImport(before: Settings | undefined, file: Settings): Settings {
@@ -41,7 +41,7 @@ export function afterImport(before: Settings | undefined, file: Settings): Setti
 				.filter((q) => !questionInFile(q))
 				.map((q) => ({
 					...q,
-					status: 'deleted' as const,
+					status: 'archived' as const,
 					groups: q.groups.filter((g) => groupingAfter.get(g) === groupingBefore.get(g))
 				}))
 		]
@@ -191,11 +191,11 @@ export function changesBetween(
 	for (const q of after.questions) {
 		const b = before?.questions.find((x) => x.text === q.text);
 		const text = `"${q.text}"`;
-		if (q.status === 'deleted') {
-			if (b && b.status !== 'deleted') add(`Question deleted: ${text}`, 'question');
+		if (q.status === 'archived') {
+			if (b && b.status !== 'archived') add(`Question deleted: ${text}`, 'question');
 			continue;
 		}
-		if (!b || b.status === 'deleted') {
+		if (!b || b.status === 'archived') {
 			const again = b ? ' again' : '';
 			const paused = q.status === 'paused' ? ', paused' : '';
 			const groups = q.groups.length > 0 ? `, in ${list(q.groups)}` : '';
