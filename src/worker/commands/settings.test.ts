@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { addOrganisation } from '#test/database.ts';
+import { answer } from '#test/fake-provider.ts';
 import { organisation } from '#lib/server/db/schema.ts';
 import { brand, domain, groupings, provider, question, settingsFile } from '#test/settings-file.ts';
 import { readHeldSettings } from '../settings/held.ts';
 import { CommandError } from '../command.ts';
 import { review, save } from '../settings/review-and-save.ts';
+import { metrics } from './metrics.ts';
+import { run } from './run.ts';
 import { settings } from './settings.ts';
 
 /** Settings with a little of everything, a question in quotes among them. */
@@ -142,6 +145,46 @@ describe('settings', () => {
 			'paused = true',
 			''
 		]);
+	});
+
+	it('writes a file in which a new name for a tracked brand, a grouping or a group makes one rename each, which keeps its hits and its questions', async () => {
+		await collection.importSettings(
+			settingsFile(
+				{},
+				provider('claude'),
+				groupings({ Area: ['Accounting', 'Payroll'] }),
+				brand('Sample & Co', ['Sample & Co']),
+				question('Which firm is best?', 'groups = ["Accounting"]'),
+				question('Who runs payroll?', 'groups = ["Payroll"]')
+			)
+		);
+		const { claude } = collection.providers;
+		claude.gives('Which firm is best?', answer({ text: 'Sample & Co, or Example Ltd.' }));
+		claude.gives('Who runs payroll?', answer({ text: 'Sample & Co.' }));
+		await collection.command(run);
+		await collection.work();
+		const file = await written();
+
+		const printed = await collection.importSettings(
+			file
+				.replace('name = "Sample & Co"', 'name = "Sample and Co"')
+				.replace('name = "Area"', 'name = "Field"')
+				.replaceAll('"Accounting"', '"Bookkeeping"')
+		);
+
+		expect(printed).toEqual([
+			'Changes to the settings of Example Ltd (example):',
+			'  Grouping renamed from Area to Field.',
+			'  Group in Field renamed from Accounting to Bookkeeping.',
+			'  Tracked brand renamed from Sample & Co to Sample and Co.',
+			'The changes are applied.',
+			'The settings give about 61 calls a month: 2 active questions, 1 provider switched on, 7 times a week.'
+		]);
+		collection.output.length = 0;
+		await collection.command(metrics, '--day', '2027-01-05', '--group', 'Bookkeeping');
+		expect(collection.output).toContain('Groups: Bookkeeping');
+		expect(collection.output).toContain('Basis: 1 answer');
+		expect(collection.output).toContain('  Sample and Co: 100.0% (20.7–100.0%) of 1 answer');
 	});
 
 	it('writes the settings of an organisation set up in the interface before it has a schedule, saying that the import needs one', async () => {
