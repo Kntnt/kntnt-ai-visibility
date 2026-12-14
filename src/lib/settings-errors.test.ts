@@ -119,6 +119,11 @@ const cases: {
 		problem: { problem: 'group-of-another-grouping' },
 		en: 'The group is not in this grouping.',
 		sv: 'Gruppen hör inte till den här grupperingen.'
+	},
+	'more-than-a-correction': {
+		problem: { problem: 'more-than-a-correction' },
+		en: 'This is more than a correction. Tick the box to save it as one anyway, or choose New question.',
+		sv: 'Det här är mer än en rättelse. Kryssa i rutan för att ändå spara det som en rättelse, eller välj Ny fråga.'
 	}
 };
 

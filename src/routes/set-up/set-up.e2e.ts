@@ -57,7 +57,8 @@ test('the set-up link makes the first administrator and the organisation, and si
 });
 
 test('the set-up page has the theme button', async ({ page, app }) => {
-	await page.goto(await setUpLink(app));
+	// Once the page has hydrated, which it has when the browser has loaded all it needs.
+	await page.goto(await setUpLink(app), { waitUntil: 'networkidle' });
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Set up the tool');
 
 	await page.getByRole('button', { name: 'Theme: Auto' }).click();

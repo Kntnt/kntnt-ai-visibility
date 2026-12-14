@@ -33,7 +33,9 @@ export type Problem =
 	| { problem: 'own-brand-removed' }
 	| { problem: 'question-taken' }
 	| { problem: 'archived-question-taken' }
-	| { problem: 'group-of-another-grouping' };
+	| { problem: 'group-of-another-grouping' }
+	/** A correction outside the correction rule, which the administrator has not said is more than a correction. */
+	| { problem: 'more-than-a-correction' };
 
 /** A problem in words, in the language, such as `The name "Area" is taken.` */
 export function problemInWords(problem: Problem, language: Language = getLocale()): string {
@@ -72,5 +74,6 @@ const words: {
 	'own-brand-removed': (_, locale) => m.problem_own_brand_removed({}, { locale }),
 	'question-taken': (_, locale) => m.problem_question_taken({}, { locale }),
 	'archived-question-taken': (_, locale) => m.problem_archived_question_taken({}, { locale }),
-	'group-of-another-grouping': (_, locale) => m.problem_group_of_another_grouping({}, { locale })
+	'group-of-another-grouping': (_, locale) => m.problem_group_of_another_grouping({}, { locale }),
+	'more-than-a-correction': (_, locale) => m.problem_more_than_a_correction({}, { locale })
 };

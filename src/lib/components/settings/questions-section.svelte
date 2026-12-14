@@ -10,8 +10,10 @@
 		addQuestion,
 		archiveQuestion,
 		bringBackQuestion,
+		draftIdOf,
 		isAdded,
 		isArchived,
+		isReworded,
 		questionWithText
 	} from '#lib/settings/questions.ts';
 	import QuestionGroups from './question-groups.svelte';
@@ -25,11 +27,18 @@
 	 * apart and folded away, each of which the draft can bring back. It shows
 	 * the questions as the settings in the draft hold them, so that one
 	 * archived in the draft moves to the archived questions, and one brought
-	 * back returns to its place.
+	 * back returns to its place. A new question that the draft makes of a
+	 * question's changed text is in the question's place, and its row the
+	 * question's, while the question is with the archived questions.
 	 */
 	const draft = useDraft();
 	const questions = $derived(draft.after.questions);
-	const asked = $derived(questions.filter((q) => q.status !== 'archived'));
+	/** Each under the id that its changes in the draft are under, so that a row stays as its question is reworded. */
+	const asked = $derived(
+		questions
+			.filter((q) => q.status !== 'archived')
+			.map((q) => ({ ...q, id: draftIdOf(draft, q.id) }))
+	);
 	const archived = $derived(questions.filter((q) => q.status === 'archived'));
 	const groupings = $derived(draft.after.groupings);
 
@@ -134,7 +143,7 @@
 			</summary>
 			<ol class="mt-2 flex flex-col divide-y">
 				{#each archived as question (question.id)}
-					{@const archivedNow = isArchived(draft, question.id)}
+					{@const archivedNow = isArchived(draft, question.id) || isReworded(draft, question.id)}
 					<li class="py-4 last:pb-0">
 						<div
 							role="group"

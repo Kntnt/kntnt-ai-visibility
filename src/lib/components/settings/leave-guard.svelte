@@ -26,9 +26,12 @@
 			navigation.cancel();
 			return;
 		}
-		// To Settings itself, as by its tab, the page and its draft stay.
-		if (navigation.to.url.pathname === navigation.from?.url.pathname) return;
 		navigation.cancel();
+		// To Settings itself, as by its tab, the page and its draft stay as
+		// they are, and nothing loads: while a navigation runs, SvelteKit asks
+		// nobody before the next, so back, a reload or closing the tab would
+		// then lose the draft unasked.
+		if (navigation.to.url.pathname === navigation.from?.url.pathname) return;
 		leaving = {
 			url: navigation.to.url,
 			delta: navigation.type === 'popstate' ? navigation.delta : undefined,

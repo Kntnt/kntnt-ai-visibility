@@ -85,8 +85,13 @@ const edit = z.discriminatedUnion('edit', [
 			groups: z.record(z.string(), id.nullable())
 		})
 	}),
-	z.strictObject({ edit: z.literal('correct-question'), id, text: z.string() }),
-	z.strictObject({ edit: z.literal('reword-question'), id, text: z.string() }),
+	z.strictObject({
+		edit: z.literal('correct-question'),
+		id,
+		text: z.string(),
+		moreThanACorrection: z.boolean().optional()
+	}),
+	z.strictObject({ edit: z.literal('reword-question'), id, newId: id, text: z.string() }),
 	z.strictObject({ edit: z.literal('archive-question'), id }),
 	z.strictObject({ edit: z.literal('bring-back-question'), id }),
 	z.strictObject({
