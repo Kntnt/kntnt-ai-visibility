@@ -141,6 +141,9 @@ const adapters: Record<string, (options: AdapterOptions) => Provider> = { claude
 /**
  * The providers the tool can ask, by the name the settings file gives them,
  * each with its API key from the environment, `AI_VISIBILITY_<PROVIDER>_API_KEY`.
+ * The environment can also give a provider's API address in place of its own,
+ * `AI_VISIBILITY_<PROVIDER>_API_ADDRESS`, which only the browser tests do, so
+ * that no test reaches a provider.
  */
 export function providersFrom(
 	env: Record<string, string | undefined>,
@@ -149,7 +152,11 @@ export function providersFrom(
 	return Object.fromEntries(
 		Object.entries(adapters).map(([provider, adapter]) => [
 			provider,
-			adapter({ apiKey: env[keyVariable(provider)], fetch })
+			adapter({
+				apiKey: env[keyVariable(provider)],
+				fetch,
+				address: env[addressVariable(provider)]
+			})
 		])
 	);
 }
@@ -157,6 +164,11 @@ export function providersFrom(
 /** The environment variable that holds a provider's API key, such as `AI_VISIBILITY_CLAUDE_API_KEY`. */
 export function keyVariable(provider: string): string {
 	return `AI_VISIBILITY_${provider.toUpperCase()}_API_KEY`;
+}
+
+/** The environment variable that holds a provider's API address in the browser tests, such as `AI_VISIBILITY_CLAUDE_API_ADDRESS`. */
+export function addressVariable(provider: string): string {
+	return `AI_VISIBILITY_${provider.toUpperCase()}_API_ADDRESS`;
 }
 
 /** The providers the tool can ask, by the name the settings file gives them, as the environment sets them up. */

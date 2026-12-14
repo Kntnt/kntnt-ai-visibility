@@ -25,6 +25,11 @@ export interface AdapterOptions {
 	apiKey: string | undefined;
 	/** How the adapter reaches the provider: Node's own fetch, or a recording played back in the tests. */
 	fetch: Fetch;
+	/**
+	 * The address of the provider's API, in place of its own, which only the
+	 * browser tests give, so that the app asks a server that plays recordings back.
+	 */
+	address?: string;
 }
 
 /** One attempt of a call, as an adapter makes it. */
@@ -33,6 +38,8 @@ export interface Attempt {
 	settings: ProviderSettings;
 	apiKey: string;
 	fetch: Fetch;
+	/** The address of the provider's API: its own, or the one the adapter was made with. */
+	address: string;
 	/** Aborts the attempt, such as when it has taken too long or the worker stops. */
 	signal: AbortSignal;
 }
@@ -43,6 +50,8 @@ export interface AdapterDefinition {
 	name: string;
 	/** The environment variable that holds the provider's API key, such as `AI_VISIBILITY_CLAUDE_API_KEY`. */
 	keyVariable: string;
+	/** The address of the provider's API, such as `https://api.anthropic.com/v1`. */
+	address: string;
 	concurrency: number;
 	/** What the provider takes, which Settings builds its card from, and which `checkSettings` agrees with. */
 	declared: Declaration;
@@ -63,6 +72,7 @@ export interface AdapterDefinition {
  */
 export function adapter(definition: AdapterDefinition, options: AdapterOptions): Provider {
 	const { apiKey } = options;
+	const address = options.address ?? definition.address;
 	const attempt = async (
 		question: string,
 		settings: ProviderSettings,
@@ -74,7 +84,7 @@ export function adapter(definition: AdapterDefinition, options: AdapterOptions):
 			return { ok: false, failure: { error, retryable: false } };
 		}
 		try {
-			const answer = await definition.ask({ question, settings, apiKey, fetch, signal });
+			const answer = await definition.ask({ question, settings, apiKey, fetch, address, signal });
 			return { ok: true, answer };
 		} catch (error) {
 			const failure = failureFrom(error, definition.worthRetrying);

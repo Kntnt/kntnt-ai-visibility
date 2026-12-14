@@ -30,6 +30,7 @@ export function chatgpt(options: AdapterOptions): Provider {
 		{
 			name,
 			keyVariable: chatgptKeyVariable,
+			address: 'https://api.openai.com/v1',
 			// Few at once: a call with web search reads many tokens, and OpenAI
 			// limits the tokens a minute.
 			concurrency: 2,
@@ -91,10 +92,17 @@ function checkSettings(settings: ProviderSettings): string[] {
 	return problems;
 }
 
-async function ask({ question, settings, apiKey, fetch, signal }: Attempt): Promise<Answer> {
+async function ask({
+	question,
+	settings,
+	apiKey,
+	fetch,
+	address,
+	signal
+}: Attempt): Promise<Answer> {
 	// The key and the address are always given, so that the AI SDK never
 	// falls back on the environment variables of OpenAI's own tools.
-	const openai = createOpenAI({ apiKey, baseURL: 'https://api.openai.com/v1', fetch });
+	const openai = createOpenAI({ apiKey, baseURL: address, fetch });
 	const { country } = settings;
 	const response = await generateText({
 		model: openai.responses(settings.model),

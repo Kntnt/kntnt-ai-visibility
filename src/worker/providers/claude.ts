@@ -32,6 +32,7 @@ export function claude(options: AdapterOptions): Provider {
 		{
 			name,
 			keyVariable: claudeKeyVariable,
+			address: 'https://api.anthropic.com/v1',
 			// Few at once: a call with web search reads tens of thousands of
 			// tokens, and Anthropic limits the input tokens a minute.
 			concurrency: 2,
@@ -87,10 +88,17 @@ function checkSettings(settings: ProviderSettings): string[] {
 	return problems;
 }
 
-async function ask({ question, settings, apiKey, fetch, signal }: Attempt): Promise<Answer> {
+async function ask({
+	question,
+	settings,
+	apiKey,
+	fetch,
+	address,
+	signal
+}: Attempt): Promise<Answer> {
 	// The key and the address are always given, so that the AI SDK never
 	// falls back on the environment variables of Anthropic's own tools.
-	const anthropic = createAnthropic({ apiKey, baseURL: 'https://api.anthropic.com/v1', fetch });
+	const anthropic = createAnthropic({ apiKey, baseURL: address, fetch });
 	const { country } = settings;
 	const options = {
 		model: anthropic(settings.model),

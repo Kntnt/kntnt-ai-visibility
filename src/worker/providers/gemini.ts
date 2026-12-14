@@ -36,6 +36,7 @@ export function gemini({ redirectTimeLimit = 10_000, ...options }: GeminiOptions
 		{
 			name,
 			keyVariable: geminiKeyVariable,
+			address: 'https://generativelanguage.googleapis.com/v1beta',
 			// A few at once: a call with Google Search reads few tokens, and
 			// Google's limits a minute are far above what a run asks.
 			concurrency: 4,
@@ -95,7 +96,7 @@ function checkSettings(settings: ProviderSettings): string[] {
 }
 
 async function ask(
-	{ question, settings, apiKey, fetch, signal }: Attempt,
+	{ question, settings, apiKey, fetch, address, signal }: Attempt,
 	redirectTimeLimit: number
 ): Promise<Answer> {
 	// Gemini may answer in several requests, each continuing the one before,
@@ -110,7 +111,7 @@ async function ask(
 	// falls back on the environment variable of Google's own tools.
 	const google = createGoogle({
 		apiKey,
-		baseURL: 'https://generativelanguage.googleapis.com/v1beta',
+		baseURL: address,
 		fetch: keeping
 	});
 	const response = await generateText({
