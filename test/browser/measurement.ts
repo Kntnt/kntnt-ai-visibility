@@ -172,48 +172,67 @@ export const imports = (Object.keys(importDays) as (keyof typeof importDays)[]).
 export interface DescribedChangeRecord {
 	day: string;
 	kind: ChangeKind;
+	/** In English, as the import prints it. */
 	description: string;
+	/** In Swedish, as the Overview shows it in Swedish. */
+	swedish: string;
 }
 
 /**
  * The change records of the imports after the first, which lie in the days
  * a period can hold, as the import describes them: the first import's lie
  * before the first answer. Those of a day are in the order of their kinds,
- * and then of their descriptions.
+ * and then in the order the import made them.
  */
 export const changeRecords: DescribedChangeRecord[] = [
-	{ day: importDays.geminiOn, kind: 'provider', description: 'Provider gemini: switched on.' },
+	{
+		day: importDays.geminiOn,
+		kind: 'provider',
+		description: 'Provider gemini: switched on.',
+		swedish: 'Leverantör gemini: påslagen.'
+	},
 	{
 		day: importDays.newModel,
 		kind: 'provider',
-		description: 'Provider chatgpt: model changed from gpt-6.1 to gpt-6.2-astra.'
+		description: 'Provider chatgpt: model changed from gpt-6.1 to gpt-6.2-astra.',
+		swedish: 'Leverantör chatgpt: modell ändrad från gpt-6.1 till gpt-6.2-astra.'
 	},
 	{
 		day: importDays.newModel,
 		kind: 'question',
-		description: `Question added: "${questions.soleTrader}"`
+		description: `Question added: "${questions.soleTrader}"`,
+		swedish: `Fråga tillagd: ”${questions.soleTrader}”`
 	},
 	{
 		day: importDays.newModel,
 		kind: 'question',
-		description: `Question archived: "${questions.charities}"`
+		description: `Question archived: "${questions.charities}"`,
+		swedish: `Fråga arkiverad: ”${questions.charities}”`
 	},
 	{
 		day: importDays.paused,
 		kind: 'question',
-		description: `Question paused: "${questions.startUp}"`
+		description: `Question paused: "${questions.startUp}"`,
+		swedish: `Fråga pausad: ”${questions.startUp}”`
 	},
 	{
 		day: importDays.paused,
 		kind: 'tracked-brand',
-		description: 'Name variant added to Example Ltd: "Example Limited".'
+		description: 'Name variant added to Example Ltd: "Example Limited".',
+		swedish: 'Namnvariant tillagd för Example Ltd: ”Example Limited”.'
 	},
 	{
 		day: importDays.newDomain,
 		kind: 'domain',
-		description: `Domain added to Sample & Co: sample.example.org, with the pattern ${proposedPattern('sample.example.org')}`
+		description: `Domain added to Sample & Co: sample.example.org, with the pattern ${proposedPattern('sample.example.org')}`,
+		swedish: `Domän tillagd för Sample & Co: sample.example.org, med mönstret ${proposedPattern('sample.example.org')}`
 	},
-	{ day: importDays.newDomain, kind: 'schedule', description: 'Times a week changed from 7 to 5.' }
+	{
+		day: importDays.newDomain,
+		kind: 'schedule',
+		description: 'Times a week changed from 7 to 5.',
+		swedish: 'Antal gånger i veckan ändrat från 7 till 5.'
+	}
 ];
 
 /** A text that answers hold, with the tracked brands it mentions and cites, by name. */
