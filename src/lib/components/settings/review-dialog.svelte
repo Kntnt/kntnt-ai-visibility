@@ -55,17 +55,21 @@
 		if (open) untrack(() => void start());
 	});
 
+	/** The latest review asked for, so that one asked for before, and closed meanwhile, shows nothing. */
+	let latest = 0;
+
 	/** Reviews the draft as it is. */
 	async function start() {
+		const asked = ++latest;
 		edits = $state.snapshot(draft.edits);
 		step = { step: 'reviewing' };
 		try {
 			const review = await reviewDraft(edits);
-			if (!review) return;
+			if (!review || asked !== latest) return;
 			draft.errors = review.errors;
 			step = { step: 'reviewed', review, changed: false };
 		} catch {
-			step = { step: 'failed' };
+			if (asked === latest) step = { step: 'failed' };
 		}
 	}
 
