@@ -6,6 +6,7 @@ import {
 	questionsHeld,
 	type HeldQuestions
 } from '#test/browser/settings-questions.ts';
+import { breakdownCard } from '#test/browser/overview.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 
 // The Questions section of Settings, over the example organisation, with its
@@ -181,4 +182,115 @@ test('an administrator pauses and resumes questions, each marked changed, and th
 	await expect(leeds).toHaveValue('paused');
 	await expect(outsource).toHaveValue('active');
 	await expect(leeds).not.toHaveAccessibleDescription(/Changed/);
+});
+
+test('an administrator archives a question, which moves to the archived questions, and taken back in the draft it returns to its place', async ({
+	page
+}) => {
+	await openSettings(page);
+	const york = questionNamed(page, questions.york);
+	await york.getByLabel('Status').selectOption('Paused');
+	await york.getByRole('button', { name: 'Archive' }).click();
+
+	// Archived, its other changes go, and the focus goes where it went.
+	await expect(listed(page)).toHaveCount(inOrder.length - 1);
+	await expect(archivedSummary(page)).toHaveText(/^2 archived questions\b/);
+	await expect(archivedSummary(page)).toBeFocused();
+	await expect(bar(page)).toContainText('1 change is not saved');
+	// 2 active questions × 2 providers switched on × 2 times a week × 52 ÷ 12.
+	await expect(section(page, 'Schedule')).toContainText('About 35 calls a month: 2 questions');
+	await archivedSummary(page).click();
+	await expect(york).toHaveAccessibleDescription('Archived');
+	await expect(page).toBeAccessible();
+
+	await york.getByRole('button', { name: 'Bring back' }).click();
+	await expect(bar(page)).toBeHidden();
+	await expect(listed(page).nth(1).getByRole('group').first()).toHaveAccessibleName(questions.york);
+	await expect(york).toBeFocused();
+	await expect(york).not.toHaveAccessibleDescription(/Archived|Brought back/);
+	await expect(york.getByLabel('Status')).toHaveValue('active');
+	await expect(archivedSummary(page)).toHaveText(/^1 archived question\b/);
+
+	await york.getByRole('button', { name: 'Archive' }).click();
+	await bar(page).getByRole('button', { name: 'Review and save' }).click();
+	const review = reviewDialog(page);
+	const record = `Question archived: "${questions.york}"`;
+	await expect(inReview(review, 'The change records it makes')).toHaveText([record]);
+	await expect(review).toContainText('About 35 calls a month, instead of 52');
+	await review.getByRole('button', { name: 'Save' }).click();
+	await expect(inReview(review, 'The change records made')).toHaveText([record]);
+	await review.getByRole('button', { name: 'Close' }).first().click();
+
+	await page.reload();
+	await expect(listed(page)).toHaveCount(inOrder.length - 1);
+	await expect(archivedSummary(page)).toHaveText(/^2 archived questions\b/);
+	await archivedSummary(page).click();
+	await expect(york.getByRole('button', { name: 'Bring back' })).toBeVisible();
+	await expect(york).not.toHaveAccessibleDescription(/Archived/);
+});
+
+/** The Overview of November 2026, which holds the answers to the archived question. */
+const november = '/?from=2026-11-01&to=2026-11-30';
+
+/** The name cell of a question's row in the Overview's table by question, and the cells of its figures. */
+function overviewRow(page: Page, text: string) {
+	const row = breakdownCard(page)
+		.getByRole('tabpanel')
+		.getByRole('table')
+		.locator('tbody tr')
+		.filter({ hasText: text });
+	return { name: row.getByRole('cell').first(), figures: row.getByRole('cell') };
+}
+
+test('an administrator brings an archived question back, as the same question with its answers, in its place, and the Overview shows them under it', async ({
+	page
+}) => {
+	// Of its 2 answers, 1 mentions the own brand, and none cites it.
+	const figures = [/.*/, '1', '2', '50.0%', /.*/, '–', '–'];
+	await page.goto(november);
+	const before = overviewRow(page, questions.soleTrader);
+	await expect(before.name).toContainText('archived');
+	await expect(before.figures).toHaveText(figures);
+
+	await openSettings(page);
+	await archivedSummary(page).click();
+	await questionNamed(page, questions.soleTrader)
+		.getByRole('button', { name: 'Bring back' })
+		.click();
+
+	// It comes back last, its place in the order, and the archived questions go, there being none.
+	const soleTrader = questionNamed(page, questions.soleTrader);
+	await expect(listed(page)).toHaveCount(inOrder.length + 1);
+	await expect(listed(page).last().getByRole('group').first()).toHaveAccessibleName(
+		questions.soleTrader
+	);
+	await expect(soleTrader).toBeFocused();
+	await expect(soleTrader).toHaveAccessibleDescription('Brought back');
+	await expect(soleTrader.getByLabel('Status')).toHaveValue('active');
+	await expect(soleTrader).toContainText(/Area\s*Accounting/);
+	await expect(archivedSummary(page)).toHaveCount(0);
+	// 4 active questions × 2 providers switched on × 2 times a week × 52 ÷ 12.
+	await expect(section(page, 'Schedule')).toContainText('About 69 calls a month: 4 questions');
+	await expect(page).toBeAccessible();
+
+	// Archived again in the draft, it is held as it was.
+	await soleTrader.getByRole('button', { name: 'Archive' }).click();
+	await expect(bar(page)).toBeHidden();
+	await expect(archivedSummary(page)).toBeFocused();
+	await archivedSummary(page).click();
+	await soleTrader.getByRole('button', { name: 'Bring back' }).click();
+
+	await bar(page).getByRole('button', { name: 'Review and save' }).click();
+	const review = reviewDialog(page);
+	const record = `Question brought back, in Accounting: "${questions.soleTrader}"`;
+	await expect(inReview(review, 'The change records it makes')).toHaveText([record]);
+	await expect(review).toContainText('About 69 calls a month, instead of 52');
+	await review.getByRole('button', { name: 'Save' }).click();
+	await expect(inReview(review, 'The change records made')).toHaveText([record]);
+	await review.getByRole('button', { name: 'Close' }).first().click();
+
+	await page.goto(november);
+	const after = overviewRow(page, questions.soleTrader);
+	await expect(after.name).not.toContainText('archived');
+	await expect(after.figures).toHaveText(figures);
 });
