@@ -33,6 +33,7 @@ const importExample: Fill = (database) =>
 			boss: new PgBoss(database.url),
 			clock: { now: () => Date.parse('2026-01-05T09:30:00Z') },
 			providers,
+			keys: { env: {}, secret: undefined },
 			attemptTimeout,
 			log: () => {},
 			print: () => {}

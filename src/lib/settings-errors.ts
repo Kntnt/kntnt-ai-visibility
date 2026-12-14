@@ -22,6 +22,10 @@ export type Problem =
 	| { problem: 'provider-added'; provider: string }
 	| { problem: 'country' }
 	| { problem: 'longest-answer' }
+	/** An API key entered for a provider whose key `.env` gives, in the variable. */
+	| { problem: 'key-in-env'; variable: string }
+	/** An API key entered with no key secret set to seal it with. */
+	| { problem: 'no-key-secret' }
 	/** A rule of the provider's own, in its adapter's English words. */
 	| { problem: 'provider'; message: string }
 	| { problem: 'name-taken'; name: string }
@@ -61,6 +65,8 @@ const words: {
 	'provider-added': ({ provider }, locale) => m.problem_provider_added({ provider }, { locale }),
 	country: (_, locale) => m.problem_country({}, { locale }),
 	'longest-answer': (_, locale) => m.problem_longest_answer({}, { locale }),
+	'key-in-env': ({ variable }, locale) => m.problem_key_in_env({ variable }, { locale }),
+	'no-key-secret': (_, locale) => m.problem_no_key_secret({}, { locale }),
 	provider: ({ message }) => message,
 	'name-taken': ({ name }, locale) => m.problem_name_taken({ name }, { locale }),
 	'no-groups': (_, locale) => m.problem_no_groups({}, { locale }),

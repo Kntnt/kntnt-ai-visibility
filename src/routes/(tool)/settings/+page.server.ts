@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import { administratorOnly } from '#lib/server/access.ts';
-import { auth, database } from '#lib/server/app.ts';
+import { auth, database, keySource } from '#lib/server/app.ts';
 import { systemClock } from '#lib/server/clock.ts';
 import { publicAddress } from '#lib/server/env.ts';
 import { field } from '#lib/server/forms.ts';
@@ -10,7 +10,9 @@ import { linkAddress } from '#lib/server/links.ts';
 import { readEdits } from '#lib/server/settings-edits.ts';
 import { addUser, changeRole, givePasswordLink, listUsers, removeUser } from '#lib/server/users.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { keyVariable, providers } from '../../../worker/providers.ts';
+import { lookUpKey, readKeyStatus, type CallKey } from '../../../worker/keys.ts';
+import { providers } from '../../../worker/providers.ts';
+import { keysIn } from '../../../worker/settings/edits.ts';
 import { readHeldSettings } from '../../../worker/settings/held.ts';
 import { readProviderStatus, type Tested } from '../../../worker/settings/provider-status.ts';
 import { review, save } from '../../../worker/settings/review-and-save.ts';
@@ -37,7 +39,11 @@ export const load: PageServerLoad = async ({ locals }) => {
 			Object.entries(providers).map(([provider, { declared }]) => [provider, declared])
 		),
 		/** What each provider added says beside its settings: the model it reported, and its latest test call. */
-		providerStatus: await readProviderStatus(db, organisation.id)
+		providerStatus: await readProviderStatus(db, organisation.id),
+		/** Where each provider's API key comes from, by the settings' name for it, which says nothing of the key itself. */
+		keys: await readKeyStatus(db, organisation.id, keySource(), Object.keys(providers)),
+		/** Whether a key secret is set, without which no key can be entered. */
+		keySecret: keySource().secret !== undefined
 	};
 };
 
@@ -72,7 +78,12 @@ export const actions: Actions = {
 		const edits = readEdits(field(await request.formData(), 'edits'));
 		if (!edits) return fail(400, { unreadable: true });
 		return {
-			review: await review(database(), { organisationId: organisation.id, edits, providers })
+			review: await review(database(), {
+				organisationId: organisation.id,
+				edits,
+				providers,
+				keys: keySource()
+			})
 		};
 	},
 
@@ -81,8 +92,10 @@ export const actions: Actions = {
 	 * them confirmed, with the administrator as who made the changes. Where the
 	 * changes are no longer those reviewed, since the settings have changed
 	 * meanwhile, nothing is saved, and the review as it is now is given. Each
-	 * provider switched on whose settings change gets a test call first, and
-	 * where any fails, nothing is saved, and the failures are given.
+	 * provider switched on whose settings or key change gets a test call
+	 * first, with the key in the draft, or else the key looked up as a call
+	 * looks it up, and where any fails, nothing is saved, and the failures are
+	 * given.
 	 */
 	save: async ({ locals, request }) => {
 		const { organisation, user } = administratorOnly(locals);
@@ -91,7 +104,7 @@ export const actions: Actions = {
 		const fingerprint = field(form, 'fingerprint');
 		if (!edits || !fingerprint) return fail(400, { unreadable: true });
 		const db = database();
-		const asked = { organisationId: organisation.id, edits, providers };
+		const asked = { organisationId: organisation.id, edits, providers, keys: keySource() };
 
 		// The review before the transaction, which names the providers whose
 		// test calls come first, outside it.
@@ -103,10 +116,15 @@ export const actions: Actions = {
 		// A draft that breaks a rule is saved by no one, so it is tested by no one.
 		const tested: Tested[] = [];
 		if (now.errors.length === 0) {
-			const called = await makeTestCalls(
-				providers,
-				now.testCalls.map((settings) => ({ settings, apiKey: keyOf(settings.provider) }))
+			const entered = keysIn(edits);
+			const keyOf = async (provider: string): Promise<CallKey> =>
+				provider in entered
+					? { ok: true, apiKey: entered[provider] }
+					: lookUpKey(db, organisation.id, provider, keySource());
+			const calls = await Promise.all(
+				now.testCalls.map(async (settings) => ({ settings, key: await keyOf(settings.provider) }))
 			);
+			const called = await makeTestCalls(providers, calls);
 			const failed = called.filter((c) => !c.ok);
 			if (failed.length > 0) {
 				const saved: SavedAfterTestCalls = {
@@ -227,11 +245,6 @@ export const actions: Actions = {
 		return { removed: true };
 	}
 };
-
-/** The API key that a provider's test call is made with: the one in `.env`, as the worker's calls are. */
-function keyOf(provider: string): string | undefined {
-	return process.env[keyVariable(provider)];
-}
 
 /**
  * The address of a password link, on the installation's public address, or

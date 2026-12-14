@@ -8,6 +8,7 @@ import { changeInWords, type MadeBy } from '#lib/change-records.ts';
 import { recordedChange, recordedChangeColumns } from '#lib/server/change-records.ts';
 import { answer, call, changeRecord, providerSetting } from '#lib/server/db/schema.ts';
 import { answersWithHits } from '#lib/server/hits.ts';
+import { lookUpKey, readKeyStatus, type KeySource } from '../keys.ts';
 import type { Edit, ProviderValues } from './edits.ts';
 import { readHeldSettings } from './held.ts';
 import { readProviderStatus } from './provider-status.ts';
@@ -885,6 +886,120 @@ describe('the settings module', () => {
 			expect(reviewed.callsAMonth).toEqual({
 				before: { activeQuestions: 1, providersSwitchedOn: 1, timesAWeek: 2, calls: 9 },
 				after: { activeQuestions: 2, providersSwitchedOn: 2, timesAWeek: 4, calls: 69 }
+			});
+		});
+	});
+
+	describe('takes an API key entered for a provider', () => {
+		const secret = 'a key secret of at least 32 characters';
+		const keys: KeySource = { env: {}, secret };
+		const key = 'sk-ant-api03-entered-in-settings-7f3a';
+
+		/** Reviews the edits, and saves them as the review was confirmed, with the keys' source. */
+		async function saveWithKeys(edits: Edit[], source = keys): Promise<Saved> {
+			const asked = { organisationId, edits, providers, keys: source };
+			const { fingerprint } = await review(database.db, asked);
+			return save(database.db, { ...asked, madeBy: ada, at: later, fingerprint });
+		}
+
+		it('sealed with the key secret, never in the settings, with no change record, and tested with a call', async () => {
+			await setUp();
+			const edits: Edit[] = [{ edit: 'api-key', provider: 'claude', key: ` ${key}\n` }];
+
+			const reviewed = await review(database.db, { organisationId, edits, providers, keys });
+			const saved = await saveWithKeys(edits);
+
+			expect(reviewed.unrecorded).toEqual([
+				{ change: 'api-key', provider: 'claude', lastFour: '7f3a' }
+			]);
+			expect(reviewed.records).toEqual([]);
+			expect(reviewed.testCalls).toEqual([{ provider: 'claude', ...claude }]);
+			expect(reviewed.errors).toEqual([]);
+			expect(JSON.stringify(reviewed)).not.toContain(key);
+			expect(saved.saved).toBe(true);
+			expect(JSON.stringify(saved)).not.toContain(key);
+			expect(JSON.stringify(await held())).not.toContain('7f3a');
+			expect(await recordsAt()).toEqual([]);
+			expect(await readKeyStatus(database.db, organisationId, keys, ['claude', 'chatgpt'])).toEqual(
+				{
+					claude: { from: 'settings', lastFour: '7f3a', savedAt: later, readable: true },
+					chatgpt: { from: 'none' }
+				}
+			);
+			expect(await lookUpKey(database.db, organisationId, 'claude', keys)).toEqual({
+				ok: true,
+				apiKey: key
+			});
+			const [{ sealedApiKey }] = await database.db
+				.select({ sealedApiKey: providerSetting.sealedApiKey })
+				.from(providerSetting)
+				.where(eq(providerSetting.organisationId, organisationId));
+			expect(sealedApiKey).not.toContain(key.slice(-8));
+		});
+
+		it('for a provider added with it, which is tested only where it is switched on', async () => {
+			await setUp();
+			const edits: Edit[] = [
+				{ edit: 'add-provider', provider: 'chatgpt', values: { ...claude, switchedOn: false } },
+				{ edit: 'api-key', provider: 'chatgpt', key: 'sk-proj-chatgpt-1234' }
+			];
+
+			const reviewed = await review(database.db, { organisationId, edits, providers, keys });
+			const saved = await saveWithKeys(edits);
+
+			expect(reviewed.testCalls).toEqual([]);
+			expect(reviewed.unrecorded).toEqual([
+				{ change: 'api-key', provider: 'chatgpt', lastFour: '1234' }
+			]);
+			expect(saved.saved).toBe(true);
+			expect(await lookUpKey(database.db, organisationId, 'chatgpt', keys)).toEqual({
+				ok: true,
+				apiKey: 'sk-proj-chatgpt-1234'
+			});
+		});
+
+		it('refusing an empty key, a key where `.env` has one, and any key with no key secret', async () => {
+			await setUp();
+			await saveAsReviewed(
+				[{ edit: 'add-provider', provider: 'chatgpt', values: claude }],
+				grace,
+				at
+			);
+			const env = { AI_VISIBILITY_CHATGPT_API_KEY: 'sk-proj-in-env' };
+			const edits: Edit[] = [
+				{ edit: 'api-key', provider: 'claude', key: ' ' },
+				{ edit: 'api-key', provider: 'chatgpt', key }
+			];
+
+			const withSecret = await saveWithKeys(edits, { env, secret });
+			const withNone = await saveWithKeys([{ edit: 'api-key', provider: 'claude', key }], {
+				env: {},
+				secret: undefined
+			});
+
+			expect(withSecret).toMatchObject({ saved: false, because: 'errors' });
+			expect(withSecret.review.errors).toEqual([
+				{
+					at: { item: 'provider', provider: 'claude' },
+					field: 'apiKey',
+					problem: { problem: 'empty' }
+				},
+				{
+					at: { item: 'provider', provider: 'chatgpt' },
+					field: 'apiKey',
+					problem: { problem: 'key-in-env', variable: 'AI_VISIBILITY_CHATGPT_API_KEY' }
+				}
+			]);
+			expect(withNone).toMatchObject({ saved: false, because: 'errors' });
+			expect(withNone.review.errors).toEqual([
+				{
+					at: { item: 'provider', provider: 'claude' },
+					field: 'apiKey',
+					problem: { problem: 'no-key-secret' }
+				}
+			]);
+			expect(await readKeyStatus(database.db, organisationId, keys, ['claude'])).toEqual({
+				claude: { from: 'none' }
 			});
 		});
 	});

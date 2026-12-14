@@ -6,13 +6,14 @@ import { compare, type HeldQuestion, type HeldSettings } from './edits.ts';
 /**
  * A change that a save makes but records nothing of, since it can't affect
  * the metrics: the organisation's name, the time zone while there is no
- * schedule, which the schedule's record gives when it is set, and the order
- * of the settings.
+ * schedule, which the schedule's record gives when it is set, the order
+ * of the settings, and a provider's API key, by its last four characters.
  */
 export type Unrecorded =
 	| { change: 'organisation-name'; before: string; after: string }
 	| { change: 'time-zone'; before: string; after: string }
-	| { change: 'order' };
+	| { change: 'order' }
+	| { change: 'api-key'; provider: string; lastFour: string };
 
 /** The changes from one set of settings to another, those that make change records and those that don't. */
 export interface Changes {

@@ -94,6 +94,11 @@ export type Edit =
 	| { edit: 'schedule'; set: Partial<ScheduleValues> }
 	| { edit: 'add-provider'; provider: string; values: ProviderValues }
 	| { edit: 'provider'; provider: string; set: Partial<ProviderValues> }
+	/**
+	 * A provider's API key, entered in Settings, which is stored sealed with
+	 * the key secret, and never in the settings.
+	 */
+	| { edit: 'api-key'; provider: string; key: string }
 	| { edit: 'add-grouping'; id: string; name: string }
 	| { edit: 'grouping'; id: string; set: { name: string } }
 	| { edit: 'remove-grouping'; id: string }
@@ -270,6 +275,19 @@ export function applyEdits(before: HeldSettings, edits: Edit[], providers: strin
 				const provider = after.providers.find((p) => p.provider === edit.provider);
 				if (!provider) notMade.push({ edit, because: 'removed' });
 				else Object.assign(provider, defined(edit.set));
+				break;
+			}
+			case 'api-key': {
+				// The key itself is left out of what is given back.
+				if (!after.providers.some((p) => p.provider === edit.provider)) {
+					notMade.push({ edit: { ...edit, key: '' }, because: 'removed' });
+				} else if (edit.key.trim() === '') {
+					errors.push({
+						at: { item: 'provider', provider: edit.provider },
+						field: 'apiKey',
+						problem: { problem: 'empty' }
+					});
+				}
 				break;
 			}
 			case 'add-grouping':
@@ -460,6 +478,17 @@ export function applyEdits(before: HeldSettings, edits: Edit[], providers: strin
 		}
 	}
 	return { after, notMade, errors };
+}
+
+/**
+ * The API keys that the edits enter, by the settings' name for each
+ * provider, the last for each, without the spaces around it, as a key is
+ * pasted with.
+ */
+export function keysIn(edits: Edit[]): Record<string, string> {
+	const keys: Record<string, string> = {};
+	for (const edit of edits) if (edit.edit === 'api-key') keys[edit.provider] = edit.key.trim();
+	return keys;
 }
 
 /** The ids of every item of the settings. */

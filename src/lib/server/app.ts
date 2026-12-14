@@ -6,6 +6,7 @@ import type { PgBoss } from 'pg-boss';
 import { createAuth, type Auth } from './auth.ts';
 import { connect, type Database } from './db/index.ts';
 import { requireEnv } from './env.ts';
+import { keySourceFrom, type KeySource } from '../../worker/keys.ts';
 import { providers } from '../../worker/providers.ts';
 import { startBoss } from '../../worker/queue.ts';
 
@@ -16,10 +17,21 @@ import { startBoss } from '../../worker/queue.ts';
 let db: Database | undefined;
 let betterAuth: Auth | undefined;
 let boss: Promise<PgBoss> | undefined;
+let keys: KeySource | undefined;
 
 /** The app's database. */
 export function database(): Database {
 	return (db ??= connect(requireEnv('DATABASE_URL')));
+}
+
+/**
+ * Where the providers' API keys come from beside the database: `.env`, with
+ * the key secret that seals the keys entered in Settings. The app reads it
+ * as it starts (`init` in `hooks.server.ts`), so that it refuses to start
+ * with a key secret too short.
+ */
+export function keySource(): KeySource {
+	return (keys ??= keySourceFrom(process.env));
 }
 
 /**

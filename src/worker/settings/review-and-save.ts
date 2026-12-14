@@ -18,11 +18,13 @@ import {
 	recalculateHits,
 	type AnswersWithHits
 } from '#lib/server/hits.ts';
-import type { Provider } from '../providers.ts';
+import { lastFour, storeKeys, type KeySource } from '../keys.ts';
+import { keyVariable, type Provider } from '../providers.ts';
 import { affectsHits, changesBetween, type Unrecorded } from './changes.ts';
 import { checkSettings } from './checks.ts';
 import {
 	applyEdits,
+	keysIn,
 	type Edit,
 	type HeldSettings,
 	type NotMade,
@@ -37,6 +39,12 @@ export interface ReviewRequest {
 	edits: Edit[];
 	/** The providers the tool can ask, by name, whose adapters check their settings. */
 	providers: Record<string, Provider>;
+	/**
+	 * Where the API keys come from beside the database, for the keys that the
+	 * edits enter, which the key secret seals, and which are refused for a
+	 * provider whose key `.env` gives. With none, no key secret is set.
+	 */
+	keys?: KeySource;
 }
 
 /** What saving the edits would do, against the settings as they are now. */
@@ -50,9 +58,9 @@ export interface Review {
 	/** Whether it would work out the hits again, and of how many answers; null if not. */
 	recalculation: { answers: number } | null;
 	/**
-	 * The providers switched on after it whose settings it changes, which get a
-	 * test call first, in Settings: each with its settings after it, which the
-	 * test call is made with.
+	 * The providers switched on after it whose settings or API key it changes,
+	 * which get a test call first, in Settings: each with its settings after
+	 * it, which the test call is made with.
 	 */
 	testCalls: ProviderSettings[];
 	callsAMonth: { before: CallsAMonth; after: CallsAMonth };
@@ -135,6 +143,9 @@ export async function save(db: Executor, request: SaveRequest): Promise<Saved> {
 		// set beside those after.
 		const hitsBefore = review.recalculation ? await answersWithHits(tx, organisationId) : null;
 		await writeHeldSettings(tx, before, after);
+		const keys = keysIn(request.edits);
+		// A key entered with no secret is an error, so there is one here.
+		if (request.keys?.secret) await storeKeys(tx, organisationId, at, keys, request.keys.secret);
 		await storeTested(tx, organisationId, at, tested);
 		await recordChanges(tx, { organisationId, recordedAt: at, madeBy }, review.records);
 		const hits = hitsBefore && (await workOutHitsAgain(tx, before, after, hitsBefore));
@@ -146,12 +157,20 @@ export async function save(db: Executor, request: SaveRequest): Promise<Saved> {
 async function reviewOf(
 	db: Executor,
 	before: HeldSettings,
-	{ organisationId, edits, providers }: ReviewRequest
+	{ organisationId, edits, providers, keys: source = noKeySource }: ReviewRequest
 ): Promise<{ review: Review; after: HeldSettings }> {
 	const applied = applyEdits(before, edits, Object.keys(providers));
 	const { after } = applied;
 	const { records, unrecorded } = changesBetween(before, after);
-	const errors = [...applied.errors, ...checkSettings(before, after, providers)];
+	const keys = keysEntered(edits, after);
+	const errors = [
+		...applied.errors,
+		...keyErrors(keys, source),
+		...checkSettings(before, after, providers)
+	];
+	for (const [provider, key] of Object.entries(keys)) {
+		if (key !== '') unrecorded.push({ change: 'api-key', provider, lastFour: lastFour(key) });
+	}
 
 	// Settings made from nothing have no hits to work out again, unless answers
 	// were asked for by hand meanwhile.
@@ -163,7 +182,7 @@ async function reviewOf(
 
 	const testCalls = after.providers.filter((p) => {
 		const b = before.providers.find((x) => x.provider === p.provider);
-		return p.switchedOn && JSON.stringify(b) !== JSON.stringify(p);
+		return p.switchedOn && (JSON.stringify(b) !== JSON.stringify(p) || p.provider in keys);
 	});
 
 	return {
@@ -181,6 +200,34 @@ async function reviewOf(
 		},
 		after
 	};
+}
+
+/** With no key secret, and no key in `.env`. */
+const noKeySource: KeySource = { env: {}, secret: undefined };
+
+/** The API keys that the edits enter for the providers there are after them. */
+function keysEntered(edits: Edit[], after: HeldSettings): Record<string, string> {
+	return Object.fromEntries(
+		Object.entries(keysIn(edits)).filter(([provider]) =>
+			after.providers.some((p) => p.provider === provider)
+		)
+	);
+}
+
+/**
+ * The keys entered that can't be stored: one for a provider whose key `.env`
+ * gives, which wins, and any with no key secret to seal it with.
+ */
+function keyErrors(keys: Record<string, string>, source: KeySource): SettingsError[] {
+	return Object.keys(keys).flatMap((provider): SettingsError[] => {
+		const at = { item: 'provider', provider } as const;
+		const variable = keyVariable(provider);
+		if (source.env[variable]) {
+			return [{ at, field: 'apiKey', problem: { problem: 'key-in-env', variable } }];
+		}
+		if (!source.secret) return [{ at, field: 'apiKey', problem: { problem: 'no-key-secret' } }];
+		return [];
+	});
 }
 
 function callsAMonthOf(settings: HeldSettings): CallsAMonth {

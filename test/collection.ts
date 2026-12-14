@@ -9,6 +9,7 @@ import { attemptTimeout as defaultAttemptTimeout } from '../src/worker/calls.ts'
 import type { Command, Context } from '../src/worker/command.ts';
 import { importSettings } from '../src/worker/commands/import.ts';
 import { startWorker } from '../src/worker/jobs.ts';
+import { keySourceFrom } from '../src/worker/keys.ts';
 import { analysisQueue, plannerQueue, startBoss } from '../src/worker/queue.ts';
 import { createTestDatabase, type TestDatabase } from './database.ts';
 import { FakeProvider } from './fake-provider.ts';
@@ -75,6 +76,11 @@ export interface CollectionOptions {
 	 * test has migrated; by default a fresh one. It is dropped when the collection stops.
 	 */
 	database?: TestDatabase;
+	/**
+	 * The environment that the API keys come from, as `.env` gives it: the
+	 * providers' keys and the key secret; by default none of them.
+	 */
+	env?: Record<string, string | undefined>;
 }
 
 /**
@@ -88,7 +94,8 @@ export async function startCollection({
 	now,
 	providers,
 	attemptTimeout = defaultAttemptTimeout,
-	database: given
+	database: given,
+	env = {}
 }: CollectionOptions): Promise<Collection> {
 	providers ??= {
 		claude: new FakeProvider(),
@@ -105,6 +112,7 @@ export async function startCollection({
 		boss: await startWorkerBoss(),
 		clock,
 		providers,
+		keys: keySourceFrom(env),
 		attemptTimeout,
 		log: (line) => logged.push(line),
 		print: (line) => output.push(line),
