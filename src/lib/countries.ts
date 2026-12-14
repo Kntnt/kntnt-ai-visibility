@@ -1,4 +1,5 @@
 // The countries a provider's web search can act from, for the adapters that take a country.
+import type { ProviderProblem } from '#lib/settings-errors.ts';
 
 /** The two-letter country codes of ISO 3166-1, as the providers take them, in order. */
 export const countryCodes: readonly string[] = (
@@ -16,7 +17,7 @@ export const countryCodes: readonly string[] = (
 const countries = new Set(countryCodes);
 
 /** What is wrong with the country given, or undefined if there is such a country. */
-export function countryProblem(country: string | null): string | undefined {
+export function countryProblem(country: string | null): ProviderProblem | undefined {
 	if (country === null || countries.has(country)) return undefined;
-	return `There is no country "${country}". Give a two-letter country code of ISO 3166-1, such as "GB".`;
+	return { problem: 'unknown-country', country };
 }

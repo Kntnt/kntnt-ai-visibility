@@ -396,8 +396,10 @@ describe('import', () => {
 		it('with a provider the tool does not know, or settings the provider does not take', async () => {
 			context.providers = {
 				claude: new FakeProvider({
-					checkSettings: (settings) =>
-						settings.effort === 'medium' ? [] : [`Claude takes no effort "${settings.effort}".`]
+					checkSettings: ({ effort }) =>
+						effort === 'medium'
+							? []
+							: [{ problem: 'effort-not-taken', provider: 'Claude', efforts: ['medium'], effort }]
 				})
 			};
 
@@ -423,7 +425,7 @@ describe('import', () => {
 				new CommandError(
 					[
 						'The settings file has 2 errors, and nothing was changed:',
-						'  providers[1]: Claude takes no effort "huge".',
+						'  providers[1]: Claude takes the efforts medium, not "huge".',
 						'  providers[2].provider: There is no provider "eliza". The providers are: claude.'
 					].join('\n')
 				)

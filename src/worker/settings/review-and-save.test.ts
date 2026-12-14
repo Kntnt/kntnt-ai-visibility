@@ -93,7 +93,8 @@ describe('the settings module', () => {
 		claude: new FakeProvider(),
 		chatgpt: new FakeProvider(),
 		gemini: new FakeProvider({
-			checkSettings: (s) => (s.country === null ? [] : ['Gemini takes no country.'])
+			checkSettings: (s) =>
+				s.country === null ? [] : [{ problem: 'takes-no-country', provider: 'Gemini' }]
 		})
 	};
 
@@ -1199,7 +1200,7 @@ describe('the settings module', () => {
 				},
 				{
 					at: { item: 'provider', provider: 'gemini' },
-					problem: { problem: 'provider', message: 'Gemini takes no country.' }
+					problem: { problem: 'takes-no-country', provider: 'Gemini' }
 				},
 				{
 					at: { item: 'grouping', id: id.place },

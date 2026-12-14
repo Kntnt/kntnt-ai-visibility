@@ -2,7 +2,7 @@
 // HTTP through the AI SDK, with a fetch of its own, so that `check` can save
 // the exchanges and the tests can play them back.
 import { APICallError, type ContentPart, type ToolSet } from 'ai';
-import { list } from '#lib/server/words.ts';
+import type { ProviderProblem } from '#lib/settings-errors.ts';
 import type {
 	Answer,
 	AskOptions,
@@ -69,7 +69,8 @@ export interface AdapterDefinition {
 	concurrency: number;
 	/** What the provider takes, which Settings builds its card from, and which `checkSettings` agrees with. */
 	declared: Declaration;
-	checkSettings(settings: ProviderSettings): string[];
+	/** The rules of the provider's own that the settings break. */
+	checkSettings(settings: ProviderSettings): ProviderProblem[];
 	/** Asks the provider through the AI SDK, and gives the answer. Throws what the AI SDK throws. */
 	ask(attempt: Attempt): Promise<Answer>;
 	/**
@@ -168,15 +169,11 @@ export function effortProblem(
 	efforts: string[],
 	{ model, effort }: ProviderSettings,
 	modelEfforts: readonly string[] | undefined
-): string | undefined {
-	if (!efforts.includes(effort)) {
-		return `${provider} takes the efforts ${list(efforts)}, not "${effort}".`;
-	}
-	if (modelEfforts?.length === 0) {
-		return `The model ${model} takes no effort, which is always set. Choose another model.`;
-	}
+): ProviderProblem | undefined {
+	if (!efforts.includes(effort)) return { problem: 'effort-not-taken', provider, efforts, effort };
+	if (modelEfforts?.length === 0) return { problem: 'model-takes-no-effort', model };
 	if (modelEfforts && !modelEfforts.includes(effort)) {
-		return `The model ${model} takes the efforts ${list([...modelEfforts])}, not "${effort}".`;
+		return { problem: 'model-effort-not-taken', model, efforts: [...modelEfforts], effort };
 	}
 	return undefined;
 }

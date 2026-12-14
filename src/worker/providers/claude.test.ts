@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { problemInWords } from '#lib/settings-errors.ts';
 import { hanging, playback, recording } from '#test/playback.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
 import { claude } from './claude.ts';
@@ -271,8 +272,11 @@ describe('Claude', () => {
 			country: 'GB',
 			longestAnswer: 16000
 		};
+		/** The rules the settings break, in English, as the import gives them. */
 		const problems = (changed: Partial<ProviderSettings>) =>
-			claude({ apiKey: undefined, fetch: playback([]) }).checkSettings({ ...settings, ...changed });
+			claude({ apiKey: undefined, fetch: playback([]) })
+				.checkSettings({ ...settings, ...changed })
+				.map((problem) => problemInWords(problem, 'en'));
 
 		it('takes the efforts, countries and longest answers that Claude takes', () => {
 			expect(problems({})).toEqual([]);

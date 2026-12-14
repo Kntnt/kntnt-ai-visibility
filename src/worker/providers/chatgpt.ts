@@ -7,6 +7,7 @@ import {
 import { APICallError, generateText } from 'ai';
 import type { Answer, Declaration, Provider } from '../providers.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
+import type { ProviderProblem } from '#lib/settings-errors.ts';
 import { countryProblem } from '#lib/countries.ts';
 import {
 	adapter,
@@ -67,25 +68,21 @@ const declared: Declaration = {
  * known only for the models in the AI SDK's catalogue; another model may
  * take any of ChatGPT's efforts, and `check` tells whether it does.
  */
-function checkSettings(settings: ProviderSettings): string[] {
+function checkSettings(settings: ProviderSettings): ProviderProblem[] {
 	const { model, effort, webSearch, country, longestAnswer } = settings;
-	const problems: string[] = [];
+	const problems: ProviderProblem[] = [];
 	const reasoning = openaiModelCapabilities(model)?.endpoints.responses?.capabilities.reasoning;
 	const modelEfforts = reasoning && (reasoning.support ? reasoning.efforts : []);
 	const effortIsWrong = effortProblem(name, efforts, settings, modelEfforts);
 	if (effortIsWrong) {
 		problems.push(effortIsWrong);
 	} else if (webSearch && effort === 'minimal') {
-		problems.push(
-			'ChatGPT does not search the web with the effort "minimal". Choose another effort, or switch web search off.'
-		);
+		problems.push({ problem: 'no-search-at-effort', provider: name, effort });
 	}
 	const countryIsWrong = countryProblem(country);
 	if (countryIsWrong) problems.push(countryIsWrong);
 	if (longestAnswer < fewestTokens) {
-		problems.push(
-			`The longest answer must be at least ${fewestTokens} tokens, the least that ChatGPT takes.`
-		);
+		problems.push({ problem: 'longest-answer-below-least', provider: name, least: fewestTokens });
 	}
 	return problems;
 }

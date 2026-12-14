@@ -1,5 +1,6 @@
 import type { SourceReference } from '#lib/analysis/index.ts';
 import type { FinishReason } from '#lib/server/db/collection.schema.ts';
+import type { ProviderProblem } from '#lib/settings-errors.ts';
 import { chatgpt } from './providers/chatgpt.ts';
 import { claude } from './providers/claude.ts';
 import { gemini } from './providers/gemini.ts';
@@ -24,10 +25,11 @@ export interface Provider {
 	declared: Declaration;
 	/**
 	 * Returns what is wrong with the settings by the provider's own rules, such
-	 * as which efforts and countries it takes, one sentence each. The import
-	 * refuses settings that the provider would refuse.
+	 * as which efforts and countries it takes, as data that `problemInWords`
+	 * words. The import and Settings refuse settings that the provider would
+	 * refuse.
 	 */
-	checkSettings(settings: ProviderSettings): string[];
+	checkSettings(settings: ProviderSettings): ProviderProblem[];
 	/**
 	 * Puts a question to the provider as the settings say: the text alone, with
 	 * no system prompt, in a new conversation. Gives the answer or a failure,

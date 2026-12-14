@@ -13,8 +13,6 @@ export const ending = /^(?:\p{L}\p{M}*)+$/u;
 
 export const timeOfDay = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-export const country = /^[A-Z]{2}$/;
-
 /** Why a pattern does not compile as a regular expression, or undefined if it does. */
 export function compileError(pattern: string): string | undefined {
 	try {
@@ -89,13 +87,12 @@ export function checkSettings(
 		const at = { item: 'provider', provider: p.provider } as const;
 		notEmpty(at, 'model', p.model);
 		notEmpty(at, 'effort', p.effort);
-		if (p.country !== null && !country.test(p.country))
-			report(at, 'country', { problem: 'country' });
 		if (!Number.isInteger(p.longestAnswer) || p.longestAnswer < 1) {
 			report(at, 'longestAnswer', { problem: 'longest-answer' });
 		}
-		for (const message of providers[p.provider]?.checkSettings(p) ?? []) {
-			report(at, undefined, { problem: 'provider', message });
+		// The provider's own rules, which also say whether it takes the country.
+		for (const problem of providers[p.provider]?.checkSettings(p) ?? []) {
+			report(at, undefined, problem);
 		}
 	}
 

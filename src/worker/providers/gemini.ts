@@ -7,6 +7,7 @@ import {
 import { generateText, type APICallError } from 'ai';
 import type { Answer, Declaration, Provider, SourceReference } from '../providers.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
+import type { ProviderProblem } from '#lib/settings-errors.ts';
 import {
 	adapter,
 	effortProblem,
@@ -78,18 +79,14 @@ const declared: Declaration = {
  * known only for the models in the AI SDK's catalogue; another model may
  * take any of Gemini's efforts, and `check` tells whether it does.
  */
-function checkSettings(settings: ProviderSettings): string[] {
+function checkSettings(settings: ProviderSettings): ProviderProblem[] {
 	const { model, country } = settings;
-	const problems: string[] = [];
+	const problems: ProviderProblem[] = [];
 	const modelEfforts =
 		googleModelCapabilities(model)?.endpoints.generateContent?.capabilities.reasoning?.efforts;
 	const effortIsWrong = effortProblem(name, efforts, settings, modelEfforts);
 	if (effortIsWrong) problems.push(effortIsWrong);
-	if (country !== null) {
-		problems.push(
-			'Gemini takes no country, since its web search cannot be told one. Leave the country out.'
-		);
-	}
+	if (country !== null) problems.push({ problem: 'takes-no-country', provider: name });
 	return problems;
 }
 
