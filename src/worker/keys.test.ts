@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keySourceFrom, openKey, sealKey } from './keys.ts';
+import { hasUsableKey, keySourceFrom, keyStatusOf, openKey, sealKey } from './keys.ts';
 
 // The API keys entered in Settings, sealed with the key secret: encrypted
 // with AES-256-GCM, under a key derived from the secret with HKDF.
@@ -66,5 +66,52 @@ describe('the key secret, as the environment gives it', () => {
 		expect(() => keySourceFrom({ AI_VISIBILITY_KEY_SECRET: 'x'.repeat(31) })).toThrow(
 			'The key secret, AI_VISIBILITY_KEY_SECRET, has 31 characters, and needs at least 32, such as from `openssl rand -base64 32`.'
 		);
+	});
+});
+
+describe('a provider’s key', () => {
+	const savedAt = new Date('2027-01-05T09:30:00Z');
+	const stored = { sealed: sealKey(secret, 'claude', key), lastFour: '0123', savedAt };
+	const inEnv = { AI_VISIBILITY_CLAUDE_API_KEY: 'sk-ant-in-env' };
+
+	it.each([
+		{
+			held: 'in .env and stored',
+			env: inEnv,
+			secret,
+			stored,
+			status: { from: 'env' },
+			usable: true
+		},
+		{
+			held: 'stored, with its secret',
+			env: {},
+			secret,
+			stored,
+			status: { from: 'settings', lastFour: '0123', savedAt, readable: true },
+			usable: true
+		},
+		{
+			held: 'stored, with another secret',
+			env: {},
+			secret: otherSecret,
+			stored,
+			status: { from: 'settings', lastFour: '0123', savedAt, readable: false },
+			usable: false
+		},
+		{
+			held: 'stored, with no secret',
+			env: {},
+			secret: undefined,
+			stored,
+			status: { from: 'settings', lastFour: '0123', savedAt, readable: false },
+			usable: false
+		},
+		{ held: 'nowhere', env: {}, secret, stored: null, status: { from: 'none' }, usable: false }
+	])('held $held is usable: $usable', ({ env, secret, stored, status, usable }) => {
+		const found = keyStatusOf({ env, secret }, 'claude', stored);
+
+		expect(found).toEqual(status);
+		expect(hasUsableKey(found)).toBe(usable);
 	});
 });
