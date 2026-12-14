@@ -14,7 +14,7 @@
 {#each groupings as grouping (grouping.id)}
 	{@const group = grouping.groups.find((g) => g.id === question.groups[grouping.id])}
 	{@const name = group?.name ?? m.question_no_group()}
-	<div class="w-36">
+	<div class="sm:w-36">
 		<div class="flex flex-col gap-3 print:hidden">
 			<span class="text-sm leading-snug font-medium">{grouping.name}</span>
 			<span class={['flex min-h-9 items-center', !group && 'text-secondary-foreground']}>

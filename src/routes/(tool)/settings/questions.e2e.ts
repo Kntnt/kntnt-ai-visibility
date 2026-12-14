@@ -294,3 +294,106 @@ test('an administrator brings an archived question back, as the same question wi
 	await expect(after.name).not.toContainText('archived');
 	await expect(after.figures).toHaveText(figures);
 });
+
+test('a question to add must have a text no other question has, and one added can be paused or removed before it is saved', async ({
+	page
+}) => {
+	await openSettings(page);
+	const questionsSection = section(page, 'Questions');
+	const toAdd = questionsSection.getByLabel('Add a question');
+	const addButton = questionsSection.getByRole('button', { name: 'Add', exact: true });
+
+	await addButton.click();
+	await expect(toAdd).toHaveAccessibleDescription(/Must not be empty\.$/);
+	await expect(page).toBeAccessible();
+	await toAdd.fill(questions.york);
+	await expect(toAdd).not.toHaveAccessibleDescription(/Must not be empty/);
+	await toAdd.press('Enter');
+	await expect(toAdd).toHaveAccessibleDescription(/Another question has this text\.$/);
+	await toAdd.fill(` ${questions.soleTrader}`);
+	await addButton.click();
+	await expect(toAdd).toHaveAccessibleDescription(
+		/An archived question has this text\. Bring it back instead\.$/
+	);
+	await expect(listed(page)).toHaveCount(inOrder.length);
+	await expect(bar(page)).toBeHidden();
+
+	await toAdd.fill(added);
+	await toAdd.press('Enter');
+	const row = questionNamed(page, added);
+	await row.getByLabel('Status').selectOption('Paused');
+	await expect(bar(page)).toContainText('1 change is not saved');
+	await bar(page).getByRole('button', { name: 'Review and save' }).click();
+	const review = reviewDialog(page);
+	await expect(inReview(review, 'The change records it makes')).toHaveText([
+		`Question added, paused: "${added}"`
+	]);
+	await review.getByRole('button', { name: 'Cancel' }).click();
+
+	await row.getByRole('button', { name: 'Remove' }).click();
+	await expect(row).toHaveCount(0);
+	await expect(bar(page)).toBeHidden();
+	await expect(toAdd).toBeFocused();
+});
+
+test('at phone width, the questions and the archived questions fit the screen', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await openSettings(page);
+	await archivedSummary(page).click();
+	await questionNamed(page, questions.leeds).getByRole('button', { name: 'Archive' }).click();
+	await section(page, 'Questions').getByLabel('Add a question').fill(added);
+	await section(page, 'Questions').getByRole('button', { name: 'Add', exact: true }).click();
+	await expect(questionNamed(page, added)).toBeVisible();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+	await expect(page).toBeAccessible();
+});
+
+test.describe('in Swedish', () => {
+	test.use({ locale: 'sv-SE' });
+
+	test('the section, its questions, the archived questions and their change records are in Swedish', async ({
+		page
+	}) => {
+		await openSettings(page);
+		const questionsSection = section(page, 'Frågor');
+		const york = questionsSection.getByRole('group', { name: questions.york, exact: true });
+		await expect(york.getByLabel('Status')).toHaveValue('active');
+		await expect(york.getByLabel('Status').locator('option')).toHaveText(['Aktiv', 'Pausad']);
+		await expect(questionsSection.getByRole('group', { name: questions.outsource })).toContainText(
+			/Place\s*Ingen/
+		);
+		await expect(questionsSection.locator('details > summary')).toHaveText(/^1 arkiverad fråga\b/);
+
+		await york.getByRole('button', { name: 'Arkivera' }).click();
+		await expect(questionsSection.locator('details > summary')).toHaveText(
+			/^2 arkiverade frågor\b/
+		);
+		await questionsSection.locator('details > summary').click();
+		await expect(york).toHaveAccessibleDescription('Arkiverad');
+		const soleTrader = questionsSection.getByRole('group', { name: questions.soleTrader });
+		await soleTrader.getByRole('button', { name: 'Återinför' }).click();
+		await expect(soleTrader).toHaveAccessibleDescription('Återinförd');
+		await questionsSection.getByLabel('Lägg till en fråga').fill(added);
+		await questionsSection.getByRole('button', { name: 'Lägg till', exact: true }).click();
+		await expect(
+			questionsSection.getByRole('group', { name: added, exact: true })
+		).toHaveAccessibleDescription('Tillagd');
+		await expect(page).toBeAccessible();
+
+		await page
+			.getByRole('region', { name: 'Ändringar som inte är sparade' })
+			.getByRole('button', { name: 'Granska och spara' })
+			.click();
+		const review = page.getByRole('dialog', { name: 'Granska och spara' });
+		// By the questions' texts.
+		await expect(inReview(review, 'Ändringsposterna det gör')).toHaveText([
+			`Fråga återinförd, i Accounting: ”${questions.soleTrader}”`,
+			`Fråga tillagd: ”${added}”`,
+			`Fråga arkiverad: ”${questions.york}”`
+		]);
+		// 4 active questions × 2 providers switched on × 2 times a week × 52 ÷ 12.
+		await expect(review).toContainText('Ungefär 69 anrop i månaden, i stället för 52');
+	});
+});

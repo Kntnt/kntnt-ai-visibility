@@ -94,7 +94,7 @@
 			<div class="flex flex-wrap gap-2">
 				<Input
 					id="question-to-add"
-					class="min-w-0 flex-1 basis-64"
+					class="min-w-0 flex-1 basis-48"
 					autocomplete="off"
 					bind:ref={input}
 					bind:value={
@@ -155,12 +155,14 @@
 									</span>
 								{/if}
 							</div>
-							<div class="flex flex-wrap items-end gap-x-6 gap-y-3">
+							<div
+								class="grid grid-cols-2 items-end gap-x-4 gap-y-3 sm:flex sm:flex-wrap sm:gap-x-6"
+							>
 								<QuestionGroups {question} {groupings} />
 								<Button
 									variant="outline"
 									size="sm"
-									class="ml-auto"
+									class="col-span-full justify-self-end sm:ml-auto"
 									onclick={() => bringBack(question.id)}
 								>
 									{m.question_bring_back()}

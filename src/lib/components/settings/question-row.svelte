@@ -85,8 +85,8 @@
 				{/each}
 			</div>
 		{/if}
-		<div class="flex flex-wrap items-end gap-x-6 gap-y-3">
-			<div class="w-36">
+		<div class="grid grid-cols-2 items-end gap-x-4 gap-y-3 sm:flex sm:flex-wrap sm:gap-x-6">
+			<div class="sm:w-36">
 				<DraftField
 					label={m.question_status()}
 					changed={status.changed}
@@ -109,7 +109,12 @@
 				</DraftField>
 			</div>
 			<QuestionGroups {question} {groupings} />
-			<Button variant="outline" size="sm" class="ml-auto" onclick={onarchive}>
+			<Button
+				variant="outline"
+				size="sm"
+				class="col-span-full justify-self-end sm:ml-auto"
+				onclick={onarchive}
+			>
 				{added ? m.remove() : m.question_archive()}
 			</Button>
 		</div>
