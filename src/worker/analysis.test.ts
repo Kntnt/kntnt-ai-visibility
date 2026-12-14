@@ -1,6 +1,8 @@
 import { asc, eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rulesVersion } from '#lib/analysis/index.ts';
+import { changeInWords } from '#lib/change-records.ts';
+import { recordedChange, recordedChangeColumns } from '#lib/server/change-records.ts';
 import * as tables from '#lib/server/db/schema.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { answer } from '#test/fake-provider.ts';
@@ -719,14 +721,14 @@ describe('the analysis', () => {
 		return answers.map((a) => a.text);
 	}
 
-	/** The descriptions of the change records of the model a provider reports. */
+	/** The change records of the model a provider reports, in English, as the commands print them. */
 	async function modelChanges() {
 		const { changeRecord } = tables;
 		const records = await collection.database.db
-			.select({ description: changeRecord.description })
+			.select(recordedChangeColumns)
 			.from(changeRecord)
 			.where(eq(changeRecord.kind, 'model'));
-		return records.map((r) => r.description);
+		return records.map((r) => changeInWords(recordedChange(r), 'en'));
 	}
 
 	/** The hits stored, with the name of their tracked brand. */

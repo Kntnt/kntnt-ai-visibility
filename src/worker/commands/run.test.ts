@@ -347,7 +347,7 @@ describe('run', () => {
 	});
 
 	describe('notes a change of the model a provider reports', () => {
-		it('with a dated change record', async () => {
+		it('with a dated change record, made by the provider', async () => {
 			await collection.importSettings(
 				settingsFile({}, provider('claude'), provider('chatgpt'), question('Which firm is best?'))
 			);
@@ -364,8 +364,12 @@ describe('run', () => {
 			expect(await modelChanges()).toEqual([
 				{
 					recordedAt: new Date('2027-01-06T09:30:00Z'),
-					description:
-						'Provider claude: the model that answers changed from claude-model-20270101 to claude-model-20270106.'
+					change: 'reported',
+					item: { provider: 'claude' },
+					before: 'claude-model-20270101',
+					after: 'claude-model-20270106',
+					madeBy: { by: 'provider' },
+					description: null
 				}
 			]);
 		});
@@ -397,10 +401,7 @@ describe('run', () => {
 			await collection.work();
 
 			expect(await modelChanges()).toEqual([
-				expect.objectContaining({
-					description:
-						'Provider claude: the model that answers changed from claude-model to claude-model-2.'
-				})
+				expect.objectContaining({ before: 'claude-model', after: 'claude-model-2' })
 			]);
 		});
 
@@ -430,11 +431,19 @@ describe('run', () => {
 		});
 	});
 
-	/** The change records of the model a provider reports. */
+	/** The change records of the model a provider reports, as stored. */
 	async function modelChanges() {
 		const { changeRecord } = tables;
 		return collection.database.db
-			.select({ recordedAt: changeRecord.recordedAt, description: changeRecord.description })
+			.select({
+				recordedAt: changeRecord.recordedAt,
+				change: changeRecord.change,
+				item: changeRecord.item,
+				before: changeRecord.before,
+				after: changeRecord.after,
+				madeBy: changeRecord.madeBy,
+				description: changeRecord.description
+			})
 			.from(changeRecord)
 			.where(eq(changeRecord.kind, 'model'));
 	}

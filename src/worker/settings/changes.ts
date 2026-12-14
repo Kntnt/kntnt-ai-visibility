@@ -1,13 +1,12 @@
-// What importing a settings file changes, in words an administrator reads.
-import type { ChangeKind } from '#lib/server/db/schema.ts';
-import { count, list } from '#lib/server/words.ts';
-import { byName, normalised, type ProviderSettings, type Settings } from './settings.ts';
+// What importing a settings file changes, as the data of its change records.
+import type { ChangeData } from '#lib/change-records.ts';
+import { byName, normalised, type Settings } from './settings.ts';
 
-export interface Change {
-	description: string;
-	/** Set for a change that can affect the metrics, which gets a change record. */
-	kind?: ChangeKind;
-}
+/**
+ * A change to the settings: one that can affect the metrics, as the data of
+ * its change record, or one that cannot, which gets none, in English words.
+ */
+export type Change = ChangeData | { kind: null; description: string };
 
 /**
  * The settings the database is to hold after importing a file. What the file
@@ -60,129 +59,173 @@ export function changesBetween(
 	const before = settingsBefore && byName(settingsBefore);
 	const after = byName(settingsAfter);
 	const changes: Change[] = [];
-	const add = (description: string, kind?: ChangeKind) => changes.push({ description, kind });
+	const add = (change: Change) => changes.push(change);
 
 	if (before && before.organisation.name !== after.organisation.name) {
-		add(`Organisation renamed from "${before.organisation.name}" to "${after.organisation.name}".`);
+		add({
+			kind: null,
+			description: `Organisation renamed from "${before.organisation.name}" to "${after.organisation.name}".`
+		});
 	}
 
 	const s = after.schedule;
+	const timeZone = after.organisation.timeZone;
 	if (!before) {
-		add(
-			`Schedule set: ${count(s.timesAWeek, 'time')} a week, at ${s.timeOfDay} in the time zone ${after.organisation.timeZone}.`,
-			'schedule'
-		);
+		add({ kind: 'schedule', change: 'set', after: { ...s, timeZone } });
 	} else {
 		const b = before.schedule;
 		if (b.timesAWeek !== s.timesAWeek) {
-			add(`Times a week changed from ${b.timesAWeek} to ${s.timesAWeek}.`, 'schedule');
+			add({ kind: 'schedule', change: 'times-a-week', before: b.timesAWeek, after: s.timesAWeek });
 		}
 		if (b.timeOfDay !== s.timeOfDay) {
-			add(`Time of day changed from ${b.timeOfDay} to ${s.timeOfDay}.`, 'schedule');
+			add({ kind: 'schedule', change: 'time-of-day', before: b.timeOfDay, after: s.timeOfDay });
 		}
-		if (before.organisation.timeZone !== after.organisation.timeZone) {
-			add(
-				`Time zone changed from ${before.organisation.timeZone} to ${after.organisation.timeZone}.`,
-				'schedule'
-			);
+		if (before.organisation.timeZone !== timeZone) {
+			add({
+				kind: 'schedule',
+				change: 'time-zone',
+				before: before.organisation.timeZone,
+				after: timeZone
+			});
 		}
 	}
 
 	const endings = after.organisation.endings;
 	if (!before) {
-		add(`Endings set: ${describeEndings(endings)}.`, 'endings');
+		add({ kind: 'endings', change: 'set', after: endings });
 	} else if (!sameItems(before.organisation.endings, endings)) {
-		add(
-			`Endings changed from ${describeEndings(before.organisation.endings)} to ${describeEndings(endings)}.`,
-			'endings'
-		);
+		add({
+			kind: 'endings',
+			change: 'changed',
+			before: before.organisation.endings,
+			after: endings
+		});
 	}
 
 	const start = after.organisation.measurementStart;
 	const startBefore = before?.organisation.measurementStart ?? null;
 	if (start !== startBefore) {
-		if (startBefore === null) add(`Measurement start set: ${start}.`, 'measurement-start');
-		else if (start === null) add(`Measurement start removed: ${startBefore}.`, 'measurement-start');
-		else add(`Measurement start moved from ${startBefore} to ${start}.`, 'measurement-start');
+		if (startBefore === null) add({ kind: 'measurement-start', change: 'set', after: start! });
+		else if (start === null) {
+			add({ kind: 'measurement-start', change: 'removed', before: startBefore });
+		} else add({ kind: 'measurement-start', change: 'moved', before: startBefore, after: start });
 	}
 
 	for (const p of after.providers) {
 		const b = before?.providers.find((x) => x.provider === p.provider);
-		const changed = (what: string) => add(`Provider ${p.provider}: ${what}.`, 'provider');
+		const item = { provider: p.provider };
 		if (!b) {
-			add(`Provider added: ${describeProvider(p)}.`, 'provider');
+			const { switchedOn, model, effort, webSearch, country, longestAnswer } = p;
+			const settings = { switchedOn, model, effort, webSearch, country, longestAnswer };
+			add({ kind: 'provider', change: 'added', item, after: settings });
 			continue;
 		}
-		if (b.switchedOn !== p.switchedOn) changed(`switched ${p.switchedOn ? 'on' : 'off'}`);
-		if (b.model !== p.model) changed(`model changed from ${b.model} to ${p.model}`);
-		if (b.effort !== p.effort) changed(`effort changed from ${b.effort} to ${p.effort}`);
-		if (b.webSearch !== p.webSearch) changed(`web search switched ${p.webSearch ? 'on' : 'off'}`);
+		if (b.switchedOn !== p.switchedOn) {
+			add({
+				kind: 'provider',
+				change: 'switched-on',
+				item,
+				before: b.switchedOn,
+				after: p.switchedOn
+			});
+		}
+		if (b.model !== p.model) {
+			add({ kind: 'provider', change: 'model', item, before: b.model, after: p.model });
+		}
+		if (b.effort !== p.effort) {
+			add({ kind: 'provider', change: 'effort', item, before: b.effort, after: p.effort });
+		}
+		if (b.webSearch !== p.webSearch) {
+			add({
+				kind: 'provider',
+				change: 'web-search',
+				item,
+				before: b.webSearch,
+				after: p.webSearch
+			});
+		}
 		if (b.country !== p.country) {
-			changed(`country changed from ${b.country ?? 'none'} to ${p.country ?? 'none'}`);
+			add({ kind: 'provider', change: 'country', item, before: b.country, after: p.country });
 		}
 		if (b.longestAnswer !== p.longestAnswer) {
-			changed(
-				`longest answer changed from ${tokens(b.longestAnswer)} to ${tokens(p.longestAnswer)}`
-			);
+			add({
+				kind: 'provider',
+				change: 'longest-answer',
+				item,
+				before: b.longestAnswer,
+				after: p.longestAnswer
+			});
 		}
 	}
 
 	for (const g of after.groupings) {
 		const b = before?.groupings.find((x) => x.name === g.name);
+		const grouping = g.name;
 		if (!b) {
-			add(`Grouping added: ${g.name}, with the groups ${list(g.groups)}.`, 'grouping');
+			add({ kind: 'grouping', change: 'added', item: { grouping }, after: g.groups });
 			continue;
 		}
-		for (const name of g.groups.filter((x) => !b.groups.includes(x))) {
-			add(`Group added to ${g.name}: ${name}.`, 'grouping');
+		for (const group of g.groups.filter((x) => !b.groups.includes(x))) {
+			add({ kind: 'grouping', change: 'group-added', item: { grouping, group } });
 		}
-		for (const name of b.groups.filter((x) => !g.groups.includes(x))) {
-			add(`Group removed from ${g.name}: ${name}.`, 'grouping');
+		for (const group of b.groups.filter((x) => !g.groups.includes(x))) {
+			add({ kind: 'grouping', change: 'group-removed', item: { grouping, group } });
 		}
 	}
 	for (const b of before?.groupings ?? []) {
-		if (!after.groupings.some((g) => g.name === b.name))
-			add(`Grouping removed: ${b.name}.`, 'grouping');
+		if (!after.groupings.some((g) => g.name === b.name)) {
+			add({ kind: 'grouping', change: 'removed', item: { grouping: b.name } });
+		}
 	}
 
 	for (const c of after.trackedBrands) {
 		const b = before?.trackedBrands.find((x) => x.name === c.name);
+		const item = { trackedBrand: c.name };
 		if (!b) {
-			const own = c.own ? ', the own brand' : '';
-			add(
-				`Tracked brand added: ${c.name}${own}, with the name variants ${list(quoted(c.nameVariants))}.`,
-				'tracked-brand'
-			);
+			add({
+				kind: 'tracked-brand',
+				change: 'added',
+				item,
+				after: { own: c.own, nameVariants: c.nameVariants }
+			});
 		} else {
 			if (b.own !== c.own) {
-				add(
-					c.own ? `${c.name} is now the own brand.` : `${c.name} is no longer the own brand.`,
-					'tracked-brand'
-				);
+				add({ kind: 'tracked-brand', change: 'own', item, before: b.own, after: c.own });
 			}
 			for (const v of c.nameVariants.filter((x) => !b.nameVariants.includes(x))) {
-				add(`Name variant added to ${c.name}: "${v}".`, 'tracked-brand');
+				add({ kind: 'tracked-brand', change: 'name-variant-added', item, after: v });
 			}
 			for (const v of b.nameVariants.filter((x) => !c.nameVariants.includes(x))) {
-				add(`Name variant removed from ${c.name}: "${v}".`, 'tracked-brand');
+				add({ kind: 'tracked-brand', change: 'name-variant-removed', item, before: v });
 			}
 		}
 		for (const d of c.domains) {
 			const bd = b?.domains.find((x) => x.name === d.name);
-			if (!bd) add(`Domain added to ${c.name}: ${d.name}, with the pattern ${d.pattern}`, 'domain');
+			const ofDomain = { trackedBrand: c.name, domain: d.name };
+			if (!bd) add({ kind: 'domain', change: 'added', item: ofDomain, after: d.pattern });
 			else if (bd.pattern !== d.pattern) {
-				add(`Pattern for ${d.name} changed from ${bd.pattern} to ${d.pattern}`, 'domain');
+				add({
+					kind: 'domain',
+					change: 'pattern',
+					item: ofDomain,
+					before: bd.pattern,
+					after: d.pattern
+				});
 			}
 		}
 		for (const d of b?.domains ?? []) {
 			if (!c.domains.some((x) => x.name === d.name)) {
-				add(`Domain removed from ${c.name}: ${d.name}.`, 'domain');
+				add({
+					kind: 'domain',
+					change: 'removed',
+					item: { trackedBrand: c.name, domain: d.name }
+				});
 			}
 		}
 	}
 	for (const b of before?.trackedBrands ?? []) {
 		if (!after.trackedBrands.some((c) => c.name === b.name)) {
-			add(`Tracked brand removed: ${b.name}.`, 'tracked-brand');
+			add({ kind: 'tracked-brand', change: 'removed', item: { trackedBrand: b.name } });
 		}
 	}
 
@@ -190,20 +233,22 @@ export function changesBetween(
 	const groupingBefore = before ? groupingsByGroup(before) : new Map<string, string>();
 	for (const q of after.questions) {
 		const b = before?.questions.find((x) => x.text === q.text);
-		const text = `"${q.text}"`;
+		const item = { question: q.text };
 		if (q.status === 'archived') {
-			if (b && b.status !== 'archived') add(`Question archived: ${text}`, 'question');
+			if (b && b.status !== 'archived') add({ kind: 'question', change: 'archived', item });
 			continue;
 		}
 		if (!b || b.status === 'archived') {
-			const again = b ? ' again' : '';
-			const paused = q.status === 'paused' ? ', paused' : '';
-			const groups = q.groups.length > 0 ? `, in ${list(q.groups)}` : '';
-			add(`Question added${again}${paused}${groups}: ${text}`, 'question');
+			add({
+				kind: 'question',
+				change: b ? 'added-again' : 'added',
+				item,
+				after: { status: q.status, groups: q.groups }
+			});
 			continue;
 		}
 		if (b.status !== q.status) {
-			add(`Question ${q.status === 'paused' ? 'paused' : 'resumed'}: ${text}`, 'question');
+			add({ kind: 'question', change: q.status === 'paused' ? 'paused' : 'resumed', item });
 		}
 		// The groups it was in that are still in the same grouping, against those it is in now.
 		const was = new Map(
@@ -216,33 +261,18 @@ export function changesBetween(
 			const from = was.get(grouping);
 			const to = is.get(grouping);
 			if (from === to) continue;
+			const inGrouping = { question: q.text, grouping };
 			if (from && to) {
-				add(`Question moved from ${from} to ${to}, in ${grouping}: ${text}`, 'question');
+				add({ kind: 'question', change: 'moved', item: inGrouping, before: from, after: to });
 			} else if (to) {
-				add(`Question put in ${to}, in ${grouping}: ${text}`, 'question');
+				add({ kind: 'question', change: 'put-in', item: inGrouping, after: to });
 			} else {
-				add(`Question taken out of ${from}, in ${grouping}: ${text}`, 'question');
+				add({ kind: 'question', change: 'taken-out', item: inGrouping, before: from! });
 			}
 		}
 	}
 
 	return changes;
-}
-
-function describeProvider(p: ProviderSettings): string {
-	return [
-		p.provider,
-		p.switchedOn ? 'switched on' : 'switched off',
-		`model ${p.model}`,
-		`effort ${p.effort}`,
-		`web search ${p.webSearch ? 'on' : 'off'}`,
-		p.country ? `country ${p.country}` : 'no country',
-		`longest answer ${tokens(p.longestAnswer)}`
-	].join(', ');
-}
-
-function describeEndings(endings: string[]): string {
-	return endings.length > 0 ? list(quoted(endings)) : 'none';
 }
 
 /** Whether two sorted lists hold the same items. */
@@ -254,6 +284,3 @@ function sameItems(a: string[], b: string[]): boolean {
 function groupingsByGroup(settings: Settings): Map<string, string> {
 	return new Map(settings.groupings.flatMap((g) => g.groups.map((name) => [name, g.name])));
 }
-
-const tokens = (n: number) => count(n, 'token');
-const quoted = (items: string[]) => items.map((item) => `"${item}"`);

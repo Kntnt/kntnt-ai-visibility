@@ -4,6 +4,7 @@ import {
 	formatDate,
 	formatDateRange,
 	formatDateTime,
+	formatList,
 	formatMargin,
 	formatMonth,
 	formatNumber,
@@ -22,6 +23,19 @@ describe('a number', () => {
 		['sv', 12.5, '12,5']
 	] as const)('in %s, %d is written %s', ([language, value, text]) => {
 		expect(formatNumber(value, language)).toBe(text);
+	});
+});
+
+describe('a list', () => {
+	test.for([
+		['en', ['a'], 'a'],
+		['sv', ['a'], 'a'],
+		['en', ['a', 'b'], 'a and b'],
+		['sv', ['a', 'b'], 'a och b'],
+		['en', ['a', 'b', 'c'], 'a, b and c'],
+		['sv', ['a', 'b', 'c'], 'a, b och c']
+	] as const)('in %s, %j is written %s', ([language, items, text]) => {
+		expect(formatList([...items], language)).toBe(text);
 	});
 });
 

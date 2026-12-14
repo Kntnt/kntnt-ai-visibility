@@ -539,7 +539,7 @@ test('on a wide screen, the cards sit side by side', async ({ page }) => {
 test.describe('in Swedish', () => {
 	test.use({ locale: 'sv-SE' });
 
-	test('the heading, the cards, their changes, the change records and the footer are in Swedish, with numbers as Swedish writes them', async ({
+	test('the heading, the cards, their changes, the change records with their words and the footer are in Swedish, with numbers as Swedish writes them', async ({
 		page
 	}) => {
 		const quarter = { first: '2026-01-01', last: '2026-03-31' };
@@ -571,14 +571,14 @@ test.describe('in Swedish', () => {
 		await expect(
 			card(page, 'Exponeringsgrad').getByRole('button', { name: 'Vad exponeringsgraden betyder' })
 		).toBeVisible();
-		await expect(changeRecordsCard(page, '5 ändringsposter i den här perioden')).toContainText(
-			'2 mars 2026'
-		);
-		await expect(
-			changeRecordsCard(page, '5 ändringsposter i den här perioden').getByText('Fråga', {
-				exact: true
-			})
-		).toHaveCount(3);
+		const listed = changeRecordsCard(page, '5 ändringsposter i den här perioden');
+		await expect(listed).toContainText('2 mars 2026');
+		await expect(listed.getByText('Fråga', { exact: true })).toHaveCount(3);
+		const records = changeRecordsIn(quarter);
+		await expect(listed.getByRole('listitem')).toHaveCount(records.length);
+		for (const [i, record] of records.entries()) {
+			await expect(listed.getByRole('listitem').nth(i)).toContainText(record.swedish);
+		}
 		await expect(page.getByRole('contentinfo')).toHaveText(
 			'Verktyget mäter vad leverantörernas API:er svarar. Den som använder ChatGPT-, Claude- eller Gemini-apparna kan få ett annat svar.'
 		);

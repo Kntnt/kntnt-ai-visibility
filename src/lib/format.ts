@@ -18,6 +18,8 @@ function cached<T>(make: (tag: string) => T): (language: Language) => T {
 
 const numbers = cached((tag) => new Intl.NumberFormat(tag));
 
+const lists = cached((tag) => new Intl.ListFormat(tag, { type: 'conjunction' }));
+
 const percentages = cached(
 	(tag) =>
 		new Intl.NumberFormat(tag, {
@@ -60,6 +62,11 @@ const instantOf = (day: string) => new Date(`${day}T00:00:00Z`);
 /** A number, such as "31,204" in English and "31 204" in Swedish. */
 export function formatNumber(value: number, language: Language = getLocale()): string {
 	return numbers(language).format(value);
+}
+
+/** Items as a sentence joins them: "a, b and c" in English and "a, b och c" in Swedish. */
+export function formatList(items: string[], language: Language = getLocale()): string {
+	return lists(language).format(items);
 }
 
 /** A share, such as 0.123, as a percentage with one decimal: "12.3%" in English and "12,3 %" in Swedish. */

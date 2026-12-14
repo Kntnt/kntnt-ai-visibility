@@ -1,5 +1,7 @@
 import { asc, eq } from 'drizzle-orm';
 import { afterEach, describe, expect, inject, it } from 'vitest';
+import { changeInWords } from '#lib/change-records.ts';
+import { recordedChange, recordedChangeColumns } from '#lib/server/change-records.ts';
 import { migrate } from '#lib/server/db/migrate.ts';
 import * as tables from '#lib/server/db/schema.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
@@ -222,7 +224,7 @@ describe('the migrations', () => {
 		expect(collection.logged).toEqual([]);
 	});
 
-	it('upgrade a database of 0.3.0 with its deleted questions archived and the text of its question in every call, keeping their answers and the change records in their words', async () => {
+	it('upgrade a database of 0.3.0 with its deleted questions archived and the text of its question in every call, keeping their answers, and the change records in their words, shown as before', async () => {
 		database = await createTestDatabaseAt(inject('postgresUrl'), release030);
 		await database.db.$client.unsafe(filledBy030);
 
@@ -259,6 +261,33 @@ describe('the migrations', () => {
 		).toEqual([
 			{ kind: 'question', description: 'Question added: "Are there others?"' },
 			{ kind: 'question', description: 'Question deleted: "Are there others?"' }
+		]);
+		// They hold no data and say nothing of who made them, and are shown in
+		// their English words in either language.
+		const records = await db
+			.select({ ...recordedChangeColumns, madeBy: tables.changeRecord.madeBy })
+			.from(tables.changeRecord)
+			.orderBy(asc(tables.changeRecord.recordedAt));
+		expect(
+			records.map((r) => ({
+				change: r.change,
+				madeBy: r.madeBy,
+				en: changeInWords(recordedChange(r), 'en'),
+				sv: changeInWords(recordedChange(r), 'sv')
+			}))
+		).toEqual([
+			{
+				change: null,
+				madeBy: null,
+				en: 'Question added: "Are there others?"',
+				sv: 'Question added: "Are there others?"'
+			},
+			{
+				change: null,
+				madeBy: null,
+				en: 'Question deleted: "Are there others?"',
+				sv: 'Question deleted: "Are there others?"'
+			}
 		]);
 	});
 });
