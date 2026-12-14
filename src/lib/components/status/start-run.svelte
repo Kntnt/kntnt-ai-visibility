@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { invalidate } from '$app/navigation';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
@@ -40,7 +41,12 @@
 				const calls = Number(result.data?.calls);
 				toast(m.run_started({ calls: m.start_run_calls({ count: calls }) }));
 			} else if (result.type === 'failure') {
-				toast(whyNot(result.data?.toAsk as Status['runByHand']) ?? m.start_run_nothing_to_ask());
+				// Refused, since the run would make no calls: the settings have
+				// changed since the page was loaded. The page loads them again,
+				// which a failure doesn't by itself, so that the button says why.
+				const refused = result.data?.toAsk as Status['runByHand'] | undefined;
+				toast((refused && whyNot(refused)) ?? m.start_run_nothing_to_ask());
+				await invalidate('app:status');
 			}
 			await update();
 		};

@@ -13,6 +13,11 @@ test.use({ template: 'run-by-hand' });
 /** When a run started, as Status shows it, such as "14 Dec 2026, 10:14", in either language. */
 const started = /^\d{1,2} \w+\.? \d{4},? \d{2}:\d{2}$/;
 
+/** The region of the page that holds its toasts. */
+function toasts(page: Page): Locator {
+	return page.getByRole('region', { name: /^(Notifications|Aviseringar)/ });
+}
+
 /** The cells of the newest run's row in Status's table of runs. */
 function newestRun(page: Page): Locator {
 	return page
@@ -37,7 +42,7 @@ test('an administrator starts a run after the confirmation, and Status shows it 
 	await confirmation.getByRole('button', { name: 'Start a run' }).click();
 
 	await expect(confirmation).toBeHidden();
-	await expect(page.getByText('Run started: 6 calls.')).toBeVisible();
+	await expect(toasts(page)).toContainText('Run started: 6 calls.');
 	await expect(newestRun(page)).toHaveText([started, 'By hand', 'Running', '0', '0', '6']);
 	await expect(
 		page.getByText('A run is going, so this page updates itself every ten seconds.')
@@ -71,9 +76,18 @@ test('with no provider switched on, or no active question, the button says why a
 	const runsBefore = await db.$count(run);
 
 	try {
-		await db.update(providerSetting).set({ switchedOn: false });
+		// A page loaded before the providers were switched off is refused, and then says why.
 		await page.goto('/status', { waitUntil: 'networkidle' });
+		await db.update(providerSetting).set({ switchedOn: false });
+		await button.click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Start a run' }).click();
 		const noProvider = 'A run can’t start: no provider is switched on.';
+		await expect(toasts(page)).toContainText(noProvider);
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(button).toHaveAttribute('aria-disabled', 'true');
+		expect(await db.$count(run)).toBe(runsBefore);
+
+		await page.reload({ waitUntil: 'networkidle' });
 		await expect(button).toHaveAttribute('aria-disabled', 'true');
 		await expect(button).toHaveAccessibleDescription(noProvider);
 		await button.hover();
@@ -153,7 +167,7 @@ test.describe('in Swedish', () => {
 		await expect(page).toBeAccessible();
 		await confirmation.getByRole('button', { name: 'Starta en körning' }).click();
 
-		await expect(page.getByText('Körningen har startat: 6 anrop.')).toBeVisible();
+		await expect(toasts(page)).toContainText('Körningen har startat: 6 anrop.');
 		const runs = page.getByRole('region', { name: 'Körningar', exact: true });
 		const newest = runs.locator('tbody').getByRole('row').first().getByRole('cell');
 		await expect(newest).toHaveText([started, 'Manuellt', 'Pågår', '0', '0', '6']);
