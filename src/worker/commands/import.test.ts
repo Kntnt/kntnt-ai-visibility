@@ -600,8 +600,8 @@ describe('import', () => {
 			const broken = importFile(
 				organisation,
 				schedule,
-				grouping('Area', [{ id: unknown2, name: 'Accounting' }, 'Payroll'], { id: unknown1 }),
-				grouping('Place', ['Leeds']),
+				grouping('Area', ['Accounting', 'Payroll'], { id: unknown1 }),
+				grouping('Place', [{ id: unknown2, name: 'Leeds' }]),
 				ownBrand,
 				brand('Sample & Co', ['Sample & Co'], { id: unknown3 }),
 				question('Which firm is best?')
@@ -612,7 +612,7 @@ describe('import', () => {
 					[
 						'The settings file has 3 errors, and nothing was changed:',
 						`  groupings[1].id: There is no grouping with the id "${unknown1}" in this installation. Leave the id out to know the grouping by its name.`,
-						`  groupings[1].groups[1].id: There is no group with the id "${unknown2}" in this installation. Leave the id out to know the group by its name.`,
+						`  groupings[2].groups[1].id: There is no group with the id "${unknown2}" in this installation. Leave the id out to know the group by its name.`,
 						`  tracked_brands[2].id: There is no tracked brand with the id "${unknown3}" in this installation. Leave the id out to know the tracked brand by its name.`
 					].join('\n')
 				)
