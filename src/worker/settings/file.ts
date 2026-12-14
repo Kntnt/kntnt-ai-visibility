@@ -6,7 +6,8 @@ import { isDay } from '#lib/days.ts';
 import { domainName, patternFor } from '#lib/domain-patterns.ts';
 import { isTimeZone } from '#lib/server/clock.ts';
 import { list } from '#lib/server/words.ts';
-import { compileError, country, duplicates, ending, endingsTwice, timeOfDay } from './checks.ts';
+import { problemInWords } from '#lib/settings-errors.ts';
+import { compileError, duplicates, ending, endingsTwice, timeOfDay } from './checks.ts';
 import { normalised, type ProviderSettings, type Settings } from './settings.ts';
 
 /** The settings in a file, or every error in it, each saying where it is. */
@@ -141,10 +142,8 @@ const sections = {
 				model: name,
 				effort: name,
 				web_search: z.boolean(),
-				country: z
-					.string()
-					.regex(country, 'Give the country as two capital letters, such as "GB".')
-					.optional(),
+				// Checked by the provider's adapter, which knows whether it takes one.
+				country: z.string().optional(),
 				longest_answer: z.int().min(1)
 			})
 		)
@@ -209,8 +208,8 @@ function checkProviders(
 		} else if (seen.has(p.provider)) {
 			error(['providers', i, 'provider'], `The provider "${p.provider}" is given more than once.`);
 		} else {
-			for (const message of provider.checkSettings(toProviderSettings(p))) {
-				error(['providers', i], message);
+			for (const problem of provider.checkSettings(toProviderSettings(p))) {
+				error(['providers', i], problemInWords(problem, 'en'));
 			}
 		}
 		seen.add(p.provider);

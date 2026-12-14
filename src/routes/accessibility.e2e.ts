@@ -14,7 +14,8 @@ test('every page has a region that announces its toasts', async ({ page }) => {
 
 test('with reduced motion, a menu opens without moving', async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: 'reduce' });
-	await page.goto('/sign-in');
+	// Once the page has hydrated, which it has when the browser has loaded all it needs.
+	await page.goto('/sign-in', { waitUntil: 'networkidle' });
 
 	await page.getByRole('button', { name: 'Theme: Auto' }).click();
 

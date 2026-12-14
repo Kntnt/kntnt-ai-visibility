@@ -116,6 +116,9 @@ export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export const questionStatus = pgEnum('question_status', ['active', 'paused', 'archived']);
 
+/** Whether a question is asked, paused or archived. */
+export type QuestionStatus = (typeof questionStatus.enumValues)[number];
+
 /**
  * A question is known by its text, so rewording it makes a new one. An archived
  * question is no longer asked, but is kept, with its answers, and is the same
@@ -197,7 +200,9 @@ export const domain = pgTable(
 			.references(() => trackedBrand.id, { onDelete: 'cascade' }),
 		name: text().notNull(),
 		/** A regular expression. */
-		pattern: text().notNull()
+		pattern: text().notNull(),
+		/** Its place in the order of the settings, among its tracked brand's domains, counting from 0. */
+		position: integer().notNull()
 	},
 	(t) => [unique().on(t.trackedBrandId, t.name)]
 );

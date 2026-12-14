@@ -1,9 +1,17 @@
 import type { SourceReference } from '#lib/analysis/index.ts';
+import type { ToolFailure } from '#lib/call-failures.ts';
 import type { FinishReason } from '#lib/server/db/collection.schema.ts';
+import type { ProviderProblem } from '#lib/settings-errors.ts';
 import { chatgpt } from './providers/chatgpt.ts';
 import { claude } from './providers/claude.ts';
 import { gemini } from './providers/gemini.ts';
-import type { AdapterOptions, Fetch } from './providers/http.ts';
+import {
+	addressVariable,
+	keyVariable,
+	ownFailure,
+	type AdapterOptions,
+	type Fetch
+} from './providers/http.ts';
 import type { ProviderSettings } from './settings/settings.ts';
 
 export type { FinishReason, SourceReference };
@@ -24,10 +32,11 @@ export interface Provider {
 	declared: Declaration;
 	/**
 	 * Returns what is wrong with the settings by the provider's own rules, such
-	 * as which efforts and countries it takes, one sentence each. The import
-	 * refuses settings that the provider would refuse.
+	 * as which efforts and countries it takes, as data that `problemInWords`
+	 * words. The import and Settings refuse settings that the provider would
+	 * refuse.
 	 */
-	checkSettings(settings: ProviderSettings): string[];
+	checkSettings(settings: ProviderSettings): ProviderProblem[];
 	/**
 	 * Puts a question to the provider as the settings say: the text alone, with
 	 * no system prompt, in a new conversation. Gives the answer or a failure,
@@ -126,8 +135,13 @@ export interface Usage {
 
 /** Why a call gave no answer. */
 export interface Failure {
-	/** What went wrong, in one line, with no key or account details in it. */
+	/**
+	 * What went wrong, in one line, with no key or account details in it: the
+	 * provider's error, or the tool's own failure, in English.
+	 */
 	error: string;
+	/** The tool's own failure, as data that Settings words in its language, where the provider gave none. */
+	own?: ToolFailure;
 	/**
 	 * Whether a later attempt may succeed, as after a rate limit or a server
 	 * error, and unlike after a refused key or an unknown model.
@@ -163,15 +177,7 @@ export function providersFrom(
 	);
 }
 
-/** The environment variable that holds a provider's API key, such as `AI_VISIBILITY_CLAUDE_API_KEY`. */
-export function keyVariable(provider: string): string {
-	return `AI_VISIBILITY_${provider.toUpperCase()}_API_KEY`;
-}
-
-/** The environment variable that holds a provider's API address in the browser tests, such as `AI_VISIBILITY_CLAUDE_API_ADDRESS`. */
-export function addressVariable(provider: string): string {
-	return `AI_VISIBILITY_${provider.toUpperCase()}_API_ADDRESS`;
-}
+export { addressVariable, keyVariable, ownFailure };
 
 /** The providers the tool can ask, by the name the settings file gives them, as the environment sets them up. */
 export const providers = providersFrom(process.env, fetch);

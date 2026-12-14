@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { tick } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -156,12 +157,9 @@
 									{question.text}
 								</p>
 								{#if archivedNow}
-									<span
-										id="archived-{question.id}-mark"
-										class="rounded-full bg-own-row px-2 text-xs font-medium whitespace-nowrap text-up"
-									>
+									<Badge id="archived-{question.id}-mark" variant="changed">
 										{m.draft_question_archived()}
-									</span>
+									</Badge>
 								{/if}
 							</div>
 							<div

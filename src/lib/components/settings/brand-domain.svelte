@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import Check from '@lucide/svelte/icons/check';
 	import X from '@lucide/svelte/icons/x';
 	import { tick } from 'svelte';
@@ -18,7 +19,7 @@
 		keepDomain,
 		removeDomain
 	} from '#lib/settings/domains.ts';
-	import type { HeldDomain } from '../../../worker/settings/edits.ts';
+	import type { HeldDomain } from '#lib/settings/edits.ts';
 	import DraftField from './draft-field.svelte';
 
 	/**
@@ -104,8 +105,6 @@
 		await tick();
 		removeButton?.focus();
 	}
-
-	const mark = 'rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap';
 </script>
 
 <div role="group" aria-labelledby="{id}-name" class="flex flex-col gap-4 rounded-md border p-3">
@@ -113,9 +112,9 @@
 		<div class="flex min-w-0 flex-wrap items-center gap-2">
 			<span id="{id}-name" class="font-medium break-all">{domain.name}</span>
 			{#if removed}
-				<span class={mark}>{m.domain_removed()}</span>
+				<Badge variant="outline">{m.domain_removed()}</Badge>
 			{:else if added}
-				<span class={mark}>{m.domain_new()}</span>
+				<Badge variant="outline">{m.domain_new()}</Badge>
 			{/if}
 		</div>
 		<div class="print:hidden">

@@ -6,7 +6,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { useDraft } from '#lib/settings/draft.svelte.ts';
 	import { addDomain, addedDomains } from '#lib/settings/domains.ts';
-	import type { HeldTrackedBrand } from '../../../worker/settings/edits.ts';
+	import type { HeldTrackedBrand } from '#lib/settings/edits.ts';
 	import BrandDomain from './brand-domain.svelte';
 
 	/**

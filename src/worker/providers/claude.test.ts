@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { problemInWords } from '#lib/settings-errors.ts';
 import { hanging, playback, recording } from '#test/playback.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
 import { claude } from './claude.ts';
@@ -144,6 +145,7 @@ describe('Claude', () => {
 				ok: false,
 				failure: {
 					error: 'Claude had not finished the answer after 5 continuations of its paused turn.',
+					own: { failure: 'unfinished', provider: 'Claude', continuations: 5 },
 					retryable: true,
 					usage: { inputTokens: 6 * 455071, outputTokens: 6 * 980, searches: 6 * 10 }
 				}
@@ -271,8 +273,11 @@ describe('Claude', () => {
 			country: 'GB',
 			longestAnswer: 16000
 		};
+		/** The rules the settings break, in English, as the import gives them. */
 		const problems = (changed: Partial<ProviderSettings>) =>
-			claude({ apiKey: undefined, fetch: playback([]) }).checkSettings({ ...settings, ...changed });
+			claude({ apiKey: undefined, fetch: playback([]) })
+				.checkSettings({ ...settings, ...changed })
+				.map((problem) => problemInWords(problem, 'en'));
 
 		it('takes the efforts, countries and longest answers that Claude takes', () => {
 			expect(problems({})).toEqual([]);
@@ -327,6 +332,7 @@ describe('Claude', () => {
 			failure: {
 				error:
 					'No API key is set: enter one in Settings, or set the environment variable AI_VISIBILITY_CLAUDE_API_KEY.',
+				own: { failure: 'no-key', variable: 'AI_VISIBILITY_CLAUDE_API_KEY' },
 				retryable: false
 			}
 		});

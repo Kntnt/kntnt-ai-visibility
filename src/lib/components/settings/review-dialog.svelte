@@ -5,13 +5,14 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
+	import { failureInWords } from '#lib/call-failures.ts';
 	import { changeInWords } from '#lib/change-records.ts';
 	import { formatNumber } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Draft } from '#lib/settings/draft.svelte.ts';
 	import { reviewDraft, saveDraft } from '#lib/settings/requests.ts';
 	import { callsAMonthChanged, notMadeInWords, unrecordedInWords } from '#lib/settings/words.ts';
-	import type { Edit } from '../../../worker/settings/edits.ts';
+	import type { Edit } from '#lib/settings/edits.ts';
 	import type { HitsWorkedOutAgain, Review } from '../../../worker/settings/review-and-save.ts';
 	import type { FailedTestCall } from '../../../worker/settings/test-calls.ts';
 
@@ -113,11 +114,15 @@
 		];
 	}
 
-	/** A test call that failed, in words: the provider's error, and whether trying again may help. */
-	function testCallFailedInWords({ provider, error, retryable }: FailedTestCall): string {
+	/**
+	 * A test call that failed, in words: the provider's error, as it gave it,
+	 * or the tool's own failure, in the reader's language, and whether trying
+	 * again may help.
+	 */
+	function testCallFailedInWords({ provider, error, own, retryable }: FailedTestCall): string {
 		const said = m.review_test_call_failed({
 			provider: providers[provider] ?? provider,
-			error: error ?? m.review_test_call_no_answer()
+			error: own ? failureInWords(own) : error
 		});
 		const again = retryable ? m.review_test_call_may_help() : m.review_test_call_will_not_help();
 		return `${said} ${again}`;

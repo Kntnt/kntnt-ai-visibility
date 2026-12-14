@@ -17,7 +17,7 @@ import {
 	scheduleSettings
 } from '#test/settings-file.ts';
 import { count, eq, sql } from 'drizzle-orm';
-import { changeInWords } from '#lib/change-records.ts';
+import { changeForCommands } from '#lib/change-records.ts';
 import { recordedChange, recordedChangeColumns } from '#lib/server/change-records.ts';
 import { changeRecord, organisation as organisationTable } from '#lib/server/db/schema.ts';
 import { attemptTimeout } from '../calls.ts';
@@ -396,8 +396,10 @@ describe('import', () => {
 		it('with a provider the tool does not know, or settings the provider does not take', async () => {
 			context.providers = {
 				claude: new FakeProvider({
-					checkSettings: (settings) =>
-						settings.effort === 'medium' ? [] : [`Claude takes no effort "${settings.effort}".`]
+					checkSettings: ({ effort }) =>
+						effort === 'medium'
+							? []
+							: [{ problem: 'effort-not-taken', provider: 'Claude', efforts: ['medium'], effort }]
 				})
 			};
 
@@ -423,7 +425,7 @@ describe('import', () => {
 				new CommandError(
 					[
 						'The settings file has 2 errors, and nothing was changed:',
-						'  providers[1]: Claude takes no effort "huge".',
+						'  providers[1]: Claude takes the efforts medium, not "huge".',
 						'  providers[2].provider: There is no provider "eliza". The providers are: claude.'
 					].join('\n')
 				)
@@ -1191,6 +1193,36 @@ describe('import', () => {
 			expect(await changeRecords()).toEqual(records);
 		});
 
+		it('of each tracked brand’s domains, as the file gives it, and a new order with no change record', async () => {
+			const domains = async () =>
+				(await readSettings(database.db, 'example'))?.trackedBrands[0].domains.map((d) => d.name);
+			await importFile(
+				organisation,
+				schedule,
+				ownBrand,
+				domain('example.org'),
+				domain('example.com')
+			);
+			const records = await changeRecords();
+			output = [];
+
+			const ordered = await domains();
+			await importFile(
+				organisation,
+				schedule,
+				ownBrand,
+				domain('example.com'),
+				domain('example.org')
+			);
+
+			expect(ordered).toEqual(['example.org', 'example.com']);
+			expect(output[0]).toBe(
+				'The settings of Example Ltd (example) are unchanged, apart from their order, which is now the file’s.'
+			);
+			expect(await domains()).toEqual(['example.com', 'example.org']);
+			expect(await changeRecords()).toEqual(records);
+		});
+
 		it('with a provider and a question left out of the file after those it gives, in their order before', async () => {
 			await importFile(
 				organisation,
@@ -1438,8 +1470,8 @@ describe('import', () => {
 			[
 				'Sample & Co',
 				[
-					{ name: 'example.com', pattern: '^https://example\\.com/sample/' },
-					{ name: 'sample.test', pattern: proposedPattern('sample.test') }
+					{ name: 'sample.test', pattern: proposedPattern('sample.test') },
+					{ name: 'example.com', pattern: '^https://example\\.com/sample/' }
 				]
 			]
 		]);
@@ -1496,7 +1528,7 @@ describe('import', () => {
 			.map((r) => ({
 				recordedAt: r.recordedAt,
 				kind: r.kind,
-				description: changeInWords(recordedChange(r), 'en')
+				description: changeForCommands(recordedChange(r))
 			}))
 			.sort(
 				(a, b) =>

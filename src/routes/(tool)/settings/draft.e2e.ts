@@ -224,12 +224,13 @@ test('Discard asks first, and then throws the draft away', async ({ page }) => {
 
 	await bar(page).getByRole('button', { name: 'Discard' }).click();
 	const asking = page.getByRole('dialog', { name: 'Discard the changes?' });
-	await expect(asking).toContainText('The 2 changes that are not saved are thrown away.');
+	// The ending "s" removed and "es" added, each a change of its own.
+	await expect(asking).toContainText('The 3 changes that are not saved are thrown away.');
 	await expect(page).toBeAccessible();
 	await asking.getByRole('button', { name: 'Keep them' }).click();
 	await expect(asking).toBeHidden();
 	await expect(name).toHaveValue('Example Group');
-	await expect(bar(page)).toContainText('2 changes are not saved');
+	await expect(bar(page)).toContainText('3 changes are not saved');
 
 	await bar(page).getByRole('button', { name: 'Discard' }).click();
 	await asking.getByRole('button', { name: 'Discard' }).click();
@@ -429,7 +430,7 @@ test('the measurement start can be moved, removed and set, and the time zone cha
 	await openReview();
 	await expect(listed(review, 'The change records it makes')).toHaveText([
 		'Time zone changed from Europe/London to Europe/Stockholm.',
-		'Measurement start moved from 2027-01-01 to 2026-11-01.'
+		'Measurement start moved from 1 Jan 2027 to 1 Nov 2026.'
 	]);
 	await review.getByRole('button', { name: 'Cancel' }).click();
 
@@ -437,7 +438,7 @@ test('the measurement start can be moved, removed and set, and the time zone cha
 	await organisation.getByLabel('Time zone').selectOption(held.timeZone);
 	await openReview();
 	await expect(listed(review, 'The change records it makes')).toHaveText([
-		'Measurement start removed: 2027-01-01.'
+		'Measurement start removed: 1 Jan 2027.'
 	]);
 	await review.getByRole('button', { name: 'Save' }).click();
 	await expect(review).toContainText('The changes are saved.');
@@ -447,7 +448,7 @@ test('the measurement start can be moved, removed and set, and the time zone cha
 	await start.fill('2026-11-02');
 	await openReview();
 	await expect(listed(review, 'The change records it makes')).toHaveText([
-		'Measurement start set: 2026-11-02.'
+		'Measurement start set: 2 Nov 2026.'
 	]);
 });
 

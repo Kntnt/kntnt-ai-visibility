@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { problemInWords } from '#lib/settings-errors.ts';
 import { hanging, playback, recording } from '#test/playback.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
 import { gemini } from './gemini.ts';
@@ -415,8 +416,11 @@ describe('Gemini', () => {
 			country: null,
 			longestAnswer: 16000
 		};
+		/** The rules the settings break, in English, as the import gives them. */
 		const problems = (changed: Partial<ProviderSettings>) =>
-			gemini({ apiKey: undefined, fetch: playback([]) }).checkSettings({ ...settings, ...changed });
+			gemini({ apiKey: undefined, fetch: playback([]) })
+				.checkSettings({ ...settings, ...changed })
+				.map((problem) => problemInWords(problem, 'en'));
 
 		it('takes the efforts that Gemini takes, with no country', () => {
 			expect(problems({})).toEqual([]);
@@ -482,6 +486,7 @@ describe('Gemini', () => {
 			failure: {
 				error:
 					'No API key is set: enter one in Settings, or set the environment variable AI_VISIBILITY_GEMINI_API_KEY.',
+				own: { failure: 'no-key', variable: 'AI_VISIBILITY_GEMINI_API_KEY' },
 				retryable: false
 			}
 		});

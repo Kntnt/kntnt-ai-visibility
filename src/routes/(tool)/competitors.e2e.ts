@@ -10,7 +10,6 @@ import {
 	storedAnswers,
 	type StoredAnswer
 } from '#test/browser/measurement.ts';
-import { keyPlaying } from '#test/browser/playback-server.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 import type { App } from '#test/browser/test.ts';
 import { interval, percent } from '#test/browser/overview.ts';
@@ -19,12 +18,8 @@ import { interval, percent } from '#test/browser/overview.ts';
 // two years that test/browser/measurement.ts describes, with the
 // administrator signed in. Each test counts the figures it expects in that
 // description: a day's value is the share of the answers in the 28 days up
-// to that day. The app has a key for Claude in `.env`, as a measuring
-// installation has, so that the Overview has no note of what the settings
-// lack above the charts: its height would scroll the cards under the sticky
-// filter bar as a test clicks the legend, which the accessibility check
-// finds too little of to touch.
-test.use({ template: 'measurement', apiKeys: { claude: keyPlaying('answer-without-search') } });
+// to that day.
+test.use({ template: 'measurement' });
 
 type Hit = (brand: string) => (a: StoredAnswer) => boolean;
 

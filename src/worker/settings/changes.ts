@@ -1,7 +1,8 @@
 // What a save changes in the settings, as the data of its change records,
 // worked out between the settings before it and after it, item by item by id.
 import type { ChangeData } from '#lib/change-records.ts';
-import { compare, type HeldQuestion, type HeldSettings } from './edits.ts';
+import type { HeldQuestion, HeldSettings, ProviderValues } from '#lib/settings/edits.ts';
+import { sameItems, sortBy } from './lists.ts';
 
 /**
  * A change that a save makes but records nothing of, since it can't affect
@@ -82,50 +83,17 @@ export function changesBetween(before: HeldSettings, after: HeldSettings): Chang
 		} else add({ kind: 'measurement-start', change: 'moved', before: startBefore, after: start });
 	}
 
-	for (const p of sortBy(after.providers, (p) => p.provider)) {
-		const b = before.providers.find((x) => x.provider === p.provider);
-		const item = { provider: p.provider };
+	for (const { provider, ...values } of sortBy(after.providers, (p) => p.provider)) {
+		const item = { provider };
+		const b = before.providers.find((x) => x.provider === provider);
 		if (!b) {
-			const { switchedOn, model, effort, webSearch, country, longestAnswer } = p;
-			const settings = { switchedOn, model, effort, webSearch, country, longestAnswer };
-			add({ kind: 'provider', change: 'added', item, after: settings });
+			add({ kind: 'provider', change: 'added', item, after: values });
 			continue;
 		}
-		if (b.switchedOn !== p.switchedOn) {
-			add({
-				kind: 'provider',
-				change: 'switched-on',
-				item,
-				before: b.switchedOn,
-				after: p.switchedOn
-			});
-		}
-		if (b.model !== p.model) {
-			add({ kind: 'provider', change: 'model', item, before: b.model, after: p.model });
-		}
-		if (b.effort !== p.effort) {
-			add({ kind: 'provider', change: 'effort', item, before: b.effort, after: p.effort });
-		}
-		if (b.webSearch !== p.webSearch) {
-			add({
-				kind: 'provider',
-				change: 'web-search',
-				item,
-				before: b.webSearch,
-				after: p.webSearch
-			});
-		}
-		if (b.country !== p.country) {
-			add({ kind: 'provider', change: 'country', item, before: b.country, after: p.country });
-		}
-		if (b.longestAnswer !== p.longestAnswer) {
-			add({
-				kind: 'provider',
-				change: 'longest-answer',
-				item,
-				before: b.longestAnswer,
-				after: p.longestAnswer
-			});
+		for (const field of Object.keys(providerChanges) as (keyof ProviderValues)[]) {
+			if (b[field] === values[field]) continue;
+			const change = providerChanges[field];
+			add({ kind: 'provider', change, item, before: b[field], after: values[field] } as ChangeData);
 		}
 	}
 
@@ -173,50 +141,55 @@ export function changesBetween(before: HeldSettings, after: HeldSettings): Chang
 	}
 
 	// The own brand swapped with a competitor, both there before and after, is one change.
-	const ownBefore = before.trackedBrands.find((c) => c.own);
-	const ownAfter = after.trackedBrands.find((c) => c.own);
+	const ownBefore = before.trackedBrands.find((brand) => brand.own);
+	const ownAfter = after.trackedBrands.find((brand) => brand.own);
 	const swapped =
 		ownBefore &&
 		ownAfter &&
 		ownBefore.id !== ownAfter.id &&
-		after.trackedBrands.some((c) => c.id === ownBefore.id) &&
-		before.trackedBrands.some((c) => c.id === ownAfter.id);
-	for (const c of sortBy(after.trackedBrands, (c) => c.name)) {
-		const b = before.trackedBrands.find((x) => x.id === c.id);
-		const item = { trackedBrand: c.name };
+		after.trackedBrands.some((brand) => brand.id === ownBefore.id) &&
+		before.trackedBrands.some((brand) => brand.id === ownAfter.id);
+	for (const brand of sortBy(after.trackedBrands, (brand) => brand.name)) {
+		const b = before.trackedBrands.find((x) => x.id === brand.id);
+		const item = { trackedBrand: brand.name };
 		if (!b) {
 			add({
 				kind: 'tracked-brand',
 				change: 'added',
 				item,
-				after: { own: c.own, nameVariants: c.nameVariants }
+				after: { own: brand.own, nameVariants: brand.nameVariants }
 			});
 		} else {
-			if (b.name !== c.name) {
+			if (b.name !== brand.name) {
 				add({
 					kind: 'tracked-brand',
 					change: 'renamed',
 					item: { trackedBrand: b.name },
 					before: b.name,
-					after: c.name
+					after: brand.name
 				});
 			}
-			if (swapped && c.id === ownAfter.id) {
+			if (swapped && brand.id === ownAfter.id) {
 				const former = after.trackedBrands.find((x) => x.id === ownBefore.id)!;
-				add({ kind: 'tracked-brand', change: 'own-swapped', before: former.name, after: c.name });
-			} else if (!swapped && b.own !== c.own) {
-				add({ kind: 'tracked-brand', change: 'own', item, before: b.own, after: c.own });
+				add({
+					kind: 'tracked-brand',
+					change: 'own-swapped',
+					before: former.name,
+					after: brand.name
+				});
+			} else if (!swapped && b.own !== brand.own) {
+				add({ kind: 'tracked-brand', change: 'own', item, before: b.own, after: brand.own });
 			}
-			for (const v of c.nameVariants.filter((x) => !b.nameVariants.includes(x))) {
+			for (const v of brand.nameVariants.filter((x) => !b.nameVariants.includes(x))) {
 				add({ kind: 'tracked-brand', change: 'name-variant-added', item, after: v });
 			}
-			for (const v of b.nameVariants.filter((x) => !c.nameVariants.includes(x))) {
+			for (const v of b.nameVariants.filter((x) => !brand.nameVariants.includes(x))) {
 				add({ kind: 'tracked-brand', change: 'name-variant-removed', item, before: v });
 			}
 		}
-		for (const d of c.domains) {
+		for (const d of brand.domains) {
 			const bd = b?.domains.find((x) => x.id === d.id);
-			const ofDomain = { trackedBrand: c.name, domain: d.name };
+			const ofDomain = { trackedBrand: brand.name, domain: d.name };
 			if (!bd) add({ kind: 'domain', change: 'added', item: ofDomain, after: d.pattern });
 			else if (bd.pattern !== d.pattern) {
 				add({
@@ -229,13 +202,17 @@ export function changesBetween(before: HeldSettings, after: HeldSettings): Chang
 			}
 		}
 		for (const d of b?.domains ?? []) {
-			if (!c.domains.some((x) => x.id === d.id)) {
-				add({ kind: 'domain', change: 'removed', item: { trackedBrand: c.name, domain: d.name } });
+			if (!brand.domains.some((x) => x.id === d.id)) {
+				add({
+					kind: 'domain',
+					change: 'removed',
+					item: { trackedBrand: brand.name, domain: d.name }
+				});
 			}
 		}
 	}
-	for (const b of sortBy(before.trackedBrands, (c) => c.name)) {
-		if (!after.trackedBrands.some((c) => c.id === b.id)) {
+	for (const b of sortBy(before.trackedBrands, (brand) => brand.name)) {
+		if (!after.trackedBrands.some((brand) => brand.id === b.id)) {
 			add({ kind: 'tracked-brand', change: 'removed', item: { trackedBrand: b.name } });
 		}
 	}
@@ -315,6 +292,16 @@ export function changesBetween(before: HeldSettings, after: HeldSettings): Chang
 	return { records, unrecorded };
 }
 
+/** What changed, as a provider's change record says, by the field of its settings that changed. */
+const providerChanges = {
+	switchedOn: 'switched-on',
+	model: 'model',
+	effort: 'effort',
+	webSearch: 'web-search',
+	country: 'country',
+	longestAnswer: 'longest-answer'
+} as const satisfies Record<keyof ProviderValues, string>;
+
 /**
  * Whether a change affects what counts as a hit, so that the hits must be
  * worked out again: a change to the tracked brands, their name variants or
@@ -341,20 +328,13 @@ function sameOrder(before: HeldSettings, after: HeldSettings): boolean {
 	};
 	const providers = (s: HeldSettings) => s.providers.map((p) => ({ id: p.provider }));
 	const groups = (s: HeldSettings) => s.groupings.flatMap((g) => g.groups);
+	const domains = (s: HeldSettings) => s.trackedBrands.flatMap((b) => b.domains);
 	return (
 		order(providers(before), providers(after)) &&
 		order(before.groupings, after.groupings) &&
 		order(groups(before), groups(after)) &&
 		order(before.trackedBrands, after.trackedBrands) &&
+		order(domains(before), domains(after)) &&
 		order(before.questions, after.questions)
 	);
-}
-
-/** Whether two sorted lists hold the same items. */
-function sameItems(a: string[], b: string[]): boolean {
-	return a.length === b.length && a.every((item, i) => item === b[i]);
-}
-
-function sortBy<T>(items: T[], key: (item: T) => string): T[] {
-	return [...items].sort((a, b) => compare(key(a), key(b)));
 }

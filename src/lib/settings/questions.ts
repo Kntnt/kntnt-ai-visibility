@@ -1,6 +1,6 @@
 import { correctionVerdict, type CorrectionVerdict } from '#lib/correction-rule.ts';
 import type { Draft, DraftField } from './draft.svelte.ts';
-import type { Edit, HeldSettings } from '../../worker/settings/edits.ts';
+import type { ActiveOrPaused, Edit, HeldSettings } from './edits.ts';
 
 // The changes to the questions that Settings' Questions section puts in the
 // draft, each under a key of the question's own, `question:<id>.<change>`, so
@@ -13,9 +13,6 @@ import type { Edit, HeldSettings } from '../../worker/settings/edits.ts';
 // The group a question is in of a grouping is a change of its own,
 // `question:<id>.groups.<grouping id>`, for a question added in the draft
 // too, so that the groups it is put in may be added in the draft after it.
-
-/** What a question's status can be set to: an archived question is archived, or brought back. */
-export type QuestionStatus = 'active' | 'paused';
 
 /** The prefix of the keys of the question's changes in the draft. */
 const of = (id: string) => `question:${id}.`;
@@ -95,8 +92,8 @@ export function bringBackQuestion(draft: Draft, id: string): void {
  * adds has its status in the edit that adds it, and one brought back is
  * active, unless it is paused too.
  */
-export function statusField(draft: Draft, id: string): DraftField<QuestionStatus> {
-	const field = draft.field<QuestionStatus>(keys.status(id), {
+export function statusField(draft: Draft, id: string): DraftField<ActiveOrPaused> {
+	const field = draft.field<ActiveOrPaused>(keys.status(id), {
 		held: () => {
 			const held = draft.held.questions.find((q) => q.id === id);
 			return held?.status === 'paused' ? 'paused' : 'active';
@@ -110,7 +107,7 @@ export function statusField(draft: Draft, id: string): DraftField<QuestionStatus
 		get value() {
 			return added()?.status ?? field.value;
 		},
-		set value(status: QuestionStatus) {
+		set value(status: ActiveOrPaused) {
 			const edit = added();
 			if (edit) draft.set(keys.add(id), { ...edit, status });
 			else field.value = status;

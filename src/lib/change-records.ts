@@ -1,7 +1,8 @@
-import { formatList } from '#lib/format.ts';
+import { formatCountry, formatDate, formatList, formatNumber } from '#lib/format.ts';
 import type { Language } from '#lib/language.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
+import type { ActiveOrPaused, ProviderValues } from '#lib/settings/edit-schema.ts';
 
 // Change records as data, and the one place that puts them into words: in
 // the reader's language for the interface, and in English for the commands.
@@ -22,18 +23,8 @@ type OfQuestionInGrouping = { item: { question: string; grouping: string } };
 
 /** A question as it is added: its status and the groups it is in. */
 type QuestionAdded = OfQuestion & {
-	after: { status: 'active' | 'paused'; groups: string[] };
+	after: { status: ActiveOrPaused; groups: string[] };
 };
-
-/** A provider's settings as it is added. */
-interface ProviderAdded {
-	switchedOn: boolean;
-	model: string;
-	effort: string;
-	webSearch: boolean;
-	country: string | null;
-	longestAnswer: number;
-}
 
 /** A value of an item that changed, from what to what. */
 type Changed<T> = { before: T; after: T };
@@ -91,7 +82,7 @@ export interface Changes {
 		removed: OfDomain;
 	};
 	provider: {
-		added: OfProvider & { after: ProviderAdded };
+		added: OfProvider & { after: ProviderValues };
 		'switched-on': OfProvider & Changed<boolean>;
 		model: OfProvider & Changed<string>;
 		effort: OfProvider & Changed<string>;
@@ -171,28 +162,53 @@ export type RecordedChange = ChangeData | DescribedChange;
 
 /**
  * A change record in words, in the language, such as `Question archived:
- * "Which firm is best?"`. A record from before release 0.4.0 is given in its
+ * "Which firm is best?"`, with its days, numbers and countries as the
+ * language writes them. A record from before release 0.4.0 is given in its
  * English description, as it was stored.
  */
 export function changeInWords(record: RecordedChange, language: Language = getLocale()): string {
+	return inWords(record, language, {
+		day: (day) => formatDate(day, language),
+		number: (value) => formatNumber(value, language),
+		country: (code) => formatCountry(code, language)
+	});
+}
+
+/**
+ * A change record in words as the commands print it: in English, with its
+ * days and countries as they are stored, such as `2027-01-01` and `GB`.
+ */
+export function changeForCommands(record: RecordedChange): string {
+	return inWords(record, 'en', { day: (day) => day, number: String, country: (code) => code });
+}
+
+/** How the values of a change record are written. */
+interface Values {
+	day: (day: string) => string;
+	number: (value: number) => string;
+	country: (code: string) => string;
+}
+
+function inWords(record: RecordedChange, language: Language, values: Values): string {
 	if ('description' in record) return record.description;
 	const say = words[record.kind][record.change as never] as (
 		data: ChangeData,
-		language: Language
+		language: Language,
+		values: Values
 	) => string;
-	return say(record, language);
+	return say(record, language, values);
 }
 
 /** The words of each kind of change, by what changed. */
 const words: {
 	[K in ChangeKind]: {
-		[C in keyof Changes[K]]: (data: Changes[K][C], language: Language) => string;
+		[C in keyof Changes[K]]: (data: Changes[K][C], language: Language, values: Values) => string;
 	};
 } = {
 	schedule: {
 		set: ({ after }, locale) => m.changed_schedule_set(after, { locale }),
-		'times-a-week': ({ before, after }, locale) =>
-			m.changed_times_a_week({ from: String(before), to: String(after) }, { locale }),
+		'times-a-week': ({ before, after }, locale, { number }) =>
+			m.changed_times_a_week({ from: number(before), to: number(after) }, { locale }),
 		'time-of-day': ({ before, after }, locale) =>
 			m.changed_time_of_day({ from: before, to: after }, { locale }),
 		'time-zone': ({ before, after }, locale) =>
@@ -205,11 +221,12 @@ const words: {
 			m.changed_endings({ from: endings(before, locale), to: endings(after, locale) }, { locale })
 	},
 	'measurement-start': {
-		set: ({ after }, locale) => m.changed_measurement_start_set({ day: after }, { locale }),
-		moved: ({ before, after }, locale) =>
-			m.changed_measurement_start_moved({ from: before, to: after }, { locale }),
-		removed: ({ before }, locale) =>
-			m.changed_measurement_start_removed({ day: before }, { locale })
+		set: ({ after }, locale, { day }) =>
+			m.changed_measurement_start_set({ day: day(after) }, { locale }),
+		moved: ({ before, after }, locale, { day }) =>
+			m.changed_measurement_start_moved({ from: day(before), to: day(after) }, { locale }),
+		removed: ({ before }, locale, { day }) =>
+			m.changed_measurement_start_removed({ day: day(before) }, { locale })
 	},
 	grouping: {
 		added: ({ item, after }, locale) =>
@@ -271,7 +288,7 @@ const words: {
 			m.changed_domain_removed({ brand: item.trackedBrand, domain: item.domain }, { locale })
 	},
 	provider: {
-		added: ({ item, after: p }, locale) =>
+		added: ({ item, after: p }, locale, { country }) =>
 			m.changed_provider_added(
 				{
 					provider: item.provider,
@@ -283,7 +300,7 @@ const words: {
 							? m.changed_with_web_search({}, { locale })
 							: m.changed_without_web_search({}, { locale }),
 						p.country
-							? m.changed_with_country({ country: p.country }, { locale })
+							? m.changed_with_country({ country: country(p.country) }, { locale })
 							: m.changed_with_no_country({}, { locale }),
 						m.changed_with_longest_answer({ tokens: tokens(p.longestAnswer, locale) }, { locale })
 					].join(', ')
@@ -304,8 +321,9 @@ const words: {
 					: m.changed_web_search_switched_off({}, { locale }),
 				locale
 			),
-		country: ({ item, before, after }, locale) => {
-			const country = (code: string | null) => code ?? m.changed_no_country({}, { locale });
+		country: ({ item, before, after }, locale, values) => {
+			const country = (code: string | null) =>
+				code === null ? m.changed_no_country({}, { locale }) : values.country(code);
 			return ofProvider(
 				item.provider,
 				m.changed_country({ from: country(before), to: country(after) }, { locale }),

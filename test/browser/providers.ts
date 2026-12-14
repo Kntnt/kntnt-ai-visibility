@@ -2,7 +2,7 @@ import { eq, sql } from 'drizzle-orm';
 import type { Database } from '#lib/server/db/index.ts';
 import { changeRecord, organisation, providerSetting } from '#lib/server/db/schema.ts';
 import { providers } from '../../src/worker/providers.ts';
-import type { Edit, ProviderValues } from '../../src/worker/settings/edits.ts';
+import type { Edit, ProviderValues } from '#lib/settings/edits.ts';
 import { review, save } from '../../src/worker/settings/review-and-save.ts';
 import type { TestDatabase } from '../database.ts';
 import { keyPlaying } from './playback-server.ts';

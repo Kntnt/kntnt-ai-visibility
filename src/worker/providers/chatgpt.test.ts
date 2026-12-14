@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { problemInWords } from '#lib/settings-errors.ts';
 import { playback, recording } from '#test/playback.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
 import { chatgpt } from './chatgpt.ts';
@@ -268,11 +269,11 @@ describe('ChatGPT', () => {
 			country: 'GB',
 			longestAnswer: 16000
 		};
+		/** The rules the settings break, in English, as the import gives them. */
 		const problems = (changed: Partial<ProviderSettings>) =>
-			chatgpt({ apiKey: undefined, fetch: playback([]) }).checkSettings({
-				...settings,
-				...changed
-			});
+			chatgpt({ apiKey: undefined, fetch: playback([]) })
+				.checkSettings({ ...settings, ...changed })
+				.map((problem) => problemInWords(problem, 'en'));
 
 		it('takes the efforts, countries and longest answers that ChatGPT takes', () => {
 			expect(problems({})).toEqual([]);
@@ -369,6 +370,7 @@ describe('ChatGPT', () => {
 			failure: {
 				error:
 					'No API key is set: enter one in Settings, or set the environment variable AI_VISIBILITY_CHATGPT_API_KEY.',
+				own: { failure: 'no-key', variable: 'AI_VISIBILITY_CHATGPT_API_KEY' },
 				retryable: false
 			}
 		});

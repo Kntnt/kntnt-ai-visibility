@@ -7,8 +7,8 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:cr
 import { and, eq } from 'drizzle-orm';
 import type { Executor } from '#lib/server/db/index.ts';
 import { providerSetting } from '#lib/server/db/schema.ts';
-import { keyVariable, type Failure } from './providers.ts';
-import { lastFour } from './settings/edits.ts';
+import { keyVariable, ownFailure, type Failure } from './providers.ts';
+import { lastFour } from '#lib/api-keys.ts';
 
 /** The environment variable that holds the key secret. */
 export const keySecretVariable = 'AI_VISIBILITY_KEY_SECRET';
@@ -73,14 +73,10 @@ export function hasUsableKey(status: KeyStatus): boolean {
 export type CallKey = { ok: true; apiKey: string | undefined } | { ok: false; failure: Failure };
 
 /** Why a call fails whose stored key can't be read. */
-const unreadable: Failure = {
-	error:
-		'The API key saved in Settings can’t be read, since the key secret has changed or is missing. Enter the key again in Settings.',
-	retryable: false
-};
+const unreadable: Failure = ownFailure({ failure: 'unreadable-key' }, { retryable: false });
 
 /** The key in `.env` of a provider, if any. */
-function keyInEnv(source: KeySource, provider: string): string | undefined {
+export function keyInEnv(source: KeySource, provider: string): string | undefined {
 	return source.env[keyVariable(provider)] || undefined;
 }
 

@@ -3,17 +3,18 @@ import { asc, count, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, inject, it } from 'vitest';
 import { storeAnswers } from '#test/answers.ts';
 import { addOrganisation, createTestDatabase, type TestDatabase } from '#test/database.ts';
-import { FakeProvider } from '#test/fake-provider.ts';
-import { changeInWords, type MadeBy } from '#lib/change-records.ts';
+import { FakeProvider, answer as fakeAnswer, failure as fakeFailure } from '#test/fake-provider.ts';
+import { changeForCommands, type MadeBy } from '#lib/change-records.ts';
 import { recordedChange, recordedChangeColumns } from '#lib/server/change-records.ts';
 import { answer, call, changeRecord, providerSetting } from '#lib/server/db/schema.ts';
 import { answersWithHits } from '#lib/server/hits.ts';
 import { lookUpKey, readKeyStatus, type KeySource } from '../keys.ts';
-import type { Edit, ProviderValues } from './edits.ts';
+import type { Edit, ProviderValues } from '#lib/settings/edits.ts';
 import { readHeldSettings } from './held.ts';
 import { readProviderStatus } from './provider-status.ts';
 import { review, save, type Saved } from './review-and-save.ts';
 import { readSettings } from './store.ts';
+import { saveWithTestCalls } from './test-calls.ts';
 
 // The settings module, seen from the outside: what review says that saving
 // edits would do, and what save stores, against a real PostgreSQL.
@@ -93,7 +94,8 @@ describe('the settings module', () => {
 		claude: new FakeProvider(),
 		chatgpt: new FakeProvider(),
 		gemini: new FakeProvider({
-			checkSettings: (s) => (s.country === null ? [] : ['Gemini takes no country.'])
+			checkSettings: (s) =>
+				s.country === null ? [] : [{ problem: 'takes-no-country', provider: 'Gemini' }]
 		})
 	};
 
@@ -131,12 +133,12 @@ describe('the settings module', () => {
 			.from(changeRecord)
 			.where(eq(changeRecord.recordedAt, when))
 			.orderBy(asc(changeRecord.number));
-		return records.map((r) => changeInWords(recordedChange(r), 'en'));
+		return records.map((r) => changeForCommands(recordedChange(r)));
 	}
 
-	/** The change records in English, as `review` gives them. */
-	const inWords = (reviewed: { records: Parameters<typeof changeInWords>[0][] }) =>
-		reviewed.records.map((r) => changeInWords(r, 'en'));
+	/** The change records that `review` gives, in English, as the commands print them. */
+	const inWords = (reviewed: { records: Parameters<typeof changeForCommands>[0][] }) =>
+		reviewed.records.map((r) => changeForCommands(r));
 
 	const held = () => readHeldSettings(database.db, organisationId);
 
@@ -259,6 +261,49 @@ describe('the settings module', () => {
 			});
 		});
 
+		it('keeping a name variant and an ending added meanwhile, since they are added and removed one by one', async () => {
+			await setUp();
+			const mine: Edit[] = [
+				{ edit: 'add-name-variant', trackedBrand: id.sample, nameVariant: 'Sample and Co' },
+				{ edit: 'add-ending', ending: 'ns' }
+			];
+			const reviewed = await reviewOf(...mine);
+			// Meanwhile, Grace adds a name variant and an ending of her own.
+			await saveAsReviewed(
+				[
+					{ edit: 'add-name-variant', trackedBrand: id.sample, nameVariant: 'Sample Group' },
+					{ edit: 'add-ending', ending: 'es' }
+				],
+				grace,
+				at
+			);
+
+			const refused = await save(database.db, {
+				organisationId,
+				edits: mine,
+				providers,
+				madeBy: ada,
+				at: later,
+				fingerprint: reviewed.fingerprint
+			});
+			const saved = await saveAsReviewed(mine);
+
+			// The endings' change record names them all, so the review confirmed is no longer the one there would be.
+			expect(refused).toMatchObject({ saved: false, because: 'changed' });
+			expect(saved.saved).toBe(true);
+			const settings = await held();
+			expect(settings.trackedBrands[1].nameVariants).toEqual([
+				'Sample & Co',
+				'Sample Group',
+				'Sample and Co'
+			]);
+			expect(settings.organisation.endings).toEqual(['es', 'ns', 's']);
+			expect(await recordsAt()).toEqual([
+				'Endings changed from "es" and "s" to "es", "ns" and "s".',
+				'Name variant added to Sample & Co: "Sample and Co".'
+			]);
+		});
+
 		it('and nothing at all when they change nothing', async () => {
 			await setUp();
 
@@ -297,10 +342,10 @@ describe('the settings module', () => {
 					set: {
 						name: 'Example Group',
 						timeZone: 'Europe/London',
-						endings: ['s', 'es'],
 						measurementStart: '2027-02-01'
 					}
 				},
+				{ edit: 'add-ending', ending: 'es' },
 				{ edit: 'schedule', set: { timesAWeek: 3, timeOfDay: '07:30' } }
 			]);
 
@@ -375,11 +420,7 @@ describe('the settings module', () => {
 
 			await saveAsReviewed([
 				{ edit: 'tracked-brand', id: id.sample, set: { name: 'Sample and Co' } },
-				{
-					edit: 'tracked-brand',
-					id: id.example,
-					set: { nameVariants: ['Example Ltd', 'Example'] }
-				},
+				{ edit: 'add-name-variant', trackedBrand: id.example, nameVariant: 'Example' },
 				{ edit: 'domain', id: id.exampleCom, set: { pattern: '^https://example\\.com/shop/' } },
 				{
 					edit: 'add-domain',
@@ -492,6 +533,25 @@ describe('the settings module', () => {
 				[id.leeds, 'York'],
 				[id.york, 'Leeds']
 			]);
+		});
+	});
+
+	describe('keeps the order of the settings', () => {
+		it('with a new domain last among its tracked brand’s, whatever its name', async () => {
+			await setUp();
+
+			await saveAsReviewed([
+				{
+					edit: 'add-domain',
+					id: randomUUID(),
+					trackedBrand: id.example,
+					name: 'example.co.uk',
+					pattern: '^https://example\\.co\\.uk/'
+				}
+			]);
+
+			const [example] = (await held()).trackedBrands;
+			expect(example.domains.map((d) => d.name)).toEqual(['example.com', 'example.co.uk']);
 		});
 	});
 
@@ -718,7 +778,7 @@ describe('the settings module', () => {
 		it('to an item removed or a question archived meanwhile, and saves the others', async () => {
 			await setUp();
 			const edits: Edit[] = [
-				{ edit: 'tracked-brand', id: id.sample, set: { nameVariants: ['Sample'] } },
+				{ edit: 'add-name-variant', trackedBrand: id.sample, nameVariant: 'Sample' },
 				{
 					edit: 'add-domain',
 					id: randomUUID(),
@@ -806,12 +866,8 @@ describe('the settings module', () => {
 				{ day: '2027-01-12', text: 'Sample is cheaper: https://sample.test/' }
 			]);
 			const edits: Edit[] = [
-				{
-					edit: 'tracked-brand',
-					id: id.example,
-					set: { nameVariants: ['Example Ltd', 'Example'] }
-				},
-				{ edit: 'tracked-brand', id: id.sample, set: { nameVariants: ['Sample & Co', 'Sample'] } },
+				{ edit: 'add-name-variant', trackedBrand: id.example, nameVariant: 'Example' },
+				{ edit: 'add-name-variant', trackedBrand: id.sample, nameVariant: 'Sample' },
 				{
 					edit: 'add-domain',
 					id: randomUUID(),
@@ -819,7 +875,7 @@ describe('the settings module', () => {
 					name: 'sample.test',
 					pattern: '^https://sample\\.test/'
 				},
-				{ edit: 'organisation', set: { endings: [] } }
+				{ edit: 'remove-ending', ending: 's' }
 			];
 
 			const reviewed = await reviewOf(...edits);
@@ -939,6 +995,126 @@ describe('the settings module', () => {
 				before: { activeQuestions: 1, providersSwitchedOn: 1, timesAWeek: 2, calls: 9 },
 				after: { activeQuestions: 2, providersSwitchedOn: 2, timesAWeek: 4, calls: 69 }
 			});
+		});
+	});
+
+	describe('saves as Settings does, after a test call to each provider switched on whose settings or key change', () => {
+		const secret = 'a key secret of at least 32 characters';
+		const keys: KeySource = { env: {}, secret };
+		/** The question a fake provider's check asks. */
+		const checkQuestion = 'What is the capital of the United Kingdom?';
+
+		/** Reviews the edits, and saves them as Settings does, as the review was confirmed. */
+		async function saveInSettings(
+			edits: Edit[],
+			called: Record<string, FakeProvider>,
+			{ source = keys, confirmed = undefined as string | undefined } = {}
+		) {
+			const asked = { organisationId, edits, providers: called, keys: source };
+			const fingerprint = confirmed ?? (await review(database.db, asked)).fingerprint;
+			return saveWithTestCalls(database.db, { ...asked, madeBy: ada, at: later, fingerprint });
+		}
+
+		/** Saves the settings of most tests, and ChatGPT, switched off, with a key entered in Settings. */
+		async function setUpWithChatgpt() {
+			await setUp();
+			const saved = await saveInSettings(
+				[
+					{ edit: 'add-provider', provider: 'chatgpt', values: { ...claude, switchedOn: false } },
+					{ edit: 'api-key', provider: 'chatgpt', key: 'sk-proj-entered-earlier-1234' }
+				],
+				{ claude: new FakeProvider(), chatgpt: new FakeProvider() }
+			);
+			expect(saved.saved).toBe(true);
+		}
+
+		it('with the key entered in the draft, or else the key the provider has, and stores the model that answered', async () => {
+			await setUpWithChatgpt();
+			const called = { claude: new FakeProvider(), chatgpt: new FakeProvider() };
+			called.claude.gives(
+				checkQuestion,
+				fakeAnswer({ modelThatAnswered: 'claude-model-20270201' })
+			);
+
+			const saved = await saveInSettings(
+				[
+					{ edit: 'api-key', provider: 'claude', key: 'sk-ant-entered-now-7f3a' },
+					{ edit: 'provider', provider: 'chatgpt', set: { switchedOn: true } }
+				],
+				called
+			);
+
+			expect(saved.saved).toBe(true);
+			expect(called.claude.asked.map((a) => a.apiKey)).toEqual(['sk-ant-entered-now-7f3a']);
+			expect(called.chatgpt.asked.map((a) => a.apiKey)).toEqual(['sk-proj-entered-earlier-1234']);
+			expect(await readProviderStatus(database.db, organisationId)).toEqual({
+				claude: {
+					reportedModel: null,
+					tested: { at: later, modelThatAnswered: 'claude-model-20270201' }
+				},
+				chatgpt: { reportedModel: null, tested: { at: later, modelThatAnswered: 'claude-model' } }
+			});
+		});
+
+		it('saving nothing where a test call fails, and giving the provider’s error, or the tool’s own failure as data', async () => {
+			await setUpWithChatgpt();
+			const called = { claude: new FakeProvider(), chatgpt: new FakeProvider() };
+			called.claude.gives(checkQuestion, fakeFailure('HTTP 529: Overloaded', { retryable: true }));
+			const edits: Edit[] = [
+				{ edit: 'provider', provider: 'claude', set: { effort: 'high' } },
+				{ edit: 'provider', provider: 'chatgpt', set: { switchedOn: true } }
+			];
+
+			// ChatGPT's key, sealed with the key secret before it changed, can't be read.
+			const changed = { env: {}, secret: 'the key secret after it was changed, long enough' };
+			const saved = await saveInSettings(edits, called, { source: changed });
+
+			expect(saved).toMatchObject({
+				saved: false,
+				because: 'test-calls',
+				failed: [
+					{ provider: 'claude', ok: false, error: 'HTTP 529: Overloaded', retryable: true },
+					{
+						provider: 'chatgpt',
+						ok: false,
+						error:
+							'The API key saved in Settings can’t be read, since the key secret has changed or is missing. Enter the key again in Settings.',
+						own: { failure: 'unreadable-key' },
+						retryable: false
+					}
+				]
+			});
+			expect(called.chatgpt.asked).toEqual([]);
+			expect((await held()).providers.map((p) => [p.provider, p.effort, p.switchedOn])).toEqual([
+				['claude', 'medium', true],
+				['chatgpt', 'medium', false]
+			]);
+		});
+
+		it('making no test call where the settings changed since the review, or the edits break a rule', async () => {
+			await setUp();
+			const called = { claude: new FakeProvider() };
+			const edits: Edit[] = [{ edit: 'provider', provider: 'claude', set: { effort: 'high' } }];
+			const { fingerprint } = await review(database.db, {
+				organisationId,
+				edits,
+				providers: called
+			});
+			// Grace changes the effort meanwhile, so the change is no longer the one reviewed.
+			await saveAsReviewed(
+				[{ edit: 'provider', provider: 'claude', set: { effort: 'low' } }],
+				grace
+			);
+
+			const outdated = await saveInSettings(edits, called, { confirmed: fingerprint });
+			const breaking = await saveInSettings(
+				[{ edit: 'provider', provider: 'claude', set: { model: '' } }],
+				called
+			);
+
+			expect(outdated).toMatchObject({ saved: false, because: 'changed' });
+			expect(breaking).toMatchObject({ saved: false, because: 'errors' });
+			expect(called.claude.asked).toEqual([]);
 		});
 	});
 
@@ -1066,10 +1242,11 @@ describe('the settings module', () => {
 					set: {
 						name: ' ',
 						timeZone: 'Europe/Gothenburg',
-						endings: ['s', 'S', "'s"],
 						measurementStart: '2027-02-30'
 					}
 				},
+				{ edit: 'add-ending', ending: 'S' },
+				{ edit: 'add-ending', ending: "'s" },
 				{ edit: 'schedule', set: { timesAWeek: 8, timeOfDay: '6am' } },
 				{ edit: 'add-provider', provider: 'eliza', values: claude },
 				{ edit: 'add-provider', provider: 'claude', values: claude },
@@ -1081,7 +1258,8 @@ describe('the settings module', () => {
 				{ edit: 'add-grouping', id: id.area, name: 'Channel' },
 				{ edit: 'grouping', id: id.place, set: { name: 'Area' } },
 				{ edit: 'add-group', id: id.bath, grouping: id.place, name: 'Accounting' },
-				{ edit: 'tracked-brand', id: id.sample, set: { name: 'Example Ltd', nameVariants: [] } },
+				{ edit: 'tracked-brand', id: id.sample, set: { name: 'Example Ltd' } },
+				{ edit: 'remove-name-variant', trackedBrand: id.sample, nameVariant: 'Sample & Co' },
 				{ edit: 'add-domain', id: id.exampleCom, trackedBrand: id.sample, name: 'x', pattern: '' },
 				{ edit: 'domain', id: id.exampleCom, set: { pattern: '(' } },
 				{ edit: 'question', id: id.best, set: { groups: { [id.area]: id.leeds } } },
@@ -1143,7 +1321,7 @@ describe('the settings module', () => {
 				},
 				{
 					at: { item: 'provider', provider: 'gemini' },
-					problem: { problem: 'provider', message: 'Gemini takes no country.' }
+					problem: { problem: 'takes-no-country', provider: 'Gemini' }
 				},
 				{
 					at: { item: 'grouping', id: id.place },

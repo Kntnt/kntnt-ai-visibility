@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import X from '@lucide/svelte/icons/x';
 	import { tick } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -7,15 +8,20 @@
 	import { formatList } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { useDraft } from '#lib/settings/draft.svelte.ts';
+	import { problemInWords } from '#lib/settings-errors.ts';
 	import {
-		brandField,
+		addNameVariant as addToDraft,
 		isAdded,
 		isRemoved,
 		keepTrackedBrand,
 		makeOwnBrand,
+		nameField,
+		nameVariantsChanged,
+		nameVariantsOf,
+		removeNameVariant as removeFromDraft,
 		removeTrackedBrand
 	} from '#lib/settings/tracked-brands.ts';
-	import type { HeldTrackedBrand } from '../../../worker/settings/edits.ts';
+	import type { HeldTrackedBrand } from '#lib/settings/edits.ts';
 	import BrandDomains from './brand-domains.svelte';
 	import DraftField from './draft-field.svelte';
 
@@ -43,27 +49,35 @@
 	const added = $derived(isAdded(draft, brand.id));
 	const removed = $derived(isRemoved(draft, brand.id));
 
-	const name = $derived(brandField(draft, brand, 'name'));
-	/** The name variants as a set: their order means nothing. */
-	const asSet = (list: string[]) => JSON.stringify(list.toSorted());
-	const nameVariants = $derived(
-		brandField(draft, brand, 'nameVariants', (a, b) => asSet(a) === asSet(b))
-	);
+	const name = $derived(nameField(draft, brand));
+	const nameVariants = $derived(nameVariantsOf(draft, brand));
 
 	/** The name variant being typed, which Enter or Add adds. */
 	let typed = $state('');
 	let typing = $state<HTMLInputElement | null>(null);
+	/** A name variant typed that the brand has already, which is not added again. */
+	let given = $state<string | null>(null);
+	const nameVariantErrors = $derived([
+		...draft.errorsAt({ item: 'tracked-brand', id: brand.id }, 'nameVariants'),
+		...(given === null
+			? []
+			: [problemInWords({ problem: 'name-variant-twice', nameVariant: given })])
+	]);
 
 	function addNameVariant() {
 		const variant = typed.trim();
 		if (variant === '') return;
-		nameVariants.value = [...nameVariants.value, variant];
+		if (nameVariants.includes(variant)) {
+			given = variant;
+			return;
+		}
+		addToDraft(draft, brand, variant);
 		typed = '';
 	}
 
-	/** Removes the name variant at a place, and moves the focus, which its button had, to the field. */
-	function removeNameVariant(at: number) {
-		nameVariants.value = nameVariants.value.filter((_, i) => i !== at);
+	/** Removes a name variant, and moves the focus, which its button had, to the field. */
+	function removeNameVariant(variant: string) {
+		removeFromDraft(draft, brand, variant);
 		typing?.focus();
 	}
 
@@ -103,7 +117,6 @@
 
 	const removeClass =
 		'text-destructive hover:text-destructive aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
-	const mark = 'rounded-full border px-2 py-0.5 text-xs whitespace-nowrap';
 </script>
 
 <section aria-labelledby="{id}-name" class="flex flex-col gap-4 rounded-lg border p-4">
@@ -113,13 +126,13 @@
 				{name.value || m.tracked_brand_unnamed()}
 			</h3>
 			{#if removed}
-				<span class={[mark, 'font-medium']}>{m.tracked_brand_removed()}</span>
+				<Badge variant="outline">{m.tracked_brand_removed()}</Badge>
 			{:else}
-				<span class={[mark, own ? 'font-medium' : 'text-secondary-foreground']}>
+				<Badge variant="outline" class={own ? undefined : 'font-normal text-secondary-foreground'}>
 					{own ? m.tracked_brand_own() : m.tracked_brand_competitor()}
-				</span>
+				</Badge>
 				{#if added}
-					<span class={[mark, 'font-medium']}>{m.tracked_brand_new()}</span>
+					<Badge variant="outline">{m.tracked_brand_new()}</Badge>
 				{/if}
 			{/if}
 		</div>
@@ -187,16 +200,15 @@
 
 			<DraftField
 				label={m.name_variants()}
-				changed={nameVariants.changed}
-				errors={nameVariants.errors}
+				changed={!added && nameVariantsChanged(draft, brand)}
+				errors={nameVariantErrors}
 				help={m.name_variants_help()}
-				printed={formatList(nameVariants.value)}
+				printed={formatList(nameVariants)}
 			>
 				{#snippet control({ id, describedBy, invalid })}
-					{#if nameVariants.value.length > 0}
+					{#if nameVariants.length > 0}
 						<ul aria-label={m.name_variants()} class="flex flex-wrap gap-2">
-							<!-- By place, since a name variant may be given twice, which the check then reports. -->
-							{#each nameVariants.value as variant, i (i)}
+							{#each nameVariants as variant (variant)}
 								<li class="flex items-center gap-1 rounded-full border py-0.5 pr-1 pl-3 text-sm">
 									{variant}
 									<Button
@@ -204,7 +216,7 @@
 										size="icon-xs"
 										class="rounded-full"
 										aria-label={m.remove_name_variant({ nameVariant: variant })}
-										onclick={() => removeNameVariant(i)}
+										onclick={() => removeNameVariant(variant)}
 									>
 										<X aria-hidden="true" />
 									</Button>
@@ -217,7 +229,13 @@
 							{id}
 							autocomplete="off"
 							bind:ref={typing}
-							bind:value={typed}
+							bind:value={
+								() => typed,
+								(value: string) => {
+									typed = value;
+									given = null;
+								}
+							}
 							onkeydown={(event: KeyboardEvent) => {
 								if (event.key === 'Enter') {
 									event.preventDefault();

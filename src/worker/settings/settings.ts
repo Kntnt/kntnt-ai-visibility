@@ -1,8 +1,14 @@
+import type { QuestionStatus } from '#lib/server/db/schema.ts';
+import type { ProviderSettings } from '#lib/settings/edits.ts';
+
+export type { ProviderSettings };
+
 /**
  * An organisation's settings, as the settings file gives them and the database
  * holds them. The providers, the groupings with their groups, the tracked
- * brands and the questions are in the order of the settings, as the file gives
- * it. Every other list is sorted, so that two sets of settings can be compared.
+ * brands with their domains and the questions are in the order of the
+ * settings, as the file gives it. Every other list is sorted, so that two sets
+ * of settings can be compared.
  */
 export interface Settings {
 	organisation: {
@@ -26,20 +32,6 @@ export interface Settings {
 	groupings: Grouping[];
 	trackedBrands: TrackedBrand[];
 	questions: Question[];
-}
-
-/** How the organisation asks one provider. */
-export interface ProviderSettings {
-	/** The provider's name, such as `claude`. */
-	provider: string;
-	switchedOn: boolean;
-	model: string;
-	effort: string;
-	webSearch: boolean;
-	/** The country the web search acts from, as a two-letter code, or null for none. */
-	country: string | null;
-	/** In tokens. */
-	longestAnswer: number;
 }
 
 export interface Grouping {
@@ -71,7 +63,7 @@ export interface Question {
 	/** With no spaces at either end. */
 	text: string;
 	/** The file gives active and paused questions; a question left out of it is archived. */
-	status: 'active' | 'paused' | 'archived';
+	status: QuestionStatus;
 	/** The names of the groups it is in, at most one in each grouping. */
 	groups: string[];
 }
@@ -87,15 +79,10 @@ export function normalised(settings: Settings): Settings {
 		schedule: settings.schedule,
 		providers: settings.providers,
 		groupings: settings.groupings,
-		trackedBrands: settings.trackedBrands.map((c) => ({
-			...c,
-			nameVariants: [...c.nameVariants].sort(),
-			domains: sortBy(c.domains, (d) => d.name)
+		trackedBrands: settings.trackedBrands.map((brand) => ({
+			...brand,
+			nameVariants: [...brand.nameVariants].sort()
 		})),
 		questions: settings.questions.map((q) => ({ ...q, groups: [...q.groups].sort() }))
 	};
-}
-
-function sortBy<T>(items: T[], key: (item: T) => string): T[] {
-	return [...items].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
 }

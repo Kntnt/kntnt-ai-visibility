@@ -1,11 +1,14 @@
-// The edits that change an organisation's settings, and the settings as the
-// settings module knows them: each item by an id of its own, so that a name
-// is a label that can change. The edits are applied here, with no database,
-// to give the settings that saving them would leave.
+// The settings as the settings module knows them: each item by an id of its
+// own, so that a name is a label that can change; and the edits of them
+// (`edit-schema.ts`), applied here, with no database, to give the settings
+// that saving them would leave. The browser applies them too, to show the
+// settings that a draft would give.
 import { correctionVerdict } from '#lib/correction-rule.ts';
 import type { Problem } from '#lib/settings-errors.ts';
-import type { Weekday } from '#lib/server/db/schema.ts';
-import type { ProviderSettings } from './settings.ts';
+import type { QuestionStatus, Weekday } from '#lib/server/db/schema.ts';
+import type { Edit, ProviderValues, ScheduleValues } from './edit-schema.ts';
+
+export type { ActiveOrPaused, Edit, ProviderValues, ScheduleValues } from './edit-schema.ts';
 
 /**
  * The settings an organisation holds, each item with its id, in the order of
@@ -19,6 +22,12 @@ export interface HeldSettings {
 	groupings: HeldGrouping[];
 	trackedBrands: HeldTrackedBrand[];
 	questions: HeldQuestion[];
+}
+
+/** How the organisation asks one provider. */
+export interface ProviderSettings extends ProviderValues {
+	/** The provider's name, such as `claude`. */
+	provider: string;
 }
 
 export interface OrganisationValues {
@@ -35,15 +44,6 @@ export interface HeldOrganisation extends OrganisationValues {
 	/** Never changed by an edit. */
 	slug: string;
 }
-
-export interface ScheduleValues {
-	timesAWeek: number;
-	/** As `HH:MM`, in the organisation's time zone. */
-	timeOfDay: string;
-}
-
-/** A provider's settings, apart from which provider it is. */
-export type ProviderValues = Omit<ProviderSettings, 'provider'>;
 
 export interface HeldGrouping {
 	id: string;
@@ -62,7 +62,7 @@ export interface HeldTrackedBrand {
 	own: boolean;
 	/** Sorted. */
 	nameVariants: string[];
-	/** Sorted by name. */
+	/** In the order of the settings. */
 	domains: HeldDomain[];
 }
 
@@ -76,90 +76,12 @@ export interface HeldDomain {
 export interface HeldQuestion {
 	id: string;
 	text: string;
-	status: 'active' | 'paused' | 'archived';
+	status: QuestionStatus;
 	/** The group it is in, by the id of each grouping it is in one of. */
 	groups: Record<string, string>;
 	/** The days of the week it is asked on; null for an archived question, and for one that gets new days as it is saved. */
 	days: Weekday[] | null;
 }
-
-/**
- * A change to the settings, which names its item by its id, a provider by
- * its name, and gives only the fields it changes. A new item has an id that
- * whoever makes the edit gives it, a UUID, so that later edits can name it.
- * A new item goes last in its list; only `order` changes the order.
- */
-export type Edit =
-	| { edit: 'organisation'; set: Partial<OrganisationValues> }
-	/** Both fields are needed while there is no schedule. */
-	| { edit: 'schedule'; set: Partial<ScheduleValues> }
-	| { edit: 'add-provider'; provider: string; values: ProviderValues }
-	| { edit: 'provider'; provider: string; set: Partial<ProviderValues> }
-	/**
-	 * A provider's API key, entered in Settings, which is stored sealed with
-	 * the key secret, and never in the settings.
-	 */
-	| { edit: 'api-key'; provider: string; key: string }
-	| { edit: 'add-grouping'; id: string; name: string }
-	| { edit: 'grouping'; id: string; set: { name: string } }
-	| { edit: 'remove-grouping'; id: string }
-	| { edit: 'add-group'; id: string; grouping: string; name: string }
-	| { edit: 'group'; id: string; set: { name: string } }
-	/** Takes the questions in it out of it. */
-	| { edit: 'remove-group'; id: string }
-	/** The first tracked brand added becomes the own brand. */
-	| { edit: 'add-tracked-brand'; id: string; name: string; nameVariants: string[] }
-	| { edit: 'tracked-brand'; id: string; set: { name?: string; nameVariants?: string[] } }
-	/** Makes a competitor the own brand, and the own brand a competitor. */
-	| { edit: 'make-own-brand'; id: string }
-	/** Of a competitor: the own brand can't be removed. */
-	| { edit: 'remove-tracked-brand'; id: string }
-	| { edit: 'add-domain'; id: string; trackedBrand: string; name: string; pattern: string }
-	| { edit: 'domain'; id: string; set: { pattern: string } }
-	| { edit: 'remove-domain'; id: string }
-	/** With the ids of the groups it is in. */
-	| {
-			edit: 'add-question';
-			id: string;
-			text: string;
-			status: 'active' | 'paused';
-			groups: string[];
-	  }
-	/** The groups by the id of each grouping, with a group's id, or null to take it out of the grouping. */
-	| {
-			edit: 'question';
-			id: string;
-			set: { status?: 'active' | 'paused'; groups?: Record<string, string | null> };
-	  }
-	/**
-	 * A new text for the same question, which keeps its answers and days. A
-	 * text outside the correction rule needs `moreThanACorrection`, which says
-	 * that the administrator knows it is more than a correction.
-	 */
-	| { edit: 'correct-question'; id: string; text: string; moreThanACorrection?: boolean }
-	/**
-	 * A new question for a new text, with the id given it, which takes the
-	 * question's place in the order, its groups and its status, and gets new
-	 * days, while the question is archived with its answers. It comes after the
-	 * question's other edits.
-	 */
-	| { edit: 'reword-question'; id: string; newId: string; text: string }
-	| { edit: 'archive-question'; id: string }
-	/** Makes an archived question active again, with new days. */
-	| { edit: 'bring-back-question'; id: string }
-	/**
-	 * The order of the settings, as the settings file gives it: the items named
-	 * first, in this order, and those not named after them, in their order.
-	 */
-	| {
-			edit: 'order';
-			providers?: string[];
-			groupings?: string[];
-			/** The groups of each grouping, by the grouping's id. */
-			groups?: Record<string, string[]>;
-			trackedBrands?: string[];
-			questions?: string[];
-	  };
 
 /** An item of the settings that an error or an edit is about. */
 export type ItemRef =
@@ -240,12 +162,15 @@ export function applyEdits(before: HeldSettings, edits: Edit[], providers: strin
 
 	for (const edit of edits) {
 		switch (edit.edit) {
-			case 'organisation': {
-				const { endings, ...set } = edit.set;
-				Object.assign(after.organisation, defined(set));
-				if (endings) after.organisation.endings = [...endings].sort();
+			case 'organisation':
+				Object.assign(after.organisation, defined(edit.set));
 				break;
-			}
+			case 'add-ending':
+				after.organisation.endings = withItem(after.organisation.endings, edit.ending);
+				break;
+			case 'remove-ending':
+				after.organisation.endings = after.organisation.endings.filter((e) => e !== edit.ending);
+				break;
 			case 'schedule': {
 				const set = defined(edit.set);
 				if (after.schedule) Object.assign(after.schedule, set);
@@ -355,10 +280,17 @@ export function applyEdits(before: HeldSettings, edits: Edit[], providers: strin
 			case 'tracked-brand': {
 				const brand = byId(after.trackedBrands, edit.id);
 				if (!brand) notMade.push({ edit, because: 'removed' });
-				else {
-					if (edit.set.name !== undefined) brand.name = edit.set.name;
-					if (edit.set.nameVariants) brand.nameVariants = [...edit.set.nameVariants].sort();
-				}
+				else brand.name = edit.set.name;
+				break;
+			}
+			case 'add-name-variant':
+			case 'remove-name-variant': {
+				const brand = byId(after.trackedBrands, edit.trackedBrand);
+				const variant = edit.nameVariant;
+				if (!brand) notMade.push({ edit, because: 'removed' });
+				else if (edit.edit === 'add-name-variant') {
+					brand.nameVariants = withItem(brand.nameVariants, variant);
+				} else brand.nameVariants = brand.nameVariants.filter((v) => v !== variant);
 				break;
 			}
 			case 'make-own-brand': {
@@ -383,7 +315,6 @@ export function applyEdits(before: HeldSettings, edits: Edit[], providers: strin
 				if (!brand) notMade.push({ edit, because: 'removed' });
 				else if (isNew(edit.id, { item: 'domain', id: edit.id })) {
 					brand.domains.push({ id: edit.id, name: edit.name.toLowerCase(), pattern: edit.pattern });
-					brand.domains.sort((a, b) => compare(a.name, b.name));
 				}
 				break;
 			}
@@ -487,6 +418,9 @@ export function applyEdits(before: HeldSettings, edits: Edit[], providers: strin
 					grouping.groups = inOrder(grouping.groups, edit.groups?.[grouping.id], (g) => g.id);
 				}
 				after.trackedBrands = inOrder(after.trackedBrands, edit.trackedBrands, (b) => b.id);
+				for (const brand of after.trackedBrands) {
+					brand.domains = inOrder(brand.domains, edit.domains?.[brand.id], (d) => d.id);
+				}
 				after.questions = inOrder(after.questions, edit.questions, (q) => q.id);
 				break;
 			}
@@ -504,11 +438,6 @@ export function keysIn(edits: Edit[]): Record<string, string> {
 	const keys: Record<string, string> = {};
 	for (const edit of edits) if (edit.edit === 'api-key') keys[edit.provider] = edit.key.trim();
 	return keys;
-}
-
-/** The last four characters of a key, which are all that is shown of it. */
-export function lastFour(key: string): string {
-	return [...key].slice(-4).join('');
 }
 
 /** The ids of every item of the settings. */
@@ -529,14 +458,14 @@ function inOrder<T>(items: T[], named: string[] | undefined, key: (item: T) => s
 	return [...first, ...items.filter((item) => !place.has(key(item)))];
 }
 
+/** A sorted list with the item in it, in its place, once. */
+function withItem(list: string[], item: string): string[] {
+	return list.includes(item) ? list : [...list, item].sort();
+}
+
 /** The fields given a value, leaving out those left undefined. */
 function defined<T extends object>(set: T): Partial<T> {
 	return Object.fromEntries(
 		Object.entries(set).filter(([, value]) => value !== undefined)
 	) as Partial<T>;
-}
-
-/** Compares two texts by their code units, as `Array.prototype.sort` does. */
-export function compare(a: string, b: string): number {
-	return a < b ? -1 : a > b ? 1 : 0;
 }

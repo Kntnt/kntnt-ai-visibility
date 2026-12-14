@@ -407,8 +407,8 @@ test.describe('in Swedish', () => {
 			.click();
 		const review = page.getByRole('dialog', { name: 'Granska och spara' });
 		await expect(listed(review, 'Ändringsposterna det gör')).toHaveText([
-			'Domän tillagd för Example Ltd: example.co.uk, med mönstret ^https?://([a-z0-9-]+\\.)*example\\.co\\.uk(:[0-9]+)?([/?#]|$)',
 			`Mönster för example.com ändrat från ${patterns.subdomains} till ^https?://(www\\.)?example\\.com(:[0-9]+)?/offer([/?#]|$)`,
+			'Domän tillagd för Example Ltd: example.co.uk, med mönstret ^https?://([a-z0-9-]+\\.)*example\\.co\\.uk(:[0-9]+)?([/?#]|$)',
 			'Domän borttagen från Example Ltd: example.org.'
 		]);
 		await review.getByRole('button', { name: 'Spara' }).click();

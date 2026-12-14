@@ -4,7 +4,7 @@ import { addOrganisation, createTestDatabase, type TestDatabase } from '#test/da
 import { FakeProvider } from '#test/fake-provider.ts';
 import type { KeySource } from '../keys.ts';
 import { keyVariable } from '../providers.ts';
-import type { Edit, ProviderValues } from './edits.ts';
+import type { Edit, ProviderValues } from '#lib/settings/edits.ts';
 import { readMissing } from './missing.ts';
 import { review, save } from './review-and-save.ts';
 

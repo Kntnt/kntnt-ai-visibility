@@ -2,7 +2,7 @@ import { callsAMonth, type CallsAMonthParts } from '#lib/calls-a-month.ts';
 import { formatNumber } from '#lib/format.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Unrecorded } from '../../worker/settings/changes.ts';
-import type { Edit, HeldSettings, NotMade } from '../../worker/settings/edits.ts';
+import type { Edit, HeldSettings, NotMade } from './edits.ts';
 
 // What Settings says of the settings and of a review of the draft, in the
 // reader's language, beside the change records' words, which
@@ -75,6 +75,8 @@ function itemInWords(edit: Edit, held: HeldSettings): string {
 		items.find((item) => item.id === id);
 	switch (edit.edit) {
 		case 'organisation':
+		case 'add-ending':
+		case 'remove-ending':
 		case 'schedule':
 		case 'order':
 			return m.item_settings();
@@ -104,8 +106,10 @@ function itemInWords(edit: Edit, held: HeldSettings): string {
 		case 'tracked-brand':
 		case 'make-own-brand':
 		case 'remove-tracked-brand':
+		case 'add-name-variant':
+		case 'remove-name-variant':
 		case 'add-domain': {
-			const id = edit.edit === 'add-domain' ? edit.trackedBrand : edit.id;
+			const id = 'trackedBrand' in edit ? edit.trackedBrand : edit.id;
 			const brand = named(held.trackedBrands, id);
 			return brand ? m.item_tracked_brand({ brand: brand.name }) : m.item_gone();
 		}

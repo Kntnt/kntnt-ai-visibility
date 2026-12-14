@@ -1,7 +1,27 @@
 // The settings an organisation holds, written out as a settings file that the
 // import reads, and that changes nothing when it is imported again.
 import { timeIn } from '#lib/server/clock.ts';
-import type { HeldSettings } from './edits.ts';
+import type { HeldSettings, ScheduleValues } from '#lib/settings/edits.ts';
+
+/** What a settings file must give, which `import` refuses one without. */
+export type Required = 'schedule' | 'own-brand';
+
+/** Settings that a settings file can be written of, which have a schedule and an own brand. */
+export type Writable = HeldSettings & { schedule: ScheduleValues };
+
+/**
+ * The settings, if a settings file that `import` takes can be written of
+ * them, or else what they lack that a file must give, as settings that
+ * Settings builds may, until they are done.
+ */
+export function writable(settings: HeldSettings): { settings: Writable } | { lacking: Required[] } {
+	const { schedule } = settings;
+	const own = settings.trackedBrands.some((b) => b.own);
+	if (schedule && own) return { settings: { ...settings, schedule } };
+	return {
+		lacking: [...(schedule ? [] : ['schedule' as const]), ...(own ? [] : ['own-brand' as const])]
+	};
+}
 
 /**
  * The settings as the lines of a settings file, written at the time given:
@@ -10,7 +30,7 @@ import type { HeldSettings } from './edits.ts';
  * import keeps them archived. A question's groups are named in the order of
  * the groupings. No API key is written, since the settings hold none.
  */
-export function settingsFileOf(settings: HeldSettings, writtenAt: Date): string[] {
+export function settingsFileOf(settings: Writable, writtenAt: Date): string[] {
 	const { organisation: o, schedule: s } = settings;
 	const lines = [
 		`# The settings of ${o.name} (${o.slug}), as the settings command wrote them`,
@@ -32,15 +52,8 @@ export function settingsFileOf(settings: HeldSettings, writtenAt: Date): string[
 	];
 	if (o.measurementStart !== null) lines.push(`measurement_start = ${string(o.measurementStart)}`);
 
-	if (s) {
-		lines.push('', '[schedule]', `times_a_week = ${s.timesAWeek}`);
-		lines.push(`time_of_day = ${string(s.timeOfDay)}`);
-	} else {
-		lines.push(
-			'',
-			'# There is no schedule yet. Give one in a [schedule] before you import the file.'
-		);
-	}
+	lines.push('', '[schedule]', `times_a_week = ${s.timesAWeek}`);
+	lines.push(`time_of_day = ${string(s.timeOfDay)}`);
 
 	for (const p of settings.providers) {
 		lines.push('', '[[providers]]', `provider = ${string(p.provider)}`);

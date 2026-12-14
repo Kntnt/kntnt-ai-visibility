@@ -7,6 +7,7 @@
 // change records and one recalculation of the hits however many call for it.
 import { createHash } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
+import { lastFour } from '#lib/api-keys.ts';
 import { callsAMonth, type CallsAMonthParts } from '#lib/calls-a-month.ts';
 import type { ChangeData, MadeBy } from '#lib/change-records.ts';
 import { recordChanges } from '#lib/server/change-records.ts';
@@ -18,19 +19,18 @@ import {
 	recalculateHits,
 	type AnswersWithHits
 } from '#lib/server/hits.ts';
-import { storeKeys, type KeySource } from '../keys.ts';
+import { keyInEnv, storeKeys, type KeySource } from '../keys.ts';
 import { keyVariable, type Provider } from '../providers.ts';
 import { affectsHits, changesBetween, type Unrecorded } from './changes.ts';
 import { checkSettings } from './checks.ts';
 import {
 	applyEdits,
 	keysIn,
-	lastFour,
 	type Edit,
 	type HeldSettings,
 	type NotMade,
 	type SettingsError
-} from './edits.ts';
+} from '#lib/settings/edits.ts';
 import { readHeldSettings, writeHeldSettings } from './held.ts';
 import { storeTested, type Tested } from './provider-status.ts';
 import type { ProviderSettings } from './settings.ts';
@@ -222,8 +222,8 @@ function keysEntered(edits: Edit[], after: HeldSettings): Record<string, string>
 function keyErrors(keys: Record<string, string>, source: KeySource): SettingsError[] {
 	return Object.keys(keys).flatMap((provider): SettingsError[] => {
 		const at = { item: 'provider', provider } as const;
-		const variable = keyVariable(provider);
-		if (source.env[variable]) {
+		if (keyInEnv(source, provider)) {
+			const variable = keyVariable(provider);
 			return [{ at, field: 'apiKey', problem: { problem: 'key-in-env', variable } }];
 		}
 		if (!source.secret) return [{ at, field: 'apiKey', problem: { problem: 'no-key-secret' } }];
@@ -256,8 +256,8 @@ async function workOutHitsAgain(
 	const hitsAfter = await answersWithHits(tx, organisationId);
 	const none = { mentioning: 0, citing: 0 };
 	const brands = [
-		...after.trackedBrands.filter((c) => c.own),
-		...after.trackedBrands.filter((c) => !c.own)
+		...after.trackedBrands.filter((brand) => brand.own),
+		...after.trackedBrands.filter((brand) => !brand.own)
 	];
 	return {
 		answers,
@@ -265,7 +265,9 @@ async function workOutHitsAgain(
 			id,
 			name,
 			own,
-			before: before.trackedBrands.some((c) => c.id === id) ? (hitsBefore.get(id) ?? none) : null,
+			before: before.trackedBrands.some((brand) => brand.id === id)
+				? (hitsBefore.get(id) ?? none)
+				: null,
 			after: hitsAfter.get(id) ?? none
 		}))
 	};

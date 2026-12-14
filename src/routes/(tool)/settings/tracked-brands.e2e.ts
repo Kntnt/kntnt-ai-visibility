@@ -417,11 +417,13 @@ test('a name or name variants that break a rule show the error at the field, and
 	// The first of two, once a new competitor takes its name.
 	const example = brand(page, 'Example Ltd').first();
 	const exampleVariants = example.getByRole('textbox', { name: 'Name variants' });
+	// A name variant that the brand has already is not added again.
 	await exampleVariants.fill('Exampel');
 	await exampleVariants.press('Enter');
 	await expect(exampleVariants).toHaveAccessibleDescription(
-		/^Changed .* The name variant "Exampel" is given more than once\.$/
+		/^Every way .* The name variant "Exampel" is given more than once\.$/
 	);
+	await expect(exampleVariants).toHaveValue('Exampel');
 
 	// A new competitor's fields are checked too.
 	const newCompetitor = section(page).getByRole('textbox', { name: 'New competitor' });
@@ -436,15 +438,37 @@ test('a name or name variants that break a rule show the error at the field, and
 
 	const review = await openReview(page);
 	await expect(review).toContainText(
-		'4 rules are broken, as the fields show. Put them right, then save.'
+		'3 rules are broken, as the fields show. Put them right, then save.'
 	);
 	await expect(review.getByRole('button', { name: 'Save' })).toBeDisabled();
 	await review.getByRole('button', { name: 'Cancel' }).click();
 
-	// Put right, the errors go.
-	await example.getByRole('button', { name: 'Remove the name variant Exampel' }).last().click();
+	// Put right, the error goes.
+	await exampleVariants.fill('Example Group');
 	await expect(exampleVariants).toHaveAccessibleDescription(/^Every way .* choose Add\.$/);
-	await expect(exampleVariants).toBeFocused();
+});
+
+test('the marks of the brands and of the draft pass the accessibility check in the dark theme too', async ({
+	page,
+	context,
+	app
+}) => {
+	await context.addCookies([{ name: 'kav-theme', value: 'dark', url: app.url }]);
+	await openSettings(page);
+	const newCompetitor = section(page).getByRole('textbox', { name: 'New competitor' });
+	await newCompetitor.fill('Trial Partners');
+	await newCompetitor.press('Enter');
+	const sample = brand(page, 'Sample & Co');
+	const variants = sample.getByRole('textbox', { name: 'Name variants' });
+	await variants.fill('Sample Group');
+	await variants.press('Enter');
+	await sample.getByRole('button', { name: 'Remove the domain sample.example' }).click();
+	await brand(page, 'Demo Partners').getByRole('button', { name: 'Remove Demo Partners' }).click();
+
+	await expect(brand(page, 'Trial Partners').getByText('New', { exact: true })).toBeVisible();
+	await expect(variants).toHaveAccessibleDescription(/^Changed /);
+	await expect(sample.getByText('Removed when saved', { exact: true })).toBeVisible();
+	await expect(page).toBeAccessible();
 });
 
 test.describe('in Swedish', () => {

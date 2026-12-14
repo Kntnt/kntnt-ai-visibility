@@ -1,6 +1,6 @@
 import { applyAction, deserialize } from '$app/forms';
 import { resolve } from '$app/paths';
-import type { Edit } from '../../worker/settings/edits.ts';
+import type { Edit } from './edits.ts';
 import type { Review } from '../../worker/settings/review-and-save.ts';
 import type { SavedAfterTestCalls } from '../../worker/settings/test-calls.ts';
 

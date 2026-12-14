@@ -1,15 +1,11 @@
 <script lang="ts">
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { useDraft } from '#lib/settings/draft.svelte.ts';
-	import {
-		isAdded,
-		isBroughtBack,
-		statusField,
-		type QuestionStatus
-	} from '#lib/settings/questions.ts';
-	import type { HeldGrouping, HeldQuestion } from '../../../worker/settings/edits.ts';
+	import { isAdded, isBroughtBack, statusField } from '#lib/settings/questions.ts';
+	import type { ActiveOrPaused, HeldGrouping, HeldQuestion } from '#lib/settings/edits.ts';
 	import DraftField from './draft-field.svelte';
 	import QuestionGroups from './question-groups.svelte';
 	import QuestionText from './question-text.svelte';
@@ -54,7 +50,7 @@
 		[mark && `${id}-mark`, errors.length > 0 && `${id}-error`].filter(Boolean).join(' ') ||
 			undefined
 	);
-	const statuses = $derived<Record<QuestionStatus, string>>({
+	const statuses = $derived<Record<ActiveOrPaused, string>>({
 		active: m.question_active(),
 		paused: m.question_paused_status()
 	});
@@ -72,12 +68,9 @@
 		<QuestionText id={question.id} inputId="{id}-text">
 			{#snippet marks()}
 				{#if mark}
-					<span
-						id="{id}-mark"
-						class="rounded-full bg-own-row px-2 text-xs font-medium whitespace-nowrap text-up"
-					>
+					<Badge id="{id}-mark" variant="changed">
 						{mark}
-					</span>
+					</Badge>
 				{/if}
 			{/snippet}
 		</QuestionText>
@@ -100,7 +93,7 @@
 						<NativeSelect.Root
 							{id}
 							class="w-full"
-							bind:value={() => status.value, (value: QuestionStatus) => (status.value = value)}
+							bind:value={() => status.value, (value: ActiveOrPaused) => (status.value = value)}
 							aria-describedby={describedBy}
 							aria-invalid={invalid}
 						>

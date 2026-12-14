@@ -55,11 +55,6 @@ const cases: {
 		en: 'The provider "claude" is added already.',
 		sv: 'Leverantören ”claude” är redan tillagd.'
 	},
-	country: {
-		problem: { problem: 'country' },
-		en: 'Give the country as two capital letters, such as "GB".',
-		sv: 'Ange landet med två versaler, som ”SE”.'
-	},
 	'longest-answer': {
 		problem: { problem: 'longest-answer' },
 		en: 'Give a whole number of at least 1.',
@@ -75,10 +70,55 @@ const cases: {
 		en: 'A key can be entered here only once the key secret, AI_VISIBILITY_KEY_SECRET, is set in .env.',
 		sv: 'En nyckel kan anges här först när nyckelhemligheten, AI_VISIBILITY_KEY_SECRET, är satt i .env.'
 	},
-	provider: {
-		problem: { problem: 'provider', message: 'Claude takes no effort "huge".' },
-		en: 'Claude takes no effort "huge".',
-		sv: 'Claude takes no effort "huge".'
+	'effort-not-taken': {
+		problem: {
+			problem: 'effort-not-taken',
+			provider: 'Claude',
+			efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+			effort: 'minimal'
+		},
+		en: 'Claude takes the efforts low, medium, high, xhigh and max, not "minimal".',
+		sv: 'Claude tar ansträngningarna low, medium, high, xhigh och max, inte ”minimal”.'
+	},
+	'model-takes-no-effort': {
+		problem: { problem: 'model-takes-no-effort', model: 'claude-haiku-4-5' },
+		en: 'The model claude-haiku-4-5 takes no effort, which is always set. Choose another model.',
+		sv: 'Modellen claude-haiku-4-5 tar ingen ansträngning, som alltid anges. Välj en annan modell.'
+	},
+	'model-effort-not-taken': {
+		problem: {
+			problem: 'model-effort-not-taken',
+			model: 'claude-opus-4-6',
+			efforts: ['low', 'medium', 'high', 'max'],
+			effort: 'xhigh'
+		},
+		en: 'The model claude-opus-4-6 takes the efforts low, medium, high and max, not "xhigh".',
+		sv: 'Modellen claude-opus-4-6 tar ansträngningarna low, medium, high och max, inte ”xhigh”.'
+	},
+	'no-search-at-effort': {
+		problem: { problem: 'no-search-at-effort', provider: 'ChatGPT', effort: 'minimal' },
+		en: 'ChatGPT does not search the web with the effort "minimal". Choose another effort, or switch web search off.',
+		sv: 'ChatGPT söker inte på webben med ansträngningen ”minimal”. Välj en annan ansträngning, eller slå av webbsökningen.'
+	},
+	'unknown-country': {
+		problem: { problem: 'unknown-country', country: 'EU' },
+		en: 'There is no country "EU". Give a two-letter country code of ISO 3166-1, such as "GB".',
+		sv: 'Det finns inget land ”EU”. Ange en landskod med två bokstäver enligt ISO 3166-1, som ”SE”.'
+	},
+	'takes-no-country': {
+		problem: { problem: 'takes-no-country', provider: 'Gemini' },
+		en: 'Gemini takes no country, since its web search cannot be told one. Leave the country out.',
+		sv: 'Gemini tar inget land, eftersom dess webbsökning inte kan ges något. Utelämna landet.'
+	},
+	'longest-answer-above-most': {
+		problem: { problem: 'longest-answer-above-most', provider: 'Claude', most: 128000 },
+		en: 'The longest answer must be at most 128,000 tokens, the most that Claude gives.',
+		sv: 'Längsta svar får vara högst 128\u00a0000 tokens, det mesta som Claude ger.'
+	},
+	'longest-answer-below-least': {
+		problem: { problem: 'longest-answer-below-least', provider: 'ChatGPT', least: 16 },
+		en: 'The longest answer must be at least 16 tokens, the least that ChatGPT takes.',
+		sv: 'Längsta svar måste vara minst 16 tokens, det minsta som ChatGPT tar.'
 	},
 	'name-taken': {
 		problem: { problem: 'name-taken', name: 'Area' },

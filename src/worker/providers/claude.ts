@@ -7,11 +7,13 @@ import {
 import { generateText, type APICallError, type ModelMessage } from 'ai';
 import type { Answer, Declaration, Provider } from '../providers.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
-import { countryProblem } from './countries.ts';
+import type { ProviderProblem } from '#lib/settings-errors.ts';
+import { countryProblem } from '#lib/countries.ts';
 import {
 	adapter,
 	effortProblem,
 	jsonIn,
+	keyVariable,
 	normalisedFinishReason,
 	sourceReferencesIn,
 	sum,
@@ -23,15 +25,12 @@ import {
 /** The provider's name, its service's own. */
 const name = 'Claude';
 
-/** The environment variable that holds the API key for Claude. */
-export const claudeKeyVariable = 'AI_VISIBILITY_CLAUDE_API_KEY';
-
 /** Asks Claude. */
 export function claude(options: AdapterOptions): Provider {
 	return adapter(
 		{
 			name,
-			keyVariable: claudeKeyVariable,
+			keyVariable: keyVariable('claude'),
 			address: 'https://api.anthropic.com/v1',
 			// Few at once: a call with web search reads tens of thousands of
 			// tokens, and Anthropic limits the input tokens a minute.
@@ -71,9 +70,9 @@ const declared: Declaration = {
  * known only for the models in the AI SDK's catalogue; another model may
  * take any of Claude's efforts, and `check` tells whether it does.
  */
-function checkSettings(settings: ProviderSettings): string[] {
+function checkSettings(settings: ProviderSettings): ProviderProblem[] {
 	const { model, country, longestAnswer } = settings;
-	const problems: string[] = [];
+	const problems: ProviderProblem[] = [];
 	const modelEfforts =
 		anthropicModelCapabilities(model)?.endpoints.messages.capabilities.reasoning.efforts;
 	const effortIsWrong = effortProblem(name, efforts, settings, modelEfforts);
@@ -81,9 +80,7 @@ function checkSettings(settings: ProviderSettings): string[] {
 	const countryIsWrong = countryProblem(country);
 	if (countryIsWrong) problems.push(countryIsWrong);
 	if (longestAnswer > mostTokens) {
-		problems.push(
-			`The longest answer must be at most ${mostTokens.toLocaleString('en-GB')} tokens, the most that Claude gives.`
-		);
+		problems.push({ problem: 'longest-answer-above-most', provider: name, most: mostTokens });
 	}
 	return problems;
 }
@@ -145,7 +142,7 @@ async function ask({
 	// An answer is never stored half-finished.
 	if (response.rawFinishReason === 'pause_turn') {
 		throw new UnfinishedAnswer(
-			`Claude had not finished the answer after ${mostContinuations} continuations of its paused turn.`,
+			{ failure: 'unfinished', provider: name, continuations: mostContinuations },
 			usage
 		);
 	}

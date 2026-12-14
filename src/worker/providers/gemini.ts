@@ -7,10 +7,12 @@ import {
 import { generateText, type APICallError } from 'ai';
 import type { Answer, Declaration, Provider, SourceReference } from '../providers.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
+import type { ProviderProblem } from '#lib/settings-errors.ts';
 import {
 	adapter,
 	effortProblem,
 	isRedirect,
+	keyVariable,
 	normalisedFinishReason,
 	sum,
 	type AdapterOptions,
@@ -20,9 +22,6 @@ import {
 
 /** The provider's name, its service's own. */
 const name = 'Gemini';
-
-/** The environment variable that holds the API key for Gemini. */
-export const geminiKeyVariable = 'AI_VISIBILITY_GEMINI_API_KEY';
 
 /** What the Gemini adapter is made with. */
 export interface GeminiOptions extends AdapterOptions {
@@ -35,7 +34,7 @@ export function gemini({ redirectTimeLimit = 10_000, ...options }: GeminiOptions
 	return adapter(
 		{
 			name,
-			keyVariable: geminiKeyVariable,
+			keyVariable: keyVariable('gemini'),
 			address: 'https://generativelanguage.googleapis.com/v1beta',
 			// A few at once: a call with Google Search reads few tokens, and
 			// Google's limits a minute are far above what a run asks.
@@ -80,18 +79,14 @@ const declared: Declaration = {
  * known only for the models in the AI SDK's catalogue; another model may
  * take any of Gemini's efforts, and `check` tells whether it does.
  */
-function checkSettings(settings: ProviderSettings): string[] {
+function checkSettings(settings: ProviderSettings): ProviderProblem[] {
 	const { model, country } = settings;
-	const problems: string[] = [];
+	const problems: ProviderProblem[] = [];
 	const modelEfforts =
 		googleModelCapabilities(model)?.endpoints.generateContent?.capabilities.reasoning?.efforts;
 	const effortIsWrong = effortProblem(name, efforts, settings, modelEfforts);
 	if (effortIsWrong) problems.push(effortIsWrong);
-	if (country !== null) {
-		problems.push(
-			'Gemini takes no country, since its web search cannot be told one. Leave the country out.'
-		);
-	}
+	if (country !== null) problems.push({ problem: 'takes-no-country', provider: name });
 	return problems;
 }
 

@@ -2,7 +2,8 @@
 // HTTP through the AI SDK, with a fetch of its own, so that `check` can save
 // the exchanges and the tests can play them back.
 import { APICallError, type ContentPart, type ToolSet } from 'ai';
-import { list } from '#lib/server/words.ts';
+import { failureInWords, type ToolFailure } from '#lib/call-failures.ts';
+import type { ProviderProblem } from '#lib/settings-errors.ts';
 import type {
 	Answer,
 	AskOptions,
@@ -19,6 +20,19 @@ import type {
 import type { ProviderSettings } from '../settings/settings.ts';
 
 export type Fetch = typeof globalThis.fetch;
+
+/**
+ * The environment variable that holds a provider's API key, by the name the
+ * settings file gives the provider, such as `AI_VISIBILITY_CLAUDE_API_KEY`.
+ */
+export function keyVariable(provider: string): string {
+	return `AI_VISIBILITY_${provider.toUpperCase()}_API_KEY`;
+}
+
+/** The environment variable that holds a provider's API address in the browser tests, such as `AI_VISIBILITY_CLAUDE_API_ADDRESS`. */
+export function addressVariable(provider: string): string {
+	return `AI_VISIBILITY_${provider.toUpperCase()}_API_ADDRESS`;
+}
 
 /** What an adapter is made with. */
 export interface AdapterOptions {
@@ -56,7 +70,8 @@ export interface AdapterDefinition {
 	concurrency: number;
 	/** What the provider takes, which Settings builds its card from, and which `checkSettings` agrees with. */
 	declared: Declaration;
-	checkSettings(settings: ProviderSettings): string[];
+	/** The rules of the provider's own that the settings break. */
+	checkSettings(settings: ProviderSettings): ProviderProblem[];
 	/** Asks the provider through the AI SDK, and gives the answer. Throws what the AI SDK throws. */
 	ask(attempt: Attempt): Promise<Answer>;
 	/**
@@ -80,8 +95,8 @@ export function adapter(definition: AdapterDefinition, options: AdapterOptions):
 		fetch: Fetch
 	): Promise<Outcome> => {
 		if (!apiKey) {
-			const error = `No API key is set: enter one in Settings, or set the environment variable ${definition.keyVariable}.`;
-			return { ok: false, failure: { error, retryable: false } };
+			const own: ToolFailure = { failure: 'no-key', variable: definition.keyVariable };
+			return { ok: false, failure: ownFailure(own, { retryable: false }) };
 		}
 		try {
 			const answer = await definition.ask({ question, settings, apiKey, fetch, address, signal });
@@ -136,12 +151,19 @@ export function sourceReferencesIn(content: ContentPart<ToolSet>[]): SourceRefer
  * answer is never stored half-finished, with what the attempt used.
  */
 export class UnfinishedAnswer extends Error {
+	readonly own: ToolFailure;
 	readonly usage: Usage;
 
-	constructor(message: string, usage: Usage) {
-		super(message);
+	constructor(own: ToolFailure, usage: Usage) {
+		super(failureInWords(own, 'en'));
+		this.own = own;
 		this.usage = usage;
 	}
+}
+
+/** A failure of the tool's own, with its words in English, which the worker stores. */
+export function ownFailure(own: ToolFailure, { retryable }: { retryable: boolean }): Failure {
+	return { error: failureInWords(own, 'en'), own, retryable };
 }
 
 /**
@@ -155,15 +177,11 @@ export function effortProblem(
 	efforts: string[],
 	{ model, effort }: ProviderSettings,
 	modelEfforts: readonly string[] | undefined
-): string | undefined {
-	if (!efforts.includes(effort)) {
-		return `${provider} takes the efforts ${list(efforts)}, not "${effort}".`;
-	}
-	if (modelEfforts?.length === 0) {
-		return `The model ${model} takes no effort, which is always set. Choose another model.`;
-	}
+): ProviderProblem | undefined {
+	if (!efforts.includes(effort)) return { problem: 'effort-not-taken', provider, efforts, effort };
+	if (modelEfforts?.length === 0) return { problem: 'model-takes-no-effort', model };
 	if (modelEfforts && !modelEfforts.includes(effort)) {
-		return `The model ${model} takes the efforts ${list([...modelEfforts])}, not "${effort}".`;
+		return { problem: 'model-effort-not-taken', model, efforts: [...modelEfforts], effort };
 	}
 	return undefined;
 }
@@ -183,7 +201,7 @@ export function normalisedFinishReason(reason: string): FinishReason {
  */
 function failureFrom(error: unknown, worthRetrying: AdapterDefinition['worthRetrying']): Failure {
 	if (error instanceof UnfinishedAnswer) {
-		return { error: error.message, retryable: true, usage: error.usage };
+		return { ...ownFailure(error.own, { retryable: true }), usage: error.usage };
 	}
 	if (APICallError.isInstance(error)) {
 		const retryable = worthRetrying?.(error) ?? error.isRetryable;

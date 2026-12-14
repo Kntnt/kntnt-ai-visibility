@@ -8,6 +8,7 @@ import type {
 	Outcome,
 	Provider
 } from '../src/worker/providers.ts';
+import type { ProviderProblem } from '../src/lib/settings-errors.ts';
 import type { ProviderSettings } from '../src/worker/settings/settings.ts';
 
 /**
@@ -36,7 +37,7 @@ export interface FakeProviderOptions {
 	name?: string;
 	concurrency?: number;
 	/** The provider's own rules for its settings; by default it takes any. */
-	checkSettings?: (settings: ProviderSettings) => string[];
+	checkSettings?: (settings: ProviderSettings) => ProviderProblem[];
 	/** What it declares for its card, in place of the fake's own. */
 	declared?: Partial<Declaration>;
 	/** How long each call takes, in real milliseconds, so that calls can overlap. */
@@ -57,7 +58,7 @@ export class FakeProvider implements Provider {
 	/** The most calls it has had at once. */
 	mostAtOnce = 0;
 
-	#rules: (settings: ProviderSettings) => string[];
+	#rules: (settings: ProviderSettings) => ProviderProblem[];
 	#callTime: number;
 	#scripts = new Map<string, Scripted[]>();
 	#atOnce = 0;
@@ -100,7 +101,7 @@ export class FakeProvider implements Provider {
 		this.#released.resolve();
 	}
 
-	checkSettings(settings: ProviderSettings): string[] {
+	checkSettings(settings: ProviderSettings): ProviderProblem[] {
 		return this.#rules(settings);
 	}
 

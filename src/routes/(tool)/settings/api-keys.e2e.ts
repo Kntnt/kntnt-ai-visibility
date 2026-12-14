@@ -139,6 +139,18 @@ test.describe('with a key saved under another key secret', () => {
 		const { claude } = await heldProviders(app.database.db);
 		expect(claude).toMatchObject({ apiKeyLastFour: 'arch' });
 	});
+
+	test('a test call with the key that can’t be read fails, and saves nothing', async ({ page }) => {
+		await openSettings(page);
+		await claudeCard(page).getByLabel('Model', { exact: true }).fill('claude-opus-5-5');
+		await bar(page).getByRole('button', { name: 'Review and save' }).click();
+		const review = reviewDialog(page);
+		await review.getByRole('button', { name: 'Save' }).click();
+
+		await expect(listed(review, 'A test call failed, so nothing was saved')).toHaveText([
+			'Claude: The API key saved in Settings can’t be read, since the key secret has changed or is missing. Enter the key again in Settings. Trying again will not help.'
+		]);
+	});
 });
 
 test.describe('in Swedish', () => {
@@ -160,6 +172,26 @@ test.describe('in Swedish', () => {
 		const review = page.getByRole('dialog', { name: 'Granska och spara' });
 		await expect(listed(review, 'Ändras utan ändringspost')).toHaveText([
 			'API-nyckeln för Claude, en ny som slutar på arch'
+		]);
+		await expect(page).toBeAccessible();
+	});
+
+	test('a test call with no key fails in Swedish', async ({ page }) => {
+		await openSettings(page);
+		await page
+			.getByRole('region', { name: 'Leverantörer', exact: true })
+			.getByRole('group', { name: 'Claude', exact: true })
+			.getByLabel('Modell', { exact: true })
+			.fill('claude-opus-5-5');
+		await page
+			.getByRole('region', { name: 'Ändringar som inte är sparade' })
+			.getByRole('button', { name: 'Granska och spara' })
+			.click();
+		const review = page.getByRole('dialog', { name: 'Granska och spara' });
+		await review.getByRole('button', { name: 'Spara' }).click();
+
+		await expect(listed(review, 'Ett testanrop misslyckades, så inget sparades')).toHaveText([
+			'Claude: Ingen API-nyckel är satt: ange en i Inställningar, eller sätt miljövariabeln AI_VISIBILITY_CLAUDE_API_KEY. Att försöka igen hjälper inte.'
 		]);
 		await expect(page).toBeAccessible();
 	});

@@ -72,6 +72,7 @@ describe.each(Object.entries(addresses))(
 				ok: false,
 				failure: {
 					error: `No API key is set: enter one in Settings, or set the environment variable ${key}.`,
+					own: { failure: 'no-key', variable: key },
 					retryable: false
 				}
 			});

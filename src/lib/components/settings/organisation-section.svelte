@@ -5,7 +5,8 @@
 	import { formatDate, formatList } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { useDraft } from '#lib/settings/draft.svelte.ts';
-	import type { OrganisationValues } from '../../../worker/settings/edits.ts';
+	import type { OrganisationValues } from '#lib/settings/edits.ts';
+	import { endingsChanged, endingsOf, setEndings } from '#lib/settings/endings.ts';
 	import DraftField from './draft-field.svelte';
 	import Section from './section.svelte';
 
@@ -17,26 +18,25 @@
 	const draft = useDraft();
 	const organisation = $derived(draft.held.organisation);
 
-	/** A field of the organisation, under `organisation.<name>` in the draft. */
-	function field<K extends keyof OrganisationValues>(
-		name: K,
-		same?: (a: OrganisationValues[K], b: OrganisationValues[K]) => boolean
-	) {
+	/**
+	 * A field of the organisation, under `organisation.<name>` in the draft.
+	 * The endings are added and removed one by one instead.
+	 */
+	function field<K extends Exclude<keyof OrganisationValues, 'endings'>>(name: K) {
 		return draft.field<OrganisationValues[K]>(`organisation.${name}`, {
 			held: () => organisation[name],
 			edit: (value) => ({ edit: 'organisation', set: { [name]: value } }),
 			at: { item: 'organisation' },
-			name,
-			same
+			name
 		});
 	}
 
 	const name = field('name');
 	const timeZone = field('timeZone');
+	const measurementStart = field('measurementStart');
+	const endings = $derived(endingsOf(draft));
 	/** The endings as a set: their order means nothing. */
 	const asSet = (list: string[]) => list.toSorted().join();
-	const endings = field('endings', (a, b) => asSet(a) === asSet(b));
-	const measurementStart = field('measurementStart');
 
 	/** The time zones to choose from, with the one held, should the list lack it. */
 	const timeZones = $derived.by(() => {
@@ -49,11 +49,11 @@
 	 * space, which follow the draft when it changes them otherwise, as when it
 	 * is thrown away.
 	 */
-	let endingsTyped = $state(endings.value.join(', '));
-	const endingsOf = (text: string) => text.split(/[\s,]+/).filter((e) => e !== '');
+	let endingsTyped = $state(endingsOf(draft).join(', '));
+	const typedEndings = (text: string) => text.split(/[\s,]+/).filter((e) => e !== '');
 	$effect(() => {
-		const value = endings.value;
-		if (asSet(untrack(() => endingsOf(endingsTyped))) !== asSet(value)) {
+		const value = endings;
+		if (asSet(untrack(() => typedEndings(endingsTyped))) !== asSet(value)) {
 			endingsTyped = value.join(', ');
 		}
 	});
@@ -103,10 +103,10 @@
 
 		<DraftField
 			label={m.endings()}
-			changed={endings.changed}
-			errors={endings.errors}
+			changed={endingsChanged(draft)}
+			errors={draft.errorsAt({ item: 'organisation' }, 'endings')}
 			help={m.endings_help()}
-			printed={endings.value.length > 0 ? formatList(endings.value) : m.endings_none()}
+			printed={endings.length > 0 ? formatList(endings) : m.endings_none()}
 		>
 			{#snippet control({ id, describedBy, invalid })}
 				<Input
@@ -116,7 +116,7 @@
 						() => endingsTyped,
 						(typed) => {
 							endingsTyped = typed;
-							endings.value = endingsOf(typed);
+							setEndings(draft, typedEndings(typed));
 						}
 					}
 					aria-describedby={describedBy}
