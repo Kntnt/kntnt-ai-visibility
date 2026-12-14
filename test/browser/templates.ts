@@ -9,6 +9,7 @@ import { providers } from '../../src/worker/providers.ts';
 import { addOrganisation, type TestDatabase } from '../database.ts';
 import { fillDraft } from './draft.ts';
 import { fillMeasurement } from './measurement.ts';
+import { fillCorrections } from './settings-corrections.ts';
 import { fillQuestions } from './settings-questions.ts';
 
 type Fill = (database: Pick<TestDatabase, 'url' | 'db'>) => Promise<void>;
@@ -124,6 +125,15 @@ export const templates = {
 	'settings-questions': async (database) => {
 		await importExampleWithAdministrator(database);
 		await fillQuestions(database);
+	},
+	/**
+	 * As `administrator`, with no measurement start, and answers to two of the
+	 * questions, which `settings-corrections.ts` describes, for the tests of
+	 * changing a question's text in Settings, which save questions.
+	 */
+	'settings-corrections': async (database) => {
+		await importExampleWithAdministrator(database);
+		await fillCorrections(database);
 	},
 	/**
 	 * The measurement that `measurement.ts` describes, with answers over two

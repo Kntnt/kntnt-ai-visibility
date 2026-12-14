@@ -734,6 +734,15 @@
 	"question_add_label": "Add a question",
 	"question_add_help": "Write it as a buyer would ask it, naming no tracked brand, since a name in the question steers the answer. It goes last.",
 	"question_add": "Add",
+	"question_text": "Text",
+	"question_text_saved_as": "Save the change as",
+	"question_correction": "Small correction (same question)",
+	"question_correction_help": "Keeps the question with its answers, which say how it was asked before.",
+	"question_new": "New question",
+	"question_new_help": "Archives this question with its answers, and asks the new one in its place.",
+	"question_correction_within": "More than capitals and punctuation changed. A correction joins the answers before and after it for good, so make sure it is still the same question.",
+	"question_correction_outside": "More than a few letters changed, such as a word added or removed. A correction would join the answers to two different questions for good.",
+	"question_more_than_a_correction": "I know this is more than a correction",
 	"questions_archived": [
 		{
 			"declarations": [

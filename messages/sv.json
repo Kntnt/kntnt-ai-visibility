@@ -734,6 +734,15 @@
 	"question_add_label": "Lägg till en fråga",
 	"question_add_help": "Skriv den som en köpare skulle fråga, utan att nämna något bevakat varumärke, eftersom ett namn i frågan styr svaret. Den hamnar sist.",
 	"question_add": "Lägg till",
+	"question_text": "Text",
+	"question_text_saved_as": "Spara ändringen som",
+	"question_correction": "Liten rättelse (samma fråga)",
+	"question_correction_help": "Behåller frågan med dess svar, som visar hur den ställdes tidigare.",
+	"question_new": "Ny fråga",
+	"question_new_help": "Arkiverar den här frågan med dess svar och ställer den nya i dess ställe.",
+	"question_correction_within": "Mer än versaler och skiljetecken har ändrats. En rättelse förenar svaren före och efter den för gott, så försäkra dig om att det fortfarande är samma fråga.",
+	"question_correction_outside": "Mer än några få bokstäver har ändrats, som ett ord som lagts till eller tagits bort. En rättelse skulle för gott förena svaren på två olika frågor.",
+	"question_more_than_a_correction": "Jag vet att det här är mer än en rättelse",
 	"questions_archived": [
 		{
 			"declarations": [
