@@ -58,6 +58,11 @@
 		return undefined;
 	}
 
+	/** Adds a group of the name, last. */
+	function add(name: string) {
+		addGroup(draft, grouping.id, name);
+	}
+
 	/** Removes the group, and moves the focus to the field that adds one. */
 	async function remove(group: string) {
 		removeGroup(draft, grouping.id, group);
@@ -128,7 +133,7 @@
 				id="group-to-add-{grouping.id}"
 				label={m.group_add_label()}
 				check={problemOf}
-				onadd={(name) => addGroup(draft, grouping.id, name)}
+				onadd={add}
 				bind:input
 			/>
 		</div>
