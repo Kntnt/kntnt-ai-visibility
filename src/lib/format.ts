@@ -50,6 +50,10 @@ const daysOfMonths = cached(
 	(tag) => new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'short', timeZone: 'UTC' })
 );
 
+const months = cached(
+	(tag) => new Intl.DateTimeFormat(tag, { month: 'long', year: 'numeric', timeZone: 'UTC' })
+);
+
 /** The start of a day, such as `2026-12-12`, in UTC. */
 const instantOf = (day: string) => new Date(`${day}T00:00:00Z`);
 
@@ -76,6 +80,11 @@ export function formatDate(day: string, language: Language = getLocale()): strin
 /** A day of a month, such as `2026-12-12`, without its year: "12 Dec" in English and "12 dec." in Swedish. */
 export function formatDayOfMonth(day: string, language: Language = getLocale()): string {
 	return daysOfMonths(language).format(instantOf(day));
+}
+
+/** A month, such as `2026-12`, as "December 2026" in English and "december 2026" in Swedish. */
+export function formatMonth(month: string, language: Language = getLocale()): string {
+	return months(language).format(instantOf(`${month}-01`));
 }
 
 /**
