@@ -202,3 +202,90 @@ test('name variants are added and removed, and saving works the hits out again o
 	await expect(nameVariants(sample)).toHaveText(['Sample & Co', 'Sample Company', 'Sample and Co']);
 	await expect(nameVariants(example)).toHaveText(['Exampel', 'Example Ltd']);
 });
+
+/** The names of the tracked brands the section shows, in order. */
+function shownBrands(page: Page): Locator {
+	return section(page).getByRole('region').getByRole('heading', { level: 3 });
+}
+
+test('an administrator adds, renames and removes competitors, and the review and the change records say so', async ({
+	page
+}) => {
+	await openSettings(page);
+	const newCompetitor = section(page).getByRole('textbox', { name: 'New competitor' });
+	await newCompetitor.fill('Trial Partners');
+	await newCompetitor.press('Enter');
+	await expect(newCompetitor).toHaveValue('');
+	// A new competitor goes last, with its name as its name variant.
+	await expect(shownBrands(page)).toHaveText([
+		...trackedBrands.map((b) => b.name),
+		'Trial Partners'
+	]);
+	const trial = brand(page, 'Trial Partners');
+	await expect(trial).toContainText('New');
+	await expect(trial).toContainText('Competitor');
+	await expect(nameVariants(trial)).toHaveText(['Trial Partners']);
+	// Its fields are part of adding it, which is one change.
+	const trialVariants = trial.getByRole('textbox', { name: 'Name variants' });
+	await trialVariants.fill('Trial & Partners');
+	await trialVariants.press('Enter');
+	await expect(nameVariants(trial)).toHaveText(['Trial Partners', 'Trial & Partners']);
+	await expect(bar(page)).toContainText('1 change is not saved');
+
+	// A new competitor removed leaves the draft.
+	await newCompetitor.fill('Passing Fad');
+	await section(page).getByRole('button', { name: 'Add competitor' }).click();
+	await expect(bar(page)).toContainText('2 changes are not saved');
+	await brand(page, 'Passing Fad').getByRole('button', { name: 'Remove Passing Fad' }).click();
+	await expect(brand(page, 'Passing Fad')).toHaveCount(0);
+	await expect(newCompetitor).toBeFocused();
+	await expect(bar(page)).toContainText('1 change is not saved');
+
+	await brand(page, 'Sample & Co').getByLabel('Name', { exact: true }).fill('Sample Group');
+
+	// A competitor removed shows until the draft is saved, and can be kept.
+	const demo = brand(page, 'Demo Partners');
+	await demo.getByRole('button', { name: 'Remove Demo Partners' }).click();
+	await expect(demo).toContainText('Removed when saved');
+	await expect(demo.getByRole('textbox')).toHaveCount(0);
+	const undo = demo.getByRole('button', { name: 'Undo removing Demo Partners' });
+	await expect(undo).toBeFocused();
+	await expect(bar(page)).toContainText('3 changes are not saved');
+	await expect(page).toBeAccessible();
+	await undo.click();
+	await expect(demo.getByLabel('Name', { exact: true })).toHaveValue('Demo Partners');
+	await expect(demo.getByRole('button', { name: 'Remove Demo Partners' })).toBeFocused();
+	await expect(bar(page)).toContainText('2 changes are not saved');
+	await demo.getByRole('button', { name: 'Remove Demo Partners' }).click();
+
+	const review = await openReview(page);
+	const records = [
+		'Tracked brand renamed from Sample & Co to Sample Group.',
+		'Tracked brand added: Trial Partners, with the name variants "Trial & Partners" and "Trial Partners".',
+		'Tracked brand removed: Demo Partners.'
+	];
+	await expect(listed(review, 'The change records it makes')).toHaveText(records);
+	await expect(listed(review, 'What takes time or costs')).toHaveText([
+		`Recalculating the hits in ${answers.length} answers`
+	]);
+	await expect(page).toBeAccessible();
+	await save(review);
+	await expect(listed(review, 'The change records made')).toHaveText(records);
+	await review.getByRole('button', { name: 'Close' }).first().click();
+
+	await expect(shownBrands(page)).toHaveText(['Example Ltd', 'Sample Group', 'Trial Partners']);
+	await expect(brand(page, 'Trial Partners')).not.toContainText('New');
+	await page.reload();
+	await expect(shownBrands(page)).toHaveText(['Example Ltd', 'Sample Group', 'Trial Partners']);
+
+	// Status lists them, newest first, of those made at once the last first, with who made them.
+	await page.goto('/status');
+	const rows = page
+		.getByRole('region', { name: 'Change records', exact: true })
+		.locator('tbody')
+		.getByRole('row');
+	for (const [i, record] of records.toReversed().entries()) {
+		await expect(rows.nth(i)).toContainText(record);
+		await expect(rows.nth(i)).toContainText('Ada Lovelace');
+	}
+});
