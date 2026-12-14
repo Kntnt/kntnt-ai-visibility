@@ -97,6 +97,11 @@ export const templates = {
 	 */
 	status: importExampleWithAdministrator,
 	/**
+	 * As `administrator`, for the tests of Status's change records, which
+	 * replace the import's with their own.
+	 */
+	'change-records': importExampleWithAdministrator,
+	/**
 	 * As `administrator`, for the tests of starting a run by hand in Status,
 	 * whose runs the worker makes, as the tests of other files expect none.
 	 */

@@ -1,7 +1,7 @@
 <script lang="ts">
+	import { kindName, type ChangeKind } from '#lib/change-records.ts';
 	import { formatDate } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { ChangeKind } from '#lib/server/db/schema.ts';
 
 	/**
 	 * The change records of the period, newest first, each with its date, a
@@ -10,18 +10,6 @@
 	 * once and many take no room until asked for.
 	 */
 	let { records }: { records: { day: string; kind: ChangeKind; description: string }[] } = $props();
-
-	const kinds: Record<ChangeKind, () => string> = {
-		schedule: m.kind_schedule,
-		endings: m.kind_endings,
-		'measurement-start': m.kind_measurement_start,
-		provider: m.kind_provider,
-		model: m.kind_model,
-		grouping: m.kind_grouping,
-		'tracked-brand': m.kind_tracked_brand,
-		domain: m.kind_domain,
-		question: m.kind_question
-	};
 </script>
 
 <details
@@ -54,7 +42,7 @@
 						<span
 							class="inline-block rounded-full border border-input px-2 text-xs whitespace-nowrap text-secondary-foreground"
 						>
-							{kinds[record.kind]()}
+							{kindName(record.kind)}
 						</span>
 					</span>
 					<span>{record.description}</span>
