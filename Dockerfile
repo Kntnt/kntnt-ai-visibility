@@ -25,6 +25,9 @@ COPY --from=runtime-packages /app/node_modules node_modules
 COPY --from=build /app/build build
 COPY drizzle drizzle
 COPY src/lib src/lib
+# The messages that the build compiled, with which the worker and the
+# commands put change records into words.
+COPY --from=build /app/src/lib/paraglide src/lib/paraglide
 COPY src/worker src/worker
 USER node
 # The app; compose.yaml gives the worker and the migrations their own commands.

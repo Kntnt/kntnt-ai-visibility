@@ -31,6 +31,10 @@ export default defineConfig({
 			// browser's preferred, else British English; addresses carry none. The
 			// `prepare` script in package.json repeats it.
 			strategy: ['cookie', 'preferredLanguage', 'baseLocale'],
+			// A file per message, as the `prepare` script writes them, and never
+			// Vite's virtual modules, so that the worker and the commands, which
+			// Node runs from the sources, can put change records into words.
+			outputStructure: 'message-modules',
 			emitTsDeclarations: true
 		})
 	],
