@@ -1,30 +1,34 @@
 import { fail } from '@sveltejs/kit';
 import { overviewQuery } from '#lib/overview/address.ts';
 import { readAnswersForm } from '#lib/overview/answers.ts';
-import { database } from '#lib/server/app.ts';
+import { database, keySource } from '#lib/server/app.ts';
 import { systemClock } from '#lib/server/clock.ts';
 import { UnknownGroupError } from '#lib/server/metrics.ts';
 import { answersBehindOverview, workOutOverview } from '#lib/server/overview.ts';
+import { readMissing } from '../../worker/settings/missing.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
  * The Overview of the measurement, for the period and comparison its address
  * chooses, with the query string that chooses them, each key at its default
- * left out; and whether its user is one who can import settings. An
- * installation that is not ready has no Overview, since every page shows its
- * notice instead.
+ * left out; what the settings still lack, which its note lists; and whether
+ * its user is one who can finish them in Settings. An installation that is
+ * not ready has no Overview, since every page shows its notice instead.
  */
 export const load: PageServerLoad = async ({ locals, url }) => {
 	if (locals.notice) return {};
-	const overview = await workOutOverview(database(), {
-		// Else the hook lets only a user signed in to the organisation this far.
-		organisationId: locals.organisation!.id,
+	// Else the hook lets only a user signed in to the organisation this far.
+	const organisationId = locals.organisation!.id;
+	const db = database();
+	const overview = await workOutOverview(db, {
+		organisationId,
 		query: url.searchParams,
 		now: new Date(systemClock.now())
 	});
 	return {
 		overview,
 		overviewQuery: overviewQuery(overview.choice),
+		missing: await readMissing(db, organisationId, keySource()),
 		administrator: locals.user?.role === 'administrator',
 		results: true
 	};

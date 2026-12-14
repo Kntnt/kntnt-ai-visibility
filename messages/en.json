@@ -421,9 +421,14 @@
 		}
 	],
 	"note_no_answers": "No answers in this period with these filters.",
-	"note_no_settings_title": "There are no settings yet",
-	"note_no_settings_text": "The tool asks no questions until its settings are imported. Whoever runs the server writes them in a settings file, as settings.example.toml shows, and imports it with this command on the server:",
-	"import_command": "docker compose exec worker node src/worker/cli.ts import /settings/settings.toml",
+	"note_settings_missing_title": "The settings are not finished",
+	"note_settings_missing_text": "They still lack:",
+	"missing_schedule": "the schedule",
+	"missing_provider": "a provider switched on, with an API key",
+	"missing_own_brand": "the own brand",
+	"missing_question": "an active question",
+	"note_settings_missing_link": "Finish them in Settings",
+	"note_settings_missing_observer": "An administrator must finish the settings.",
 	"change_records_in_period": [
 		{
 			"declarations": [

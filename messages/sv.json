@@ -421,9 +421,14 @@
 		}
 	],
 	"note_no_answers": "Inga svar i den här perioden med de här filtren.",
-	"note_no_settings_title": "Det finns inga inställningar än",
-	"note_no_settings_text": "Verktyget ställer inga frågor förrän dess inställningar har importerats. Den som driver servern skriver dem i en inställningsfil, som settings.example.toml visar, och importerar den med det här kommandot på servern:",
-	"import_command": "docker compose exec worker node src/worker/cli.ts import /settings/settings.toml",
+	"note_settings_missing_title": "Inställningarna är inte klara",
+	"note_settings_missing_text": "De saknar fortfarande:",
+	"missing_schedule": "schemat",
+	"missing_provider": "en påslagen leverantör med en API-nyckel",
+	"missing_own_brand": "det egna varumärket",
+	"missing_question": "en aktiv fråga",
+	"note_settings_missing_link": "Gör klart dem i Inställningar",
+	"note_settings_missing_observer": "En administratör måste göra klart inställningarna.",
 	"change_records_in_period": [
 		{
 			"declarations": [
