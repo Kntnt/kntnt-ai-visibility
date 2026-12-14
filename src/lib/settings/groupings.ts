@@ -1,6 +1,6 @@
 import type { Draft, DraftField } from './draft.svelte.ts';
 import { leaveGroup, leaveGrouping } from './questions.ts';
-import type { Edit, HeldGroup, HeldGrouping } from '../../worker/settings/edits.ts';
+import type { Edit, HeldGroup, HeldGrouping } from './edits.ts';
 
 // The changes to the groupings and their groups that Settings' Groupings
 // section puts in the draft, each under a key of the grouping's own,

@@ -6,7 +6,7 @@ import { domainName } from '#lib/domain-patterns.ts';
 import { isTimeZone } from '#lib/server/clock.ts';
 import type { Problem } from '#lib/settings-errors.ts';
 import type { Provider } from '../providers.ts';
-import type { HeldSettings, ItemRef, SettingsError } from './edits.ts';
+import type { HeldSettings, ItemRef, SettingsError } from '#lib/settings/edits.ts';
 
 /** Letters as the analysis takes them: letters of any alphabet, each with its combining marks. */
 export const ending = /^(?:\p{L}\p{M}*)+$/u;
@@ -147,15 +147,15 @@ export function checkSettings(
 			}
 		}
 		for (const d of brand.domains) {
-			const db = domainsBefore.get(d.id);
+			const domainBefore = domainsBefore.get(d.id);
 			const domainAt = { item: 'domain', id: d.id } as const;
-			if (!db) {
+			if (!domainBefore) {
 				if (!domainName.test(d.name)) report(domainAt, 'name', { problem: 'domain' });
 				if (brand.domains.some((x) => x !== d && x.name === d.name)) {
 					report(domainAt, 'name', { problem: 'name-taken', name: d.name });
 				}
 			}
-			if (db?.pattern !== d.pattern) {
+			if (domainBefore?.pattern !== d.pattern) {
 				const reason = compileError(d.pattern);
 				if (reason) report(domainAt, 'pattern', { problem: 'pattern', reason });
 			}

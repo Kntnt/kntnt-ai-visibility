@@ -11,7 +11,7 @@
 	import type { Draft } from '#lib/settings/draft.svelte.ts';
 	import { reviewDraft, saveDraft } from '#lib/settings/requests.ts';
 	import { callsAMonthChanged, notMadeInWords, unrecordedInWords } from '#lib/settings/words.ts';
-	import type { Edit } from '../../../worker/settings/edits.ts';
+	import type { Edit } from '#lib/settings/edits.ts';
 	import type { HitsWorkedOutAgain, Review } from '../../../worker/settings/review-and-save.ts';
 	import type { FailedTestCall } from '../../../worker/settings/test-calls.ts';
 

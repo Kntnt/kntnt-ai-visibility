@@ -15,7 +15,7 @@
 		makeOwnBrand,
 		removeTrackedBrand
 	} from '#lib/settings/tracked-brands.ts';
-	import type { HeldTrackedBrand } from '../../../worker/settings/edits.ts';
+	import type { HeldTrackedBrand } from '#lib/settings/edits.ts';
 	import BrandDomains from './brand-domains.svelte';
 	import DraftField from './draft-field.svelte';
 

@@ -1,7 +1,13 @@
 // A settings file as edits of the settings an organisation holds, which the
 // import reviews and saves through the settings module, as Settings does.
-import type { Edit, HeldSettings, OrganisationValues, ProviderValues } from './edits.ts';
+import type {
+	Edit,
+	HeldSettings,
+	OrganisationValues,
+	ProviderValues
+} from '#lib/settings/edits.ts';
 import { where } from './file.ts';
+import { changedFields, sameItems } from './lists.ts';
 import type { Settings } from './settings.ts';
 
 /** The edits a settings file makes, or the errors in its ids, each saying where it is. */
@@ -30,13 +36,13 @@ export function editsFromFile(held: HeldSettings, file: Settings): FileEdits {
 	const h = held.organisation;
 	if (o.name !== h.name) organisation.name = o.name;
 	if (o.timeZone !== h.timeZone) organisation.timeZone = o.timeZone;
-	if (!same([...o.endings].sort(), h.endings)) organisation.endings = o.endings;
+	if (!sameItems([...o.endings].sort(), h.endings)) organisation.endings = o.endings;
 	if (o.measurementStart !== h.measurementStart) organisation.measurementStart = o.measurementStart;
 	if (Object.keys(organisation).length > 0) edits.push({ edit: 'organisation', set: organisation });
 
 	if (!held.schedule) edits.push({ edit: 'schedule', set: file.schedule });
 	else {
-		const set = changed(held.schedule, file.schedule);
+		const set = changedFields(held.schedule, file.schedule);
 		if (set) edits.push({ edit: 'schedule', set });
 	}
 
@@ -44,7 +50,7 @@ export function editsFromFile(held: HeldSettings, file: Settings): FileEdits {
 		const was = held.providers.find((p) => p.provider === provider);
 		if (!was) edits.push({ edit: 'add-provider', provider, values });
 		else {
-			const set = changed<ProviderValues>(was, values);
+			const set = changedFields<ProviderValues>(was, values);
 			if (set) edits.push({ edit: 'provider', provider, set });
 		}
 	}
@@ -59,7 +65,7 @@ export function editsFromFile(held: HeldSettings, file: Settings): FileEdits {
 	// its name, a group within its grouping, among those the file gives no id.
 	const givenIds = new Set([
 		...file.groupings.flatMap((g) => [g.id, ...Object.values(g.groupIds ?? {})]),
-		...file.trackedBrands.map((c) => c.id)
+		...file.trackedBrands.map((brand) => brand.id)
 	]);
 	const kinds = kindsOf(held);
 	/** The item of the kind that the file gives, by its id, or by its name if it gives none. */
@@ -109,19 +115,25 @@ export function editsFromFile(held: HeldSettings, file: Settings): FileEdits {
 
 	// The tracked brands, known by id or name, with their domains, and the own brand.
 	const brands = new Map<string, string>();
-	for (const [i, c] of file.trackedBrands.entries()) {
-		const was = known(held.trackedBrands, 'tracked brand', ['tracked_brands', i], c);
+	for (const [i, brand] of file.trackedBrands.entries()) {
+		const was = known(held.trackedBrands, 'tracked brand', ['tracked_brands', i], brand);
 		const id = was?.id ?? newId();
-		brands.set(c.name, id);
+		brands.set(brand.name, id);
 		if (!was)
-			edits.push({ edit: 'add-tracked-brand', id, name: c.name, nameVariants: c.nameVariants });
+			edits.push({
+				edit: 'add-tracked-brand',
+				id,
+				name: brand.name,
+				nameVariants: brand.nameVariants
+			});
 		else {
 			const set: Extract<Edit, { edit: 'tracked-brand' }>['set'] = {};
-			if (was.name !== c.name) set.name = c.name;
-			if (!same([...c.nameVariants].sort(), was.nameVariants)) set.nameVariants = c.nameVariants;
+			if (was.name !== brand.name) set.name = brand.name;
+			if (!sameItems([...brand.nameVariants].sort(), was.nameVariants))
+				set.nameVariants = brand.nameVariants;
 			if (Object.keys(set).length > 0) edits.push({ edit: 'tracked-brand', id, set });
 		}
-		for (const d of c.domains) {
+		for (const d of brand.domains) {
 			const wasDomain = was?.domains.find((x) => x.name === d.name);
 			if (!wasDomain) {
 				edits.push({ edit: 'add-domain', id: newId(), trackedBrand: id, ...d });
@@ -130,18 +142,18 @@ export function editsFromFile(held: HeldSettings, file: Settings): FileEdits {
 			}
 		}
 		for (const d of was?.domains ?? []) {
-			if (!c.domains.some((x) => x.name === d.name))
+			if (!brand.domains.some((x) => x.name === d.name))
 				edits.push({ edit: 'remove-domain', id: d.id });
 		}
 	}
-	const own = file.trackedBrands.find((c) => c.own);
+	const own = file.trackedBrands.find((brand) => brand.own);
 	const ownId = own && brands.get(own.name)!;
-	if (ownId && !held.trackedBrands.some((c) => c.own && c.id === ownId)) {
+	if (ownId && !held.trackedBrands.some((brand) => brand.own && brand.id === ownId)) {
 		edits.push({ edit: 'make-own-brand', id: ownId });
 	}
 	const keptBrands = new Set(brands.values());
-	for (const c of held.trackedBrands) {
-		if (!keptBrands.has(c.id)) edits.push({ edit: 'remove-tracked-brand', id: c.id });
+	for (const brand of held.trackedBrands) {
+		if (!keptBrands.has(brand.id)) edits.push({ edit: 'remove-tracked-brand', id: brand.id });
 	}
 
 	// The questions, known by their text, in the groups the file gives.
@@ -240,14 +252,4 @@ function notOfKind(id: string, kind: Kind, is: KindOfId | undefined): string {
 
 function article(noun: string): string {
 	return /^[aeiou]/.test(noun) ? 'an' : 'a';
-}
-
-/** The fields whose values differ, with their values in the file, or undefined if none does. */
-function changed<T extends object>(held: T, file: T): Partial<T> | undefined {
-	const fields = Object.entries(file).filter(([key, value]) => held[key as keyof T] !== value);
-	return fields.length > 0 ? (Object.fromEntries(fields) as Partial<T>) : undefined;
-}
-
-function same(a: string[], b: string[]): boolean {
-	return a.length === b.length && a.every((item, i) => item === b[i]);
 }

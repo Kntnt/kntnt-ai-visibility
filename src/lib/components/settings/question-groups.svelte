@@ -3,7 +3,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { useDraft } from '#lib/settings/draft.svelte.ts';
 	import { groupField } from '#lib/settings/questions.ts';
-	import type { HeldGrouping, HeldQuestion } from '../../../worker/settings/edits.ts';
+	import type { HeldGrouping, HeldQuestion } from '#lib/settings/edits.ts';
 	import DraftField from './draft-field.svelte';
 
 	/**

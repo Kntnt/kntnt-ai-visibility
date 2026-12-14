@@ -12,7 +12,7 @@ import { addUser, changeRole, givePasswordLink, listUsers, removeUser } from '#l
 import { m } from '#lib/paraglide/messages.js';
 import { lookUpKey, readKeyStatus, type CallKey } from '../../../worker/keys.ts';
 import { providers } from '../../../worker/providers.ts';
-import { keysIn } from '../../../worker/settings/edits.ts';
+import { keysIn } from '#lib/settings/edits.ts';
 import { readHeldSettings } from '../../../worker/settings/held.ts';
 import { readProviderStatus, type Tested } from '../../../worker/settings/provider-status.ts';
 import { review, save } from '../../../worker/settings/review-and-save.ts';

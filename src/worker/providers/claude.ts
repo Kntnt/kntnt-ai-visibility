@@ -7,11 +7,12 @@ import {
 import { generateText, type APICallError, type ModelMessage } from 'ai';
 import type { Answer, Declaration, Provider } from '../providers.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
-import { countryProblem } from './countries.ts';
+import { countryProblem } from '#lib/countries.ts';
 import {
 	adapter,
 	effortProblem,
 	jsonIn,
+	keyVariable,
 	normalisedFinishReason,
 	sourceReferencesIn,
 	sum,
@@ -23,15 +24,12 @@ import {
 /** The provider's name, its service's own. */
 const name = 'Claude';
 
-/** The environment variable that holds the API key for Claude. */
-export const claudeKeyVariable = 'AI_VISIBILITY_CLAUDE_API_KEY';
-
 /** Asks Claude. */
 export function claude(options: AdapterOptions): Provider {
 	return adapter(
 		{
 			name,
-			keyVariable: claudeKeyVariable,
+			keyVariable: keyVariable('claude'),
 			address: 'https://api.anthropic.com/v1',
 			// Few at once: a call with web search reads tens of thousands of
 			// tokens, and Anthropic limits the input tokens a minute.

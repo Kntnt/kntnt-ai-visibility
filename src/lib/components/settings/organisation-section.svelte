@@ -5,7 +5,7 @@
 	import { formatDate, formatList } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { useDraft } from '#lib/settings/draft.svelte.ts';
-	import type { OrganisationValues } from '../../../worker/settings/edits.ts';
+	import type { OrganisationValues } from '#lib/settings/edits.ts';
 	import DraftField from './draft-field.svelte';
 	import Section from './section.svelte';
 

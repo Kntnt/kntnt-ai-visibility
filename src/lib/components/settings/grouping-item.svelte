@@ -17,7 +17,7 @@
 		removeGroup,
 		removeGrouping
 	} from '#lib/settings/groupings.ts';
-	import type { HeldGrouping } from '../../../worker/settings/edits.ts';
+	import type { HeldGrouping } from '#lib/settings/edits.ts';
 	import AddField from './add-field.svelte';
 	import DraftField from './draft-field.svelte';
 	import GroupItem from './group-item.svelte';

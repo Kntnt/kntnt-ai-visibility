@@ -7,7 +7,7 @@ import {
 	type HeldSettings,
 	type ItemRef,
 	type SettingsError
-} from '../../worker/settings/edits.ts';
+} from './edits.ts';
 
 // The draft of Settings: the changes to the settings that an administrator
 // has made in the browser tab and not yet saved (ADR 0003). It holds them as

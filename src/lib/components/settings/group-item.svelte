@@ -4,7 +4,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { useDraft } from '#lib/settings/draft.svelte.ts';
 	import { groupNameField } from '#lib/settings/groupings.ts';
-	import type { HeldGroup } from '../../../worker/settings/edits.ts';
+	import type { HeldGroup } from '#lib/settings/edits.ts';
 
 	/**
 	 * A group of a grouping, as the draft holds it: its name, which the draft

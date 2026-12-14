@@ -8,7 +8,7 @@ import { and, eq } from 'drizzle-orm';
 import type { Executor } from '#lib/server/db/index.ts';
 import { providerSetting } from '#lib/server/db/schema.ts';
 import { keyVariable, type Failure } from './providers.ts';
-import { lastFour } from './settings/edits.ts';
+import { lastFour } from '#lib/api-keys.ts';
 
 /** The environment variable that holds the key secret. */
 export const keySecretVariable = 'AI_VISIBILITY_KEY_SECRET';
@@ -80,7 +80,7 @@ const unreadable: Failure = {
 };
 
 /** The key in `.env` of a provider, if any. */
-function keyInEnv(source: KeySource, provider: string): string | undefined {
+export function keyInEnv(source: KeySource, provider: string): string | undefined {
 	return source.env[keyVariable(provider)] || undefined;
 }
 

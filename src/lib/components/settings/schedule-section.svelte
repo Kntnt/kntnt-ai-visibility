@@ -4,7 +4,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { useDraft } from '#lib/settings/draft.svelte.ts';
 	import { callsAMonthInWords } from '#lib/settings/words.ts';
-	import type { ScheduleValues } from '../../../worker/settings/edits.ts';
+	import type { ScheduleValues } from '#lib/settings/edits.ts';
 	import DraftField from './draft-field.svelte';
 	import Section from './section.svelte';
 

@@ -9,7 +9,7 @@ import { recordedChange, recordedChangeColumns } from '#lib/server/change-record
 import { answer, call, changeRecord, providerSetting } from '#lib/server/db/schema.ts';
 import { answersWithHits } from '#lib/server/hits.ts';
 import { lookUpKey, readKeyStatus, type KeySource } from '../keys.ts';
-import type { Edit, ProviderValues } from './edits.ts';
+import type { Edit, ProviderValues } from '#lib/settings/edits.ts';
 import { readHeldSettings } from './held.ts';
 import { readProviderStatus } from './provider-status.ts';
 import { review, save, type Saved } from './review-and-save.ts';

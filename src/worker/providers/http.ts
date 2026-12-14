@@ -20,6 +20,19 @@ import type { ProviderSettings } from '../settings/settings.ts';
 
 export type Fetch = typeof globalThis.fetch;
 
+/**
+ * The environment variable that holds a provider's API key, by the name the
+ * settings file gives the provider, such as `AI_VISIBILITY_CLAUDE_API_KEY`.
+ */
+export function keyVariable(provider: string): string {
+	return `AI_VISIBILITY_${provider.toUpperCase()}_API_KEY`;
+}
+
+/** The environment variable that holds a provider's API address in the browser tests, such as `AI_VISIBILITY_CLAUDE_API_ADDRESS`. */
+export function addressVariable(provider: string): string {
+	return `AI_VISIBILITY_${provider.toUpperCase()}_API_ADDRESS`;
+}
+
 /** What an adapter is made with. */
 export interface AdapterOptions {
 	/** The provider's API key in the environment, or undefined if its variable is not set, which a call can give in its place. */

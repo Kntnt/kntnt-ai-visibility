@@ -14,7 +14,8 @@ import {
 	trackedBrand
 } from '#lib/server/db/schema.ts';
 import { placeQuestions } from './days.ts';
-import type { HeldQuestion, HeldSettings, OrganisationValues } from './edits.ts';
+import { changedFields } from './lists.ts';
+import type { HeldQuestion, HeldSettings, OrganisationValues } from '#lib/settings/edits.ts';
 
 /**
  * The settings of the organisation, which must exist, as the database holds
@@ -68,7 +69,7 @@ export async function readHeldSettings(
 					.where(
 						inArray(
 							domain.trackedBrandId,
-							brands.map((c) => c.id)
+							brands.map((brand) => brand.id)
 						)
 					)
 					.orderBy(asc(domain.name));
@@ -116,13 +117,13 @@ export async function readHeldSettings(
 			name: g.name,
 			groups: groups.filter((x) => x.groupingId === g.id).map(({ id, name }) => ({ id, name }))
 		})),
-		trackedBrands: brands.map((c) => ({
-			id: c.id,
-			name: c.name,
-			own: c.own,
-			nameVariants: [...c.nameVariants].sort(),
+		trackedBrands: brands.map((brand) => ({
+			id: brand.id,
+			name: brand.name,
+			own: brand.own,
+			nameVariants: [...brand.nameVariants].sort(),
 			domains: domains
-				.filter((d) => d.trackedBrandId === c.id)
+				.filter((d) => d.trackedBrandId === brand.id)
 				.map(({ id, name, pattern }) => ({ id, name, pattern }))
 		})),
 		questions: questions.map((q) => ({
@@ -153,7 +154,7 @@ export async function writeHeldSettings(
 	const gone = (from: Map<string, unknown>, to: Map<string, unknown>) =>
 		[...from.keys()].filter((id) => !to.has(id));
 
-	const org = changed(
+	const org = changedFields(
 		organisationValues(before.organisation),
 		organisationValues(after.organisation)
 	);
@@ -162,7 +163,7 @@ export async function writeHeldSettings(
 	if (after.schedule && !before.schedule) {
 		await tx.insert(schedule).values({ organisationId, ...after.schedule });
 	} else if (after.schedule && before.schedule) {
-		const set = changed(before.schedule, after.schedule);
+		const set = changedFields(before.schedule, after.schedule);
 		if (set) await tx.update(schedule).set(set).where(eq(schedule.organisationId, organisationId));
 	}
 
@@ -171,7 +172,7 @@ export async function writeHeldSettings(
 		const b = before.providers.find((x) => x.provider === p.provider);
 		if (!b) await tx.insert(providerSetting).values({ organisationId, ...p, position });
 		else {
-			const set = changed(b, p);
+			const set = changedFields(b, p);
 			if (set) {
 				await tx
 					.update(providerSetting)
@@ -250,35 +251,38 @@ export async function writeHeldSettings(
 	await rename(before.trackedBrands, after.trackedBrands, (id, name) =>
 		tx.update(trackedBrand).set({ name }).where(eq(trackedBrand.id, id))
 	);
-	const ownBefore = before.trackedBrands.find((c) => c.own);
+	const ownBefore = before.trackedBrands.find((brand) => brand.own);
 	if (ownBefore && brandsAfter.get(ownBefore.id)?.own === false) {
 		await tx.update(trackedBrand).set({ own: false }).where(eq(trackedBrand.id, ownBefore.id));
 	}
-	for (const [position, c] of after.trackedBrands.entries()) {
-		const b = brandsBefore.get(c.id);
-		const { own, nameVariants } = c;
+	for (const [position, brand] of after.trackedBrands.entries()) {
+		const b = brandsBefore.get(brand.id);
+		const { own, nameVariants } = brand;
 		if (!b) {
 			await tx
 				.insert(trackedBrand)
-				.values({ id: c.id, organisationId, name: c.name, own, nameVariants, position });
+				.values({ id: brand.id, organisationId, name: brand.name, own, nameVariants, position });
 		} else {
-			const set = changed({ own: b.own, nameVariants: b.nameVariants }, { own, nameVariants });
-			if (set) await tx.update(trackedBrand).set(set).where(eq(trackedBrand.id, c.id));
+			const set = changedFields(
+				{ own: b.own, nameVariants: b.nameVariants },
+				{ own, nameVariants }
+			);
+			if (set) await tx.update(trackedBrand).set(set).where(eq(trackedBrand.id, brand.id));
 		}
 		const domainsBefore = byId(b?.domains ?? []);
-		const removedDomains = gone(domainsBefore, byId(c.domains));
+		const removedDomains = gone(domainsBefore, byId(brand.domains));
 		if (removedDomains.length > 0)
 			await tx.delete(domain).where(inArray(domain.id, removedDomains));
-		for (const d of c.domains) {
+		for (const d of brand.domains) {
 			const was = domainsBefore.get(d.id);
-			if (!was) await tx.insert(domain).values({ ...d, trackedBrandId: c.id });
+			if (!was) await tx.insert(domain).values({ ...d, trackedBrandId: brand.id });
 			else if (was.pattern !== d.pattern) {
 				await tx.update(domain).set({ pattern: d.pattern }).where(eq(domain.id, d.id));
 			}
 		}
 	}
 	await place(
-		after.trackedBrands.map((c) => c.id),
+		after.trackedBrands.map((brand) => brand.id),
 		(id, position) =>
 			tx
 				.update(trackedBrand)
@@ -332,14 +336,6 @@ export async function writeHeldSettings(
 
 function organisationValues({ name, timeZone, endings, measurementStart }: OrganisationValues) {
 	return { name, timeZone, endings, measurementStart };
-}
-
-/** The fields whose values differ, with their values after, or undefined if none does. */
-function changed<T extends object>(before: T, after: T): Partial<T> | undefined {
-	const fields = Object.entries(after).filter(
-		([key, value]) => JSON.stringify(before[key as keyof T]) !== JSON.stringify(value)
-	);
-	return fields.length > 0 ? (Object.fromEntries(fields) as Partial<T>) : undefined;
 }
 
 /**

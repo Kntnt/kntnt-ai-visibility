@@ -2,7 +2,7 @@ import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import type { Database } from '#lib/server/db/index.ts';
 import { changeRecord, question, questionGroup } from '#lib/server/db/schema.ts';
 import { providers } from '../../src/worker/providers.ts';
-import type { Edit } from '../../src/worker/settings/edits.ts';
+import type { Edit } from '#lib/settings/edits.ts';
 import { readHeldSettings } from '../../src/worker/settings/held.ts';
 import { review, save } from '../../src/worker/settings/review-and-save.ts';
 import { storeAnswers } from '../answers.ts';

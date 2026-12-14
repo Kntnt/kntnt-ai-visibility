@@ -7,7 +7,7 @@ import type { AnswersWithHits } from '#lib/server/hits.ts';
 import { count, list, number } from '#lib/server/words.ts';
 import { problemInWords } from '#lib/settings-errors.ts';
 import { CommandError, type Command } from '../command.ts';
-import type { SettingsError } from '../settings/edits.ts';
+import type { SettingsError } from '#lib/settings/edits.ts';
 import { parseSettingsFile } from '../settings/file.ts';
 import { editsFromFile } from '../settings/from-file.ts';
 import { readHeldSettings } from '../settings/held.ts';

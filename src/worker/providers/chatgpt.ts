@@ -7,11 +7,12 @@ import {
 import { APICallError, generateText } from 'ai';
 import type { Answer, Declaration, Provider } from '../providers.ts';
 import type { ProviderSettings } from '../settings/settings.ts';
-import { countryProblem } from './countries.ts';
+import { countryProblem } from '#lib/countries.ts';
 import {
 	adapter,
 	effortProblem,
 	jsonIn,
+	keyVariable,
 	normalisedFinishReason,
 	sourceReferencesIn,
 	type AdapterOptions,
@@ -21,15 +22,12 @@ import {
 /** The provider's name, its service's own. */
 const name = 'ChatGPT';
 
-/** The environment variable that holds the API key for ChatGPT. */
-export const chatgptKeyVariable = 'AI_VISIBILITY_CHATGPT_API_KEY';
-
 /** Asks ChatGPT. */
 export function chatgpt(options: AdapterOptions): Provider {
 	return adapter(
 		{
 			name,
-			keyVariable: chatgptKeyVariable,
+			keyVariable: keyVariable('chatgpt'),
 			address: 'https://api.openai.com/v1',
 			// Few at once: a call with web search reads many tokens, and OpenAI
 			// limits the tokens a minute.

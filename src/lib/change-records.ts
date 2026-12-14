@@ -2,6 +2,7 @@ import { formatList } from '#lib/format.ts';
 import type { Language } from '#lib/language.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
+import type { ActiveOrPaused, ProviderValues } from '#lib/settings/edit-schema.ts';
 
 // Change records as data, and the one place that puts them into words: in
 // the reader's language for the interface, and in English for the commands.
@@ -22,18 +23,8 @@ type OfQuestionInGrouping = { item: { question: string; grouping: string } };
 
 /** A question as it is added: its status and the groups it is in. */
 type QuestionAdded = OfQuestion & {
-	after: { status: 'active' | 'paused'; groups: string[] };
+	after: { status: ActiveOrPaused; groups: string[] };
 };
-
-/** A provider's settings as it is added. */
-interface ProviderAdded {
-	switchedOn: boolean;
-	model: string;
-	effort: string;
-	webSearch: boolean;
-	country: string | null;
-	longestAnswer: number;
-}
 
 /** A value of an item that changed, from what to what. */
 type Changed<T> = { before: T; after: T };
@@ -91,7 +82,7 @@ export interface Changes {
 		removed: OfDomain;
 	};
 	provider: {
-		added: OfProvider & { after: ProviderAdded };
+		added: OfProvider & { after: ProviderValues };
 		'switched-on': OfProvider & Changed<boolean>;
 		model: OfProvider & Changed<string>;
 		effort: OfProvider & Changed<string>;

@@ -63,7 +63,7 @@ export async function readSettings(db: Executor, slug: string): Promise<Settings
 					.where(
 						inArray(
 							domain.trackedBrandId,
-							brands.map((c) => c.id)
+							brands.map((brand) => brand.id)
 						)
 					);
 
@@ -104,12 +104,12 @@ export async function readSettings(db: Executor, slug: string): Promise<Settings
 			longestAnswer: p.longestAnswer
 		})),
 		groupings: [...groupings].map(([name, groups]) => ({ name, groups })),
-		trackedBrands: brands.map((c) => ({
-			name: c.name,
-			own: c.own,
-			nameVariants: c.nameVariants,
+		trackedBrands: brands.map((brand) => ({
+			name: brand.name,
+			own: brand.own,
+			nameVariants: brand.nameVariants,
 			domains: domains
-				.filter((d) => d.trackedBrandId === c.id)
+				.filter((d) => d.trackedBrandId === brand.id)
 				.map((d) => ({ name: d.name, pattern: d.pattern }))
 		})),
 		questions: questions.map((q) => ({

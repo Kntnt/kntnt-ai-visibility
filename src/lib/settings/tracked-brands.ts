@@ -1,5 +1,5 @@
 import type { Draft, DraftField } from './draft.svelte.ts';
-import type { Edit, HeldTrackedBrand } from '../../worker/settings/edits.ts';
+import type { Edit, HeldTrackedBrand } from './edits.ts';
 
 // The changes to the tracked brands that Settings' Tracked brands section
 // puts in the draft, each under a key of the brand's own,

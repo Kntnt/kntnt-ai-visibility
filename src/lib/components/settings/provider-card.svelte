@@ -7,8 +7,9 @@
 	import { useDraft } from '#lib/settings/draft.svelte.ts';
 	import type { KeyStatus } from '../../../worker/keys.ts';
 	import type { Declaration } from '../../../worker/providers.ts';
-	import { countryCodes } from '../../../worker/providers/countries.ts';
-	import { lastFour, type ProviderValues } from '../../../worker/settings/edits.ts';
+	import { lastFour } from '#lib/api-keys.ts';
+	import { countryCodes } from '#lib/countries.ts';
+	import type { ProviderValues } from '#lib/settings/edits.ts';
 	import type { ProviderStatus } from '../../../worker/settings/provider-status.ts';
 	import DraftField from './draft-field.svelte';
 

@@ -40,9 +40,9 @@ import {
 	providerSetting,
 	question,
 	questionGroup,
-	questionStatus,
 	run,
-	trackedBrand
+	trackedBrand,
+	type QuestionStatus
 } from './db/schema.ts';
 import { analysisIsCurrent, awaitingAnalysis, readAnalysisSettings } from './hits.ts';
 import { newcombe, wilson, type Interval } from './intervals.ts';
@@ -181,8 +181,7 @@ export interface Group {
 	group: string;
 }
 
-/** Whether a question is asked, paused or archived. */
-export type QuestionStatus = (typeof questionStatus.enumValues)[number];
+export type { QuestionStatus };
 
 /** The own brand's values for one provider's answers. */
 export interface ProviderValues extends Values {

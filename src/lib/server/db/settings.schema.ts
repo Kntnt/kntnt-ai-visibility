@@ -116,6 +116,9 @@ export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export const questionStatus = pgEnum('question_status', ['active', 'paused', 'archived']);
 
+/** Whether a question is asked, paused or archived. */
+export type QuestionStatus = (typeof questionStatus.enumValues)[number];
+
 /**
  * A question is known by its text, so rewording it makes a new one. An archived
  * question is no longer asked, but is kept, with its answers, and is the same

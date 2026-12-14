@@ -18,7 +18,7 @@
 		keepDomain,
 		removeDomain
 	} from '#lib/settings/domains.ts';
-	import type { HeldDomain } from '../../../worker/settings/edits.ts';
+	import type { HeldDomain } from '#lib/settings/edits.ts';
 	import DraftField from './draft-field.svelte';
 
 	/**

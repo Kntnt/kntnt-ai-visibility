@@ -1,6 +1,6 @@
 import { patternFor } from '#lib/domain-patterns.ts';
 import type { Draft, DraftField } from './draft.svelte.ts';
-import type { Edit, HeldDomain } from '../../worker/settings/edits.ts';
+import type { Edit, HeldDomain } from './edits.ts';
 
 // The changes to the tracked brands' domains that Settings' Tracked brands
 // section puts in the draft, each under a key of the domain's own within its

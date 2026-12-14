@@ -2,7 +2,7 @@ import { callsAMonth, type CallsAMonthParts } from '#lib/calls-a-month.ts';
 import { formatNumber } from '#lib/format.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Unrecorded } from '../../worker/settings/changes.ts';
-import type { Edit, HeldSettings, NotMade } from '../../worker/settings/edits.ts';
+import type { Edit, HeldSettings, NotMade } from './edits.ts';
 
 // What Settings says of the settings and of a review of the draft, in the
 // reader's language, beside the change records' words, which

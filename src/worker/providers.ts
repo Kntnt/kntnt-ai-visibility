@@ -3,7 +3,7 @@ import type { FinishReason } from '#lib/server/db/collection.schema.ts';
 import { chatgpt } from './providers/chatgpt.ts';
 import { claude } from './providers/claude.ts';
 import { gemini } from './providers/gemini.ts';
-import type { AdapterOptions, Fetch } from './providers/http.ts';
+import { addressVariable, keyVariable, type AdapterOptions, type Fetch } from './providers/http.ts';
 import type { ProviderSettings } from './settings/settings.ts';
 
 export type { FinishReason, SourceReference };
@@ -163,15 +163,7 @@ export function providersFrom(
 	);
 }
 
-/** The environment variable that holds a provider's API key, such as `AI_VISIBILITY_CLAUDE_API_KEY`. */
-export function keyVariable(provider: string): string {
-	return `AI_VISIBILITY_${provider.toUpperCase()}_API_KEY`;
-}
-
-/** The environment variable that holds a provider's API address in the browser tests, such as `AI_VISIBILITY_CLAUDE_API_ADDRESS`. */
-export function addressVariable(provider: string): string {
-	return `AI_VISIBILITY_${provider.toUpperCase()}_API_ADDRESS`;
-}
+export { addressVariable, keyVariable };
 
 /** The providers the tool can ask, by the name the settings file gives them, as the environment sets them up. */
 export const providers = providersFrom(process.env, fetch);

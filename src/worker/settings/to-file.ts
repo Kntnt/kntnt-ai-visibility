@@ -1,7 +1,7 @@
 // The settings an organisation holds, written out as a settings file that the
 // import reads, and that changes nothing when it is imported again.
 import { timeIn } from '#lib/server/clock.ts';
-import type { HeldSettings } from './edits.ts';
+import type { HeldSettings } from '#lib/settings/edits.ts';
 
 /**
  * The settings as the lines of a settings file, written at the time given:

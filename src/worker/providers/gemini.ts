@@ -11,6 +11,7 @@ import {
 	adapter,
 	effortProblem,
 	isRedirect,
+	keyVariable,
 	normalisedFinishReason,
 	sum,
 	type AdapterOptions,
@@ -20,9 +21,6 @@ import {
 
 /** The provider's name, its service's own. */
 const name = 'Gemini';
-
-/** The environment variable that holds the API key for Gemini. */
-export const geminiKeyVariable = 'AI_VISIBILITY_GEMINI_API_KEY';
 
 /** What the Gemini adapter is made with. */
 export interface GeminiOptions extends AdapterOptions {
@@ -35,7 +33,7 @@ export function gemini({ redirectTimeLimit = 10_000, ...options }: GeminiOptions
 	return adapter(
 		{
 			name,
-			keyVariable: geminiKeyVariable,
+			keyVariable: keyVariable('gemini'),
 			address: 'https://generativelanguage.googleapis.com/v1beta',
 			// A few at once: a call with Google Search reads few tokens, and
 			// Google's limits a minute are far above what a run asks.
