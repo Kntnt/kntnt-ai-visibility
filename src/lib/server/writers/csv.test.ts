@@ -89,6 +89,29 @@ describe('the CSV writer', () => {
 		});
 	}
 
+	it('writes a time as it is, in UTC', async () => {
+		const bytes = await written(
+			tableOf([{ heading: 'time', holds: 'time' }], [['2027-01-10T06:05:00.000Z']])
+		);
+
+		expect(bytes.toString('utf8')).toBe('time\r\n2027-01-10T06:05:00.000Z\r\n');
+	});
+
+	it('leaves out the columns of detail, headings and all', async () => {
+		const hits = { heading: 'hits', holds: 'detail' } as const;
+		const table = tableOf(
+			[hits, text, hits, { heading: 'answers', holds: 'number' }, hits],
+			[
+				[[{ kind: 'mention', nameVariant: 'Example Ltd' }], 'Example Ltd.', [], 1, []],
+				[[], 'Nobody.', [{ kind: 'citation', address: 'https://example.com/' }], 0, []]
+			]
+		);
+
+		const bytes = await written(table);
+
+		expect(bytes.toString('utf8')).toBe('text,answers\r\nExample Ltd.,1\r\nNobody.,0\r\n');
+	});
+
 	it('writes a heading as it writes text', async () => {
 		const bytes = await written(
 			tableOf([
