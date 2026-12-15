@@ -52,20 +52,21 @@
 
 	/**
 	 * A chart of the daily values of one metric: each brand's curve of the 28
-	 * days up to each day of the period, the own brand's with its 95% band, a
-	 * day with no answers leaving a gap; with one to three competitors, each
-	 * one's name at its curve's end, unless the names crowd; the own brand's
-	 * curve in the comparison, dashed and drawn over the period's days, unless
-	 * it is hidden; and a triangle on the baseline on the day of each change
-	 * record. A button shows it as a table instead. The crosshair is shared
-	 * with the other charts of the ChartGroup it is drawn in, and the keyboard
-	 * steps it a day at a time.
+	 * days up to each day of the period, the own brand's with its 95% band,
+	 * unless it is hidden, a day with no answers leaving a gap; with one to
+	 * three competitors, each one's name at its curve's end, unless the names
+	 * crowd; the own brand's curve in the comparison, dashed and drawn over the
+	 * period's days, unless it is hidden; and a triangle on the baseline on the
+	 * day of each change record. A button shows it as a table instead. The
+	 * crosshair is shared with the other charts of the ChartGroup it is drawn
+	 * in, and the keyboard steps it a day at a time.
 	 */
 	let {
 		name,
 		days,
 		series,
 		comparison,
+		bandHidden,
 		records
 	}: {
 		/** The metric's name, such as "Exposure rate". */
@@ -80,6 +81,8 @@
 		 * still read; null without a comparison.
 		 */
 		comparison: { kind: ComparisonKind; window: Days; shares: Share[]; hidden: boolean } | null;
+		/** Whether the own brand's band is hidden, though its interval is still read. */
+		bandHidden: boolean;
 		/** The period's change records. */
 		records: { day: string; kind: ChangeKind; description: string }[];
 	} = $props();
@@ -106,12 +109,12 @@
 	// The comparison's curve, where it is drawn.
 	const drawnComparison = $derived(comparison === null || comparison.hidden ? null : comparison);
 
-	// The value axis ends just above the highest point, the own brand's band included.
+	// The value axis ends just above the highest point, the own brand's band included where it is drawn.
 	const top = $derived(
 		axisTop(
 			Math.max(
 				0.04,
-				...(own?.shares ?? []).map((s) => s.marginOfError?.high ?? 0),
+				...(bandHidden ? [] : (own?.shares ?? [])).map((s) => s.marginOfError?.high ?? 0),
 				...series.flatMap((s) => s.shares.map((share) => share.rate ?? 0)),
 				...(drawnComparison?.shares ?? []).map((share) => share.rate ?? 0)
 			)
@@ -479,7 +482,7 @@
 									/>
 								{/snippet}
 							</Axis>
-							{#if own !== undefined}
+							{#if own !== undefined && !bandHidden}
 								<Area
 									y0={lowOf}
 									y1={highOf}
