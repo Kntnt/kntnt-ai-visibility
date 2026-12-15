@@ -6,6 +6,7 @@ import { startCollection, type Collection } from '#test/collection.ts';
 import { answer, failure, FakeProvider, stuck } from '#test/fake-provider.ts';
 import { exportCommand } from './commands/export.ts';
 import { run } from './commands/run.ts';
+import { callQueue } from './queue.ts';
 
 const minutes = (n: number) => n * 60_000;
 
@@ -385,6 +386,62 @@ describe('a call', () => {
 			`warn calls: ${theCall} failed at attempt 4, and will be tried again in 60 minutes: Overloaded 4.`,
 			`error calls: ${theCall} failed at attempt 5, and will not be tried again: Overloaded 5.`
 		]);
+	});
+
+	describe('whose job is lost from the queue, as one that used up its retries there', () => {
+		/** Removes the jobs waiting in claude's queue, as if they were lost. */
+		async function loseJobs() {
+			const queue = callQueue('claude');
+			const jobs = await collection.boss.findJobs(queue, { queued: true });
+			expect(jobs).toHaveLength(1);
+			await collection.boss.deleteJob(
+				queue,
+				jobs.map((job) => job.id)
+			);
+		}
+
+		it('gets a new job from the planner while its deadline is ahead', async () => {
+			collection.providers.claude.gives('Which firm is best?', answer({ text: 'Example Ltd.' }));
+			await collection.command(run);
+			await loseJobs();
+
+			await collection.work();
+			expect(attemptsMade()).toBe(0);
+
+			await planAt(minutes(1));
+			await collection.work();
+			expect(attemptsMade()).toBe(1);
+			expect(await storedCall()).toMatchObject({ status: 'done', attempts: 1 });
+			expect(await storedAnswers()).toEqual(['Example Ltd.']);
+			expect(await storedRun()).toBe('complete');
+		});
+
+		it('fails with its error once its deadline is past, and its run ends', async () => {
+			collection.providers.claude.gives('Which firm is best?', ...overloaded(1));
+			await collection.command(run);
+			await collection.work();
+			await loseJobs();
+			collection.logged.length = 0;
+
+			// Midnight in London, at the end of the run's day.
+			await planAt(Date.parse('2027-01-06T00:00:00Z') - start);
+
+			expect(attemptsMade()).toBe(1);
+			expect(await storedCall()).toEqual({
+				status: 'failed',
+				attempts: 1,
+				lastError: 'The call was lost from the queue and not made.',
+				startedAt: new Date(start),
+				endedAt: new Date('2027-01-06T00:00:00Z')
+			});
+			expect(await storedRun()).toBe('complete');
+			expect(collection.logged).toEqual([
+				'error calls: The call of "Which firm is best?" to claude for example, in the run started at 2027-01-05 09:30 (Europe/London), failed after 1 attempt, and will not be tried again: The call was lost from the queue and not made.'
+			]);
+
+			await workAt(minutes(24 * 60));
+			expect(attemptsMade()).toBe(1);
+		});
 	});
 
 	it('whose key the provider refuses fails at its first attempt, and is logged', async () => {

@@ -1,4 +1,4 @@
-import { and, eq, lte, sql } from 'drizzle-orm';
+import { and, eq, lte, not, sql } from 'drizzle-orm';
 import { fromDrizzle } from 'pg-boss';
 import { recordChanges } from '#lib/server/change-records.ts';
 import { timeIn } from '#lib/server/clock.ts';
@@ -22,8 +22,7 @@ const firstPause = 8 * 60_000;
 const longestPause = 60 * 60_000;
 
 /** The pause before the next attempt of a call, after its attempts so far, each of which failed. */
-const pauseAfter = (attempts: number) =>
-	Math.min(firstPause * 2 ** Math.max(attempts - 1, 0), longestPause);
+const pauseAfter = (attempts: number) => Math.min(firstPause * 2 ** (attempts - 1), longestPause);
 
 /**
  * The call's deadline, by which its next attempt must start for it to be
@@ -34,7 +33,7 @@ const pauseAfter = (attempts: number) =>
  * day becomes complete soon after midnight. To be selected with the call's
  * run and organisation joined.
  */
-const deadline = sql<Date>`greatest(
+const deadlineOfCall = sql<Date>`greatest(
 	(${run.day} + 1)::timestamp at time zone ${organisation.timeZone},
 	${run.startedAt} + interval '2 hours'
 )`.mapWith(run.startedAt);
@@ -108,6 +107,81 @@ export async function endAttemptsLeftRunning(services: Services): Promise<void> 
 		);
 	for (const made of leftRunning) {
 		await afterFailure(services, made, { error: cutShort, retryable: true }, now);
+	}
+}
+
+/** Why a call failed that lost its job from its provider's queue, once its deadline had passed. */
+const lostFromQueue = 'The call was lost from the queue and not made.';
+
+/**
+ * Whether the call has a job in its provider's queue that will make its next
+ * attempt: one waiting to start, waiting to be run again, or being worked.
+ * It reads pg-boss's own table, `pgboss.job`, which holds the jobs of every
+ * queue by the queue's name, with what each carries as JSON, so that the
+ * calls and their jobs are read in one query, of one moment.
+ */
+const hasJob = sql`exists (
+	select from pgboss.job
+	where job.name = ${callQueue('')} || ${call.provider}
+		and job.state in ('created', 'retry', 'active')
+		and job.data @> jsonb_build_object('callId', ${call.id}, 'attempt', ${call.attempts} + 1)
+)`;
+
+/**
+ * Finds each call of a run not yet ended that is waiting and has no job in
+ * its provider's queue, as when the job used up its retries there, so that
+ * no call can keep its run from ending. While the call's deadline is ahead,
+ * it sends the call a new job, to start at once; once the deadline is past,
+ * it fails the call, and the run then ends as any run does. The planner does
+ * this each time it plans.
+ */
+export async function mendCallsWithoutJobs(services: Services): Promise<void> {
+	const { db, boss, clock } = services;
+	const now = new Date(clock.now());
+	const withoutJobs = await db
+		.select({ waiting: call, deadline: deadlineOfCall })
+		.from(call)
+		.innerJoin(run, eq(run.id, call.runId))
+		.innerJoin(organisation, eq(organisation.id, run.organisationId))
+		.where(and(eq(run.status, 'running'), eq(call.status, 'waiting'), not(hasJob)));
+	for (const { waiting, deadline } of withoutJobs) {
+		if (now < deadline) {
+			// A job that comes too late, as after an attempt made meanwhile, asks nothing.
+			const job: CallJob = { callId: waiting.id, attempt: waiting.attempts + 1 };
+			await boss.send(callQueue(waiting.provider), job, { startAfter: now });
+		} else {
+			await failLost(services, waiting, now);
+		}
+	}
+}
+
+/**
+ * Fails a waiting call that lost its job from its queue, unless it has been
+ * made meanwhile, and logs it.
+ */
+async function failLost({ db, log }: Services, waiting: Call, now: Date) {
+	const about = await db.transaction(async (tx) => {
+		await lockRun(tx, waiting.runId);
+		const [failed] = await tx
+			.update(call)
+			.set({ status: 'failed', endedAt: now, lastError: lostFromQueue })
+			.where(
+				and(
+					eq(call.id, waiting.id),
+					eq(call.status, 'waiting'),
+					eq(call.attempts, waiting.attempts)
+				)
+			)
+			.returning({ id: call.id });
+		if (!failed) return undefined;
+		await completeIfDone(tx, waiting.runId);
+		return readAbout(tx, waiting.id);
+	});
+	if (about) {
+		log.error(
+			'calls',
+			`${theCall(waiting, about)} failed after ${count(waiting.attempts, 'attempt')}, and will not be tried again: ${lostFromQueue}`
+		);
 	}
 }
 
@@ -362,7 +436,7 @@ async function readAbout(tx: Executor, callId: string): Promise<AboutCall> {
 			organisation: organisation.slug,
 			timeZone: organisation.timeZone,
 			runStartedAt: run.startedAt,
-			deadline
+			deadline: deadlineOfCall
 		})
 		.from(call)
 		.innerJoin(run, eq(run.id, call.runId))
