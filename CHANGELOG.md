@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A Download menu on the Overview, beside Print, for every user, observers too, with the daily counts of the period and filters that the Overview shows, as CSV. For each day, provider and question with answers counted, the file has a row for each tracked brand, also one with no hit, with the question's group in each grouping, whether the brand is the own brand, as 1 or 0, the number of answers counted and how many of them mention, cite and expose the brand. They count the answers that the Overview counts, from the measurement start and with a current analysis, so that they add up to its values for any days, providers, questions or groups. The file follows RFC 4180, with commas between columns, a point for decimals, CRLF line endings, UTF-8 and headings in English, and is the same whoever downloads it, in whatever language. It is named for the organisation, the file and the period, such as `example-daily-counts-2026-09-01-to-2026-11-30.csv`, and streamed, so that a download of years starts at once. The menu can be used with the keyboard, and isn't printed. In Swedish the menu is "Ladda ner", and the file "Antal per dag". For developers: the daily counts come in pages from `dailyCounts` in the metrics module; the export module, `src/lib/server/exports.ts`, gives a file as columns and rows in pages, which a writer in `src/lib/server/writers/` turns into its format without knowing the file, the CSV one with csv-stringify; the download is `GET /download`, with `file`, `format` and the Overview's keys; and the browser tests download a file with `downloadFrom` in `test/browser/downloads.ts`, which also reads CSV with `readCsv`.
+
 ## [0.5.0] – 2026-12-15
 
 ### Added

@@ -244,6 +244,16 @@ export async function answersBehindOverview(
 }
 
 /**
+ * What the metrics are asked for, for the period, comparison and filters
+ * that the Overview's query string chooses, falling back from a value as the
+ * Overview does: what a download of one of its files is worked out for.
+ */
+export async function overviewRequest(db: Database, asked: OverviewAsked): Promise<MetricsRequest> {
+	const { choice } = await readChoice(db, asked);
+	return metricsRequest(asked.organisationId, choice);
+}
+
+/**
  * What the Overview's query string chooses, on the day the instant falls on
  * in the organisation's time zone, with what it depends on: that day and the
  * first with a counted answer, the providers and groups the filters can
