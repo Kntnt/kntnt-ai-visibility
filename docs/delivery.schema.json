@@ -1,0 +1,1121 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"title": "A delivery of Kntnt AI Visibility, version 1",
+	"description": "The JSON body of a delivery, as the tool POSTs it to a destination, by the guide to writing a receiver, docs/receivers.md. It names every property a delivery holds, and admits no other.",
+	"type": "object",
+	"properties": { "kind": { "enum": ["day", "revision", "again", "test"] } },
+	"required": ["kind"],
+	"if": { "properties": { "kind": { "const": "test" } } },
+	"then": { "$ref": "#/$defs/testDelivery" },
+	"else": { "$ref": "#/$defs/dayDelivery" },
+	"$defs": {
+		"testDelivery": {
+			"description": "A test delivery, sent when someone asks for it in Destinations. It holds no data.",
+			"type": "object",
+			"properties": {
+				"version": { "$ref": "#/$defs/version" },
+				"kind": { "const": "test" },
+				"organisation": { "$ref": "#/$defs/organisation" }
+			},
+			"required": ["version", "kind", "organisation"],
+			"additionalProperties": false
+		},
+		"dayDelivery": {
+			"description": "A day of the organisation, in its time zone, whole, as it is when the delivery is made.",
+			"type": "object",
+			"properties": {
+				"version": { "$ref": "#/$defs/version" },
+				"kind": {
+					"description": "Why it is sent: day, for a day delivered for the first time; revision, for a day already delivered, sent again since its daily counts or the hits of its answers have changed; or again, for a day delivered before, sent again since someone sent everything again from a day.",
+					"enum": ["day", "revision", "again"]
+				},
+				"organisation": { "$ref": "#/$defs/organisation" },
+				"day": { "$ref": "#/$defs/day" },
+				"causes": { "$ref": "#/$defs/causes" },
+				"settings": { "$ref": "#/$defs/settings" },
+				"dailyCounts": {
+					"description": "The day's daily counts: for each provider and question with answers counted, a row for each tracked brand, also one with no hit. A day before the measurement start has none.",
+					"type": "array",
+					"items": { "$ref": "#/$defs/dailyCount" }
+				},
+				"changeRecords": {
+					"description": "The change records made on the day, in the organisation's time zone, oldest first.",
+					"type": "array",
+					"items": { "$ref": "#/$defs/changeRecord" }
+				},
+				"answers": {
+					"description": "Every answer of the day, counted or not, oldest first. Left out where the destination doesn't get the answers.",
+					"type": "array",
+					"items": { "$ref": "#/$defs/answer" }
+				}
+			},
+			"required": [
+				"version",
+				"kind",
+				"organisation",
+				"day",
+				"settings",
+				"dailyCounts",
+				"changeRecords"
+			],
+			"additionalProperties": false,
+			"if": { "properties": { "kind": { "const": "revision" } } },
+			"then": { "required": ["causes"] },
+			"else": { "not": { "required": ["causes"] } }
+		},
+		"version": {
+			"description": "The format's version, which changes when a receiver would have to read a delivery otherwise.",
+			"const": 1
+		},
+		"organisation": {
+			"description": "The organisation, as it is when the delivery is made.",
+			"type": "object",
+			"properties": {
+				"slug": { "type": "string" },
+				"name": { "type": "string" },
+				"timeZone": {
+					"description": "Its time zone, by the name the IANA time zone database gives it, such as Europe/London, which its days are in.",
+					"type": "string"
+				},
+				"measurementStart": {
+					"description": "The first day whose answers count, or null where it has none.",
+					"anyOf": [{ "$ref": "#/$defs/day" }, { "type": "null" }]
+				}
+			},
+			"required": ["slug", "name", "timeZone", "measurementStart"],
+			"additionalProperties": false
+		},
+		"day": { "description": "A day, as YYYY-MM-DD.", "type": "string", "format": "date" },
+		"time": {
+			"description": "A moment, in UTC, as ISO 8601, such as 2027-01-04T09:12:00.000Z.",
+			"type": "string",
+			"format": "date-time"
+		},
+		"id": {
+			"description": "An item's id, a UUID, which never changes, so that a renamed item keeps its rows.",
+			"type": "string",
+			"format": "uuid"
+		},
+		"count": { "type": "integer", "minimum": 0 },
+		"causes": {
+			"description": "What caused a revision. Given in a revision only.",
+			"type": "object",
+			"properties": {
+				"changeRecords": {
+					"description": "The change records made since the day was last delivered, of the kinds that can change hits or daily counts, in the order they were made.",
+					"type": "array",
+					"items": { "$ref": "#/$defs/changeRecord" }
+				},
+				"rulesChanged": {
+					"description": "Whether the version of the rules for a hit has changed since the day was last delivered.",
+					"type": "boolean"
+				}
+			},
+			"required": ["changeRecords", "rulesChanged"],
+			"additionalProperties": false
+		},
+		"settings": {
+			"description": "The settings as they are when the delivery is made, each item with its id.",
+			"type": "object",
+			"properties": {
+				"trackedBrands": {
+					"description": "The own brand first, then the competitors, in the order of the settings.",
+					"type": "array",
+					"items": { "$ref": "#/$defs/trackedBrand" }
+				},
+				"groupings": {
+					"description": "In the order of the settings.",
+					"type": "array",
+					"items": { "$ref": "#/$defs/grouping" }
+				},
+				"questions": {
+					"description": "Every question, whatever its status, in the order of the settings.",
+					"type": "array",
+					"items": { "$ref": "#/$defs/question" }
+				}
+			},
+			"required": ["trackedBrands", "groupings", "questions"],
+			"additionalProperties": false
+		},
+		"trackedBrand": {
+			"type": "object",
+			"properties": {
+				"id": { "$ref": "#/$defs/id" },
+				"name": { "type": "string" },
+				"own": { "description": "Whether it is the own brand.", "type": "boolean" },
+				"nameVariants": { "type": "array", "items": { "type": "string" } },
+				"domains": { "type": "array", "items": { "$ref": "#/$defs/domain" } }
+			},
+			"required": ["id", "name", "own", "nameVariants", "domains"],
+			"additionalProperties": false
+		},
+		"domain": {
+			"type": "object",
+			"properties": {
+				"id": { "$ref": "#/$defs/id" },
+				"name": { "type": "string" },
+				"pattern": {
+					"description": "The regular expression that decides which addresses are citations of the domain's tracked brand.",
+					"type": "string"
+				}
+			},
+			"required": ["id", "name", "pattern"],
+			"additionalProperties": false
+		},
+		"grouping": {
+			"type": "object",
+			"properties": {
+				"id": { "$ref": "#/$defs/id" },
+				"name": { "type": "string" },
+				"groups": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": { "id": { "$ref": "#/$defs/id" }, "name": { "type": "string" } },
+						"required": ["id", "name"],
+						"additionalProperties": false
+					}
+				}
+			},
+			"required": ["id", "name", "groups"],
+			"additionalProperties": false
+		},
+		"question": {
+			"type": "object",
+			"properties": {
+				"id": { "$ref": "#/$defs/id" },
+				"text": { "type": "string" },
+				"status": { "enum": ["active", "paused", "archived"] },
+				"groups": {
+					"description": "The ids of the groups it is in, at most one of each grouping.",
+					"type": "array",
+					"items": { "$ref": "#/$defs/id" }
+				}
+			},
+			"required": ["id", "text", "status", "groups"],
+			"additionalProperties": false
+		},
+		"dailyCount": {
+			"description": "The answers counted on the day from a provider to a question, and how many of them hold each hit of a tracked brand.",
+			"type": "object",
+			"properties": {
+				"provider": {
+					"description": "The provider's name in the settings, such as claude.",
+					"type": "string"
+				},
+				"questionId": { "$ref": "#/$defs/id" },
+				"trackedBrandId": { "$ref": "#/$defs/id" },
+				"answers": { "description": "The number of answers counted.", "$ref": "#/$defs/count" },
+				"mentions": {
+					"description": "How many of them mention the tracked brand.",
+					"$ref": "#/$defs/count"
+				},
+				"citations": {
+					"description": "How many of them cite the tracked brand.",
+					"$ref": "#/$defs/count"
+				},
+				"exposures": {
+					"description": "How many of them mention or cite the tracked brand, or both, each counted once.",
+					"$ref": "#/$defs/count"
+				}
+			},
+			"required": [
+				"provider",
+				"questionId",
+				"trackedBrandId",
+				"answers",
+				"mentions",
+				"citations",
+				"exposures"
+			],
+			"additionalProperties": false
+		},
+		"answer": {
+			"type": "object",
+			"properties": {
+				"id": { "$ref": "#/$defs/id" },
+				"callId": { "$ref": "#/$defs/id" },
+				"questionId": { "$ref": "#/$defs/id" },
+				"trigger": {
+					"description": "How its run was started: by the schedule, or by hand.",
+					"enum": ["schedule", "hand"]
+				},
+				"provider": {
+					"description": "The provider's name in the settings, such as claude.",
+					"type": "string"
+				},
+				"modelAskedFor": { "type": "string" },
+				"modelThatAnswered": { "type": "string" },
+				"askedAs": {
+					"description": "The text its question was asked as, which a later correction of the question doesn't change.",
+					"type": "string"
+				},
+				"text": { "description": "The answer's text, in Markdown.", "type": "string" },
+				"sourceReferences": {
+					"description": "In the order the provider gave them.",
+					"type": "array",
+					"items": { "$ref": "#/$defs/sourceReference" }
+				},
+				"finishReason": {
+					"description": "How the answer ended.",
+					"enum": ["stop", "length", "content-filter", "other"]
+				},
+				"askedAt": { "$ref": "#/$defs/time" },
+				"settings": {
+					"description": "The settings it was asked with.",
+					"type": "object",
+					"properties": {
+						"effort": { "type": "string" },
+						"webSearch": { "type": "boolean" },
+						"country": {
+							"description": "The country its web search acted from, as a two-letter code, or null where none was set.",
+							"type": ["string", "null"]
+						},
+						"longestAnswer": {
+							"description": "The longest answer allowed, in tokens.",
+							"type": "integer",
+							"minimum": 1
+						}
+					},
+					"required": ["effort", "webSearch", "country", "longestAnswer"],
+					"additionalProperties": false
+				},
+				"counts": {
+					"description": "Whether it counts, that is, whether its day is on or after the measurement start.",
+					"type": "boolean"
+				},
+				"hits": {
+					"description": "Its hits, by the ids of the settings: brand by brand, in the order of the settings with the own brand first, each brand's mentions, and then its citations.",
+					"type": "array",
+					"items": { "$ref": "#/$defs/hit" }
+				}
+			},
+			"required": [
+				"id",
+				"callId",
+				"questionId",
+				"trigger",
+				"provider",
+				"modelAskedFor",
+				"modelThatAnswered",
+				"askedAs",
+				"text",
+				"sourceReferences",
+				"finishReason",
+				"askedAt",
+				"settings",
+				"counts",
+				"hits"
+			],
+			"additionalProperties": false
+		},
+		"sourceReference": {
+			"type": "object",
+			"properties": {
+				"url": { "type": "string" },
+				"title": {
+					"description": "The title the provider gave, or null where it gave none.",
+					"type": ["string", "null"]
+				},
+				"redirect": {
+					"description": "Given for a link that is the provider's own redirect: whether it could be followed when the answer was asked for, and if so, the address it led to.",
+					"oneOf": [
+						{
+							"type": "object",
+							"properties": { "followed": { "const": true }, "finalUrl": { "type": "string" } },
+							"required": ["followed", "finalUrl"],
+							"additionalProperties": false
+						},
+						{
+							"type": "object",
+							"properties": { "followed": { "const": false } },
+							"required": ["followed"],
+							"additionalProperties": false
+						}
+					]
+				}
+			},
+			"required": ["url", "title"],
+			"additionalProperties": false
+		},
+		"hit": {
+			"oneOf": [
+				{
+					"description": "A mention of a tracked brand, by the name variant found.",
+					"type": "object",
+					"properties": {
+						"kind": { "const": "mention" },
+						"trackedBrandId": { "$ref": "#/$defs/id" },
+						"nameVariant": { "type": "string" }
+					},
+					"required": ["kind", "trackedBrandId", "nameVariant"],
+					"additionalProperties": false
+				},
+				{
+					"description": "A citation of a tracked brand, by its domain and the address cited.",
+					"type": "object",
+					"properties": {
+						"kind": { "const": "citation" },
+						"trackedBrandId": { "$ref": "#/$defs/id" },
+						"domainId": { "$ref": "#/$defs/id" },
+						"address": { "type": "string" }
+					},
+					"required": ["kind", "trackedBrandId", "domainId", "address"],
+					"additionalProperties": false
+				}
+			]
+		},
+		"changeRecord": {
+			"description": "A change record: when it was made, who made it, its kind, what it changed, and its words in English, as the commands print it. One from before release 0.4.0 gives its description in place of what it changed.",
+			"type": "object",
+			"properties": {
+				"recordedAt": { "$ref": "#/$defs/time" },
+				"kind": {
+					"enum": [
+						"schedule",
+						"endings",
+						"measurement-start",
+						"provider",
+						"model",
+						"grouping",
+						"tracked-brand",
+						"domain",
+						"question"
+					]
+				},
+				"words": {
+					"description": "The change record in English, as the commands print it, such as: Name variant added to Example Ltd: \"Example\".",
+					"type": "string"
+				}
+			},
+			"required": ["recordedAt", "madeBy", "kind", "words"],
+			"if": { "required": ["description"] },
+			"then": { "$ref": "#/$defs/describedChange" },
+			"else": { "$ref": "#/$defs/change" },
+			"unevaluatedProperties": false
+		},
+		"describedChange": {
+			"description": "A change record from before release 0.4.0, which gives its description in English in place of what it changed, and says nothing of who made it.",
+			"type": "object",
+			"properties": { "madeBy": { "type": "null" }, "description": { "type": "string" } },
+			"required": ["description"]
+		},
+		"change": {
+			"description": "A change record from release 0.4.0 on: who made it, and what it changed, by its kind and change, with the item it changed, by name as it was then, and its values before and after, each null where the change has none.",
+			"type": "object",
+			"properties": {
+				"madeBy": { "$ref": "#/$defs/madeBy" },
+				"change": {
+					"description": "What changed, such as added, which the change records of each kind list.",
+					"type": "string"
+				},
+				"item": { "description": "The item it changed, by name as it was then, or null." },
+				"before": { "description": "Its value before the change, or null." },
+				"after": { "description": "Its value after the change, or null." }
+			},
+			"required": ["change", "item", "before", "after"],
+			"allOf": [
+				{
+					"if": { "properties": { "kind": { "const": "schedule" } } },
+					"then": { "$ref": "#/$defs/scheduleChange" }
+				},
+				{
+					"if": { "properties": { "kind": { "const": "endings" } } },
+					"then": { "$ref": "#/$defs/endingsChange" }
+				},
+				{
+					"if": { "properties": { "kind": { "const": "measurement-start" } } },
+					"then": { "$ref": "#/$defs/measurementStartChange" }
+				},
+				{
+					"if": { "properties": { "kind": { "const": "provider" } } },
+					"then": { "$ref": "#/$defs/providerChange" }
+				},
+				{
+					"if": { "properties": { "kind": { "const": "model" } } },
+					"then": { "$ref": "#/$defs/modelChange" }
+				},
+				{
+					"if": { "properties": { "kind": { "const": "grouping" } } },
+					"then": { "$ref": "#/$defs/groupingChange" }
+				},
+				{
+					"if": { "properties": { "kind": { "const": "tracked-brand" } } },
+					"then": { "$ref": "#/$defs/trackedBrandChange" }
+				},
+				{
+					"if": { "properties": { "kind": { "const": "domain" } } },
+					"then": { "$ref": "#/$defs/domainChange" }
+				},
+				{
+					"if": { "properties": { "kind": { "const": "question" } } },
+					"then": { "$ref": "#/$defs/questionChange" }
+				}
+			]
+		},
+		"madeBy": {
+			"description": "Who made the change record: a user, by id and by name as it was then; the import of a settings file; or the provider, for a model it reported.",
+			"oneOf": [
+				{
+					"type": "object",
+					"properties": {
+						"by": { "const": "user" },
+						"id": { "type": "string" },
+						"name": { "type": "string" }
+					},
+					"required": ["by", "id", "name"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": { "by": { "const": "import" } },
+					"required": ["by"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": { "by": { "const": "provider" } },
+					"required": ["by"],
+					"additionalProperties": false
+				}
+			]
+		},
+		"none": { "description": "No item or value: the change has none.", "type": "null" },
+		"text": { "type": "string" },
+		"texts": { "type": "array", "items": { "type": "string" } },
+		"timeOfDay": {
+			"description": "A time of day, as HH:MM, in the organisation's time zone.",
+			"type": "string",
+			"pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+		},
+		"timesAWeek": { "type": "integer", "minimum": 1, "maximum": 7 },
+		"tokens": { "type": "integer", "minimum": 1 },
+		"country": {
+			"description": "A country, as a two-letter code, or null for none.",
+			"type": ["string", "null"]
+		},
+		"ofProvider": {
+			"type": "object",
+			"properties": { "provider": { "type": "string" } },
+			"required": ["provider"],
+			"additionalProperties": false
+		},
+		"ofGrouping": {
+			"type": "object",
+			"properties": { "grouping": { "type": "string" } },
+			"required": ["grouping"],
+			"additionalProperties": false
+		},
+		"ofGroup": {
+			"type": "object",
+			"properties": { "grouping": { "type": "string" }, "group": { "type": "string" } },
+			"required": ["grouping", "group"],
+			"additionalProperties": false
+		},
+		"ofTrackedBrand": {
+			"type": "object",
+			"properties": { "trackedBrand": { "type": "string" } },
+			"required": ["trackedBrand"],
+			"additionalProperties": false
+		},
+		"ofDomain": {
+			"type": "object",
+			"properties": { "trackedBrand": { "type": "string" }, "domain": { "type": "string" } },
+			"required": ["trackedBrand", "domain"],
+			"additionalProperties": false
+		},
+		"ofQuestion": {
+			"type": "object",
+			"properties": { "question": { "type": "string" } },
+			"required": ["question"],
+			"additionalProperties": false
+		},
+		"ofQuestionInGrouping": {
+			"type": "object",
+			"properties": { "question": { "type": "string" }, "grouping": { "type": "string" } },
+			"required": ["question", "grouping"],
+			"additionalProperties": false
+		},
+		"scheduleChange": {
+			"description": "A change to the schedule, or to the organisation's time zone, which its time of day is in.",
+			"type": "object",
+			"properties": { "change": { "enum": ["set", "times-a-week", "time-of-day", "time-zone"] } },
+			"allOf": [
+				{
+					"if": { "properties": { "change": { "const": "set" } } },
+					"then": {
+						"description": "The schedule set, with the organisation's time zone.",
+						"properties": {
+							"item": { "$ref": "#/$defs/none" },
+							"before": { "$ref": "#/$defs/none" },
+							"after": {
+								"type": "object",
+								"properties": {
+									"timesAWeek": { "$ref": "#/$defs/timesAWeek" },
+									"timeOfDay": { "$ref": "#/$defs/timeOfDay" },
+									"timeZone": { "type": "string" }
+								},
+								"required": ["timesAWeek", "timeOfDay", "timeZone"],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "times-a-week" } } },
+					"then": {
+						"properties": {
+							"item": { "$ref": "#/$defs/none" },
+							"before": { "$ref": "#/$defs/timesAWeek" },
+							"after": { "$ref": "#/$defs/timesAWeek" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "time-of-day" } } },
+					"then": {
+						"properties": {
+							"item": { "$ref": "#/$defs/none" },
+							"before": { "$ref": "#/$defs/timeOfDay" },
+							"after": { "$ref": "#/$defs/timeOfDay" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "time-zone" } } },
+					"then": {
+						"description": "The organisation's time zone.",
+						"properties": {
+							"item": { "$ref": "#/$defs/none" },
+							"before": { "$ref": "#/$defs/text" },
+							"after": { "$ref": "#/$defs/text" }
+						}
+					}
+				}
+			]
+		},
+		"endingsChange": {
+			"description": "A change to the endings, each a list of texts.",
+			"type": "object",
+			"properties": { "change": { "enum": ["set", "changed"] } },
+			"allOf": [
+				{
+					"if": { "properties": { "change": { "const": "set" } } },
+					"then": {
+						"properties": {
+							"item": { "$ref": "#/$defs/none" },
+							"before": { "$ref": "#/$defs/none" },
+							"after": { "$ref": "#/$defs/texts" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "changed" } } },
+					"then": {
+						"properties": {
+							"item": { "$ref": "#/$defs/none" },
+							"before": { "$ref": "#/$defs/texts" },
+							"after": { "$ref": "#/$defs/texts" }
+						}
+					}
+				}
+			]
+		},
+		"measurementStartChange": {
+			"description": "A change to the measurement start, a day.",
+			"type": "object",
+			"properties": { "change": { "enum": ["set", "moved", "removed"] } },
+			"allOf": [
+				{
+					"if": { "properties": { "change": { "const": "set" } } },
+					"then": {
+						"properties": {
+							"item": { "$ref": "#/$defs/none" },
+							"before": { "$ref": "#/$defs/none" },
+							"after": { "$ref": "#/$defs/day" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "moved" } } },
+					"then": {
+						"properties": {
+							"item": { "$ref": "#/$defs/none" },
+							"before": { "$ref": "#/$defs/day" },
+							"after": { "$ref": "#/$defs/day" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "removed" } } },
+					"then": {
+						"properties": {
+							"item": { "$ref": "#/$defs/none" },
+							"before": { "$ref": "#/$defs/day" },
+							"after": { "$ref": "#/$defs/none" }
+						}
+					}
+				}
+			]
+		},
+		"providerChange": {
+			"description": "A change to how the organisation asks a provider, by the provider's name in the settings.",
+			"type": "object",
+			"properties": {
+				"change": {
+					"enum": [
+						"added",
+						"switched-on",
+						"model",
+						"effort",
+						"web-search",
+						"country",
+						"longest-answer"
+					]
+				},
+				"item": { "$ref": "#/$defs/ofProvider" }
+			},
+			"allOf": [
+				{
+					"if": { "properties": { "change": { "const": "added" } } },
+					"then": {
+						"description": "A provider added, with how it is asked.",
+						"properties": {
+							"before": { "$ref": "#/$defs/none" },
+							"after": {
+								"type": "object",
+								"properties": {
+									"switchedOn": { "type": "boolean" },
+									"model": { "type": "string" },
+									"effort": { "type": "string" },
+									"webSearch": { "type": "boolean" },
+									"country": { "$ref": "#/$defs/country" },
+									"longestAnswer": { "$ref": "#/$defs/tokens" }
+								},
+								"required": [
+									"switchedOn",
+									"model",
+									"effort",
+									"webSearch",
+									"country",
+									"longestAnswer"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "switched-on" } } },
+					"then": {
+						"description": "The provider switched on or off.",
+						"properties": { "before": { "type": "boolean" }, "after": { "type": "boolean" } }
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "model" } } },
+					"then": {
+						"description": "The model asked for.",
+						"properties": {
+							"before": { "$ref": "#/$defs/text" },
+							"after": { "$ref": "#/$defs/text" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "effort" } } },
+					"then": {
+						"properties": {
+							"before": { "$ref": "#/$defs/text" },
+							"after": { "$ref": "#/$defs/text" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "web-search" } } },
+					"then": {
+						"description": "Web search switched on or off.",
+						"properties": { "before": { "type": "boolean" }, "after": { "type": "boolean" } }
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "country" } } },
+					"then": {
+						"description": "The country its web search acts from.",
+						"properties": {
+							"before": { "$ref": "#/$defs/country" },
+							"after": { "$ref": "#/$defs/country" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "longest-answer" } } },
+					"then": {
+						"description": "The longest answer allowed, in tokens.",
+						"properties": {
+							"before": { "$ref": "#/$defs/tokens" },
+							"after": { "$ref": "#/$defs/tokens" }
+						}
+					}
+				}
+			]
+		},
+		"modelChange": {
+			"description": "A model that a provider reports answering with, other than the one it reported before.",
+			"type": "object",
+			"properties": { "change": { "enum": ["reported"] } },
+			"allOf": [
+				{
+					"if": { "properties": { "change": { "const": "reported" } } },
+					"then": {
+						"properties": {
+							"item": { "$ref": "#/$defs/ofProvider" },
+							"before": { "$ref": "#/$defs/text" },
+							"after": { "$ref": "#/$defs/text" }
+						}
+					}
+				}
+			]
+		},
+		"groupingChange": {
+			"description": "A change to a grouping or its groups, by their names.",
+			"type": "object",
+			"properties": {
+				"change": {
+					"enum": ["added", "group-added", "group-removed", "removed", "renamed", "group-renamed"]
+				}
+			},
+			"allOf": [
+				{
+					"if": { "properties": { "change": { "const": "added" } } },
+					"then": {
+						"description": "A grouping added, with the names of its groups.",
+						"properties": {
+							"item": { "$ref": "#/$defs/ofGrouping" },
+							"before": { "$ref": "#/$defs/none" },
+							"after": { "$ref": "#/$defs/texts" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "group-added" } } },
+					"then": {
+						"properties": {
+							"item": { "$ref": "#/$defs/ofGroup" },
+							"before": { "$ref": "#/$defs/none" },
+							"after": { "$ref": "#/$defs/none" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "group-removed" } } },
+					"then": {
+						"properties": {
+							"item": { "$ref": "#/$defs/ofGroup" },
+							"before": { "$ref": "#/$defs/none" },
+							"after": { "$ref": "#/$defs/none" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "removed" } } },
+					"then": {
+						"properties": {
+							"item": { "$ref": "#/$defs/ofGrouping" },
+							"before": { "$ref": "#/$defs/none" },
+							"after": { "$ref": "#/$defs/none" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "renamed" } } },
+					"then": {
+						"description": "A grouping renamed, by the name it had before.",
+						"properties": {
+							"item": { "$ref": "#/$defs/ofGrouping" },
+							"before": { "$ref": "#/$defs/text" },
+							"after": { "$ref": "#/$defs/text" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "group-renamed" } } },
+					"then": {
+						"description": "A group renamed, by the name it had before, in its grouping, by the grouping's name after.",
+						"properties": {
+							"item": { "$ref": "#/$defs/ofGroup" },
+							"before": { "$ref": "#/$defs/text" },
+							"after": { "$ref": "#/$defs/text" }
+						}
+					}
+				}
+			]
+		},
+		"trackedBrandChange": {
+			"description": "A change to a tracked brand, by its name.",
+			"type": "object",
+			"properties": {
+				"change": {
+					"enum": [
+						"added",
+						"own",
+						"name-variant-added",
+						"name-variant-removed",
+						"removed",
+						"renamed",
+						"own-swapped"
+					]
+				}
+			},
+			"allOf": [
+				{
+					"if": { "properties": { "change": { "const": "added" } } },
+					"then": {
+						"description": "A tracked brand added, with whether it is the own brand and its name variants.",
+						"properties": {
+							"item": { "$ref": "#/$defs/ofTrackedBrand" },
+							"before": { "$ref": "#/$defs/none" },
+							"after": {
+								"type": "object",
+								"properties": {
+									"own": { "type": "boolean" },
+									"nameVariants": { "$ref": "#/$defs/texts" }
+								},
+								"required": ["own", "nameVariants"],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "own" } } },
+					"then": {
+						"description": "Whether the tracked brand is the own brand.",
+						"properties": {
+							"item": { "$ref": "#/$defs/ofTrackedBrand" },
+							"before": { "type": "boolean" },
+							"after": { "type": "boolean" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "name-variant-added" } } },
+					"then": {
+						"properties": {
+							"item": { "$ref": "#/$defs/ofTrackedBrand" },
+							"before": { "$ref": "#/$defs/none" },
+							"after": { "$ref": "#/$defs/text" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "name-variant-removed" } } },
+					"then": {
+						"properties": {
+							"item": { "$ref": "#/$defs/ofTrackedBrand" },
+							"before": { "$ref": "#/$defs/text" },
+							"after": { "$ref": "#/$defs/none" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "removed" } } },
+					"then": {
+						"properties": {
+							"item": { "$ref": "#/$defs/ofTrackedBrand" },
+							"before": { "$ref": "#/$defs/none" },
+							"after": { "$ref": "#/$defs/none" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "renamed" } } },
+					"then": {
+						"description": "A tracked brand renamed, by the name it had before.",
+						"properties": {
+							"item": { "$ref": "#/$defs/ofTrackedBrand" },
+							"before": { "$ref": "#/$defs/text" },
+							"after": { "$ref": "#/$defs/text" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "own-swapped" } } },
+					"then": {
+						"description": "A competitor made the own brand, and the own brand made a competitor: the own brand's name before and after.",
+						"properties": {
+							"item": { "$ref": "#/$defs/none" },
+							"before": { "$ref": "#/$defs/text" },
+							"after": { "$ref": "#/$defs/text" }
+						}
+					}
+				}
+			]
+		},
+		"domainChange": {
+			"description": "A change to a domain of a tracked brand, by their names, with the domain's pattern.",
+			"type": "object",
+			"properties": {
+				"change": { "enum": ["added", "pattern", "removed"] },
+				"item": { "$ref": "#/$defs/ofDomain" }
+			},
+			"allOf": [
+				{
+					"if": { "properties": { "change": { "const": "added" } } },
+					"then": {
+						"description": "A domain added, with its pattern.",
+						"properties": {
+							"before": { "$ref": "#/$defs/none" },
+							"after": { "$ref": "#/$defs/text" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "pattern" } } },
+					"then": {
+						"description": "A domain's pattern changed.",
+						"properties": {
+							"before": { "$ref": "#/$defs/text" },
+							"after": { "$ref": "#/$defs/text" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "removed" } } },
+					"then": {
+						"properties": {
+							"before": { "$ref": "#/$defs/none" },
+							"after": { "$ref": "#/$defs/none" }
+						}
+					}
+				}
+			]
+		},
+		"questionChange": {
+			"description": "A change to a question, by its text as it was then.",
+			"type": "object",
+			"properties": {
+				"change": {
+					"enum": [
+						"added",
+						"brought-back",
+						"corrected",
+						"paused",
+						"resumed",
+						"moved",
+						"put-in",
+						"taken-out",
+						"archived"
+					]
+				}
+			},
+			"allOf": [
+				{
+					"if": { "properties": { "change": { "const": "added" } } },
+					"then": {
+						"description": "A question added, with its status and the names of its groups.",
+						"properties": {
+							"item": { "$ref": "#/$defs/ofQuestion" },
+							"before": { "$ref": "#/$defs/none" },
+							"after": { "$ref": "#/$defs/questionAdded" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "brought-back" } } },
+					"then": {
+						"description": "An archived question brought back, as the same question, with its status and the names of its groups.",
+						"properties": {
+							"item": { "$ref": "#/$defs/ofQuestion" },
+							"before": { "$ref": "#/$defs/none" },
+							"after": { "$ref": "#/$defs/questionAdded" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "corrected" } } },
+					"then": {
+						"description": "A question's text corrected, as the same question, by the text it had before.",
+						"properties": {
+							"item": { "$ref": "#/$defs/ofQuestion" },
+							"before": { "$ref": "#/$defs/text" },
+							"after": { "$ref": "#/$defs/text" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "paused" } } },
+					"then": {
+						"properties": {
+							"item": { "$ref": "#/$defs/ofQuestion" },
+							"before": { "$ref": "#/$defs/none" },
+							"after": { "$ref": "#/$defs/none" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "resumed" } } },
+					"then": {
+						"properties": {
+							"item": { "$ref": "#/$defs/ofQuestion" },
+							"before": { "$ref": "#/$defs/none" },
+							"after": { "$ref": "#/$defs/none" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "moved" } } },
+					"then": {
+						"description": "A question moved from one group to another of a grouping, by their names.",
+						"properties": {
+							"item": { "$ref": "#/$defs/ofQuestionInGrouping" },
+							"before": { "$ref": "#/$defs/text" },
+							"after": { "$ref": "#/$defs/text" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "put-in" } } },
+					"then": {
+						"description": "A question put in a group of a grouping it was in none of, by the group's name.",
+						"properties": {
+							"item": { "$ref": "#/$defs/ofQuestionInGrouping" },
+							"before": { "$ref": "#/$defs/none" },
+							"after": { "$ref": "#/$defs/text" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "taken-out" } } },
+					"then": {
+						"description": "A question taken out of a group of a grouping, into none, by the group's name.",
+						"properties": {
+							"item": { "$ref": "#/$defs/ofQuestionInGrouping" },
+							"before": { "$ref": "#/$defs/text" },
+							"after": { "$ref": "#/$defs/none" }
+						}
+					}
+				},
+				{
+					"if": { "properties": { "change": { "const": "archived" } } },
+					"then": {
+						"properties": {
+							"item": { "$ref": "#/$defs/ofQuestion" },
+							"before": { "$ref": "#/$defs/none" },
+							"after": { "$ref": "#/$defs/none" }
+						}
+					}
+				}
+			]
+		},
+		"questionAdded": {
+			"type": "object",
+			"properties": {
+				"status": { "enum": ["active", "paused"] },
+				"groups": { "$ref": "#/$defs/texts" }
+			},
+			"required": ["status", "groups"],
+			"additionalProperties": false
+		}
+	}
+}
