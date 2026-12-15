@@ -74,7 +74,7 @@ export async function deliveredOrganisation(
  */
 export function testDelivery(organisation: DeliveredOrganisation): Delivery {
 	const body: Envelope = { version: formatVersion, kind: 'test', organisation };
-	return { id: randomUUID(), body };
+	return { id: randomUUID(), body: JSON.stringify(body) };
 }
 
 /**

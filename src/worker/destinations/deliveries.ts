@@ -6,14 +6,22 @@
 // due, oldest first, where the destination gets them. Each destination's jobs
 // run one at a time, in a queue of their own, so that none waits for
 // another, and none holds up the collection. A delivery that fails is tried
-// again, with the same id, after a pause that grows with its attempts, and
-// the destination sends nothing else meanwhile, so that no day is skipped.
+// again, as it was first made and with the same id, after a pause that grows
+// with its attempts, and the destination sends nothing else meanwhile, so
+// that no day is skipped.
 import { randomUUID } from 'node:crypto';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { dayAfter } from '#lib/days.ts';
 import { dayIn } from '#lib/server/clock.ts';
 import { reasonOf, type Database, type Executor } from '#lib/server/db/index.ts';
-import { answer, call, destination, organisation, run } from '#lib/server/db/schema.ts';
+import {
+	answer,
+	call,
+	destination,
+	noDeliveryBeingMade,
+	organisation,
+	run
+} from '#lib/server/db/schema.ts';
 import { awaitingAnalysis } from '#lib/server/hits.ts';
 import { deliveryQueue, type DeliveryJob } from '../queue.ts';
 import type { Services } from '../services.ts';
@@ -22,7 +30,6 @@ import {
 	dueRevision,
 	keepDelivered,
 	madeAfter,
-	revisionOfDay,
 	revisionsNoted,
 	sentBefore,
 	type MadeAfter
@@ -63,8 +70,8 @@ export async function isComplete(
 
 /**
  * Sends a job of the delivery queue for each destination that is switched on
- * and has something to send, as the planner does every minute: a complete
- * next day, a revision being made, or a day delivered that has been noted
+ * and has something to send, as the planner does every minute: a delivery
+ * being made, a complete next day, or a day delivered that has been noted
  * since, where it gets revisions. A destination whose delivery failed gets
  * none until the pause before its next attempt has passed. A destination
  * whose job is waiting or being worked gets no other. A failure is logged,
@@ -87,7 +94,7 @@ export async function planDeliveries({
 			if (pausing(found, now)) continue;
 			const today = dayIn(found.timeZone, now);
 			const due =
-				found.revisionDay !== null ||
+				found.deliveryId !== null ||
 				(await isComplete(db, found.organisationId, found.nextDay, today)) ||
 				(found.getsRevisions && (await revisionsNoted(db, found)));
 			if (due) {
@@ -105,9 +112,9 @@ export async function planDeliveries({
  * day and the days after it, one at a time, while they are complete, and
  * then the revisions due, oldest first, where it gets them, while it is
  * switched on. It stops at a delivery that fails, and records the failure:
- * the delivery is tried again, with the same id, before anything else, once
- * the pause after its attempts has passed and the planner sends a job. It
- * stops between deliveries when the signal is aborted.
+ * the delivery is tried again, as it was first made and with the same id,
+ * before anything else, once the pause after its attempts has passed and the
+ * planner sends a job. It stops between deliveries when the signal is aborted.
  */
 export async function deliverDays(
 	{ db, clock, keys, allowPrivateDestinations, deliveryTimeout }: Services,
@@ -118,63 +125,24 @@ export async function deliverDays(
 		const found = await destinationOf(db, destinationId);
 		if (!found?.switchedOn || pausing(found, new Date(clock.now()))) return;
 		if (await dropsRevision(db, found)) continue;
-		const due = await nextDelivery(db, found, new Date(clock.now()), signal);
-		if (!due) return;
-		const id = await deliveryIdOf(db, found, due);
-		const target = {
-			address: found.address,
-			secret: openSecret(keys.secret, destinationId, found.sealedSecret)
-		};
+		const making =
+			found.deliveryId === null
+				? await makeDelivery(db, found, new Date(clock.now()), signal)
+				: await deliveryBeingMade(db, found, found.deliveryId);
+		if (making === 'none') return;
+		// The destination changed meanwhile, as when everything is sent again, and is read anew.
+		if (making === 'changed') continue;
 		const sent = await send(
-			target,
-			{ id, body: due.delivery },
+			{ address: found.address, secret: openSecret(keys.secret, destinationId, found.sealedSecret) },
+			{ id: making.id, body: making.body },
 			{ allowPrivate: allowPrivateDestinations, timeout: deliveryTimeout }
 		);
 		const now = new Date(clock.now());
 		if (!sent.delivered) {
-			await recordFailure(db, found, id, sent.failure, now);
+			await recordFailure(db, found, making.id, sent.failure, now);
 			return;
 		}
-		await db.transaction(async (tx) => {
-			const [still] = await tx
-				.select({ id: destination.id })
-				.from(destination)
-				.where(eq(destination.id, destinationId))
-				.for('no key update');
-			if (!still) return;
-			await keepDelivered(tx, destinationId, due.delivery, due.madeAfter, due.at);
-			// The receiver took it, so the destination is failing no more.
-			await tx
-				.update(destination)
-				.set({
-					attempts: 0,
-					retryAt: null,
-					failingSince: null,
-					latestError: null,
-					lastDeliveredAt: now
-				})
-				.where(eq(destination.id, destinationId));
-			// Only where it is still making this delivery, so that a change made
-			// meanwhile, as when everything is sent again, is kept.
-			const making = and(eq(destination.id, destinationId), eq(destination.deliveryId, id));
-			await tx
-				.update(destination)
-				.set({
-					...(due.delivery.kind === 'revision'
-						? { revisionDay: null }
-						: { nextDay: dayAfter(due.delivery.day) }),
-					deliveryId: null
-				})
-				.where(
-					due.delivery.kind === 'revision'
-						? and(making, eq(destination.revisionDay, due.delivery.day))
-						: and(
-								making,
-								eq(destination.nextDay, due.delivery.day),
-								isNull(destination.revisionDay)
-							)
-				);
-		});
+		await recordTaken(db, destinationId, making, now);
 	}
 }
 
@@ -210,19 +178,118 @@ async function recordFailure(
 		.where(and(eq(destination.id, found.id), eq(destination.deliveryId, id)));
 }
 
-/** A day's delivery due to a destination, as it is to be sent now, with what it is made after, and when. */
-interface Due {
+/**
+ * Records that the receiver took the delivery being made, at the time given:
+ * the day delivered is kept with the digests of what was sent, the
+ * destination is failing no more, and its progress moves on past the day,
+ * or past the revision, with no delivery being made.
+ */
+async function recordTaken(
+	db: Database,
+	destinationId: string,
+	{ id, delivery, madeAfter }: Making,
+	now: Date
+): Promise<void> {
+	await db.transaction(async (tx) => {
+		const [still] = await tx
+			.select({ id: destination.id })
+			.from(destination)
+			.where(eq(destination.id, destinationId))
+			.for('no key update');
+		if (!still) return;
+		await keepDelivered(tx, destinationId, delivery, madeAfter, now);
+		await tx
+			.update(destination)
+			.set({ failingSince: null, latestError: null, lastDeliveredAt: now })
+			.where(eq(destination.id, destinationId));
+		// Only where it is still making this delivery, so that a change made
+		// meanwhile, as when everything is sent again, is kept.
+		const stillMaking = and(eq(destination.id, destinationId), eq(destination.deliveryId, id));
+		await tx
+			.update(destination)
+			.set({
+				...noDeliveryBeingMade,
+				...(delivery.kind !== 'revision' && { nextDay: dayAfter(delivery.day) })
+			})
+			.where(
+				delivery.kind === 'revision'
+					? stillMaking
+					: and(stillMaking, eq(destination.nextDay, delivery.day))
+			);
+	});
+}
+
+/** The delivery being made, as it is sent: its id, its body as the JSON text sent, and what it holds and was made after. */
+interface Making {
+	id: string;
+	body: string;
 	delivery: DayDelivery;
 	madeAfter: MadeAfter;
-	at: Date;
 }
 
 /**
- * The delivery due to the destination now, if any: the revision being made,
- * which is tried again before anything else, once its day is complete; else
- * its next day, if complete, as `again` where it was sent before; else, unless a delivery of its next day is
- * being made, which waits for the day to be complete again, the oldest
- * revision due, where it gets them.
+ * The delivery that the destination is making, as it was first made, which
+ * goes again unchanged, or `changed` where it is no longer making it.
+ */
+async function deliveryBeingMade(
+	db: Executor,
+	found: FoundDestination,
+	id: string
+): Promise<Making | 'changed'> {
+	const [kept] = await db
+		.select({ body: destination.deliveryBody, madeAfter: destination.deliveryMadeAfter })
+		.from(destination)
+		.where(and(eq(destination.id, found.id), eq(destination.deliveryId, id)));
+	// The database holds a delivery being made with its body and what it was made after.
+	if (!kept?.body || !kept.madeAfter) return 'changed';
+	return { id, body: kept.body, delivery: JSON.parse(kept.body) as DayDelivery, madeAfter: kept.madeAfter };
+}
+
+/**
+ * Makes the delivery due to the destination now, if any, and keeps it as the
+ * delivery being made, with a new id, so that it goes unchanged each time it
+ * is tried again; or `changed` where the destination's progress changed
+ * while it was made, which it is then read again for.
+ */
+async function makeDelivery(
+	db: Database,
+	found: FoundDestination,
+	now: Date,
+	signal: AbortSignal
+): Promise<Making | 'none' | 'changed'> {
+	const due = await nextDelivery(db, found, now, signal);
+	if (!due) return 'none';
+	const id = randomUUID();
+	const body = JSON.stringify(due.delivery);
+	const kept = await db
+		.update(destination)
+		.set({
+			deliveryId: id,
+			deliveryBody: body,
+			deliveryMadeAfter: due.madeAfter,
+			revisionDay: due.delivery.kind === 'revision' ? due.delivery.day : null
+		})
+		.where(
+			and(
+				eq(destination.id, found.id),
+				isNull(destination.deliveryId),
+				eq(destination.nextDay, found.nextDay)
+			)
+		)
+		.returning({ id: destination.id });
+	return kept.length === 0 ? 'changed' : { id, body, ...due };
+}
+
+/** A day's delivery due to a destination, as it is to be sent now, with what it is made after. */
+interface Due {
+	delivery: DayDelivery;
+	madeAfter: MadeAfter;
+}
+
+/**
+ * The delivery due to the destination now, where it is making none: its
+ * next day, if complete, as `again` where it was sent before; else the
+ * oldest revision due, where it gets them.
  */
 async function nextDelivery(
 	db: Database,
@@ -232,27 +299,21 @@ async function nextDelivery(
 ): Promise<Due | undefined> {
 	const today = dayIn(found.timeZone, now);
 	const complete = (day: string) => isComplete(db, found.organisationId, day, today);
-	if (found.revisionDay !== null) {
-		if (!(await complete(found.revisionDay))) return undefined;
-		const revision = await revisionOfDay(db, found, found.revisionDay);
-		return revision && { ...revision, at: now };
-	}
 	if (await complete(found.nextDay)) {
 		const day = { organisationId: found.organisationId, day: found.nextDay };
 		const made = await madeAfter(db, day.organisationId, day.day);
 		// A day sent before goes again, as when everything is sent again from a day.
 		const kind = (await sentBefore(db, found.id, day.day)) ? 'again' : 'day';
 		const delivery = await dayDelivery(db, { ...day, answers: found.getsAnswers, kind });
-		return { delivery, madeAfter: made, at: now };
+		return { delivery, madeAfter: made };
 	}
-	if (found.deliveryId !== null || !found.getsRevisions) return undefined;
-	const revision = await dueRevision(db, found, complete, signal);
-	return revision && { ...revision, at: now };
+	if (!found.getsRevisions) return undefined;
+	return dueRevision(db, found, complete, signal);
 }
 
 /**
- * Drops the revision that the destination is making, where it no longer gets
- * revisions, or its next day has been set back to the revision's day or
+ * Sets aside the revision that the destination is making, where it no longer
+ * gets revisions, or its next day has been set back to the revision's day or
  * before, which sends the day again all the same, and says whether it did.
  */
 async function dropsRevision(db: Executor, found: FoundDestination): Promise<boolean> {
@@ -260,28 +321,9 @@ async function dropsRevision(db: Executor, found: FoundDestination): Promise<boo
 	if (revisionDay === null || (found.getsRevisions && revisionDay < found.nextDay)) return false;
 	await db
 		.update(destination)
-		.set({ deliveryId: null, revisionDay: null })
+		.set(noDeliveryBeingMade)
 		.where(and(eq(destination.id, found.id), eq(destination.revisionDay, revisionDay)));
 	return true;
-}
-
-/**
- * The id of the destination's delivery being made: the one it was given when
- * it was first tried, or else a new one, which it keeps, with the day of a
- * revision, until it is taken.
- */
-async function deliveryIdOf(
-	db: Executor,
-	found: FoundDestination,
-	{ delivery }: Due
-): Promise<string> {
-	if (found.deliveryId !== null) return found.deliveryId;
-	const id = randomUUID();
-	await db
-		.update(destination)
-		.set({ deliveryId: id, revisionDay: delivery.kind === 'revision' ? delivery.day : null })
-		.where(eq(destination.id, found.id));
-	return id;
 }
 
 /** The columns of a destination that the deliveries read, with its organisation's time zone. */

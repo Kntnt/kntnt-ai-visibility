@@ -1,10 +1,14 @@
 import { formatDuration } from '#lib/format.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { AddressProblem } from '../worker/destinations/address.ts';
-import type { DeliveryFailure, Sent } from '../worker/destinations/send.ts';
+import type { DeliveryFailure, SendOutcome } from '../worker/destinations/send.ts';
 
 // What Destinations' page and its actions share: the form that adds or
-// changes a destination, and the words of its verdicts and its failures.
+// changes a destination, and the words of its verdicts and its failures; and
+// how long a receiver has to answer, which the sender and the words share.
+
+/** How long a receiver has to answer a delivery, in milliseconds. */
+export const deliveryTimeout = 30_000;
 
 /** A new destination's first day, as chosen: today, a day of one's choice, or the first day with an answer. */
 export type FirstDayChoice = 'today' | 'chosen' | 'first-answer';
@@ -60,7 +64,7 @@ export function addressProblemText(problem: AddressProblem): string {
  * What a test delivery came to: the receiver's status, or the network's
  * error, and how long it took, never what the receiver answered.
  */
-export function testDeliveryText(sent: Sent): string {
+export function testDeliveryText(sent: SendOutcome): string {
 	const time = formatDuration(sent.took);
 	if (sent.delivered) return m.test_delivery_taken({ status: sent.status, time });
 	const { failure } = sent;

@@ -13,7 +13,7 @@
 	} from '#lib/destinations.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { FirstDays, ListedDestination } from '#lib/server/destinations.ts';
-	import type { Sent } from '../../../worker/destinations/send.ts';
+	import type { SendOutcome } from '../../../worker/destinations/send.ts';
 	import DestinationFields from './destination-fields.svelte';
 
 	/** What the actions that add and change a destination give when they refuse it. */
@@ -47,7 +47,7 @@
 	/** The form as it was sent and refused, with its errors, which the fields show again. */
 	let refused = $state<{ values: DestinationForm; errors: DestinationErrors }>();
 	/** What the latest test delivery came to, and whether one is being sent. */
-	let tested = $state<Sent>();
+	let tested = $state<SendOutcome>();
 	let testing = $state(false);
 
 	$effect(() => {
@@ -108,7 +108,7 @@
 				body: new FormData(form),
 				headers: { 'x-sveltekit-action': 'true' }
 			});
-			const result = deserialize<{ tested: { sent: Sent } }, { gone?: boolean }>(
+			const result = deserialize<{ tested: { sent: SendOutcome } }, { gone?: boolean }>(
 				await response.text()
 			);
 			if (result.type === 'success') tested = result.data?.tested.sent;

@@ -16,6 +16,7 @@ import {
 	unique,
 	uuid
 } from 'drizzle-orm/pg-core';
+import type { MadeAfter } from '../../../worker/destinations/revisions.ts';
 import type { DeliveryFailure } from '../../../worker/destinations/send.ts';
 import { organisation } from './auth.schema.ts';
 
@@ -59,15 +60,24 @@ export const destination = pgTable(
 		/**
 		 * The id of the delivery being made, which it keeps each time it is
 		 * tried again, so that a receiver can discard a duplicate; none once it
-		 * is taken. Whatever sets the progress back must clear it, so that the
-		 * next delivery gets an id of its own.
+		 * is taken. Whatever sets the progress back clears it, with the rest of
+		 * the delivery being made (`noDeliveryBeingMade`), so that the next
+		 * delivery gets an id of its own.
 		 */
 		deliveryId: uuid(),
+		/**
+		 * The body of the delivery being made, as the JSON it was first sent as,
+		 * which is sent unchanged each time it is tried again, so that its id
+		 * always stands for the same content; none once it is taken. A change
+		 * made meanwhile follows as a revision.
+		 */
+		deliveryBody: text(),
+		/** What the delivery being made was made after, which the day delivered keeps once it is taken. */
+		deliveryMadeAfter: jsonb().$type<MadeAfter>(),
 		/**
 		 * The day of the delivery being made, where it is a revision; none where
 		 * it is the next day. It is kept, with the delivery's id, while the
 		 * revision is tried again, so that nothing else is sent meanwhile.
-		 * Whatever clears the delivery's id must clear it too.
 		 */
 		revisionDay: date({ mode: 'string' }),
 		/** The attempts at the delivery being made, which start again at 0 once it succeeds. */
@@ -76,7 +86,9 @@ export const destination = pgTable(
 		 * When the delivery being made, which failed, is tried again, after a
 		 * pause that grows with its attempts (`src/worker/destinations/retries.ts`);
 		 * none while it hasn't failed. Whatever sets the progress back clears it,
-		 * so that the delivery made then is tried at once.
+		 * so that the delivery made then is tried at once, and so does a change
+		 * that may mend the destination: a new address or secret, or switching
+		 * it on (`noPause`).
 		 */
 		retryAt: timestamp({ withTimezone: true }),
 		/** Since when its deliveries have been failing, or none while they succeed. */
@@ -91,9 +103,36 @@ export const destination = pgTable(
 	},
 	(t) => [
 		unique().on(t.organisationId, t.name),
-		check('destination_attempts', sql`${t.attempts} >= 0`)
+		check('destination_attempts', sql`${t.attempts} >= 0`),
+		// A delivery being made has its id, its body and what it was made after, or none of them.
+		check(
+			'destination_delivery_being_made',
+			sql`num_nonnulls(${t.deliveryId}, ${t.deliveryBody}, ${t.deliveryMadeAfter}) in (0, 3)`
+		)
 	]
 );
+
+/**
+ * No pause before the delivery being made is tried again: what a change that
+ * may mend a destination sets, so that the next minute's planning tries it.
+ * Since when it has been failing, and its latest error, stay until a
+ * delivery succeeds.
+ */
+export const noPause = { attempts: 0, retryAt: null } as const;
+
+/**
+ * No delivery being made, nor any pause before it: what everything that sets
+ * a destination's progress back, or sets a delivery aside, sets, and what a
+ * delivery taken leaves, so that the next delivery is made anew, with an id
+ * of its own, and tried at once.
+ */
+export const noDeliveryBeingMade = {
+	deliveryId: null,
+	deliveryBody: null,
+	deliveryMadeAfter: null,
+	revisionDay: null,
+	...noPause
+} as const;
 
 /**
  * A day delivered to a destination, by the latest delivery of it that the

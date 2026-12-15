@@ -8,6 +8,7 @@ import {
 	call,
 	dayDelivered,
 	destination,
+	noDeliveryBeingMade,
 	organisation,
 	run,
 	type ChangedBy
@@ -18,7 +19,7 @@ import {
 	send,
 	type DeliveryFailure,
 	type SendOptions,
-	type Sent
+	type SendOutcome
 } from '../../worker/destinations/send.ts';
 
 // The organisation's destinations, as administrators and integrators connect
@@ -309,15 +310,7 @@ export async function sendEverythingAgain(
 		if (from > found.nextDay) return { status: 'too late', latest: found.nextDay };
 		await tx
 			.update(destination)
-			.set({
-				nextDay: from,
-				deliveryId: null,
-				revisionDay: null,
-				attempts: 0,
-				retryAt: null,
-				changedAt: at,
-				changedBy: by
-			})
+			.set({ nextDay: from, ...noDeliveryBeingMade, changedAt: at, changedBy: by })
 			.where(eq(destination.id, id));
 		return { status: 'set back' };
 	});
@@ -390,17 +383,17 @@ export async function sendTestDelivery(
 		address?: string;
 		keySecret: string | undefined;
 	} & SendOptions
-): Promise<Sent | 'gone'> {
+): Promise<SendOutcome | 'gone'> {
 	const [found] = await db
 		.select({ address: destination.address, sealed: destination.sealedSecret })
 		.from(destination)
 		.where(ofOrganisation(organisationId, id));
 	if (!found) return 'gone';
-	const target = {
-		address: address ?? found.address,
-		secret: openSecret(keySecret, id, found.sealed)
-	};
-	return send(target, testDelivery(await deliveredOrganisation(db, organisationId)), sending);
+	return send(
+		{ address: address ?? found.address, secret: openSecret(keySecret, id, found.sealed) },
+		testDelivery(await deliveredOrganisation(db, organisationId)),
+		sending
+	);
 }
 
 /** Whether another destination of the organisation than the one given has the name, in any case. */

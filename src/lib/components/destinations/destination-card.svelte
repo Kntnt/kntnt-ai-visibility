@@ -11,11 +11,11 @@
 	import { formatDate, formatDateTime, formatNumber } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ListedDestination } from '#lib/server/destinations.ts';
-	import type { Sent } from '../../../worker/destinations/send.ts';
+	import type { SendOutcome } from '../../../worker/destinations/send.ts';
 
 	/** What the action that sends a test delivery gives. */
 	interface Tested {
-		tested: { sent: Sent };
+		tested: { sent: SendOutcome };
 	}
 
 	/**
@@ -55,7 +55,7 @@
 	const id = $props.id();
 
 	/** What its latest test delivery came to, and whether one is being sent. */
-	let tested = $state<Sent>();
+	let tested = $state<SendOutcome>();
 	let testing = $state(false);
 
 	let switching = $state<HTMLFormElement>();

@@ -6,7 +6,7 @@
 // it, and goes again as a revision, to a destination that gets them, where
 // its daily counts differ, or the hits of its answers, where the destination
 // gets them.
-import { and, asc, eq, gt, lt, max, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, lt, max } from 'drizzle-orm';
 import { rulesVersion } from '#lib/analysis/index.ts';
 import type { Database, Executor } from '#lib/server/db/index.ts';
 import { changeRecord, dayDelivered, notedDay } from '#lib/server/db/schema.ts';
@@ -86,8 +86,8 @@ export async function keepDelivered(
 		.onConflictDoUpdate({ target: [dayDelivered.destinationId, dayDelivered.day], set: values });
 }
 
-/** The destination, as the revisions need it. */
-export interface Revised {
+/** A destination, as the revisions need it. */
+export interface DestinationToRevise {
 	id: string;
 	organisationId: string;
 	getsAnswers: boolean;
@@ -95,7 +95,7 @@ export interface Revised {
 }
 
 /** What the destination got of a day, as kept, and how many times the day has been noted. */
-interface Sent {
+interface DayAsDelivered {
 	day: string;
 	countsDigest: string;
 	hitsDigest: string | null;
@@ -105,7 +105,7 @@ interface Sent {
 }
 
 /** The columns of what a destination got of a day, as kept. */
-const sentColumns = {
+const deliveredColumns = {
 	day: dayDelivered.day,
 	countsDigest: dayDelivered.countsDigest,
 	hitsDigest: dayDelivered.hitsDigest,
@@ -123,7 +123,10 @@ export interface Revision {
  * Whether a day delivered to the destination, before its next day, has been
  * noted since it was sent or last compared, and may be due a revision.
  */
-export async function revisionsNoted(db: Executor, destination: Revised): Promise<boolean> {
+export async function revisionsNoted(
+	db: Executor,
+	destination: DestinationToRevise
+): Promise<boolean> {
 	const [found] = await notedSince(db, destination).limit(1);
 	return found !== undefined;
 }
@@ -138,30 +141,32 @@ export async function revisionsNoted(db: Executor, destination: Revised): Promis
  */
 export async function dueRevision(
 	db: Database,
-	destination: Revised,
+	destination: DestinationToRevise,
 	isComplete: (day: string) => Promise<boolean>,
 	signal: AbortSignal
 ): Promise<Revision | undefined> {
-	for (const sent of await notedSince(db, destination)) {
-		if (signal.aborted || !(await isComplete(sent.day))) return undefined;
+	for (const delivered of await notedSince(db, destination)) {
+		if (signal.aborted || !(await isComplete(delivered.day))) return undefined;
 		const madeAfter = {
-			timesNoted: sent.timesNoted,
+			timesNoted: delivered.timesNoted,
 			lastChangeRecord: await lastChangeRecordOf(db, destination.organisationId)
 		};
-		const delivery = await revisionOf(db, destination, sent);
+		const delivery = await revisionOf(db, destination, delivered);
 		const digests = digestsOf(delivery);
 		// A day sent without its answers sent no hits to compare.
 		const hitsDiffer =
-			destination.getsAnswers && sent.hitsDigest !== null && digests.hits !== sent.hitsDigest;
-		if (digests.counts !== sent.countsDigest || hitsDiffer) return { delivery, madeAfter };
+			destination.getsAnswers &&
+			delivered.hitsDigest !== null &&
+			digests.hits !== delivered.hitsDigest;
+		if (digests.counts !== delivered.countsDigest || hitsDiffer) return { delivery, madeAfter };
 		await db
 			.update(dayDelivered)
-			.set({ timesNoted: sent.timesNoted })
+			.set({ timesNoted: delivered.timesNoted })
 			.where(
 				and(
 					eq(dayDelivered.destinationId, destination.id),
-					eq(dayDelivered.day, sent.day),
-					lt(dayDelivered.timesNoted, sent.timesNoted)
+					eq(dayDelivered.day, delivered.day),
+					lt(dayDelivered.timesNoted, delivered.timesNoted)
 				)
 			);
 	}
@@ -169,44 +174,13 @@ export async function dueRevision(
 }
 
 /**
- * The revision of the day, as it is to be sent now, where it was sent to the
- * destination before, as when the revision being made is tried again.
- */
-export async function revisionOfDay(
-	db: Database,
-	destination: Revised,
-	day: string
-): Promise<Revision | undefined> {
-	const [sent] = await db
-		.select({
-			...sentColumns,
-			timesNoted: sql<number>`coalesce(${notedDay.times}, ${dayDelivered.timesNoted})`
-		})
-		.from(dayDelivered)
-		.leftJoin(
-			notedDay,
-			and(
-				eq(notedDay.organisationId, destination.organisationId),
-				eq(notedDay.day, dayDelivered.day)
-			)
-		)
-		.where(and(eq(dayDelivered.destinationId, destination.id), eq(dayDelivered.day, day)));
-	if (!sent) return undefined;
-	const madeAfter = {
-		timesNoted: sent.timesNoted,
-		lastChangeRecord: await lastChangeRecordOf(db, destination.organisationId)
-	};
-	return { delivery: await revisionOf(db, destination, sent), madeAfter };
-}
-
-/**
  * The days delivered to the destination, before its next day, that have been
  * noted since, oldest first, each with what it got of it and how many times
  * the day has been noted now.
  */
-function notedSince(db: Executor, { id, organisationId, nextDay }: Revised) {
+function notedSince(db: Executor, { id, organisationId, nextDay }: DestinationToRevise) {
 	return db
-		.select({ ...sentColumns, timesNoted: notedDay.times })
+		.select({ ...deliveredColumns, timesNoted: notedDay.times })
 		.from(dayDelivered)
 		.innerJoin(
 			notedDay,
@@ -226,15 +200,15 @@ function notedSince(db: Executor, { id, organisationId, nextDay }: Revised) {
 /** The revision of a day sent to the destination, as it is to be sent now, with its causes since it was sent. */
 async function revisionOf(
 	db: Database,
-	{ organisationId, getsAnswers }: Revised,
-	sent: Sent
+	{ organisationId, getsAnswers }: DestinationToRevise,
+	delivered: DayAsDelivered
 ): Promise<DayDelivery> {
 	return dayDelivery(db, {
 		organisationId,
-		day: sent.day,
+		day: delivered.day,
 		answers: getsAnswers,
 		kind: 'revision',
-		causes: await causesOf(db, organisationId, sent)
+		causes: await causesOf(db, organisationId, delivered)
 	});
 }
 
@@ -243,14 +217,18 @@ async function revisionOf(
  * the kinds that can change hits or daily counts, and whether the version of
  * the rules changed.
  */
-async function causesOf(db: Executor, organisationId: string, sent: Sent): Promise<RevisionCauses> {
-	const records = await changeRecordsAfter(db, organisationId, sent.lastChangeRecord);
+async function causesOf(
+	db: Executor,
+	organisationId: string,
+	delivered: DayAsDelivered
+): Promise<RevisionCauses> {
+	const records = await changeRecordsAfter(db, organisationId, delivered.lastChangeRecord);
 	return {
 		changeRecords: records.filter(
 			(record) =>
 				!('description' in record) && (affectsHits(record) || record.kind === 'measurement-start')
 		),
-		rulesChanged: sent.rulesVersion !== rulesVersion
+		rulesChanged: delivered.rulesVersion !== rulesVersion
 	};
 }
 

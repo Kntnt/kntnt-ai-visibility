@@ -3,7 +3,7 @@
 // delivery with the destination's secret by the Standard Webhooks
 // specification, and POSTs it to the addresses the check found, following no
 // redirect. The receiver has taken it when it answers with any 2xx status
-// within 30 seconds; anything else is a failure. Of the receiver's answer,
+// within `deliveryTimeout`, 30 seconds; anything else is a failure. Of the receiver's answer,
 // only its status is kept, never what it says, so that nothing that lies
 // behind an address reaches the tool.
 import { request as httpRequest, type OutgoingHttpHeaders } from 'node:http';
@@ -11,6 +11,7 @@ import { request as httpsRequest } from 'node:https';
 import type { LookupFunction } from 'node:net';
 import { performance } from 'node:perf_hooks';
 import { Webhook } from 'standardwebhooks';
+import { deliveryTimeout } from '#lib/destinations.ts';
 import {
 	checkAddress,
 	type AddressProblem,
@@ -18,21 +19,21 @@ import {
 	type ResolvedAddress
 } from './address.ts';
 
-/** How long a receiver has to answer a delivery, in milliseconds. */
-export const deliveryTimeout = 30_000;
-
-/** Where a delivery goes: the destination's address, and its secret, which signs it. */
-export interface Target {
+/** A destination, as a delivery is sent to it: its address, and its secret, which signs the delivery. */
+export interface Destination {
 	/** The address, as saved, or as entered where a test delivery is sent before saving. */
 	address: string;
 	/** The secret, opened, or undefined where it can't be read, as after the key secret changed. */
 	secret: string | undefined;
 }
 
-/** A delivery: its id, which stays the same each time it is sent, and its body, which is sent as JSON. */
+/**
+ * A delivery: its id, which stays the same each time it is sent, and its
+ * body, as the JSON text that is sent, which is the same each time too.
+ */
 export interface Delivery {
 	id: string;
-	body: unknown;
+	body: string;
 }
 
 /**
@@ -52,7 +53,7 @@ export type DeliveryFailure =
  * What sending a delivery came to, and how long it took, in milliseconds:
  * delivered, with the receiver's status, or failed, and why.
  */
-export type Sent =
+export type SendOutcome =
 	| { delivered: true; status: number; took: number }
 	| { delivered: false; failure: DeliveryFailure; took: number };
 
@@ -72,12 +73,12 @@ export interface SendOptions {
  * checks it against its own.
  */
 export async function send(
-	{ address, secret }: Target,
+	{ address, secret }: Destination,
 	{ id, body }: Delivery,
 	{ allowPrivate, resolve, timeout = deliveryTimeout }: SendOptions
-): Promise<Sent> {
+): Promise<SendOutcome> {
 	const started = performance.now();
-	const failed = (failure: DeliveryFailure): Sent => ({
+	const failed = (failure: DeliveryFailure): SendOutcome => ({
 		delivered: false,
 		failure,
 		took: performance.now() - started
@@ -88,17 +89,16 @@ export async function send(
 	const checked = await checkAddress(address, { allowPrivate, resolve });
 	if (!checked.passes) return failed({ failure: 'address', problem: checked.problem });
 
-	const payload = JSON.stringify(body);
 	const sentAt = new Date();
 	const headers: OutgoingHttpHeaders = {
 		'content-type': 'application/json',
 		'user-agent': 'Kntnt-AI-Visibility',
 		'webhook-id': id,
 		'webhook-timestamp': String(Math.floor(sentAt.getTime() / 1000)),
-		'webhook-signature': webhook.sign(id, sentAt, payload)
+		'webhook-signature': webhook.sign(id, sentAt, body)
 	};
 	try {
-		const status = await post(checked.url, checked.addresses, headers, payload, timeout);
+		const status = await post(checked.url, checked.addresses, headers, body, timeout);
 		const took = performance.now() - started;
 		return status >= 200 && status < 300
 			? { delivered: true, status, took }
