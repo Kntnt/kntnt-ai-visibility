@@ -8,9 +8,11 @@ import { organisation, question } from '#lib/server/db/schema.ts';
 import { exportFile, type ExportRequest } from '#lib/server/exports.ts';
 import {
 	answersBehind,
+	answersCounted,
 	dailyCounts,
 	workOutMetrics,
 	type AnswersBehind,
+	type AnswersCounted,
 	type AnswersRequest,
 	type CountsRequest,
 	type DailyCounts,
@@ -59,6 +61,8 @@ export interface MetricsTest {
 	): Promise<AnswersBehind>;
 	/** Gives the organisation's daily counts. */
 	dailyCounts(request: Omit<CountsRequest, 'organisationId'>): Promise<DailyCounts>;
+	/** Gives every answer of the organisation's counted, page after page. */
+	answersCounted(request: Omit<CountsRequest, 'organisationId'>): Promise<AnswersCounted>;
 	/** Gives the columns and the rows of one of the organisation's files. */
 	exportFile(request: Omit<ExportRequest, 'organisationId'>): Promise<Table>;
 	/** The id of the organisation's question with this text, which a request names it by. */
@@ -114,6 +118,7 @@ export async function startMetricsTest(settings: string): Promise<MetricsTest> {
 		metrics: (request) => workOutMetrics(db, { organisationId, ...request }),
 		answers: (request) => answersBehind(db, { organisationId, perPage: 25, ...request }),
 		dailyCounts: (request) => dailyCounts(db, { organisationId, ...request }),
+		answersCounted: (request) => answersCounted(db, { organisationId, ...request }),
 		exportFile: (request) => exportFile(db, { organisationId, ...request }),
 		async questionId(text) {
 			const [asked] = await db
