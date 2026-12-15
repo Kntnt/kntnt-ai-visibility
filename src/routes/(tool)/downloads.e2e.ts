@@ -180,7 +180,7 @@ async function signedInElsewhere(
 
 const password = 'a password long enough';
 
-test('the CSV file is the same, byte for byte, whoever downloads it, an observer or an integrator too, in whatever language', async ({
+test('each CSV file is the same, byte for byte, whoever downloads it, an observer or an integrator too, in whatever language', async ({
 	page,
 	app,
 	browser
@@ -205,6 +205,15 @@ test('the CSV file is the same, byte for byte, whoever downloads it, an observer
 	}
 	const answers = storedAnswers.filter(countedIn({ first: '2025-09-01', last: '2025-10-31' }));
 	expect(sorted(withoutIds(rowsOf(observers.bytes)))).toEqual(sorted(dailyCountsOf(answers)));
+	const figures = await downloadFrom(page, 'Figures', 'CSV');
+	for (const [theirs, name] of [
+		[observer, 'Siffrorna'],
+		[integrator, 'Figures']
+	] as const) {
+		const downloaded = await downloadFrom(theirs, name, 'CSV');
+		expect(downloaded.name).toBe(figures.name);
+		expect(downloaded.bytes.equals(figures.bytes)).toBe(true);
+	}
 	await observer.context().close();
 	await integrator.context().close();
 });
@@ -218,12 +227,17 @@ test('the menu and its file are reached by keyboard, and pass the accessibility 
 
 	await page.keyboard.press('Enter');
 
-	const csv = page
-		.getByRole('menu')
+	const menu = page.getByRole('menu');
+	await expect(menu.getByRole('menuitem').first()).toBeFocused();
+	await expect(page).toBeAccessible();
+	const csv = menu
 		.getByRole('group', { name: 'Daily counts' })
 		.getByRole('menuitem', { name: 'CSV' });
+	// Down the menu, item by item, to the daily counts as CSV.
+	for (let i = 0; i < 10 && !(await csv.evaluate((item) => item === document.activeElement)); i++) {
+		await page.keyboard.press('ArrowDown');
+	}
 	await expect(csv).toBeFocused();
-	await expect(page).toBeAccessible();
 	const [download] = await Promise.all([
 		page.waitForEvent('download'),
 		page.keyboard.press('Enter')
@@ -242,8 +256,10 @@ test.describe('in Swedish', () => {
 		await page.getByRole('button', { name: 'Ladda ner' }).click();
 
 		const menu = page.getByRole('menu');
-		await expect(menu.getByRole('group', { name: 'Antal per dag' })).toBeVisible();
-		await expect(menu.getByRole('menuitem', { name: 'CSV' })).toBeVisible();
+		for (const file of ['Siffrorna', 'Antal per dag']) {
+			const group = menu.getByRole('group', { name: file });
+			await expect(group.getByRole('menuitem', { name: 'CSV' })).toBeVisible();
+		}
 		await expect(page).toBeAccessible();
 	});
 });

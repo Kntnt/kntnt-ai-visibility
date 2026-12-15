@@ -628,6 +628,7 @@
 	"report_parentheses": "A change in parentheses has an interval that includes zero, so it is not clear.",
 	"download": "Download",
 	"download_daily_counts": "Daily counts",
+	"download_figures": "Figures",
 	"download_csv": "CSV",
 	"print": "Print",
 	"print_preview": "Print preview",
