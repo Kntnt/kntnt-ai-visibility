@@ -243,20 +243,21 @@ async function answersOf(
 	counts: boolean
 ): Promise<DeliveredAnswer[]> {
 	const answers = await answersOfDay(tx, organisationId, day);
+	// Each answer's keys in the order of the README's example.
 	return answers.map((a): DeliveredAnswer => ({
 		id: a.id,
 		callId: a.callId,
 		questionId: a.questionId,
 		trigger: a.trigger,
-		askedAt: a.askedAt.toISOString(),
 		provider: a.provider,
 		modelAskedFor: a.modelAskedFor,
 		modelThatAnswered: a.modelThatAnswered,
-		settings: a.settings,
 		askedAs: a.askedAs ?? a.question,
 		text: a.text,
 		sourceReferences: a.sourceReferences,
 		finishReason: a.finishReason,
+		askedAt: a.askedAt.toISOString(),
+		settings: a.settings,
 		counts,
 		hits: a.hits.map((hit): DeliveredHit =>
 			hit.kind === 'mention'
