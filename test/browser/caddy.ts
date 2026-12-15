@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { GenericContainer, TestContainers, Wait } from 'testcontainers';
+import { containersLinked } from './network.ts';
 
 /** Caddy, running in front of the app as in an installation. */
 export interface RunningCaddy {
@@ -45,6 +46,10 @@ export async function startCaddy(appPort: number): Promise<RunningCaddy> {
 		.withExposedPorts(443)
 		.withWaitStrategy(Wait.forLogMessage(/serving initial configuration/))
 		.start();
+	// Caddy is ready before its container's link, and that of the container
+	// that makes the app's port reachable, have their addresses, which would
+	// fail the first page a test loads through it.
+	await containersLinked();
 	return {
 		url: `https://localhost:${container.getMappedPort(443)}`,
 		async stop() {

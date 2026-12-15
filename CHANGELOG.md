@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- For developers: the browser tests that reach the app through Caddy no longer fail on Linux with net::ERR_NETWORK_CHANGED, as they often did in CI. Linux gives a new container's link its address a second or two after the container starts, which Chromium takes for a change of network, so the tests now wait for it before they load a page.
+
 ## [0.4.0] – 2026-12-15
 
 ### Upgrading
