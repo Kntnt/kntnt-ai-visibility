@@ -256,7 +256,7 @@ The tool delivers one day at a time, once the day is complete: when it has ended
 
   The providers' raw responses and the failed calls are never delivered.
 - **Every day:** a destination gets every complete day from its first day, a day with no answers too, so that the receiver knows that the day is done. A destination whose first day lies back in time gets its days oldest first, one after another, until it has caught up.
-- **Why it is sent:** each delivery says whether it is a new day, a revision, a day sent again on request, or a test, and has an id. A delivery tried again has the same id and the same content as the first time, so that the receiver can discard duplicates; a change made meanwhile follows as a revision. The format is versioned, and the README documents it with an example.
+- **Why it is sent:** each delivery says whether it is a new day, a revision, a day sent again on request, or a test, and has an id. A delivery tried again has the same id and the same content as the first time, so that the receiver can discard duplicates; a change made meanwhile follows as a revision, where the destination gets revisions. The format is versioned, and the README documents it with an example.
 - **On its own:** each destination's deliveries wait for no other destination, destinations catching up take turns, and the deliveries never hold up the collection.
 
 ### Revisions
