@@ -22,7 +22,7 @@ export async function startAnalysis({ boss, log }: Pick<Services, 'boss' | 'log'
 	try {
 		await boss.send(analysisQueue);
 	} catch (error) {
-		log(`The analysis could not be started: ${reasonOf(error)}`);
+		log.warn('analysis', `The analysis could not be started: ${reasonOf(error)}`);
 	}
 }
 
@@ -48,7 +48,7 @@ export async function analyseAwaitingAnswers(
 			.innerJoin(organisation, eq(organisation.id, run.organisationId))
 			.where(awaitingAnalysis());
 	} catch (error) {
-		log(`The analysis failed: ${reasonOf(error)}`);
+		log.error('analysis', `The analysis failed: ${reasonOf(error)}`);
 		return;
 	}
 
@@ -57,7 +57,7 @@ export async function analyseAwaitingAnswers(
 			while (!signal.aborted && (await analyseBatch(services, org.id)) === analysisBatchSize);
 		} catch (error) {
 			const reason = reasonOf(error);
-			log(`The analysis of the answers for ${org.slug} failed: ${reason}`);
+			log.error('analysis', `The analysis of the answers for ${org.slug} failed: ${reason}`);
 			await keepFailure(services, org.id, reason);
 		}
 	}

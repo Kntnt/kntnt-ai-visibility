@@ -20,6 +20,7 @@ import { count, eq, sql } from 'drizzle-orm';
 import { changeForCommands } from '#lib/change-records.ts';
 import { recordedChange, recordedChangeColumns } from '#lib/server/change-records.ts';
 import { changeRecord, organisation as organisationTable } from '#lib/server/db/schema.ts';
+import { createLog } from '#lib/server/log.ts';
 import { attemptTimeout } from '../calls.ts';
 import { CommandError, type Context } from '../command.ts';
 import { proposedPattern } from '../settings/file.ts';
@@ -59,7 +60,7 @@ describe('import', () => {
 			keys: { env: {}, secret: undefined },
 			attemptTimeout,
 			allowPrivateDestinations: true,
-			log: () => {}
+			log: createLog({ write: () => {} })
 		};
 	});
 	afterEach(async () => {

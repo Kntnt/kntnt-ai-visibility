@@ -5,6 +5,7 @@ import { sql } from 'drizzle-orm';
 import { TestClock, type PgBoss } from 'pg-boss';
 import { inject } from 'vitest';
 import { health } from '#lib/server/health.ts';
+import { createLog } from '#lib/server/log.ts';
 import { attemptTimeout as defaultAttemptTimeout } from '../src/worker/calls.ts';
 import type { Command, Context } from '../src/worker/command.ts';
 import { importSettings } from '../src/worker/commands/import.ts';
@@ -28,7 +29,7 @@ export interface Collection {
 	output: string[];
 	/** What the commands have written to standard output as files, chunk by chunk. */
 	written: Buffer[];
-	/** The lines the worker and the app have logged. */
+	/** The lines the worker, the app and the commands have logged, on the test's clock. */
 	logged: string[];
 	context: Context;
 	/** Runs a command, as the CLI would. */
@@ -106,10 +107,11 @@ export async function startCollection({
 	};
 	const database = given ?? (await createTestDatabase(inject('postgresUrl')));
 	const clock = new TestClock(now);
-	const startWorkerBoss = () => startBoss(database.url, providers, { clock, worker: true });
 	const output: string[] = [];
 	const written: Buffer[] = [];
 	const logged: string[] = [];
+	const log = createLog({ clock, write: (line) => logged.push(line) });
+	const startWorkerBoss = () => startBoss(database.url, providers, { clock, worker: true, log });
 	const context: Context = {
 		db: database.db,
 		boss: await startWorkerBoss(),
@@ -126,7 +128,7 @@ export async function startCollection({
 		// database is. The planner's job, which pg-boss sends within 30 seconds
 		// of its minute, is still taken within that minute.
 		pollingInterval: 15_000,
-		log: (line) => logged.push(line),
+		log,
 		print: (line) => output.push(line),
 		async write(file) {
 			for await (const chunk of file) {
