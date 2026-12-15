@@ -6,6 +6,7 @@ import {
 	type HeldQuestions
 } from '#test/browser/settings-questions.ts';
 import { breakdownCard, card } from '#test/browser/overview.ts';
+import { showSection } from '#test/browser/settings.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 
 // Changing a question's text in Settings' Questions section, as a small
@@ -92,9 +93,13 @@ function inReview(review: Locator, part: string): Locator {
 	return review.getByRole('region', { name: part, exact: true }).getByRole('listitem');
 }
 
-/** Opens Settings, once it has hydrated, so that its fields change the draft. */
-async function openSettings(page: Page): Promise<void> {
+/**
+ * Opens Settings at its Questions section, by its heading in the page's
+ * language, once it has hydrated, so that its fields change the draft.
+ */
+async function openSettings(page: Page, questions = 'Questions'): Promise<void> {
 	await page.goto('/settings', { waitUntil: 'networkidle' });
+	await showSection(page, questions);
 }
 
 /** Saves the draft through its review, which must make the change records given. */
@@ -359,7 +364,7 @@ test.describe('in Swedish, at phone width', () => {
 		page
 	}) => {
 		const corrected = 'Who can run the payroll for a café with twelve staff in York?';
-		await openSettings(page);
+		await openSettings(page, 'Frågor');
 		const row = section(page, 'Frågor').getByRole('list').first().getByRole('listitem').nth(1);
 		const text = row.getByRole('textbox', { name: 'Text', exact: true });
 

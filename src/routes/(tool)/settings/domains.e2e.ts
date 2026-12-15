@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { showSection } from '#test/browser/settings.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 import { answers, putBack } from '#test/browser/settings-domains.ts';
 
@@ -17,9 +18,13 @@ const patterns = {
 	accounting: '^https?://(www\\.)?example\\.com(:[0-9]+)?/accounting([/?#]|$)'
 };
 
-/** Opens Settings, once it has hydrated, so that its fields change the draft. */
-async function openSettings(page: Page): Promise<void> {
+/**
+ * Opens Settings at its Tracked brands section, by its heading in the page's
+ * language, once it has hydrated, so that its fields change the draft.
+ */
+async function openSettings(page: Page, trackedBrands = 'Tracked brands'): Promise<void> {
 	await page.goto('/settings', { waitUntil: 'networkidle' });
+	await showSection(page, trackedBrands);
 }
 
 /** A tracked brand in the Tracked brands section, by its name. */
@@ -361,7 +366,7 @@ test.describe('in Swedish', () => {
 	test('the domains, the simple mode, Advanced and the test box are in Swedish', async ({
 		page
 	}) => {
-		await openSettings(page);
+		await openSettings(page, 'Bevakade varumärken');
 		const example = page
 			.getByRole('region', { name: 'Bevakade varumärken', exact: true })
 			.getByRole('region', { name: 'Example Ltd', exact: true });

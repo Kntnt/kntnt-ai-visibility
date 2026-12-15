@@ -7,6 +7,7 @@ import {
 	type HeldGroupings
 } from '#test/browser/settings-groupings.ts';
 import { breakdownCard } from '#test/browser/overview.ts';
+import { showSection } from '#test/browser/settings.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 
 // The groupings of Settings, and the questions put in their groups, over the
@@ -21,7 +22,7 @@ test.beforeAll(async ({ app }) => {
 });
 test.beforeEach(async ({ app }) => putGroupingsBack(app.database.db, template));
 
-/** A section of Settings, by its heading. */
+/** A section of Settings, by its heading, while it is shown. */
 function section(page: Page, name: string): Locator {
 	return page.getByRole('region', { name, exact: true });
 }
@@ -86,9 +87,13 @@ async function changeRecordsInStatus(page: Page): Promise<Locator> {
 		.getByRole('row');
 }
 
-/** Opens Settings, once it has hydrated, so that its fields change the draft. */
-async function openSettings(page: Page): Promise<void> {
+/**
+ * Opens Settings at its Groupings section, by its heading in the page's
+ * language, once it has hydrated, so that its fields change the draft.
+ */
+async function openSettings(page: Page, groupings = 'Groupings'): Promise<void> {
 	await page.goto('/settings', { waitUntil: 'networkidle' });
+	await showSection(page, groupings);
 }
 
 test('Groupings lists the groupings with their groups, in the order of the settings, and each question the group it is in of each', async ({
@@ -104,6 +109,7 @@ test('Groupings lists the groupings with their groups, in the order of the setti
 			await expect(groupFields(grouping).nth(i)).toHaveValue(group);
 		}
 	}
+	await showSection(page, 'Questions');
 	const leeds = questionNamed(page, questions.leeds);
 	await expect(chosenGroup(leeds, 'Area')).toHaveText('Accounting');
 	await expect(chosenGroup(leeds, 'Place')).toHaveText('Leeds');
@@ -167,6 +173,7 @@ test('an administrator renames a grouping and a group, which keep their question
 	await expect(groupFields(place).first()).toHaveAccessibleDescription('Changed');
 	await expect(bar(page)).toContainText('2 changes are not saved');
 	// The questions follow the draft, in the group they were in.
+	await showSection(page, 'Questions');
 	await expect(chosenGroup(questionNamed(page, questions.leeds), 'Town')).toHaveText('Leeds City');
 	await expect(page).toBeAccessible();
 
@@ -182,11 +189,12 @@ test('an administrator renames a grouping and a group, which keep their question
 	await reviewAndSave(page, records);
 
 	await page.reload();
+	await expect(chosenGroup(questionNamed(page, questions.leeds), 'Town')).toHaveText('Leeds City');
+	await showSection(page, 'Groupings');
 	const town = groupingNamed(page, 'Town');
 	await expect(town.getByLabel('Name', { exact: true })).toHaveValue('Town');
 	await expect(town.getByLabel('Name', { exact: true })).not.toHaveAccessibleDescription(/Changed/);
 	await expect(groupFields(town).first()).toHaveValue('Leeds City');
-	await expect(chosenGroup(questionNamed(page, questions.leeds), 'Town')).toHaveText('Leeds City');
 
 	const rows = await changeRecordsInStatus(page);
 	for (const [i, record] of records.toReversed().entries()) {
@@ -233,10 +241,12 @@ test('an administrator adds a grouping with a group, and a group to another grou
 	await expect(groupFields(area)).toHaveCount(3);
 	await expect(groupFields(area).last()).toHaveValue('Tax');
 	await expect(groupFields(area).last()).toHaveAccessibleDescription('New');
+	await showSection(page, 'Questions');
 	await expect(
 		questionNamed(page, questions.leeds).getByLabel('Area', { exact: true }).locator('option')
 	).toHaveText(['None', 'Accounting', 'Payroll', 'Tax']);
 
+	await showSection(page, 'Groupings');
 	await area.getByRole('button', { name: 'Remove Payroll' }).click();
 	// Removed, it shows until the draft is saved, with Undo, and its questions are taken out of it.
 	const undo = area.getByRole('button', { name: 'Undo removing Payroll' });
@@ -246,13 +256,17 @@ test('an administrator adds a grouping with a group, and a group to another grou
 	);
 	await expect(groupFields(area)).toHaveCount(2);
 	await expect(groupFields(area).first()).toHaveValue('Accounting');
+	await showSection(page, 'Questions');
 	await expect(chosenGroup(questionNamed(page, questions.york), 'Area')).toHaveText('None');
 	await expect(chosenGroup(questionNamed(page, questions.outsource), 'Area')).toHaveText('None');
 	await expect(page).toBeAccessible();
+	await showSection(page, 'Groupings');
 	await undo.click();
 	await expect(groupFields(area).nth(1)).toHaveValue('Payroll');
 	await expect(area.getByRole('button', { name: 'Remove Payroll' })).toBeFocused();
+	await showSection(page, 'Questions');
 	await expect(chosenGroup(questionNamed(page, questions.york), 'Area')).toHaveText('Payroll');
+	await showSection(page, 'Groupings');
 	await area.getByRole('button', { name: 'Remove Payroll' }).click();
 
 	const groupingsSection = section(page, 'Groupings');
@@ -266,8 +280,10 @@ test('an administrator adds a grouping with a group, and a group to another grou
 	await expect(channel.getByRole('list', { name: 'Groups' })).toHaveAccessibleDescription(
 		'Give at least one group.'
 	);
+	await showSection(page, 'Questions');
 	await expect(chosenGroup(questionNamed(page, questions.leeds), 'Channel')).toHaveText('None');
 	await expect(page).toBeAccessible();
+	await showSection(page, 'Groupings');
 	await channel.getByLabel('Add a group').fill('Online');
 	await channel.getByLabel('Add a group').press('Enter');
 	await expect(groupFields(channel)).toHaveCount(1);
@@ -288,6 +304,7 @@ test('an administrator adds a grouping with a group, and a group to another grou
 	await expect(groupFields(area).last()).not.toHaveAccessibleDescription(/New/);
 	await expect(groupingsListed(page).last()).toHaveAccessibleName('Channel');
 	await expect(groupFields(channel)).toHaveCount(1);
+	await showSection(page, 'Questions');
 	await expect(chosenGroup(questionNamed(page, questions.york), 'Area')).toHaveText('None');
 });
 
@@ -301,37 +318,50 @@ test('an administrator removes a grouping, which takes its questions out of it, 
 	await toAdd.press('Enter');
 	await groupingNamed(page, 'Channel').getByLabel('Add a group').fill('Online');
 	await groupingNamed(page, 'Channel').getByLabel('Add a group').press('Enter');
-	await questionNamed(page, questions.leeds)
-		.getByLabel('Channel', { exact: true })
-		.selectOption('Online');
+	const leeds = (await showSection(page, 'Questions')).getByRole('group', {
+		name: questions.leeds,
+		exact: true
+	});
+	await leeds.getByLabel('Channel', { exact: true }).selectOption('Online');
 	await expect(bar(page)).toContainText('3 changes are not saved');
+	await showSection(page, 'Groupings');
 	await groupingNamed(page, 'Channel').getByRole('button', { name: 'Remove grouping' }).click();
 	await expect(groupingNamed(page, 'Channel')).toHaveCount(0);
-	await expect(questionNamed(page, questions.leeds).getByLabel('Channel')).toHaveCount(0);
-	await expect(bar(page)).toBeHidden();
 	await expect(toAdd).toBeFocused();
+	await showSection(page, 'Questions');
+	await expect(leeds).toBeVisible();
+	await expect(leeds.getByLabel('Channel')).toHaveCount(0);
+	await expect(bar(page)).toBeHidden();
 
+	await showSection(page, 'Groupings');
 	const place = groupingNamed(page, 'Place');
 	await place.getByRole('button', { name: 'Remove grouping' }).click();
 	// Removed, it shows until the draft is saved, with Undo, and its questions are taken out of it.
 	await expect(place).toHaveAccessibleDescription('Removed when saved');
 	await expect(place.getByRole('button', { name: 'Undo removing Place' })).toBeFocused();
 	await expect(groupFields(place)).toHaveCount(0);
-	await expect(questionNamed(page, questions.leeds).getByLabel('Place')).toHaveCount(0);
+	await showSection(page, 'Questions');
+	await expect(leeds).toBeVisible();
+	await expect(leeds.getByLabel('Place')).toHaveCount(0);
 	await expect(bar(page)).toContainText('1 change is not saved');
 	await expect(page).toBeAccessible();
+	await showSection(page, 'Groupings');
 	await place.getByRole('button', { name: 'Undo removing Place' }).click();
 	await expect(bar(page)).toBeHidden();
 	await expect(place.getByRole('button', { name: 'Remove grouping' })).toBeFocused();
 	await expect(groupFields(place)).toHaveCount(2);
-	await expect(chosenGroup(questionNamed(page, questions.leeds), 'Place')).toHaveText('Leeds');
+	await showSection(page, 'Questions');
+	await expect(chosenGroup(leeds, 'Place')).toHaveText('Leeds');
+	await showSection(page, 'Groupings');
 	await place.getByRole('button', { name: 'Remove grouping' }).click();
 	await reviewAndSave(page, ['Grouping removed: Place.']);
 
 	await page.reload();
 	await expect(groupingsListed(page)).toHaveCount(1);
 	await expect(place).toHaveCount(0);
-	await expect(questionNamed(page, questions.leeds).getByLabel('Place')).toHaveCount(0);
+	await showSection(page, 'Questions');
+	await expect(leeds).toBeVisible();
+	await expect(leeds.getByLabel('Place')).toHaveCount(0);
 	const rows = await changeRecordsInStatus(page);
 	await expect(rows.first()).toContainText('Grouping removed: Place.');
 	await expect(rows.first()).toContainText('Ada Lovelace');
@@ -385,6 +415,7 @@ test('an administrator puts questions in groups, moves them and takes them out, 
 	page
 }) => {
 	await openSettings(page);
+	await showSection(page, 'Questions');
 	const startUp = questionNamed(page, questions.startUp).getByLabel('Place', { exact: true });
 	const leeds = questionNamed(page, questions.leeds).getByLabel('Area', { exact: true });
 	const york = questionNamed(page, questions.york).getByLabel('Place', { exact: true });
@@ -405,11 +436,12 @@ test('an administrator puts questions in groups, moves them and takes them out, 
 	const questionsSection = section(page, 'Questions');
 	await questionsSection.getByLabel('Add a question').fill(added);
 	await questionsSection.getByLabel('Add a question').press('Enter');
-	const groupingsSection = section(page, 'Groupings');
+	const groupingsSection = await showSection(page, 'Groupings');
 	await groupingsSection.getByLabel('Add a grouping').fill('Channel');
 	await groupingsSection.getByLabel('Add a grouping').press('Enter');
 	await groupingNamed(page, 'Channel').getByLabel('Add a group').fill('Online');
 	await groupingNamed(page, 'Channel').getByLabel('Add a group').press('Enter');
+	await showSection(page, 'Questions');
 	const channel = questionNamed(page, added).getByLabel('Channel', { exact: true });
 	await channel.selectOption('Online');
 	await expect(channel).not.toHaveAccessibleDescription(/Changed/);
@@ -436,6 +468,7 @@ test('a question whose text is changed into a new question goes in the groups ch
 }) => {
 	const reworded = 'Who can run the payroll for a restaurant with ten staff in York?';
 	await openSettings(page);
+	await showSection(page, 'Questions');
 	await questionNamed(page, questions.york)
 		.getByRole('textbox', { name: 'Text', exact: true })
 		.fill(reworded);
@@ -474,7 +507,7 @@ test.describe('in Swedish', () => {
 	test('the section, its groupings and groups, the questions’ groups and their change records are in Swedish', async ({
 		page
 	}) => {
-		await openSettings(page);
+		await openSettings(page, 'Grupperingar');
 		const groupingsSection = section(page, 'Grupperingar');
 		const place = groupingsSection.getByRole('group', { name: 'Place', exact: true });
 		await place.getByLabel('Namn', { exact: true }).fill('Ort');
@@ -505,7 +538,7 @@ test.describe('in Swedish', () => {
 			'Ange minst en grupp.'
 		);
 		await channel.getByRole('button', { name: 'Ta bort grupperingen' }).click();
-		const startUp = section(page, 'Frågor')
+		const startUp = (await showSection(page, 'Frågor'))
 			.getByRole('group', { name: questions.startUp, exact: true })
 			.getByLabel('Ort', { exact: true });
 		await expect(startUp.locator('option')).toHaveText(['Ingen', 'Leeds', 'Harrogate']);

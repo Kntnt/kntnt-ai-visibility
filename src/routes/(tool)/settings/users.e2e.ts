@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { eq } from 'drizzle-orm';
 import { user } from '#lib/server/db/schema.ts';
+import { showSection } from '#test/browser/settings.ts';
 import { expect, test } from '#test/browser/test.ts';
 import { administrator } from '#test/browser/templates.ts';
 import { addTestUser, signIn } from '#test/browser/users.ts';
@@ -8,14 +9,18 @@ import { addTestUser, signIn } from '#test/browser/users.ts';
 // The example organisation, with its administrator, to which tests add users with emails of their own.
 test.use({ template: 'users', timezoneId: 'Europe/Stockholm' });
 
-/** Signs the administrator in, and opens Settings by its tab. */
-async function openSettings(page: Page): Promise<void> {
+/**
+ * Signs the administrator in, and opens Settings by its tab, at its Users
+ * section, by its heading in the page's language.
+ */
+async function openSettings(page: Page, users = 'Users'): Promise<void> {
 	await signIn(page, administrator.email, administrator.password);
 	await page
 		.getByRole('banner')
 		.getByRole('link', { name: /^(Settings|Inställningar)$/ })
 		.click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Settings|Inställningar)$/);
+	await showSection(page, users);
 }
 
 /** The row of the users' table that holds the email. */
@@ -62,7 +67,8 @@ test('an administrator finds every user under the Settings tab, with their role,
 
 	await openSettings(page);
 
-	await expect(page).toHaveURL(`${app.url}/settings`);
+	// The Settings tab, at its Users section.
+	await expect(page).toHaveURL(`${app.url}/settings#users`);
 	await expect(page).toHaveTitle('Settings · Kntnt AI Visibility');
 	await expect(page.getByRole('banner').getByRole('link', { name: 'Settings' })).toHaveAttribute(
 		'aria-current',
@@ -280,6 +286,7 @@ test('the same request to an action from an administrator is let through', async
 
 	expect(response.status()).toBe(200);
 	await page.goto('/settings');
+	await showSection(page, 'Users');
 	await expect(rowOf(page, email)).toContainText('Mary Somerville');
 });
 
@@ -298,7 +305,7 @@ test.describe('in Swedish', () => {
 	test('Settings, its users and the link’s dialog are in Swedish', async ({ page, app }) => {
 		const grace = await addTestUser(app, { name: 'Grace Hopper' });
 		const email = uniqueEmail('alan');
-		await openSettings(page);
+		await openSettings(page, 'Användare');
 
 		await expect(page).toHaveTitle('Inställningar · Kntnt AI Visibility');
 		await expect(

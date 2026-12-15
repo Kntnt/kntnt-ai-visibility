@@ -16,6 +16,7 @@
 	import type { OpenedFigure } from '#lib/overview/answers.ts';
 	import { filtersOn } from '#lib/overview/filters.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { Section } from '#lib/settings/sections.ts';
 	import type { Missing } from '../../worker/settings/missing.ts';
 	import type { PageProps } from './$types';
 
@@ -36,6 +37,21 @@
 		'own-brand': m.missing_own_brand,
 		question: m.missing_question
 	};
+
+	/** The section of Settings that sets each thing the settings can lack. */
+	const missingFrom: Record<Missing, Section> = {
+		schedule: 'schedule',
+		provider: 'providers',
+		'own-brand': 'tracked-brands',
+		question: 'questions'
+	};
+
+	/** The note's link to Settings: to the section where the one thing missing is set, or, with more, to Settings. */
+	const settingsLink = $derived(
+		resolve(
+			missing.length === 1 ? `/(tool)/settings#${missingFrom[missing[0]]}` : '/(tool)/settings'
+		)
+	);
 
 	/** The figure whose answers the side sheet shows, if it is open. */
 	let opened: OpenedFigure | undefined = $state.raw();
@@ -133,7 +149,7 @@
 		</div>
 		{#if data.administrator}
 			<p>
-				<a class="underline" href={resolve('/(tool)/settings')}>
+				<a class="underline" href={settingsLink}>
 					{m.note_settings_missing_link()}
 				</a>
 			</p>

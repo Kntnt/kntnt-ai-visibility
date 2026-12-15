@@ -1,5 +1,6 @@
 import { keyPlaying } from '#test/browser/playback-server.ts';
 import { keySecret } from '#test/browser/providers.ts';
+import { showSection } from '#test/browser/settings.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 
 // Example Ltd, with its administrator signed in, a schedule and Claude alone,
@@ -15,8 +16,7 @@ test('a key in .env disables the key’s field, which says the key comes from .e
 	page
 }) => {
 	await page.goto('/settings', { waitUntil: 'networkidle' });
-	const field = page
-		.getByRole('region', { name: 'Providers', exact: true })
+	const field = (await showSection(page, 'Providers'))
 		.getByRole('group', { name: 'Claude', exact: true })
 		.getByLabel('API key');
 

@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { breakdownCard, percent, type Counted } from '#test/browser/overview.ts';
+import { showSection } from '#test/browser/settings.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 import {
 	answers,
@@ -31,9 +32,13 @@ function nameVariants(brand: Locator): Locator {
 	return brand.getByRole('list', { name: 'Name variants' }).getByRole('listitem');
 }
 
-/** Opens Settings, once it has hydrated, so that its fields change the draft. */
-async function openSettings(page: Page): Promise<void> {
+/**
+ * Opens Settings at its Tracked brands section, by its heading in the page's
+ * language, once it has hydrated, so that its fields change the draft.
+ */
+async function openSettings(page: Page, trackedBrands = 'Tracked brands'): Promise<void> {
 	await page.goto('/settings', { waitUntil: 'networkidle' });
+	await showSection(page, trackedBrands);
 }
 
 test('Tracked brands shows the own brand and the competitors, with their name variants and domains', async ({
@@ -475,7 +480,7 @@ test.describe('in Swedish', () => {
 	test.use({ locale: 'sv-SE' });
 
 	test('the section and its change records are in Swedish', async ({ page }) => {
-		await openSettings(page);
+		await openSettings(page, 'Bevakade varumärken');
 		const swedish = page.getByRole('region', { name: 'Bevakade varumärken', exact: true });
 		const inSwedish = (name: string) => swedish.getByRole('region', { name, exact: true });
 		await expect(swedish).toContainText('Det egna varumärket och dess konkurrenter.');

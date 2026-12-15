@@ -791,6 +791,9 @@
 	"draft_question_brought_back": "Brought back",
 	"draft_changed": "Changed",
 	"draft_bar": "Changes not saved",
+	"settings_sections": "Sections",
+	"settings_section_changed": "Changes not saved",
+	"settings_section_errors": "Errors to put right",
 	"draft_unsaved": [
 		{
 			"declarations": [

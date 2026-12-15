@@ -1,3 +1,4 @@
+import { showSection } from '#test/browser/settings.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 
 // Example Ltd, with its administrator signed in, a schedule and Claude alone,
@@ -8,8 +9,7 @@ test('with no key secret, the key’s field is disabled, and explains how to set
 	page
 }) => {
 	await page.goto('/settings', { waitUntil: 'networkidle' });
-	const field = page
-		.getByRole('region', { name: 'Providers', exact: true })
+	const field = (await showSection(page, 'Providers'))
 		.getByRole('group', { name: 'Claude', exact: true })
 		.getByLabel('API key');
 

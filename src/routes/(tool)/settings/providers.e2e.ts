@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { apiKeys, claude, heldProviders, putBack } from '#test/browser/providers.ts';
+import { showSection } from '#test/browser/settings.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 
 // Example Ltd, with its administrator signed in, a schedule and Claude alone,
@@ -36,9 +37,13 @@ function listed(review: Locator, part: string): Locator {
 	return review.getByRole('region', { name: part, exact: true }).getByRole('listitem');
 }
 
-/** Opens Settings, once it has hydrated, so that its fields change the draft. */
-async function openSettings(page: Page): Promise<void> {
+/**
+ * Opens Settings at its Providers section, by its heading in the page's
+ * language, once it has hydrated, so that its fields change the draft.
+ */
+async function openSettings(page: Page, providers = 'Providers'): Promise<void> {
 	await page.goto('/settings', { waitUntil: 'networkidle' });
+	await showSection(page, providers);
 }
 
 test('Providers shows only the providers added, each card built from what its adapter declares, and offers the others', async ({
@@ -204,7 +209,7 @@ test.describe('in Swedish', () => {
 	test.use({ locale: 'sv-SE' });
 
 	test('the cards, Add provider and a failed test call are in Swedish', async ({ page }) => {
-		await openSettings(page);
+		await openSettings(page, 'Leverantörer');
 		const section = page.getByRole('region', { name: 'Leverantörer', exact: true });
 		const claudeCard = section.getByRole('group', { name: 'Claude', exact: true });
 		await expect(claudeCard.getByLabel('Modell', { exact: true })).toHaveValue(claude.model);

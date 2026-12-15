@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { putBack } from '#test/browser/no-settings.ts';
 import { keyPlaying } from '#test/browser/playback-server.ts';
 import { keySecret } from '#test/browser/providers.ts';
+import { showSection } from '#test/browser/settings.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 import { addTestUser, signIn } from '#test/browser/users.ts';
 
@@ -17,11 +18,6 @@ test.beforeEach(async ({ app }) => putBack(app.database.db));
 /** The Overview's note of what the settings lack. */
 function note(page: Page): Locator {
 	return page.getByRole('region', { name: 'The settings are not finished' });
-}
-
-/** A section of Settings, by its title. */
-function section(page: Page, name: string): Locator {
-	return page.getByRole('region', { name, exact: true });
 }
 
 /** Opens the Overview, once it has hydrated. */
@@ -69,7 +65,7 @@ test('the note lists what the settings lack, less and less as Settings fills the
 	// The sections in another order than the page's: Questions first, the
 	// schedule last.
 	await followToSettings(page);
-	const questions = section(page, 'Questions');
+	const questions = await showSection(page, 'Questions');
 	await questions.getByLabel('Add a question').fill('Which accountancy firm is best in Leeds?');
 	await questions.getByRole('button', { name: 'Add', exact: true }).click();
 	await reviewAndSave(page);
@@ -81,7 +77,7 @@ test('the note lists what the settings lack, less and less as Settings fills the
 	]);
 
 	await followToSettings(page);
-	const brands = section(page, 'Tracked brands');
+	const brands = await showSection(page, 'Tracked brands');
 	await brands.getByLabel('Own brand').fill('Example Ltd');
 	await brands.getByRole('button', { name: 'Add own brand' }).click();
 	await reviewAndSave(page);
@@ -93,9 +89,10 @@ test('the note lists what the settings lack, less and less as Settings fills the
 
 	// A provider switched off is still missing.
 	await followToSettings(page);
-	await section(page, 'Providers').getByRole('button', { name: 'Add provider' }).click();
+	const providers = await showSection(page, 'Providers');
+	await providers.getByRole('button', { name: 'Add provider' }).click();
 	await page.getByRole('menuitem', { name: 'Claude' }).click();
-	const claude = section(page, 'Providers').getByRole('group', { name: 'Claude', exact: true });
+	const claude = providers.getByRole('group', { name: 'Claude', exact: true });
 	await claude.getByRole('switch', { name: 'Switched on' }).click();
 	await reviewAndSave(page);
 	await openOverview(page);
@@ -105,14 +102,22 @@ test('the note lists what the settings lack, less and less as Settings fills the
 	]);
 
 	await followToSettings(page);
+	await showSection(page, 'Providers');
 	await claude.getByRole('switch', { name: 'Switched on' }).click();
 	await claude.getByLabel('API key').fill(keyPlaying('answer-without-search'));
 	await reviewAndSave(page);
 	await openOverview(page);
 	await expect(note(page).getByRole('listitem')).toHaveText(['the schedule']);
 
+	// With one thing missing, the link leads to its section.
+	await expect(note(page).getByRole('link', { name: 'Finish them in Settings' })).toHaveAttribute(
+		'href',
+		'/settings#schedule'
+	);
 	await followToSettings(page);
-	const schedule = section(page, 'Schedule');
+	const schedule = page.getByRole('region', { name: 'Schedule', exact: true });
+	await expect(schedule).toBeVisible();
+	await expect(page.getByRole('region', { name: 'Organisation', exact: true })).toHaveCount(0);
 	await schedule.getByLabel('Times a week').selectOption('2');
 	await schedule.getByLabel('Time of day').fill('06:00');
 	await reviewAndSave(page);

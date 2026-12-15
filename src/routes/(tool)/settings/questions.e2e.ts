@@ -7,6 +7,7 @@ import {
 	type HeldQuestions
 } from '#test/browser/settings-questions.ts';
 import { breakdownCard } from '#test/browser/overview.ts';
+import { showSection } from '#test/browser/settings.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 
 // The Questions section of Settings, over the example organisation, with its
@@ -21,7 +22,7 @@ test.beforeAll(async ({ app }) => {
 });
 test.beforeEach(async ({ app }) => putQuestionsBack(app.database.db, template));
 
-/** A section of Settings, by its heading. */
+/** A section of Settings, by its heading, while it is shown. */
 function section(page: Page, name: string): Locator {
 	return page.getByRole('region', { name, exact: true });
 }
@@ -61,9 +62,19 @@ function inReview(review: Locator, part: string): Locator {
 	return review.getByRole('region', { name: part, exact: true }).getByRole('listitem');
 }
 
-/** Opens Settings, once it has hydrated, so that its fields change the draft. */
-async function openSettings(page: Page): Promise<void> {
+/**
+ * Opens Settings at its Questions section, by its heading in the page's
+ * language, once it has hydrated, so that its fields change the draft.
+ */
+async function openSettings(page: Page, questions = 'Questions'): Promise<void> {
 	await page.goto('/settings', { waitUntil: 'networkidle' });
+	await showSection(page, questions);
+}
+
+/** Expects the Schedule section to show the calls a month, and goes back to the Questions section. */
+async function expectCallsAMonth(page: Page, calls: string): Promise<void> {
+	await expect(await showSection(page, 'Schedule')).toContainText(calls);
+	await showSection(page, 'Questions');
 }
 
 test('Questions lists the questions in the order of the settings, with their groups and status, and the archived questions apart, folded away', async ({
@@ -114,9 +125,7 @@ test('an administrator adds a question, which goes last, and the calls a month, 
 	await expect(chosenGroup(row, 'Area')).toHaveText('None');
 	await expect(bar(page)).toContainText('1 change is not saved');
 	// 4 active questions × 2 providers switched on × 2 times a week × 52 ÷ 12.
-	await expect(section(page, 'Schedule')).toContainText(
-		'About 69 calls a month: 4 questions, 2 providers, 2 times a week'
-	);
+	await expectCallsAMonth(page, 'About 69 calls a month: 4 questions, 2 providers, 2 times a week');
 	await expect(page).toBeAccessible();
 
 	await bar(page).getByRole('button', { name: 'Review and save' }).click();
@@ -150,19 +159,16 @@ test('an administrator pauses and resumes questions, each marked changed, and th
 	await openSettings(page);
 	const leeds = questionNamed(page, questions.leeds).getByLabel('Status');
 	const outsource = questionNamed(page, questions.outsource).getByLabel('Status');
-	const schedule = section(page, 'Schedule');
 
 	await leeds.selectOption('Paused');
 	await expect(leeds).toHaveAccessibleDescription('Changed');
 	await expect(bar(page)).toContainText('1 change is not saved');
 	// 2 active questions × 2 providers switched on × 2 times a week × 52 ÷ 12.
-	await expect(schedule).toContainText(
-		'About 35 calls a month: 2 questions, 2 providers, 2 times a week'
-	);
+	await expectCallsAMonth(page, 'About 35 calls a month: 2 questions, 2 providers, 2 times a week');
 	await outsource.selectOption('Active');
 	await expect(outsource).toHaveAccessibleDescription('Changed');
 	await expect(bar(page)).toContainText('2 changes are not saved');
-	await expect(schedule).toContainText('About 52 calls a month: 3 questions');
+	await expectCallsAMonth(page, 'About 52 calls a month: 3 questions');
 	await expect(page).toBeAccessible();
 
 	// Set back as it is held, a status is no longer a change.
@@ -203,7 +209,7 @@ test('an administrator archives a question, which moves to the archived question
 	await expect(archivedSummary(page)).toBeFocused();
 	await expect(bar(page)).toContainText('1 change is not saved');
 	// 2 active questions × 2 providers switched on × 2 times a week × 52 ÷ 12.
-	await expect(section(page, 'Schedule')).toContainText('About 35 calls a month: 2 questions');
+	await expectCallsAMonth(page, 'About 35 calls a month: 2 questions');
 	await archivedSummary(page).click();
 	await expect(york).toHaveAccessibleDescription('Archived');
 	await expect(page).toBeAccessible();
@@ -275,7 +281,7 @@ test('an administrator brings an archived question back, as the same question wi
 	await expect(chosenGroup(soleTrader, 'Area')).toHaveText('Accounting');
 	await expect(archivedSummary(page)).toHaveCount(0);
 	// 4 active questions × 2 providers switched on × 2 times a week × 52 ÷ 12.
-	await expect(section(page, 'Schedule')).toContainText('About 69 calls a month: 4 questions');
+	await expectCallsAMonth(page, 'About 69 calls a month: 4 questions');
 	await expect(page).toBeAccessible();
 
 	// Archived again in the draft, it is held as it was.
@@ -361,7 +367,7 @@ test.describe('in Swedish', () => {
 	test('the section, its questions, the archived questions and their change records are in Swedish', async ({
 		page
 	}) => {
-		await openSettings(page);
+		await openSettings(page, 'Frågor');
 		const questionsSection = section(page, 'Frågor');
 		const york = questionsSection.getByRole('group', { name: questions.york, exact: true });
 		await expect(york.getByLabel('Status')).toHaveValue('active');

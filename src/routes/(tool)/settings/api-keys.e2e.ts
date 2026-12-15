@@ -5,6 +5,7 @@ import { startApp } from '#test/browser/app.ts';
 import { keyPlaying } from '#test/browser/playback-server.ts';
 import { heldProviders, keySecret, putBack } from '#test/browser/providers.ts';
 import { handedOver } from '#test/browser/run.ts';
+import { showSection } from '#test/browser/settings.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 import { createTestDatabase } from '#test/database.ts';
 import { sealKey } from '../../../worker/keys.ts';
@@ -42,9 +43,13 @@ function listed(review: Locator, part: string): Locator {
 	return review.getByRole('region', { name: part, exact: true }).getByRole('listitem');
 }
 
-/** Opens Settings, once it has hydrated, so that its fields change the draft. */
-async function openSettings(page: Page): Promise<void> {
+/**
+ * Opens Settings at its Providers section, by its heading in the page's
+ * language, once it has hydrated, so that its fields change the draft.
+ */
+async function openSettings(page: Page, providers = 'Providers'): Promise<void> {
 	await page.goto('/settings', { waitUntil: 'networkidle' });
+	await showSection(page, providers);
 }
 
 test('an administrator enters a key, which saving tests, and the card then shows only its last four characters and when it was saved', async ({
@@ -157,7 +162,7 @@ test.describe('in Swedish', () => {
 	test.use({ locale: 'sv-SE' });
 
 	test('the key’s field and its review are in Swedish', async ({ page }) => {
-		await openSettings(page);
+		await openSettings(page, 'Leverantörer');
 		const field = page
 			.getByRole('region', { name: 'Leverantörer', exact: true })
 			.getByRole('group', { name: 'Claude', exact: true })
@@ -177,7 +182,7 @@ test.describe('in Swedish', () => {
 	});
 
 	test('a test call with no key fails in Swedish', async ({ page }) => {
-		await openSettings(page);
+		await openSettings(page, 'Leverantörer');
 		await page
 			.getByRole('region', { name: 'Leverantörer', exact: true })
 			.getByRole('group', { name: 'Claude', exact: true })
