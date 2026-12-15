@@ -35,6 +35,8 @@ const commands: Record<string, Command> = {
 
 const [name, ...args] = process.argv.slice(2);
 const command = name === undefined ? undefined : commands[name];
+// Every mistake in the environment, which a command names at once, a line each.
+const mistakes = mistakesIn(process.env, 'command');
 
 if (!command) {
 	const known = `The commands are: ${Object.keys(commands).join(', ')}.`;
@@ -42,8 +44,8 @@ if (!command) {
 		name === undefined ? `Name a command. ${known}` : `There is no command "${name}". ${known}`
 	);
 	process.exitCode = 1;
-} else if (mistakesIn(process.env, 'command').length > 0) {
-	for (const mistake of mistakesIn(process.env, 'command')) console.error(mistake);
+} else if (mistakes.length > 0) {
+	for (const mistake of mistakes) console.error(mistake);
 	process.exitCode = 1;
 } else {
 	const url = requireEnv('DATABASE_URL');
