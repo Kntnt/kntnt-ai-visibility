@@ -13,6 +13,7 @@ import { refuseMistakes } from '#lib/server/env.ts';
 import { failurePage } from '#lib/server/failure-page.ts';
 import { readInstallation, type Organisation, type Role } from '#lib/server/installation.ts';
 import { log } from '#lib/server/log.ts';
+import { release } from '#lib/server/release.ts';
 import { membershipOf } from '#lib/server/users.ts';
 import { languages } from '#lib/language.ts';
 import { chosenTheme, themeCookie } from '#lib/theme.ts';
@@ -22,11 +23,15 @@ import { paraglideMiddleware } from '#lib/paraglide/server.js';
 /**
  * Refuses to start the app with a mistake in its environment, as the worker
  * does: it logs each, and exits with an error. In the image, the preload
- * that gives SvelteKit its origin has refused it already. Building the app
- * needs no environment.
+ * that gives SvelteKit its origin has refused it already. Otherwise it logs
+ * that it has started, naming the release, so that after an upgrade whoever
+ * runs the tool sees that the new one runs. Building the app needs no
+ * environment, and logs nothing.
  */
 export const init: ServerInit = async () => {
-	if (!building) await refuseMistakes('app');
+	if (building) return;
+	await refuseMistakes('app');
+	log.info('app', `${release()} started`);
 };
 
 /**

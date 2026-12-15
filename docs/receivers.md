@@ -218,7 +218,7 @@ The body holds:
   - `groupings`: each with its `name` and its `groups`, each with its `name`;
   - `questions`: every question, whatever its `status`, `active`, `paused` or `archived`, with its `text` and the ids of its `groups`, at most one of each grouping.
 - `dailyCounts`: the day's daily counts, the same as the daily counts file gives for the day. For each provider and question with answers counted, there is a row for each tracked brand, also one with no hit, with the number of `answers` counted, and how many of them hold `mentions`, `citations` and `exposures` of it. They count the answers as the Overview counts them, so a day before the measurement start has none.
-- `changeRecords`: the change records made on the day, in the organisation's time zone, oldest first. Each gives when it was made, `recordedAt`, in UTC; who made it, `madeBy`, whose `by` is `user`, with the user's `id` and `name`, `import` or `provider`; its `kind` and `change`, the `item` it changed and its values `before` and `after`, which differ with the kind of change; and its `words` in English, as the commands print it. A change record from before release 0.4.0 gives a `description` in English in place of its `change`, `item`, `before` and `after`, and `null` for `madeBy`.
+- `changeRecords`: the change records made on the day, in the organisation's time zone, oldest first. Each gives when it was made, `recordedAt`, in UTC; who made it, `madeBy`, whose `by` is `user`, with the user's `id` and `name`, `import` or `provider`; its `kind` and `change`, the `item` it changed and its values `before` and `after`, which differ with the kind of change, as [The change records](#the-change-records) lists them; and its `words` in English, as the commands print it. A change record from before release 0.4.0 gives a `description` in English in place of its `change`, `item`, `before` and `after`, and `null` for `madeBy`.
 - `answers`: every answer of the day, counted or not, oldest first, unless the destination leaves them out, when the body has no `answers`. Each gives:
   - its `id`, its `callId`, its `questionId`, and how its run was started, `trigger`, `schedule` or `hand`;
   - its `provider`, the `modelAskedFor` and the `modelThatAnswered`;
@@ -229,6 +229,8 @@ The body holds:
   - its `hits`, by the ids of the settings: a mention by its tracked brand and the name variant found, and a citation by its tracked brand, its domain and the address.
 
 The providers' raw responses and the failed calls are never delivered. A day's delivery with its answers runs to some hundreds of kilobytes in a typical measurement, and grows with the questions, the providers and the times a week, so let the receiver take a body of several megabytes.
+
+[The JSON Schema](#the-json-schema) of a delivery gives every part of the body exactly, for a receiver to validate what it gets against.
 
 ## The kinds of delivery
 
@@ -262,6 +264,67 @@ A revision also says what caused it, in `causes`, right after `day`: `changeReco
   "rulesChanged": false
 }
 ```
+
+## The change records
+
+A change record says what changed in the settings, or which model a provider reported answering with, and when, so that a report can mark where its figures stop being comparable. Each gives its `kind`, what it is a change to, and its `change`, what changed. Its `item` names what it changed, by name as it was then, such as a question by its text, since a change record keeps what it said when an item is later renamed. Its values `before` and `after` are as the table says, and each of `item`, `before` and `after` that a change has none of is `null`. The table lists every kind of change record, and every change of each kind:
+
+| `kind` | `change` | `item` | `before` | `after` |
+| --- | --- | --- | --- | --- |
+| `schedule` | `set` | `null` | `null` | The schedule: `timesAWeek`, from 1 to 7, `timeOfDay`, as `HH:MM`, and `timeZone`, the organisation's time zone, which the time of day is in |
+| `schedule` | `times-a-week` | `null` | The times a week, from 1 to 7 | The times a week |
+| `schedule` | `time-of-day` | `null` | The time of day, as `HH:MM` | The time of day |
+| `schedule` | `time-zone` | `null` | The organisation's time zone, such as `Europe/London` | The time zone |
+| `endings` | `set` | `null` | `null` | The endings, a list of texts, which may be empty |
+| `endings` | `changed` | `null` | The endings | The endings |
+| `measurement-start` | `set` | `null` | `null` | The measurement start, as `YYYY-MM-DD` |
+| `measurement-start` | `moved` | `null` | The measurement start | The measurement start |
+| `measurement-start` | `removed` | `null` | The measurement start | `null` |
+| `provider` | `added` | `provider`, the provider's name in the settings, such as `claude` | `null` | How it is asked: `switchedOn`, `model`, `effort`, `webSearch`, `country`, a two-letter code or `null`, and `longestAnswer`, in tokens |
+| `provider` | `switched-on` | `provider` | Whether it is switched on | Whether it is switched on |
+| `provider` | `model` | `provider` | The model asked for | The model asked for |
+| `provider` | `effort` | `provider` | The effort | The effort |
+| `provider` | `web-search` | `provider` | Whether web search is on | Whether web search is on |
+| `provider` | `country` | `provider` | The country its web search acts from, a two-letter code, or `null` for none | The country, or `null` |
+| `provider` | `longest-answer` | `provider` | The longest answer allowed, in tokens | The longest answer |
+| `model` | `reported` | `provider` | The model the provider last reported answering with | The model it reports now |
+| `grouping` | `added` | `grouping` | `null` | The names of its groups |
+| `grouping` | `group-added` | `grouping` and `group` | `null` | `null` |
+| `grouping` | `group-removed` | `grouping` and `group` | `null` | `null` |
+| `grouping` | `removed` | `grouping` | `null` | `null` |
+| `grouping` | `renamed` | `grouping`, by its name before | Its name | Its name |
+| `grouping` | `group-renamed` | `grouping`, by its name, and `group`, by its name before | The group's name | The group's name |
+| `tracked-brand` | `added` | `trackedBrand` | `null` | Whether it is the `own` brand, and its `nameVariants` |
+| `tracked-brand` | `own` | `trackedBrand` | Whether it is the own brand | Whether it is the own brand |
+| `tracked-brand` | `name-variant-added` | `trackedBrand` | `null` | The name variant |
+| `tracked-brand` | `name-variant-removed` | `trackedBrand` | The name variant | `null` |
+| `tracked-brand` | `removed` | `trackedBrand` | `null` | `null` |
+| `tracked-brand` | `renamed` | `trackedBrand`, by its name before | Its name | Its name |
+| `tracked-brand` | `own-swapped` | `null` | The own brand's name | The own brand's name, now that a competitor has become the own brand, and the own brand a competitor |
+| `domain` | `added` | `trackedBrand` and `domain` | `null` | Its pattern |
+| `domain` | `pattern` | `trackedBrand` and `domain` | Its pattern | Its pattern |
+| `domain` | `removed` | `trackedBrand` and `domain` | `null` | `null` |
+| `question` | `added` | `question`, by its text | `null` | Its `status`, `active` or `paused`, and the names of its `groups` |
+| `question` | `brought-back` | `question` | `null` | Its `status` and `groups`, as for `added`, now that an archived question is asked again as the same question |
+| `question` | `corrected` | `question`, by its text before | Its text | Its text, corrected, as the same question |
+| `question` | `paused` | `question` | `null` | `null` |
+| `question` | `resumed` | `question` | `null` | `null` |
+| `question` | `moved` | `question` and `grouping` | The name of the group it was in | The name of the group it is in now |
+| `question` | `put-in` | `question` and `grouping` | `null` | The name of the group it was put in, in a grouping it was in no group of |
+| `question` | `taken-out` | `question` and `grouping` | The name of the group it was taken out of, into none | `null` |
+| `question` | `archived` | `question` | `null` | `null` |
+
+The `item` is an object of the names that the column gives, such as `{ "trackedBrand": "Example Ltd", "domain": "example.com" }`, and a value of several parts is an object of the names given, such as `{ "own": false, "nameVariants": ["Sample Group"] }`. A change record from before release 0.4.0 gives its `description` in English in place of its `change`, `item`, `before` and `after`, and `null` for `madeBy`.
+
+A later release may add a kind of change record, or a change of a kind, without a new version of the format, and the changelog says so. A receiver that keeps each change record as it comes, with its `words`, needs no change for it.
+
+## The JSON Schema
+
+[`delivery.schema.json`](delivery.schema.json), beside this guide, is the JSON Schema of a delivery, version 1, by the JSON Schema specification of 2020-12. It covers every kind of delivery and every kind of change record, with the shape of its data, and it names every property a delivery holds, and admits no other. The project's tests validate every delivery they make against it, so that it agrees with what the tool sends.
+
+A receiver can validate each delivery against it, once the signature holds, with a validator of JSON Schema 2020-12 in its own language, such as Ajv in JavaScript. The schema's formats, `date`, `date-time` and `uuid`, are checked only where the validator is set to check them.
+
+Take the schema of the release that sends the deliveries, at its tag on GitHub, such as `v0.7.0`. A later release may add a property, or a kind of change record, without a new version of the format, and its own schema names it, so a receiver that validates against an older schema refuses what is new. A delivery refused with an error status comes again, with no day skipped, until the receiver has been brought up to date.
 
 ## Checking the signature
 

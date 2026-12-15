@@ -156,8 +156,9 @@ async function deliverTheDays(): Promise<void> {
 	warehouse = await connect('Warehouse');
 	countsOnly = await connect('Counts only', { getsAnswers: false });
 	kept = await connect('Kept', { getsRevisions: false });
+	// Each receiver stops, even where another fails a body it took.
 	onTestFinished(async () => {
-		for (const { receiver } of [warehouse, countsOnly, kept]) await receiver.stop();
+		await Promise.all([warehouse, countsOnly, kept].map(({ receiver }) => receiver.stop()));
 	});
 	collection.providers.claude.gives(
 		'Which firm is best?',

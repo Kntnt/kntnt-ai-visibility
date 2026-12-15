@@ -3,6 +3,7 @@ import { rulesVersion } from '#lib/analysis/index.ts';
 import * as tables from '#lib/server/db/schema.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { answer, failure } from '#test/fake-provider.ts';
+import packageJson from '../../../package.json' with { type: 'json' };
 import { run } from './run.ts';
 import { status } from './status.ts';
 
@@ -15,7 +16,7 @@ describe('status', () => {
 	});
 	afterEach(() => collection.stop());
 
-	it('prints the latest runs, newest first, with when and how they started, their status and how their calls went', async () => {
+	it('names the release first, and then the organisation and the latest runs, newest first, with when and how they started, their status and how their calls went', async () => {
 		collection.providers.claude.gives('Who runs payroll for a café?', failure('Overloaded.'));
 		await collection.command(run);
 		await collection.work();
@@ -25,7 +26,10 @@ describe('status', () => {
 
 		await collection.command(status);
 
-		expect(collection.output[0]).toBe('Organisation: Example Ltd (example)');
+		expect(collection.output.slice(0, 2)).toEqual([
+			`Kntnt AI Visibility ${packageJson.version}`,
+			'Organisation: Example Ltd (example)'
+		]);
 		expect(section('The latest runs, with times in Asia/Tokyo:')).toEqual([
 			'  2027-01-06 23:05, by hand, running: 0 succeeded, 0 failed, 4 still waiting.',
 			'  2027-01-05 18:30, by hand, complete: 3 succeeded, 1 failed, 0 still waiting.'
@@ -226,7 +230,11 @@ describe('status', () => {
 	it('says when there are no runs yet', async () => {
 		await collection.command(status);
 
-		expect(collection.output).toEqual(['Organisation: Example Ltd (example)', 'No runs yet.']);
+		expect(collection.output).toEqual([
+			`Kntnt AI Visibility ${packageJson.version}`,
+			'Organisation: Example Ltd (example)',
+			'No runs yet.'
+		]);
 	});
 });
 

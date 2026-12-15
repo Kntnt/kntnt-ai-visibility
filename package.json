@@ -71,6 +71,8 @@
 		"@types/mdast": "4.0.4",
 		"@types/node": "26.6.11",
 		"@types/sanitize-html": "2.16.2",
+		"ajv": "8.20.0",
+		"ajv-formats": "3.0.1",
 		"auth": "1.7.30",
 		"bits-ui": "2.24.1",
 		"cn": "0.5.2",

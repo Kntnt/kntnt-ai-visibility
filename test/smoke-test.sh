@@ -9,13 +9,14 @@
 # signs the administrator in. It runs `link` with the administrator's email,
 # and checks the page of that password link the same way. It checks that every
 # service is hardened and keeps its log to a bounded size, and that the app and
-# the worker run with an init process. It checks that the app and the worker
-# run without a key secret, with Settings saying how to set one; that they
-# start again with one, with Settings taking API keys; and that they refuse to
-# start with one shorter than 32 characters, in one line of their log, with no
-# stack trace. Then it backs the database up with bin/backup, restores the dump
-# with bin/restore into a fresh database, and checks that it holds the same
-# data. It sets no API key, so no provider is asked.
+# the worker run with an init process and name the release on their start
+# lines, as status does on its first line. It checks that the app and the
+# worker run without a key secret, with Settings saying how to set one; that
+# they start again with one, with Settings taking API keys; and that they
+# refuse to start with one shorter than 32 characters, in one line of their
+# log, with no stack trace. Then it backs the database up with bin/backup,
+# restores the dump with bin/restore into a fresh database, and checks that it
+# holds the same data. It sets no API key, so no provider is asked.
 #
 # Run it locally with `test/smoke-test.sh`. The stack gets a Compose project of
 # its own, published on 127.0.0.1 at the ports in SMOKE_TEST_HTTP_PORT and
@@ -31,6 +32,8 @@ work="$(mktemp -d)"
 # The image as a release publishes it, with a version of the test's own.
 version="smoke-test-$$"
 image="ghcr.io/kntnt/kntnt-ai-visibility:$version"
+# The release that the image names, by the version in package.json.
+release="Kntnt AI Visibility $(grep -m 1 -o '"version": *"[^"]*"' package.json | cut -d '"' -f 4)"
 
 # Every `docker compose` below, and in any script it runs, works on the test's
 # own project, with compose.yaml alone and the test's environment file, never
@@ -79,13 +82,13 @@ app_and_worker_run() {
 	[[ $'\n'$running$'\n' == *$'\napp\n'* && $'\n'$running$'\n' == *$'\nworker\n'* ]]
 }
 
-# Whether the worker has started, in the container it runs in now: it says so
-# once it has reached the database.
+# Whether the worker has started, in the container it runs in now: it says so,
+# naming the release, once it has reached the database.
 worker_started() {
 	local logs
 	for _ in $(seq 60); do
 		logs="$(docker compose logs --no-log-prefix worker 2>&1)"
-		[[ $logs == *'info worker: The worker has started and reached the database.'* ]] && return 0
+		[[ $logs == *"info worker: $release started"* ]] && return 0
 		sleep 1
 	done
 	return 1
@@ -182,6 +185,11 @@ for container in $(docker compose ps --all --quiet); do
 	fi
 done
 
+step 'The app and the worker name the release on their start lines'
+[[ $(docker compose logs --no-log-prefix app) == *"info app: $release started"* ]] ||
+	fail "the app did not say that $release started"
+worker_started || fail "the worker did not say that $release started"
+
 step 'Caddy serves /health with a certificate for the address'
 docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$work/root.crt" >/dev/null 2>&1 ||
 	fail 'Caddy has no certificate authority of its own for localhost'
@@ -199,7 +207,7 @@ imported="$(cli import /settings/settings.example.toml 2>&1)" || fail "import fa
 [[ $imported == 'Changes to the settings of Example Ltd (example):'* ]] ||
 	fail "import printed: $imported"
 status="$(cli status 2>&1)" || fail "status failed: $status"
-[[ $status == 'Organisation: Example Ltd (example)'* ]] || fail "status printed: $status"
+[[ $status == "$release"$'\nOrganisation: Example Ltd (example)\n'* ]] || fail "status printed: $status"
 
 step 'The worker prints the metrics of the example organisation, which has no answers'
 metrics="$(cli metrics 2>&1)" || fail "metrics failed: $metrics"
@@ -296,6 +304,7 @@ app_and_worker_run || fail 'app and worker do not run after the restore'
 restored_data="$(data)" || fail 'the restored data could not be read'
 diff <(echo "$backed_up") <(echo "$restored_data") >&2 || fail 'the restored database does not hold the data backed up'
 status="$(cli status 2>&1)" || fail "status failed after the restore: $status"
-[[ $status == 'Organisation: Example Ltd (example)'* ]] || fail "status printed after the restore: $status"
+[[ $status == "$release"$'\nOrganisation: Example Ltd (example)\n'* ]] ||
+	fail "status printed after the restore: $status"
 
 echo 'The smoke test passed.'

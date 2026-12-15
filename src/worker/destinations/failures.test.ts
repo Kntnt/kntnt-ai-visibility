@@ -38,9 +38,12 @@ beforeEach(async () => {
 		settingsFile({}, provider('claude'), question('Which firm is best?'))
 	);
 });
+// The worker first, so that it sends nothing more, and then the receiver,
+// which fails the test where a body it took doesn't match the JSON Schema of
+// a delivery.
 afterEach(async () => {
-	await receiver.stop();
 	await collection.stop();
+	await receiver.stop();
 });
 
 /** Connects a destination at the test's fake receiver, as Destinations adds one, and gives its id and secret. */

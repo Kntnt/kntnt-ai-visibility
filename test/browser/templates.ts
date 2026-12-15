@@ -17,6 +17,7 @@ import { fillDomains } from './settings-domains.ts';
 import { fillGroupings } from './settings-groupings.ts';
 import { fillQuestions } from './settings-questions.ts';
 import { fillTrackedBrands } from './settings-tracked-brands.ts';
+import { fillTooLargeForExcel } from './too-large-for-excel.ts';
 
 type Fill = (database: Pick<TestDatabase, 'url' | 'db'>) => Promise<void>;
 
@@ -213,6 +214,16 @@ export const templates = {
 	destinations: async (database) => {
 		await importExampleWithAdministrator(database);
 		await fillDestinations(database);
+	},
+	/**
+	 * As `administrator`, with no measurement start, and so many long answers
+	 * on a day, which `too-large-for-excel.ts` describes, that a file of them
+	 * in Excel would take more of the server's memory than the tool allows,
+	 * for the test of the Download menu's refusal of it.
+	 */
+	'too-large-for-excel': async (database) => {
+		await importExampleWithAdministrator(database);
+		await fillTooLargeForExcel(database);
 	},
 	/**
 	 * An installation from before 0.3.0 that holds two organisations, with no

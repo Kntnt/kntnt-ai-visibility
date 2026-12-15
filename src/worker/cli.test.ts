@@ -12,6 +12,7 @@ import {
 	type TestDatabase
 } from '#test/database.ts';
 import { readWorkbook } from '#test/excel.ts';
+import packageJson from '../../package.json' with { type: 'json' };
 
 // The commands run straight from the TypeScript sources, with Node and no build step.
 const cli = fileURLToPath(new URL('cli.ts', import.meta.url));
@@ -48,11 +49,14 @@ describe('the command line', () => {
 			}
 		});
 
-	it('runs status from the sources and reaches the database', () => {
+	it('runs status from the sources and reaches the database, naming the release first and then what it named before', () => {
 		const result = run('status');
 
 		expect(result.stderr).toBe('');
-		expect(result.stdout).toBe('Organisation: Example Ltd (example)\nNo runs yet.\n');
+		expect(result.stdout).toBe(
+			`Kntnt AI Visibility ${packageJson.version}\n` +
+				'Organisation: Example Ltd (example)\nNo runs yet.\n'
+		);
 		expect(result.status).toBe(0);
 	});
 
