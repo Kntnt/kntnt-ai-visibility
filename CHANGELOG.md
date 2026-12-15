@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The Overview's charts no longer draw the own brand's band, its 95% interval, while any competitor's curve is shown, as they already hid the comparison's curve. The key then shows the own brand's curve as a plain line in its colour, the value axis ends just above the highest curve rather than above the band, and the note under the key says "The comparison curve and the 95% interval are hidden while competitors are shown.", or without a comparison "The 95% interval is hidden while competitors are shown.", with **Hide all competitors**, which brings them back. The tooltip and the table still give the interval. In Swedish the note is "Jämförelsekurvan och 95 %-intervallet är dolda medan konkurrenter visas." or "Medan konkurrenter visas är 95 %-intervallet dolt." For developers: the contrast test of the charts checks the competitors' curves against the card alone, as they are no longer drawn over the band.
+
 ### Fixed
 
 - For developers: the browser tests that reach the app through Caddy no longer fail on Linux with net::ERR_NETWORK_CHANGED, as they often did in CI. Linux gives a new container's link its address a second or two after the container starts, which Chromium takes for a change of network, so the tests now wait for it before they load a page.

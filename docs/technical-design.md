@@ -241,7 +241,7 @@ All data belongs to an organisation, and the answers are the only source of the 
 
   A name in `prov` or `g` that holds a character that separates names there, `,`, `:`, `;` or `|`, or `%`, has it written as `%` and its code, such as `%3A`, so that any name the settings allow round-trips.
 
-- **Charts** are built with shadcn-svelte's chart component, on LayerChart. Each can show as a table, and be read a day at a time with the arrow keys.
+- **Charts** are built with shadcn-svelte's chart component, on LayerChart. Each can show as a table, and be read a day at a time with the arrow keys. While any competitor's curve is shown, they draw neither the comparison's curve nor the own brand's band, and the value axis no longer makes room for the band, but the tooltip and the table still give the comparison's values and the own brand's interval.
 - **An answer's Markdown** is turned into a syntax tree that keeps each node's offsets in the text, with `mdast-util-from-markdown` and GFM, and the marks of the hits go in by those offsets. Where marks overlap, the longest wins. Rendering happens on the server:
   - headings move down one level;
   - raw HTML becomes text;
@@ -250,7 +250,7 @@ All data belongs to an organisation, and the answers are the only source of the 
 
   Raw text is wrapped monospace, with the same marks.
 - **Language:** Paraglide finds the language in a cookie, then in the browser's preferred languages, and falls back to British English. Addresses get no language prefix, so the URL strategy and the reroute that removes the prefix go. Paraglide's languages are `en` and `sv`, the language alone, so that it finds them among the browser's languages from any variant, such as `sv-FI` or `en-US`. The switch in the user menu sets the cookie, and the page's `lang` is `en-GB` or `sv-SE`. Numbers and dates are written with `Intl` in the language, as British English and as Swedish in Sweden write them, through shared functions in `src/lib/format.ts`. Every source text is in British English and has a Swedish translation in the glossary's Swedish terms.
-- **Look and theme:** shadcn-svelte's components, with their theme variables set to the project's colours, in which every text has a contrast of at least 4.5:1 and every chart mark at least 3:1. The tests check every tracked brand's curve, not only the own brand's, against the card and the band, in both themes. The choice of light, dark or auto is kept in the cookie `kav-theme` for a year, and the server draws the right theme from it, so there is no flash. Auto follows the system's setting.
+- **Look and theme:** shadcn-svelte's components, with their theme variables set to the project's colours, in which every text has a contrast of at least 4.5:1 and every chart mark at least 3:1. The tests check every tracked brand's curve, not only the own brand's, against the card, and every mark drawn with the band against the band too, in both themes. The choice of light, dark or auto is kept in the cookie `kav-theme` for a year, and the server draws the right theme from it, so there is no flash. Auto follows the system's setting.
 - **Accessibility:** the goal is WCAG 2.2 AA, and every view is checked with axe-core, in both themes.
 
 ## Editing the settings
