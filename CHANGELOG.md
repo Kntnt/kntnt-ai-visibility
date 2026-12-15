@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A third role, the integrator, beside the administrator and the observer, for whoever connects the organisation's store, such as a technician at the organisation or a consultant it hires, as ADR 0005 records. An administrator adds a user as an integrator in the Users section of Settings, where the role is offered between Observer, still the default, and Administrator, and changes a user's role to and from integrator in their row, which takes effect at the user's next request, with a toast such as "Grace Hopper is now an integrator." The last administrator can no more be made an integrator than an observer, and the server refuses it. An integrator sees the Overview, reads the answers behind its figures and prints, as an observer does, and the server refuses them Settings and Status, and each of their actions, with 403, whether they follow a link or type the address. The Overview's note about missing settings tells an integrator, as it tells an observer, that an administrator must finish them, and the user menu names the role. The Users section's introduction now says what an integrator may do. In Swedish the role is "Integratör". For developers: the role is `integrator` in the member's role column, which needs no migration; `roles` and `isRole` in `src/lib/server/installation.ts` list the roles and check a form's field.
+
 ## [0.5.0] – 2026-12-15
 
 ### Added
