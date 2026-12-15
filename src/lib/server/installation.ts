@@ -2,8 +2,21 @@ import { and, asc, eq, exists, sql } from 'drizzle-orm';
 import type { Executor } from './db/index.ts';
 import { member, organisation } from './db/schema.ts';
 
+/**
+ * The roles a user may have in the organisation, highest first: an
+ * administrator changes everything, an integrator sees what an observer sees
+ * and also connects the destinations, and an observer sees all results but
+ * changes nothing.
+ */
+export const roles = ['administrator', 'integrator', 'observer'] as const;
+
 /** A user's role in the organisation, which is a member's role in Better Auth's table. */
-export type Role = 'administrator' | 'observer';
+export type Role = (typeof roles)[number];
+
+/** Whether a text, such as a form's field, names a role. */
+export function isRole(text: string): text is Role {
+	return (roles as readonly string[]).includes(text);
+}
 
 export interface Organisation {
 	id: string;
