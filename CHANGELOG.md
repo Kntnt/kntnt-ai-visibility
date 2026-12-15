@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.6.0] – 2026-12-15
+
 ### Upgrading
 
 Back up the database first, as the README's [Upgrading](README.md#upgrading) says. No other step is needed for the collection to go on: the upgrade adds the tables of the destinations and their deliveries, and changes no answer, setting or user. Four things are new to whoever runs the tool:
