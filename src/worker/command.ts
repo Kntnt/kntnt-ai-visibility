@@ -1,3 +1,4 @@
+import type { Readable } from 'node:stream';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 import { asc } from 'drizzle-orm';
 import type { Database } from '#lib/server/db/index.ts';
@@ -9,6 +10,16 @@ import type { Services } from './services.ts';
 export interface Context extends Services {
 	/** Prints a line for the administrator. */
 	print: (line: string) => void;
+	/**
+	 * Writes a file to standard output as it is, byte for byte, as the stream
+	 * gives it, and is done once the stream has ended and all of it is written.
+	 */
+	write: (file: Readable) => Promise<void>;
+	/**
+	 * Whether standard output is a terminal, rather than a file or a pipe,
+	 * which a command writes no binary file to.
+	 */
+	toTerminal: boolean;
 	/**
 	 * The installation's public address, such as `https://visibility.example.com`,
 	 * from which `link` makes its links, as `publicAddress()` in `env.ts` gives it.
