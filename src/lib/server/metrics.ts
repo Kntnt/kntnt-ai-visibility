@@ -226,6 +226,15 @@ export interface GroupValues extends Values {
 	group: string | null;
 }
 
+/**
+ * Whether the values rest on answers in the period or in the comparison,
+ * which a row of a breakdown must for the Overview's tables, and the
+ * figures file, to hold it.
+ */
+export function restOnAnswers(values: Values): boolean {
+	return values.basis > 0 || (values.exposure.comparison?.basis ?? 0) > 0;
+}
+
 /** A grouping or group asked for that the organisation does not have. Its message lists those it has. */
 export class UnknownGroupError extends Error {}
 
@@ -937,7 +946,7 @@ async function dayValuesIn(
 }
 
 /** The metrics, in the order the interface shows them. */
-const allMetrics: Metric[] = ['exposure', 'mention', 'citation'];
+export const allMetrics: readonly Metric[] = ['exposure', 'mention', 'citation'];
 
 /**
  * The tracked brand's values in the counts, in the period and the comparison;
