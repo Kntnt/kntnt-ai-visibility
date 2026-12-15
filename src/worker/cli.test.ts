@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, inject, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '#test/database.ts';
+import { readWorkbook } from '#test/excel.ts';
 
 // The commands run straight from the TypeScript sources, with Node and no build step.
 const cli = fileURLToPath(new URL('cli.ts', import.meta.url));
@@ -63,7 +64,7 @@ describe('the command line', () => {
 		const result = run('nonsense');
 
 		expect(result.stderr).toBe(
-			'There is no command "nonsense". The commands are: check, import, link, metrics, run, settings, status.\n'
+			'There is no command "nonsense". The commands are: check, export, import, link, metrics, run, settings, status.\n'
 		);
 		expect(result.status).toBe(1);
 	});
@@ -162,6 +163,32 @@ describe('the command line', () => {
 			/^Organisation: Example Ltd \(example\)\nDay: 2027-01-31\nPeriod: 2027-01-04 to 2027-01-31\nComparison: none, by default, since there are no answers a year earlier or in the previous period\nBasis: 0 answers\n/
 		);
 		expect(printed.status).toBe(0);
+	});
+
+	it('writes a file of the exports to standard output', () => {
+		run('import', exampleSettings);
+
+		const written = run('export', 'daily-counts', '--from', '2027-01-01', '--to', '2027-01-31');
+
+		expect(written.stderr).toBe('');
+		expect(written.stdout).toBe(
+			'day,provider,question id,question,Area,Place,tracked brand id,tracked brand,own,answers,mentions,citations,exposures\r\n'
+		);
+		expect(written.status).toBe(0);
+	});
+
+	it('writes an Excel file, byte for byte, to a pipe', async () => {
+		run('import', exampleSettings);
+
+		const written = spawnSync(process.execPath, [cli, 'export', 'figures', '--format', 'xlsx'], {
+			env: { ...env, ORIGIN: 'https://visibility.example.com', DATABASE_URL: database.url }
+		});
+
+		expect(written.stderr.toString()).toBe('');
+		expect(written.status).toBe(0);
+		const sheets = await readWorkbook(written.stdout);
+		expect(sheets.map(({ sheet }) => sheet)).toEqual(['Figures', 'About this file']);
+		expect(sheets[0].data[0].slice(0, 3)).toEqual(['breakdown', 'question id', 'question']);
 	});
 
 	it('checks the providers with the real adapters, and says which key is missing', () => {

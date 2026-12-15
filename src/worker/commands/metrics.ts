@@ -180,7 +180,7 @@ const metricNames: [Metric, string][] = [
 ];
 
 /** Whether the text is a comparison that `--compare` takes. */
-function isComparison(text: string): text is ComparisonKind | 'none' {
+export function isComparison(text: string): text is ComparisonKind | 'none' {
 	return ['year', 'previous', 'none'].includes(text);
 }
 

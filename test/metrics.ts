@@ -103,7 +103,10 @@ export async function startMetricsTest(settings: string): Promise<MetricsTest> {
 		attemptTimeout,
 		allowPrivateDestinations: true,
 		log: () => {},
-		print: () => {}
+		print: () => {},
+		// The import writes no file.
+		write: () => Promise.resolve(),
+		toTerminal: false
 	};
 
 	async function importFile(toml: string, at = '2027-01-05T09:30:00Z') {
