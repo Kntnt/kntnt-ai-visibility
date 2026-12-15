@@ -88,7 +88,7 @@ The tool puts the questions to the providers through their APIs, with the user's
 - **Tested before saving:** saving, in Settings, a provider that is switched on, with new settings or a new key, first makes a short test call with them, which gives up after two minutes. If it fails, nothing is saved, and the administrator sees the provider's error and whether trying again may help. The card then says when the provider was last tested and which model answered. A provider that is switched off gets no test call, so that one can be prepared without a key. An import makes no test call: the `check` command tests the providers after it.
 - **Model:** the model used with each provider is set as free text, so that a new model can be used the day it is released, and it is stored with every answer. The card shows the model the provider last reported beside the one asked for, so that a model the provider has moved is noticed.
 - **Web search:** by default the calls should be made with the provider's own web search tool switched on. Without it the models seldom give links, and the citation rate is then almost empty. It can be switched off for each provider.
-- **The providers' terms:** they differ, they change, and some limit what may be done with the answers. The tool does not judge them; the README warns that whoever runs the tool must check them.
+- **The providers' terms:** they differ, they change, and some limit what may be done with the answers. The tool does not judge them; [the guide to using the tool](using.md#setting-it-up) warns that whoever runs the tool must check them.
 - **Country:** where the provider allows it, a country can be given for the web search to act from, chosen from a list with the countries' names in the reader's language.
 - **Effort:** where a model has a setting for how much it reasons, it is set explicitly, chosen from the efforts the provider offers, never left to the provider's default, and stored with every answer.
 - **New conversation:** every question is asked in a new conversation, with no earlier messages.
@@ -256,7 +256,7 @@ The tool delivers one day at a time, once the day is complete: when it has ended
 
   The providers' raw responses and the failed calls are never delivered.
 - **Every day:** a destination gets every complete day from its first day, a day with no answers too, so that the receiver knows that the day is done. A destination whose first day lies back in time gets its days oldest first, one after another, until it has caught up.
-- **Why it is sent:** each delivery says whether it is a new day, a revision, a day sent again on request, or a test, and has an id. A delivery tried again has the same id and the same content as the first time, so that the receiver can discard duplicates; a change made meanwhile follows as a revision, where the destination gets revisions. The format is versioned, and the README documents it with an example.
+- **Why it is sent:** each delivery says whether it is a new day, a revision, a day sent again on request, or a test, and has an id. A delivery tried again has the same id and the same content as the first time, so that the receiver can discard duplicates; a change made meanwhile follows as a revision, where the destination gets revisions. The format is versioned, and [the guide to writing a receiver](receivers.md) documents it with an example.
 - **On its own:** each destination's deliveries wait for no other destination, destinations catching up take turns, and the deliveries never hold up the collection.
 
 ### Revisions
