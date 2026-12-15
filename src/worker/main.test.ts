@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer, type AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, inject, it } from 'vitest';
 import {
@@ -108,6 +110,36 @@ describe('the worker', () => {
 			'error worker: The database is migrated by a later release than this one. Run that release, or restore the backup made before it.\n'
 		);
 		expect(code).toBe(1);
+	});
+
+	it('stops at once when told to while it starts', async () => {
+		// A database that takes the worker's connection and never answers, so
+		// that the worker is still starting when it is told to stop.
+		const silent = createServer();
+		const reached = new Promise<void>((resolve) => silent.once('connection', () => resolve()));
+		silent.listen(0, '127.0.0.1');
+		await once(silent, 'listening');
+		const { port } = silent.address() as AddressInfo;
+		try {
+			const worker = spawn(process.execPath, [main], {
+				env: {
+					...othersThanTheTools(),
+					DATABASE_URL: `postgres://postgres@127.0.0.1:${port}/postgres`
+				}
+			});
+			let output = '';
+			worker.stdout.on('data', (chunk) => (output += chunk));
+			worker.stderr.on('data', (chunk) => (output += chunk));
+			const ended = new Promise<number | null>((resolve) => worker.once('close', resolve));
+
+			await reached;
+			worker.kill('SIGTERM');
+
+			expect(await ended).toBe(0);
+			expect(output).toBe('info worker: The worker has stopped.\n');
+		} finally {
+			silent.close();
+		}
 	});
 });
 

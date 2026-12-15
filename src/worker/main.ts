@@ -4,7 +4,7 @@
 import { systemClock } from '#lib/server/clock.ts';
 import { connect } from '#lib/server/db/index.ts';
 import { databaseProblem } from '#lib/server/db/migrate.ts';
-import { exitWithError, refuseMistakes, requireEnv } from '#lib/server/env.ts';
+import { exitOnceWritten, refuseMistakes, requireEnv } from '#lib/server/env.ts';
 import { log } from '#lib/server/log.ts';
 import { attemptTimeout } from './calls.ts';
 import { allowsPrivateDestinations } from './destinations/address.ts';
@@ -13,16 +13,31 @@ import { keySourceFrom } from './keys.ts';
 import { providers } from './providers.ts';
 import { startBoss } from './queue.ts';
 
+// A signal to stop is heard from the moment the worker begins. Until it works
+// the queues, nothing has begun that must end, so it stops at once.
+let onStop = async () => {
+	log.info('worker', 'The worker has stopped.');
+	await exitOnceWritten(0);
+};
+process.once('SIGINT', () => void onStop());
+process.once('SIGTERM', () => void onStop());
+
 await refuseMistakes('worker');
 const url = requireEnv('DATABASE_URL');
 const keys = keySourceFrom(process.env);
 const problem = await databaseProblem(url);
 if (problem) {
 	log.error('worker', problem);
-	await exitWithError();
+	await exitOnceWritten(1);
 }
 const db = connect(url);
 const boss = await startBoss(url, providers, { worker: true, log });
+// Told to stop while it begins to work the queues, it stops once it does.
+let toldToStop = false;
+onStop = () => {
+	toldToStop = true;
+	return Promise.resolve();
+};
 const worker = await startWorker({
 	db,
 	boss,
@@ -47,7 +62,10 @@ async function stop() {
 	log.info('worker', 'The worker has stopped.');
 }
 
-process.once('SIGINT', () => void stop());
-process.once('SIGTERM', () => void stop());
-// Only once it can be stopped, so that whoever is told it has started can stop it.
-log.info('worker', 'The worker has started and reached the database.');
+onStop = stop;
+if (toldToStop) {
+	await stop();
+} else {
+	// Only once it can be stopped, so that whoever is told it has started can stop it.
+	log.info('worker', 'The worker has started and reached the database.');
+}

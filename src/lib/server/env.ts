@@ -175,21 +175,21 @@ export async function refuseMistakes(starter: 'app' | 'worker'): Promise<void> {
 	const mistakes = mistakesIn(process.env, starter);
 	if (mistakes.length === 0) return;
 	for (const mistake of mistakes) log.error(starter, mistake);
-	await exitWithError();
+	await exitOnceWritten(1);
 }
 
 /**
- * Exits with an error once all that the process has written to standard
+ * Exits with the code once all that the process has written to standard
  * output and standard error is written, which to a pipe on some systems
  * happens later than the write.
  */
-export async function exitWithError(): Promise<never> {
+export async function exitOnceWritten(code: number): Promise<never> {
 	await Promise.all(
 		[process.stdout, process.stderr].map(
 			(stream) => new Promise<void>((resolve) => stream.write('', () => resolve()))
 		)
 	);
-	process.exit(1);
+	process.exit(code);
 }
 
 /**
