@@ -19,7 +19,7 @@ import {
 	trackedBrand,
 	type QuestionStatus
 } from '#lib/server/db/schema.ts';
-import { dailyCounts, type DailyCount } from '#lib/server/metrics.ts';
+import { allDailyCounts, type DailyCount } from '#lib/server/metrics.ts';
 import { readHeldSettings } from '../settings/held.ts';
 import type { Delivery } from './send.ts';
 
@@ -199,7 +199,8 @@ export type DeliveredChangeRecord = RecordedChange & {
 
 /**
  * The delivery of a day of the organisation, of the kind given, as it is to
- * be sent now, with the day's answers, or without them.
+ * be sent now, with the day's answers, or without them, all read in one
+ * snapshot, so that its counts, answers and settings agree.
  */
 export async function dayDelivery(
 	db: Database,
@@ -217,6 +218,7 @@ export async function dayDelivery(
 			return {
 				organisation,
 				settings: await deliveredSettings(tx, organisationId),
+				dailyCounts: await dailyCountsOf(tx, organisationId, day),
 				changeRecords: await changeRecordsOf(tx, organisationId, day),
 				answers: answers
 					? await answersOf(
@@ -237,7 +239,7 @@ export async function dayDelivery(
 		day,
 		...(why.kind === 'revision' && { causes: why.causes }),
 		settings: read.settings,
-		dailyCounts: await dailyCountsOf(db, organisationId, day),
+		dailyCounts: read.dailyCounts,
 		changeRecords: read.changeRecords,
 		...(read.answers && { answers: read.answers })
 	};
@@ -383,31 +385,25 @@ async function deliveredChangeRecords(
 	});
 }
 
-/** The daily counts of the organisation's day, with no filters. */
+/** The daily counts of the organisation's day, with no filters, read in the transaction given. */
 async function dailyCountsOf(
-	db: Database,
+	tx: Executor,
 	organisationId: string,
 	day: string
 ): Promise<Omit<DailyCount, 'day'>[]> {
-	const counts = await dailyCounts(db, { organisationId, period: { first: day, last: day } });
-	const rows: Omit<DailyCount, 'day'>[] = [];
-	for await (const page of counts.pages) {
-		// Every row is of the day, which the delivery gives once.
-		rows.push(
-			...page.map(
-				({ provider, questionId, trackedBrandId, answers, mentions, citations, exposures }) => ({
-					provider,
-					questionId,
-					trackedBrandId,
-					answers,
-					mentions,
-					citations,
-					exposures
-				})
-			)
-		);
-	}
-	return rows;
+	const rows = await allDailyCounts(tx, { organisationId, period: { first: day, last: day } });
+	// Every row is of the day, which the delivery gives once.
+	return rows.map(
+		({ provider, questionId, trackedBrandId, answers, mentions, citations, exposures }) => ({
+			provider,
+			questionId,
+			trackedBrandId,
+			answers,
+			mentions,
+			citations,
+			exposures
+		})
+	);
 }
 
 /** The organisation's settings, as a delivery gives them, as they are now. */
