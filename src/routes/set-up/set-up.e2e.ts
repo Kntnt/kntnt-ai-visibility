@@ -22,6 +22,12 @@ test('an installation with no administrator shows on every page how to make a se
 		await expect(
 			page.getByText('docker compose exec worker node src/worker/cli.ts link')
 		).toBeVisible();
+		await expect(
+			page.getByRole('link', { name: 'The guide to running the tool says more.' })
+		).toHaveAttribute(
+			'href',
+			'https://github.com/Kntnt/kntnt-ai-visibility/blob/main/docs/running.md#the-first-administrator'
+		);
 	}
 	await expect(page).toBeAccessible();
 });
