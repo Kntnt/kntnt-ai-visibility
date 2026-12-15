@@ -112,8 +112,15 @@ function publicAddressMistakes(env: Environment, starter: Starter): (string | un
 /** Whether the text is an origin, an address with http or https and no path, such as `http://localhost:5173`. */
 function isOrigin(text: string): boolean {
 	try {
-		const url = new URL(text);
-		return ['http:', 'https:'].includes(url.protocol) && url.origin === text.replace(/\/$/, '');
+		const { protocol, username, password, pathname, search, hash } = new URL(text);
+		return (
+			['http:', 'https:'].includes(protocol) &&
+			!username &&
+			!password &&
+			pathname === '/' &&
+			!search &&
+			!hash
+		);
 	} catch {
 		return false;
 	}
