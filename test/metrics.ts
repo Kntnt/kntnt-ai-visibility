@@ -63,8 +63,13 @@ export interface MetricsTest {
 	dailyCounts(request: Omit<CountsRequest, 'organisationId'>): Promise<DailyCounts>;
 	/** Gives every answer of the organisation's counted, page after page. */
 	answersCounted(request: Omit<CountsRequest, 'organisationId'>): Promise<AnswersCounted>;
-	/** Gives the columns and the rows of one of the organisation's files. */
-	exportFile(request: Omit<ExportRequest, 'organisationId'>): Promise<Table>;
+	/**
+	 * Gives what one of the organisation's files holds, with its columns and
+	 * rows, made at the time given, or else at 10:15 UTC on 1 February 2027.
+	 */
+	exportFile(
+		request: Omit<ExportRequest, 'organisationId' | 'madeAt'> & { madeAt?: Date }
+	): Promise<Table>;
 	/** The id of the organisation's question with this text, which a request names it by. */
 	questionId(text: string): Promise<string>;
 	/** Drops the database. */
@@ -119,7 +124,8 @@ export async function startMetricsTest(settings: string): Promise<MetricsTest> {
 		answers: (request) => answersBehind(db, { organisationId, perPage: 25, ...request }),
 		dailyCounts: (request) => dailyCounts(db, { organisationId, ...request }),
 		answersCounted: (request) => answersCounted(db, { organisationId, ...request }),
-		exportFile: (request) => exportFile(db, { organisationId, ...request }),
+		exportFile: (request) =>
+			exportFile(db, { organisationId, madeAt: new Date('2027-02-01T10:15:00Z'), ...request }),
 		async questionId(text) {
 			const [asked] = await db
 				.select({ id: question.id })

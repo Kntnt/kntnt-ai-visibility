@@ -24,16 +24,19 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 	if (locals.notice || asked === undefined) error(404);
 	const organisation = locals.organisation!;
 	const db = database();
+	const now = new Date(systemClock.now());
 	const request = await overviewRequest(db, {
 		organisationId: organisation.id,
 		query: url.searchParams,
-		now: new Date(systemClock.now())
+		now
 	});
-	const table = await exportFile(db, { ...request, file: asked.file }).catch((cause: unknown) => {
-		// A group renamed or removed since the query string was read.
-		if (cause instanceof UnknownGroupError) error(400);
-		throw cause;
-	});
+	const table = await exportFile(db, { ...request, file: asked.file, madeAt: now }).catch(
+		(cause: unknown) => {
+			// A group renamed or removed since the query string was read.
+			if (cause instanceof UnknownGroupError) error(400);
+			throw cause;
+		}
+	);
 	const writer = writers[asked.format];
 	const written = writer.write(table);
 	// The response has begun, so an error ends it short, and goes to the log,
