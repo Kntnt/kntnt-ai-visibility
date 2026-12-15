@@ -1,8 +1,9 @@
 import { and, count, desc, eq, max, sql } from 'drizzle-orm';
 import { dayBefore } from '#lib/days.ts';
 import { dayIn, timeOfDayHasCome, type Clock } from './clock.ts';
-import type { Database } from './db/index.ts';
+import { reasonOf, type Database } from './db/index.ts';
 import { call, changeRecord, organisation, run, schedule } from './db/schema.ts';
+import type { Log } from './log.ts';
 import { count as countOf } from './words.ts';
 
 /**
@@ -26,8 +27,8 @@ export interface HealthServices {
 	clock: Clock;
 	/** The environment variables, such as `process.env`. */
 	env: Record<string, string | undefined>;
-	/** Logs a line for whoever runs the tool. */
-	log: (line: string) => void;
+	/** The log, for whoever runs the tool. */
+	log: Log;
 }
 
 /**
@@ -52,9 +53,7 @@ export async function health({ db, clock, env, log }: HealthServices): Promise<R
 	try {
 		organisations = await readOrganisations(db);
 	} catch (error) {
-		// Drizzle wraps the driver's error, which says why.
-		const { cause } = error as Error;
-		log(`/health: the database cannot be reached: ${String((cause as Error)?.message ?? error)}`);
+		log.error('health', `The database cannot be reached: ${reasonOf(error)}`);
 		return unhealthy(['The database cannot be reached.']);
 	}
 
@@ -65,14 +64,16 @@ export async function health({ db, clock, env, log }: HealthServices): Promise<R
 		const latest = org.latestRun;
 		if (day && !(latest && latest.day >= day)) {
 			missing++;
-			log(
-				`/health: the scheduled run of ${org.slug} for ${day}, due at ${org.timeOfDay.slice(0, 5)} in ${org.timeZone}, is missing.`
+			log.warn(
+				'health',
+				`The scheduled run of ${org.slug} for ${day}, due at ${org.timeOfDay.slice(0, 5)} in ${org.timeZone}, is missing.`
 			);
 		}
 		if (latest && latest.failed > 0 && latest.failed * 100 >= threshold * latest.calls) {
 			failing++;
-			log(
-				`/health: ${latest.failed} of ${latest.calls} calls (${percent(latest.failed / latest.calls)}) failed in the latest scheduled run of ${org.slug}, for ${latest.day}.`
+			log.warn(
+				'health',
+				`${latest.failed} of ${latest.calls} calls (${percent(latest.failed / latest.calls)}) failed in the latest scheduled run of ${org.slug}, for ${latest.day}.`
 			);
 		}
 	}

@@ -32,7 +32,7 @@ describe('the worker', () => {
 		const code = await exited;
 
 		expect(output).toBe(
-			'The worker has started and reached the database.\nThe worker has stopped.\n'
+			'info worker: The worker has started and reached the database.\ninfo worker: The worker has stopped.\n'
 		);
 		expect(code).toBe(0);
 	});

@@ -100,7 +100,7 @@ export async function planDeliveries({
 			if (due) await sendDeliveryJob(boss, found.id);
 		}
 	} catch (error) {
-		log(`The deliveries could not be planned: ${reasonOf(error)}`);
+		log.error('planner', `The deliveries could not be planned: ${reasonOf(error)}`);
 	}
 }
 

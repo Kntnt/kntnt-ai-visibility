@@ -316,7 +316,8 @@ async function afterFailure(
 		return asked;
 	});
 	if (failed) {
-		log(
+		log.error(
+			'calls',
 			`The call of "${failed.question}" to ${made.provider} for ${failed.organisation} failed after ${count(made.attempts, 'attempt')}: ${failure.error}`
 		);
 	}
@@ -383,7 +384,8 @@ export async function noteReportedModel(
 			}
 		});
 	} catch (error) {
-		log(
+		log.warn(
+			'notes',
 			`The model that ${provider} reported for ${organisation} could not be noted: ${reasonOf(error)}`
 		);
 	}

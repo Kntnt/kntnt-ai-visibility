@@ -6,6 +6,7 @@ import { PgBoss } from 'pg-boss';
 import { inject } from 'vitest';
 import { organisation, question } from '#lib/server/db/schema.ts';
 import { exportFile, type ExportRequest } from '#lib/server/exports.ts';
+import { createLog } from '#lib/server/log.ts';
 import {
 	answersBehind,
 	answersCounted,
@@ -102,7 +103,7 @@ export async function startMetricsTest(settings: string): Promise<MetricsTest> {
 		keys: { env: {}, secret: undefined },
 		attemptTimeout,
 		allowPrivateDestinations: true,
-		log: () => {},
+		log: createLog({ write: () => {} }),
 		print: () => {},
 		// The import writes no file.
 		write: () => Promise.resolve(),

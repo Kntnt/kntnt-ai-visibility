@@ -66,7 +66,10 @@ export interface LogOptions {
 const repeatPause = 60_000;
 
 /** Makes a log. The app, the worker and the commands use `log`; tests make their own. */
-export function createLog({ clock = systemClock, write = toStandardStreams }: LogOptions = {}): Log {
+export function createLog({
+	clock = systemClock,
+	write = toStandardStreams
+}: LogOptions = {}): Log {
 	/** The lines written within the last minute, or repeated since, by their text: when each was last written, and how many times it has repeated since. */
 	const recent = new Map<string, { at: number; repeated: number }>();
 
