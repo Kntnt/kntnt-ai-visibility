@@ -3,7 +3,12 @@ import type { Job, WorkOptions } from 'pg-boss';
 import { reasonOf } from '#lib/server/db/index.ts';
 import type { Part } from '#lib/server/log.ts';
 import { analyseAwaitingAnswers, startAnalysis } from './analysis.ts';
-import { endAttemptsLeftRunning, makeCall, noteReportedModel } from './calls.ts';
+import {
+	endAttemptsLeftRunning,
+	makeCall,
+	mendCallsWithoutJobs,
+	noteReportedModel
+} from './calls.ts';
 import { deliverDays, planDeliveries } from './destinations/deliveries.ts';
 import { planRuns } from './planner.ts';
 import {
@@ -52,8 +57,9 @@ export interface Worker {
  * minute, so that a run due in the day's last minute starts that day, and at
  * once when it starts after missing a time to plan, so that a run missed while
  * the worker was down starts as soon as it is back. When it plans, it also
- * ends the attempts that were left running, and starts the analysis, which a
- * call also starts once it has stored its answer. It starts the analysis at
+ * ends the attempts that were left running, gives each waiting call that lost
+ * its job a new one, or fails it once its deadline is past, and starts the
+ * analysis, which a call also starts once it has stored its answer. It starts the analysis at
  * once as well, for the answers stored while it was down, or analysed by
  * older rules. It makes the notes of the model a provider reported, which
  * the calls send, one at a time. When it has planned all that, it also
@@ -118,6 +124,7 @@ export async function startWorker(services: Services): Promise<Worker> {
 			await startAnalysis(services);
 			await planRuns(services);
 			await endAttemptsLeftRunning(services);
+			await mendCallsWithoutJobs(services);
 		} finally {
 			// Planned last, so that the collection waits for no delivery, and
 			// all the same, so that the deliveries wait for no failure of the

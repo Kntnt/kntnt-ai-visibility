@@ -41,11 +41,12 @@ describe('status', () => {
 		claude.gives('Who runs payroll for a café?', failure('The model claude-model is unknown.'));
 		chatgpt.gives(
 			'Which accounting firm is best?',
-			...[1, 2, 3, 4, 5].map((n) => failure(`Rate limited ${n}.`, { retryable: true }))
+			...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => failure(`Rate limited ${n}.`, { retryable: true }))
 		);
 		await collection.command(run);
 		await collection.work();
-		for (const after of [8, 24, 56, 120]) {
+		// Tried until the next attempt would start after midnight in Tokyo, 15:00 in UTC.
+		for (const after of [8, 24, 56, 116, 176, 236, 296]) {
 			await collection.clock.setTime(Date.parse('2027-01-05T09:30:00Z') + after * 60_000);
 			await collection.work();
 		}
@@ -59,7 +60,7 @@ describe('status', () => {
 		await collection.command(status);
 
 		expect(section('The calls that failed in these runs:')).toEqual([
-			'  2027-01-05 18:30, chatgpt, "Which accounting firm is best?", failed after 5 attempts: Rate limited 5.',
+			'  2027-01-05 18:30, chatgpt, "Which accounting firm is best?", failed after 8 attempts: Rate limited 8.',
 			'  2027-01-05 18:30, claude, "Who runs payroll for a café?", failed after 1 attempt: The model claude-model is unknown.'
 		]);
 	});
