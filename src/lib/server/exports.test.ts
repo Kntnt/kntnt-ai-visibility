@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startMetricsTest, type MetricsTest } from '#test/metrics.ts';
 import { brand, domain, groupings, provider, question, settingsFile } from '#test/settings-file.ts';
 import { newcombe, wilson } from './intervals.ts';
-import type { Cell, Table } from './writers/table.ts';
+import type { Cell, Column, Table } from './writers/table.ts';
 
 // The export module's files, at the metrics' seam: the columns of each and
 // the rows it holds for a period and filters.
@@ -27,6 +27,13 @@ const settings = settingsFile(
 /** The 28 days to 31 January 2027. */
 const january = { first: '2027-01-04', last: '2027-01-31' };
 
+/** The columns, each by its heading in English and what it holds. */
+const kinds = (columns: Column[]) => columns.map(({ heading, holds }) => ({ heading, holds }));
+
+/** The columns' headings in the language, each a column's own heading where it has none in another. */
+const headingsIn = (language: 'en' | 'sv', { columns }: Table) =>
+	columns.map((column) => column.headings?.[language] ?? column.heading);
+
 /** Every row of the file, page after page. */
 async function rowsOf(table: Table): Promise<Cell[][]> {
 	const rows: Cell[][] = [];
@@ -43,7 +50,7 @@ describe('the daily counts file', () => {
 	it('has a column of the day, the provider, the question’s id and text, each grouping, the tracked brand’s id and name, whether it is the own brand, and the counts', async () => {
 		const table = await test.exportFile({ file: 'daily-counts', period: january });
 
-		expect(table.columns).toEqual([
+		expect(kinds(table.columns)).toEqual([
 			{ heading: 'day', holds: 'day' },
 			{ heading: 'provider', holds: 'text' },
 			{ heading: 'question id', holds: 'text' },
@@ -58,6 +65,27 @@ describe('the daily counts file', () => {
 			{ heading: 'citations', holds: 'number' },
 			{ heading: 'exposures', holds: 'number' }
 		]);
+	});
+
+	it('heads its columns in Swedish too, the groupings and the tracked brands by their names, and in English as in CSV', async () => {
+		const table = await test.exportFile({ file: 'daily-counts', period: january });
+
+		expect(headingsIn('sv', table)).toEqual([
+			'dag',
+			'leverantör',
+			'fråge-id',
+			'fråga',
+			'Area',
+			'Place',
+			'id för bevakat varumärke',
+			'bevakat varumärke',
+			'eget',
+			'svar',
+			'omnämnanden',
+			'hänvisningar',
+			'exponeringar'
+		]);
+		expect(headingsIn('en', table)).toEqual(table.columns.map((c) => c.heading));
 	});
 
 	it('holds a row of each tracked brand for each day, provider and question with answers counted under the filters, with the question’s group in each grouping', async () => {
@@ -105,7 +133,7 @@ describe('the answers file', () => {
 	it('has a column of the answer’s id, day and time, the provider, models and settings, how its run started and how it ended, the question’s id, text and text asked, each grouping, the text and source references, a mention and a citation of each tracked brand, and the hits', async () => {
 		const table = await test.exportFile({ file: 'answers', period: january });
 
-		expect(table.columns).toEqual([
+		expect(kinds(table.columns)).toEqual([
 			{ heading: 'answer id', holds: 'text' },
 			{ heading: 'day', holds: 'day' },
 			{ heading: 'time', holds: 'time' },
@@ -130,6 +158,37 @@ describe('the answers file', () => {
 			{ heading: 'citation: Sample Group', holds: 'number' },
 			{ heading: 'hits', holds: 'detail' }
 		]);
+	});
+
+	it('heads its columns in Swedish too, the groupings by their names, and in English as in CSV', async () => {
+		const table = await test.exportFile({ file: 'answers', period: january });
+
+		expect(headingsIn('sv', table)).toEqual([
+			'svars-id',
+			'dag',
+			'tid',
+			'leverantör',
+			'modell som efterfrågades',
+			'modell som svarade',
+			'ansträngning',
+			'webbsökning',
+			'land',
+			'körning startad av',
+			'avslutades',
+			'fråge-id',
+			'fråga',
+			'ställd som',
+			'Area',
+			'Place',
+			'text',
+			'källhänvisningar',
+			'omnämnande: Example Ltd',
+			'hänvisning: Example Ltd',
+			'omnämnande: Sample Group',
+			'hänvisning: Sample Group',
+			'hits'
+		]);
+		expect(headingsIn('en', table)).toEqual(table.columns.map((c) => c.heading));
 	});
 
 	it('holds a row of each answer counted under the filters, oldest first by day and time, with what it was asked with, its question as it is now and as it was asked, its groups, text and source references, whether it mentions and cites each tracked brand, and its hits in detail', async () => {
@@ -308,7 +367,7 @@ describe('the figures file', () => {
 	it('has a column of the breakdown, of what its row is, of the tracked brand and the metric, of the value with its margin of error, of the comparison’s, and of the change with its margin of error', async () => {
 		const table = await test.exportFile({ file: 'figures', period: january });
 
-		expect(table.columns).toEqual([
+		expect(kinds(table.columns)).toEqual([
 			{ heading: 'breakdown', holds: 'text' },
 			{ heading: 'question id', holds: 'text' },
 			{ heading: 'question', holds: 'text' },
@@ -321,18 +380,49 @@ describe('the figures file', () => {
 			{ heading: 'metric', holds: 'text' },
 			{ heading: 'answers with a hit', holds: 'number' },
 			{ heading: 'basis', holds: 'number' },
-			{ heading: 'rate', holds: 'number' },
-			{ heading: 'rate lower bound', holds: 'number' },
-			{ heading: 'rate upper bound', holds: 'number' },
+			{ heading: 'rate', holds: 'rate' },
+			{ heading: 'rate lower bound', holds: 'rate' },
+			{ heading: 'rate upper bound', holds: 'rate' },
 			{ heading: 'comparison', holds: 'text' },
 			{ heading: 'comparison answers with a hit', holds: 'number' },
 			{ heading: 'comparison basis', holds: 'number' },
-			{ heading: 'comparison rate', holds: 'number' },
+			{ heading: 'comparison rate', holds: 'rate' },
 			{ heading: 'change', holds: 'number' },
 			{ heading: 'change lower bound', holds: 'number' },
 			{ heading: 'change upper bound', holds: 'number' },
 			{ heading: 'clear', holds: 'number' }
 		]);
+	});
+
+	it('heads its columns in Swedish too, and in English as in CSV', async () => {
+		const table = await test.exportFile({ file: 'figures', period: january });
+
+		expect(headingsIn('sv', table)).toEqual([
+			'uppdelning',
+			'fråge-id',
+			'fråga',
+			'leverantör',
+			'gruppering',
+			'grupp',
+			'dag',
+			'id för bevakat varumärke',
+			'bevakat varumärke',
+			'mätetal',
+			'svar med träff',
+			'underlag',
+			'andel',
+			'andelens nedre gräns',
+			'andelens övre gräns',
+			'jämförelse',
+			'jämförelsens svar med träff',
+			'jämförelsens underlag',
+			'jämförelsens andel',
+			'förändring',
+			'förändringens nedre gräns',
+			'förändringens övre gräns',
+			'tydlig'
+		]);
+		expect(headingsIn('en', table)).toEqual(table.columns.map((c) => c.heading));
 	});
 
 	/**
@@ -733,3 +823,86 @@ function change(withHit: number, basis: number, thenWithHit: number, thenBasis: 
 	const points = 100 * (withHit / basis - thenWithHit / thenBasis);
 	return [points, 100 * low, 100 * high, low > 0 || high < 0 ? 1 : 0];
 }
+
+describe('what a file holds', () => {
+	let test: MetricsTest;
+
+	beforeEach(async () => (test = await startMetricsTest(settings)));
+	afterEach(() => test.drop());
+
+	it('says of each file the organisation, the file, the period, the filters, none here, and when it was made, and of the answers and the daily counts that they hold no comparison', async () => {
+		await test.store(
+			{ day: '2027-01-10', question: questions.leeds },
+			{ day: '2026-01-10', question: questions.leeds }
+		);
+		const madeAt = new Date('2027-02-01T10:15:00Z');
+
+		for (const file of ['answers', 'figures', 'daily-counts'] as const) {
+			const { about } = await test.exportFile({ file, period: january, madeAt });
+
+			expect(about, file).toEqual({
+				organisation: { slug: 'example', name: 'Example Ltd', timeZone: 'Europe/London' },
+				file,
+				period: january,
+				comparison:
+					file === 'figures' ? { kind: 'year', first: '2026-01-04', last: '2026-01-31' } : null,
+				filters: { providers: [], groups: [], question: null },
+				madeAt
+			});
+		}
+	});
+
+	it('says which comparison the figures hold: the one asked for, the one the Overview falls back to, or none', async () => {
+		await test.store({ day: '2027-01-02', question: questions.leeds });
+		const comparison = async (asked?: 'year' | 'previous' | 'none') =>
+			(await test.exportFile({ file: 'figures', period: january, comparison: asked })).about
+				.comparison;
+
+		expect(await comparison()).toEqual({
+			kind: 'previous',
+			first: '2026-12-07',
+			last: '2027-01-03'
+		});
+		expect(await comparison('year')).toEqual({
+			kind: 'year',
+			first: '2026-01-04',
+			last: '2026-01-31'
+		});
+		expect(await comparison('none')).toBeNull();
+	});
+
+	it('says which filters a file is under: the providers, the groups, each with its grouping, in the order of the settings, and the question, with its text', async () => {
+		const leeds = await test.questionId(questions.leeds);
+
+		const grouped = await test.exportFile({
+			file: 'daily-counts',
+			period: january,
+			providers: ['chatgpt', 'claude'],
+			groups: ['Leeds', 'Payroll', 'Accounting']
+		});
+		const asked = await test.exportFile({ file: 'answers', period: january, question: leeds });
+
+		expect(grouped.about.filters).toEqual({
+			providers: ['chatgpt', 'claude'],
+			groups: [
+				{ grouping: 'Area', group: 'Accounting' },
+				{ grouping: 'Area', group: 'Payroll' },
+				{ grouping: 'Place', group: 'Leeds' }
+			],
+			question: null
+		});
+		expect(asked.about.filters).toEqual({
+			providers: [],
+			groups: [],
+			question: { id: leeds, text: questions.leeds }
+		});
+	});
+
+	it('names a question that the organisation doesn’t have by its id alone', async () => {
+		const id = '0b5c3a52-7e4f-4a7e-9d1e-2f3a4b5c6d7e';
+
+		const { about } = await test.exportFile({ file: 'answers', period: january, question: id });
+
+		expect(about.filters.question).toEqual({ id, text: null });
+	});
+});

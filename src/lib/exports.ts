@@ -10,8 +10,8 @@ export const exportFiles = ['answers', 'figures', 'daily-counts'] as const;
 /** A file of the exports. */
 export type ExportFile = (typeof exportFiles)[number];
 
-/** The formats a file comes in, each by its file name's extension: CSV. */
-export const exportFormats = ['csv'] as const;
+/** The formats a file comes in, each by its file name's extension: CSV, Excel and JSON. */
+export const exportFormats = ['csv', 'xlsx', 'json'] as const;
 
 /** A format of the exports. */
 export type ExportFormat = (typeof exportFormats)[number];

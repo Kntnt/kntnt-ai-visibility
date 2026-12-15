@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+	formatAlternatives,
 	formatChange,
 	formatDate,
 	formatDateRange,
@@ -37,6 +38,18 @@ describe('a list', () => {
 		['sv', ['a', 'b', 'c'], 'a, b och c']
 	] as const)('in %s, %j is written %s', ([language, items, text]) => {
 		expect(formatList([...items], language)).toBe(text);
+	});
+});
+
+describe('alternatives', () => {
+	test.for([
+		['en', ['a'], 'a'],
+		['en', ['a', 'b'], 'a or b'],
+		['sv', ['a', 'b'], 'a eller b'],
+		['en', ['a', 'b', 'c'], 'a, b or c'],
+		['sv', ['a', 'b', 'c'], 'a, b eller c']
+	] as const)('in %s, %j is written %s', ([language, items, text]) => {
+		expect(formatAlternatives([...items], language)).toBe(text);
 	});
 });
 

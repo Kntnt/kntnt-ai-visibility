@@ -523,7 +523,7 @@ Export and deliveries are planned for the fourth stage.
 
 - **Raw data:** every answer with its question, provider, model, time, text and source references.
 - **Processed data:** the hits in each answer, and daily metric values by brand, provider and group.
-- **As files:** CSV and JSON, and the Overview's figures as CSV, with a button on the Overview.
+- **As files:** the answers, the figures and the daily counts, each as CSV, Excel or JSON, from the Overview's Download menu.
 - **To destinations:** new answers and hits are delivered automatically to stores of your own, as described under [Extending](#extending).
 - **In full:** all the data collected can be taken out, so that someone else can take over the measurement. Since an installation holds one organisation, a backup of its database is such an extraction.
 

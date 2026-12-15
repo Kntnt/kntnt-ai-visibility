@@ -1,11 +1,17 @@
 // The exports: the files a user downloads from the Overview, and that the
-// `export` command writes, as columns and rows for a writer to turn into a
-// format. Their rows come from the metrics module, so that a file never
-// disagrees with the Overview, and in pages, so that they are never all
-// held at once.
+// `export` command writes, as what each holds, its columns and its rows, for
+// a writer to turn into a format. Their rows come from the metrics module,
+// so that a file never disagrees with the Overview, and in pages, so that
+// they are never all held at once.
+import { eq } from 'drizzle-orm';
 import type { SourceReference } from '#lib/analysis/index.ts';
 import type { ExportFile } from '#lib/exports.ts';
+import type { Language } from '#lib/language.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { locales } from '#lib/paraglide/runtime.js';
 import type { Database } from './db/index.ts';
+import { organisation } from './db/schema.ts';
+import { filterOptionsOf } from './filter-options.ts';
 import {
 	allMetrics,
 	answersCounted,
@@ -21,27 +27,86 @@ import {
 	type TrackedBrand,
 	type Values
 } from './metrics.ts';
-import type { Cell, Column, Detail, Table } from './writers/table.ts';
+import type { About, Cell, Column, Detail, Table } from './writers/table.ts';
 
-/** What a file is asked for: what the metrics are, but the daily values, and which file. */
+/** What a file is asked for: what the metrics are, but the daily values, which file, and when it is made. */
 export interface ExportRequest extends Omit<MetricsRequest, 'daily'> {
 	file: ExportFile;
+	madeAt: Date;
 }
 
 /**
- * Gives the columns and the rows of the file for the organisation's answers
- * counted in the period under the filters, as the metrics count them.
+ * Gives the file of the organisation's answers counted in the period under
+ * the filters, as the metrics count them: what it holds, its columns and
+ * its rows.
  */
 export async function exportFile(db: Database, request: ExportRequest): Promise<Table> {
-	return files[request.file](db, request);
+	const { comparison, ...table } = await files[request.file](db, request);
+	return { about: await aboutOf(db, request, comparison), ...table };
 }
 
+/** A file's columns and rows, with what its values are compared with, if they are. */
+type FileTable = Omit<Table, 'about'> & { comparison: About['comparison'] };
+
 /** What gives each file's columns and rows. */
-const files: Record<ExportFile, (db: Database, request: ExportRequest) => Promise<Table>> = {
+const files: Record<ExportFile, (db: Database, request: ExportRequest) => Promise<FileTable>> = {
 	answers: answersFile,
 	figures: figuresFile,
 	'daily-counts': dailyCountsFile
 };
+
+/**
+ * What the file holds: the organisation, with its time zone; the file and
+ * the period; the comparison; the filters, the providers by the settings'
+ * names, the groups each with its grouping, in the order of the settings,
+ * and the question with its text; and when it was made.
+ */
+async function aboutOf(
+	db: Database,
+	request: ExportRequest,
+	comparison: About['comparison']
+): Promise<About> {
+	const [held] = await db
+		.select({ slug: organisation.slug, name: organisation.name, timeZone: organisation.timeZone })
+		.from(organisation)
+		.where(eq(organisation.id, request.organisationId));
+	const options = await filterOptionsOf(db, request.organisationId);
+	const asked = new Set(request.groups ?? []);
+	const question = request.question;
+	return {
+		organisation: held,
+		file: request.file,
+		period: request.period,
+		comparison,
+		filters: {
+			providers: request.providers ?? [],
+			groups: options.groupings.flatMap(({ grouping, groups }) =>
+				groups.filter(({ group }) => asked.has(group)).map(({ group }) => ({ grouping, group }))
+			),
+			question:
+				question === undefined
+					? null
+					: { id: question, text: options.questions.find((q) => q.id === question)?.text ?? null }
+		},
+		madeAt: request.madeAt
+	};
+}
+
+/** A message of a column's heading, which takes nothing but the language. */
+type HeadingMessage = (inputs: Record<string, never>, options: { locale: Language }) => string;
+
+/** A column of what it holds, by its heading in English, and in each language by the message's words. */
+function column(heading: string, holds: Column['holds'], message: HeadingMessage): Column {
+	return { heading, headings: inEachLanguage((locale) => message({}, { locale })), holds };
+}
+
+/** The words in each language. */
+function inEachLanguage(words: (language: Language) => string): Record<Language, string> {
+	return Object.fromEntries(locales.map((language) => [language, words(language)])) as Record<
+		Language,
+		string
+	>;
+}
 
 /**
  * The answers: a row of each answer counted, oldest first by day and time,
@@ -51,31 +116,40 @@ const files: Record<ExportFile, (db: Database, request: ExportRequest) => Promis
  * mentions it and whether it cites it, as 1 or 0. Its hits in detail, by
  * name variant, and by domain and address, are a column of detail.
  */
-async function answersFile(db: Database, request: ExportRequest): Promise<Table> {
+async function answersFile(db: Database, request: ExportRequest): Promise<FileTable> {
 	const counted = await answersCounted(db, request);
 	const questions = new Map(counted.questions.map((q) => [q.questionId, q]));
 	const columns: Column[] = [
-		{ heading: 'answer id', holds: 'text' },
-		{ heading: 'day', holds: 'day' },
-		{ heading: 'time', holds: 'time' },
-		{ heading: 'provider', holds: 'text' },
-		{ heading: 'model asked for', holds: 'text' },
-		{ heading: 'model that answered', holds: 'text' },
-		{ heading: 'effort', holds: 'text' },
-		{ heading: 'web search', holds: 'number' },
-		{ heading: 'country', holds: 'text' },
-		{ heading: 'run started by', holds: 'text' },
-		{ heading: 'ended', holds: 'text' },
-		{ heading: 'question id', holds: 'text' },
-		{ heading: 'question', holds: 'text' },
-		{ heading: 'asked as', holds: 'text' },
+		column('answer id', 'text', m.export_answer_id),
+		column('day', 'day', m.export_day),
+		column('time', 'time', m.export_time),
+		column('provider', 'text', m.export_provider),
+		column('model asked for', 'text', m.export_model_asked_for),
+		column('model that answered', 'text', m.export_model_that_answered),
+		column('effort', 'text', m.export_effort),
+		column('web search', 'number', m.export_web_search),
+		column('country', 'text', m.export_country),
+		column('run started by', 'text', m.export_run_started_by),
+		column('ended', 'text', m.export_ended),
+		column('question id', 'text', m.export_question_id),
+		column('question', 'text', m.export_question),
+		column('asked as', 'text', m.export_asked_as),
 		...counted.groupings.map((grouping): Column => ({ heading: grouping, holds: 'text' })),
-		{ heading: 'text', holds: 'text' },
-		{ heading: 'source references', holds: 'text' },
-		...counted.trackedBrands.flatMap(({ name }): Column[] => [
-			{ heading: `mention: ${name}`, holds: 'number' },
-			{ heading: `citation: ${name}`, holds: 'number' }
+		column('text', 'text', m.export_text),
+		column('source references', 'text', m.export_source_references),
+		...counted.trackedBrands.flatMap(({ name: brand }): Column[] => [
+			{
+				heading: `mention: ${brand}`,
+				headings: inEachLanguage((locale) => m.export_mention({ brand }, { locale })),
+				holds: 'number'
+			},
+			{
+				heading: `citation: ${brand}`,
+				headings: inEachLanguage((locale) => m.export_citation({ brand }, { locale })),
+				holds: 'number'
+			}
 		]),
+		// Only a format of records, which writes it in English, writes the detail.
 		{ heading: 'hits', holds: 'detail' }
 	];
 	async function* pages(): AsyncGenerator<Cell[][]> {
@@ -115,7 +189,7 @@ async function answersFile(db: Database, request: ExportRequest): Promise<Table>
 			});
 		}
 	}
-	return { columns, pages: pages() };
+	return { columns, pages: pages(), comparison: null };
 }
 
 /**
@@ -161,29 +235,29 @@ function detailOf(hits: HitBehind[]): Detail {
  * the change and its bounds are in percentage points.
  */
 const figureColumns: Column[] = [
-	{ heading: 'breakdown', holds: 'text' },
-	{ heading: 'question id', holds: 'text' },
-	{ heading: 'question', holds: 'text' },
-	{ heading: 'provider', holds: 'text' },
-	{ heading: 'grouping', holds: 'text' },
-	{ heading: 'group', holds: 'text' },
-	{ heading: 'day', holds: 'day' },
-	{ heading: 'tracked brand id', holds: 'text' },
-	{ heading: 'tracked brand', holds: 'text' },
-	{ heading: 'metric', holds: 'text' },
-	{ heading: 'answers with a hit', holds: 'number' },
-	{ heading: 'basis', holds: 'number' },
-	{ heading: 'rate', holds: 'number' },
-	{ heading: 'rate lower bound', holds: 'number' },
-	{ heading: 'rate upper bound', holds: 'number' },
-	{ heading: 'comparison', holds: 'text' },
-	{ heading: 'comparison answers with a hit', holds: 'number' },
-	{ heading: 'comparison basis', holds: 'number' },
-	{ heading: 'comparison rate', holds: 'number' },
-	{ heading: 'change', holds: 'number' },
-	{ heading: 'change lower bound', holds: 'number' },
-	{ heading: 'change upper bound', holds: 'number' },
-	{ heading: 'clear', holds: 'number' }
+	column('breakdown', 'text', m.export_breakdown),
+	column('question id', 'text', m.export_question_id),
+	column('question', 'text', m.export_question),
+	column('provider', 'text', m.export_provider),
+	column('grouping', 'text', m.export_grouping),
+	column('group', 'text', m.export_group),
+	column('day', 'day', m.export_day),
+	column('tracked brand id', 'text', m.export_tracked_brand_id),
+	column('tracked brand', 'text', m.export_tracked_brand),
+	column('metric', 'text', m.export_metric),
+	column('answers with a hit', 'number', m.export_answers_with_a_hit),
+	column('basis', 'number', m.export_basis),
+	column('rate', 'rate', m.export_rate),
+	column('rate lower bound', 'rate', m.export_rate_lower_bound),
+	column('rate upper bound', 'rate', m.export_rate_upper_bound),
+	column('comparison', 'text', m.export_comparison),
+	column('comparison answers with a hit', 'number', m.export_comparison_answers_with_a_hit),
+	column('comparison basis', 'number', m.export_comparison_basis),
+	column('comparison rate', 'rate', m.export_comparison_rate),
+	column('change', 'number', m.export_change),
+	column('change lower bound', 'number', m.export_change_lower_bound),
+	column('change upper bound', 'number', m.export_change_upper_bound),
+	column('clear', 'number', m.export_clear)
 ];
 
 /**
@@ -216,7 +290,7 @@ interface ValueOf {
  * every tracked brand's daily value of each day, oldest first, with the
  * comparison's day's, which has no change.
  */
-async function figuresFile(db: Database, request: ExportRequest): Promise<Table> {
+async function figuresFile(db: Database, request: ExportRequest): Promise<FileTable> {
 	const metrics = await workOutMetrics(db, { ...request, daily: true });
 	const kind = metrics.comparison.kind === 'none' ? null : metrics.comparison.kind;
 	const own = metrics.brands.find((brand) => brand.own);
@@ -265,7 +339,14 @@ async function figuresFile(db: Database, request: ExportRequest): Promise<Table>
 			);
 		}
 	}
-	return { columns: figureColumns, pages: pages() };
+	return {
+		columns: figureColumns,
+		pages: pages(),
+		comparison:
+			metrics.comparison.kind === 'none'
+				? null
+				: { kind: metrics.comparison.kind, ...metrics.comparison.window }
+	};
 }
 
 /**
@@ -314,23 +395,23 @@ function figureRow(
  * grouping, whether the brand is the own brand, as 1 or 0, and the answers
  * and how many of them mention, cite and expose the brand.
  */
-async function dailyCountsFile(db: Database, request: ExportRequest): Promise<Table> {
+async function dailyCountsFile(db: Database, request: ExportRequest): Promise<FileTable> {
 	const counts = await dailyCounts(db, request);
 	const brands = new Map(counts.trackedBrands.map((b) => [b.trackedBrandId, b]));
 	const questions = new Map(counts.questions.map((q) => [q.questionId, q]));
 	const columns: Column[] = [
-		{ heading: 'day', holds: 'day' },
-		{ heading: 'provider', holds: 'text' },
-		{ heading: 'question id', holds: 'text' },
-		{ heading: 'question', holds: 'text' },
+		column('day', 'day', m.export_day),
+		column('provider', 'text', m.export_provider),
+		column('question id', 'text', m.export_question_id),
+		column('question', 'text', m.export_question),
 		...counts.groupings.map((grouping): Column => ({ heading: grouping, holds: 'text' })),
-		{ heading: 'tracked brand id', holds: 'text' },
-		{ heading: 'tracked brand', holds: 'text' },
-		{ heading: 'own', holds: 'number' },
-		{ heading: 'answers', holds: 'number' },
-		{ heading: 'mentions', holds: 'number' },
-		{ heading: 'citations', holds: 'number' },
-		{ heading: 'exposures', holds: 'number' }
+		column('tracked brand id', 'text', m.export_tracked_brand_id),
+		column('tracked brand', 'text', m.export_tracked_brand),
+		column('own', 'number', m.export_own),
+		column('answers', 'number', m.export_answers),
+		column('mentions', 'number', m.export_mentions),
+		column('citations', 'number', m.export_citations),
+		column('exposures', 'number', m.export_exposures)
 	];
 	async function* pages(): AsyncGenerator<Cell[][]> {
 		for await (const page of counts.pages) {
@@ -356,5 +437,5 @@ async function dailyCountsFile(db: Database, request: ExportRequest): Promise<Ta
 			});
 		}
 	}
-	return { columns, pages: pages() };
+	return { columns, pages: pages(), comparison: null };
 }

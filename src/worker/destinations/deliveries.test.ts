@@ -399,7 +399,8 @@ describe('a day’s delivery', () => {
 		const file = await exportFile(collection.database.db, {
 			organisationId,
 			period: { first: '2027-01-04', last: '2027-01-04' },
-			file: 'daily-counts'
+			file: 'daily-counts',
+			madeAt: new Date(collection.clock.now())
 		});
 		const headings = file.columns.map(({ heading }) => heading);
 		const rows: Record<string, unknown>[] = [];
