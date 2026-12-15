@@ -4,7 +4,9 @@ import { exportName, readDownload } from '#lib/exports.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { database } from '#lib/server/app.ts';
 import { systemClock } from '#lib/server/clock.ts';
+import { reasonOf } from '#lib/server/db/index.ts';
 import { exportFile } from '#lib/server/exports.ts';
+import { log } from '#lib/server/log.ts';
 import { UnknownGroupError } from '#lib/server/metrics.ts';
 import { overviewRequest } from '#lib/server/overview.ts';
 import { writers } from '#lib/server/writers/formats.ts';
@@ -47,12 +49,14 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 		if (cause instanceof RefusedTable) error(422, cause.message);
 		throw cause;
 	});
+	const name = exportName(organisation.slug, asked.file, request.period, asked.format);
 	// The response has begun, so an error ends it short, and goes to the log,
 	// unless the browser has stopped the download.
 	written.on('error', (cause: Error & { code?: string }) => {
-		if (cause.code !== 'ABORT_ERR') console.error(cause);
+		if (cause.code !== 'ABORT_ERR') {
+			log.error('downloads', `The download of ${name} ended short: ${reasonOf(cause)}`);
+		}
 	});
-	const name = exportName(organisation.slug, asked.file, request.period, asked.format);
 	return new Response(Readable.toWeb(written) as ReadableStream<Uint8Array>, {
 		headers: {
 			'content-type': writer.contentType,

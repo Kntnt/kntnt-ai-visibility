@@ -1,4 +1,7 @@
 import { setTimeout } from 'node:timers/promises';
+import type { Job, WorkOptions } from 'pg-boss';
+import { reasonOf } from '#lib/server/db/index.ts';
+import type { Part } from '#lib/server/log.ts';
 import { analyseAwaitingAnswers, startAnalysis } from './analysis.ts';
 import { endAttemptsLeftRunning, makeCall, noteReportedModel } from './calls.ts';
 import { deliverDays, planDeliveries } from './destinations/deliveries.ts';
@@ -57,6 +60,8 @@ export interface Worker {
  * sends a job for each destination with something to deliver, whether or not
  * the rest could be planned, and it works the deliveries of several
  * destinations at once, each destination's one at a time, taking turns.
+ * A job that fails is logged, and pg-boss then fails it, or runs it again,
+ * as its queue's options say.
  */
 export async function startWorker(services: Services): Promise<Worker> {
 	const { boss } = services;
@@ -65,29 +70,50 @@ export async function startWorker(services: Services): Promise<Worker> {
 	const polling = services.pollingInterval
 		? { pollingIntervalSeconds: services.pollingInterval / 1000 }
 		: {};
+
+	/** Works the queue's jobs, one at a time unless the options say otherwise, and logs each job that fails, under the part of the tool given. */
+	async function work<Data extends object>(
+		name: string,
+		part: Part,
+		options: WorkOptions,
+		handler: (job: Job<Data>) => Promise<unknown>
+	): Promise<void> {
+		await boss.work<Data>(name, options, async ([job]) => {
+			try {
+				await handler(job);
+			} catch (error) {
+				services.log.error(
+					part,
+					`The job ${job.id} of the queue ${name} failed: ${reasonOf(error)}`
+				);
+				throw error;
+			}
+		});
+	}
+
 	for (const [name, provider] of Object.entries(services.providers)) {
-		await boss.work<CallJob>(
+		await work<CallJob>(
 			callQueue(name),
+			'calls',
 			{ localConcurrency: provider.concurrency, ...polling },
-			async ([job]) => makeCall(services, job.data, AbortSignal.any([job.signal, stopping.signal]))
+			(job) => makeCall(services, job.data, AbortSignal.any([job.signal, stopping.signal]))
 		);
 	}
-	await boss.work(analysisQueue, polling, async ([job]) =>
+	await work(analysisQueue, 'analysis', polling, (job) =>
 		analyseAwaitingAnswers(services, AbortSignal.any([job.signal, stopping.signal]))
 	);
-	await boss.work<NoteJob>(noteQueue, polling, async ([job]) =>
-		noteReportedModel(services, job.data)
-	);
-	await boss.work<DeliveryJob>(
+	await work<NoteJob>(noteQueue, 'notes', polling, (job) => noteReportedModel(services, job.data));
+	await work<DeliveryJob>(
 		deliveryQueue,
+		'deliveries',
 		{ localConcurrency: deliveriesAtOnce, pollingIntervalSeconds: deliveryPolling },
-		async ([job]) =>
+		(job) =>
 			deliverDays(services, job.data, {
 				signal: AbortSignal.any([job.signal, stopping.signal]),
 				turn: services.deliveryTurn ?? deliveryPolling * 1000
 			})
 	);
-	await boss.work(plannerQueue, polling, async () => {
+	await work(plannerQueue, 'planner', polling, async () => {
 		try {
 			await startAnalysis(services);
 			await planRuns(services);

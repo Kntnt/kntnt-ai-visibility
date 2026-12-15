@@ -6,6 +6,7 @@ import { organisation, question as questionTable, trackedBrand } from '#lib/serv
 import { exportFile } from '#lib/server/exports.ts';
 import { overviewRequest } from '#lib/server/overview.ts';
 import { writers } from '#lib/server/writers/formats.ts';
+import { storeAnswersTooLargeForExcel } from '#test/answers.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { addOrganisation } from '#test/database.ts';
 import { readWorkbook } from '#test/excel.ts';
@@ -170,6 +171,20 @@ describe('export', () => {
 		await collection.command(exportCommand, 'figures', '--format', 'json');
 
 		expect(writtenText()).toMatch(/^day,provider,.*\r\n\{"version":1,.*"file":"figures"/s);
+	});
+
+	it('refuses an Excel file that would take more of the server’s memory than the tool allows, with the download’s message, in English, and writes it as CSV', async () => {
+		const [{ id }] = await collection.database.db.select().from(organisation);
+		await storeAnswersTooLargeForExcel(collection.database.db, id, '2027-01-04');
+
+		expect(await refusal('answers', '--format', 'xlsx')).toBe(
+			'The file is too large for Excel: making it would need more of the server’s memory than the tool allows. Choose a shorter period, or CSV or JSON.'
+		);
+		expect(collection.written).toEqual([]);
+
+		await collection.command(exportCommand, 'answers');
+
+		expect(writtenText().split('\r\n').length).toBeGreaterThan(500);
 	});
 
 	it.each([

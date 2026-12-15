@@ -7,7 +7,8 @@
 # runs `link`, checks that the page its set-up link leads to responds behind
 # Caddy and opens the link, sets the tool up with it, and checks that the app
 # signs the administrator in. It runs `link` with the administrator's email,
-# and checks the page of that password link the same way. It checks that the
+# and checks the page of that password link the same way. It checks that every
+# service is hardened and keeps its log to a bounded size. It checks that the
 # app and the worker run without a key secret, with Settings saying how to set
 # one; that they start again with one, with Settings taking API keys; and that
 # they refuse to start with one shorter than 32 characters. Then it backs the
@@ -83,7 +84,7 @@ worker_started() {
 	local logs
 	for _ in $(seq 60); do
 		logs="$(docker compose logs --no-log-prefix worker 2>&1)"
-		[[ $logs == *'The worker has started and reached the database.'* ]] && return 0
+		[[ $logs == *'info worker: The worker has started and reached the database.'* ]] && return 0
 		sleep 1
 	done
 	return 1
@@ -149,18 +150,20 @@ done
 step 'migrate applied the migrations and exited'
 [[ $(docker compose ps --all --format '{{.State}} {{.ExitCode}}' migrate) == 'exited 0' ]] ||
 	fail 'migrate did not exit with 0'
-[[ $(docker compose logs --no-log-prefix migrate) == *'The database is migrated.'* ]] ||
+[[ $(docker compose logs --no-log-prefix migrate) == *'info migrate: The database is migrated.'* ]] ||
 	fail 'migrate did not say that it migrated the database'
 
-step 'Every service is hardened, and only Caddy publishes ports'
+step 'Every service is hardened, keeps its log to a bounded size, and only Caddy publishes ports'
 for container in $(docker compose ps --all --quiet); do
-	read -r name read_only cap_drop security_opt tmpfs ports < <(
-		docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}} {{.HostConfig.ReadonlyRootfs}} {{json .HostConfig.CapDrop}} {{json .HostConfig.SecurityOpt}} {{json .HostConfig.Tmpfs}} {{len .HostConfig.PortBindings}}' "$container"
+	read -r name read_only cap_drop security_opt tmpfs ports log_driver log_size log_files < <(
+		docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}} {{.HostConfig.ReadonlyRootfs}} {{json .HostConfig.CapDrop}} {{json .HostConfig.SecurityOpt}} {{json .HostConfig.Tmpfs}} {{len .HostConfig.PortBindings}} {{.HostConfig.LogConfig.Type}} {{index .HostConfig.LogConfig.Config "max-size"}} {{index .HostConfig.LogConfig.Config "max-file"}}' "$container"
 	)
 	[[ $read_only == true ]] || fail "$name has a file system that is not read-only"
 	[[ $cap_drop == '["ALL"]' ]] || fail "$name does not drop every capability"
 	[[ $security_opt == *'"no-new-privileges:true"'* ]] || fail "$name can gain new privileges"
 	[[ $tmpfs == *'"/tmp":'* ]] || fail "$name has no temporary /tmp"
+	[[ $log_driver == json-file && $log_size =~ ^[0-9]+[kmg]$ && $log_files =~ ^[0-9]+$ ]] ||
+		fail "$name keeps its log without a bound: $log_driver, max-size $log_size, max-file $log_files"
 	if [[ $name == caddy ]]; then
 		[[ $ports != 0 ]] || fail 'caddy publishes no ports'
 	else

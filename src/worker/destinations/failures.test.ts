@@ -141,33 +141,52 @@ describe('a delivery that its receiver refuses', () => {
 describe('a delivery that fails', () => {
 	const failing = '2027-01-06T10:00:00Z';
 
-	it.each<[string, ReceiverAnswer, unknown]>([
+	/** The line that the delivery of the day, of its kind, to Warehouse logs when it fails at its attempt, and why. */
+	const logged = (day: string, kind: string, attempt: number, why: string) =>
+		`warn deliveries: The delivery of ${day} (${kind}) to Warehouse for example failed at attempt ${attempt}: ${why}.`;
+
+	it.each<[string, ReceiverAnswer, unknown, string]>([
 		[
 			'refused, with what the receiver says left out',
 			{ status: 500, body: 'Behind the address: a stack trace' },
-			{ failure: 'status', status: 500 }
+			{ failure: 'status', status: 500 },
+			'the receiver answered with the status 500'
 		],
 		[
 			'redirected, which is never followed',
 			{ status: 302, location: 'https://elsewhere.example.com/' },
-			{ failure: 'status', status: 302 }
+			{ failure: 'status', status: 302 },
+			'the receiver answered with the status 302'
 		],
-		['hung up on', 'hang up', { failure: 'network', error: 'ECONNRESET' }],
-		['never answered', 'no answer', { failure: 'timeout' }]
-	])('when %s shows since when, and the latest error', async (_, answer, error) => {
-		collection.context.deliveryTimeout = 200;
-		const { secret } = await connect({ firstDay: '2027-01-05' });
-		receiver.answerWith(answer);
+		[
+			'hung up on',
+			'hang up',
+			{ failure: 'network', error: 'ECONNRESET' },
+			'the network failed with ECONNRESET'
+		],
+		['never answered', 'no answer', { failure: 'timeout' }, 'the receiver did not answer in time']
+	])(
+		'when %s shows since when, and the latest error, and logs each attempt, without the secret',
+		async (_, answer, error, why) => {
+			collection.context.deliveryTimeout = 200;
+			const { secret } = await connect({ firstDay: '2027-01-05' });
+			receiver.answerWith(answer);
 
-		await at(failing);
-		await at('2027-01-06T10:01:00Z');
+			await at(failing);
+			await at('2027-01-06T10:01:00Z');
 
-		expect(deliveries(secret)).toHaveLength(2);
-		expect((await shown()).Warehouse).toMatchObject({
-			failingSince: new Date(failing),
-			latestError: error
-		});
-	});
+			expect(deliveries(secret)).toHaveLength(2);
+			expect((await shown()).Warehouse).toMatchObject({
+				failingSince: new Date(failing),
+				latestError: error
+			});
+			expect(collection.logged).toEqual([
+				logged('2027-01-05', 'day', 1, why),
+				logged('2027-01-05', 'day', 2, why)
+			]);
+			expect(collection.logged.join('\n')).not.toContain(secret);
+		}
+	);
 
 	it('when its receiver can’t be reached shows the network’s error', async () => {
 		const gone = await startReceiver();
@@ -180,6 +199,9 @@ describe('a delivery that fails', () => {
 			failingSince: new Date(failing),
 			latestError: { failure: 'network', error: 'ECONNREFUSED' }
 		});
+		expect(collection.logged).toEqual([
+			logged('2027-01-05', 'day', 1, 'the network failed with ECONNREFUSED')
+		]);
 	});
 
 	it('when its secret can’t be read, as after the key secret changed, says so, and sends nothing', async () => {
@@ -195,6 +217,9 @@ describe('a delivery that fails', () => {
 			failingSince: new Date(failing),
 			latestError: { failure: 'secret' }
 		});
+		expect(collection.logged).toEqual([
+			logged('2027-01-05', 'day', 1, 'the secret of the destination cannot be read')
+		]);
 	});
 
 	it('when its address no longer passes the check, as once private addresses are no longer allowed, says why, and sends nothing', async () => {
@@ -212,6 +237,9 @@ describe('a delivery that fails', () => {
 			failingSince: new Date(failing),
 			latestError: { failure: 'address', problem: 'not https' }
 		});
+		expect(collection.logged).toEqual([
+			logged('2027-01-05', 'day', 1, 'the address no longer passes the check: not https')
+		]);
 	});
 
 	it('has failed since its first failure, and fails no more once its receiver takes a delivery', async () => {

@@ -1,6 +1,7 @@
 import type { PgBoss } from 'pg-boss';
 import type { Clock } from '#lib/server/clock.ts';
 import type { Database } from '#lib/server/db/index.ts';
+import type { Log } from '#lib/server/log.ts';
 import type { KeySource } from './keys.ts';
 import type { Provider } from './providers.ts';
 
@@ -52,6 +53,6 @@ export interface Services {
 	 * waits for the database.
 	 */
 	pollingInterval?: number;
-	/** Logs a line for whoever runs the tool, such as a call that failed. */
-	log: (line: string) => void;
+	/** The log, for whoever runs the tool, such as of a call that failed. */
+	log: Log;
 }

@@ -193,7 +193,7 @@ describe('a call', () => {
 			expect(await storedRun()).toBe('complete');
 			expect(collection.logged).toEqual([
 				expect.stringMatching(
-					/^The call of "Which firm is best\?" to claude for example failed after 5 attempts: The attempt could not be recorded: /
+					/^error calls: The call of "Which firm is best\?" to claude for example failed after 5 attempts: The attempt could not be recorded: /
 				)
 			]);
 		});
@@ -304,7 +304,7 @@ describe('a call', () => {
 
 		await workAt(minutes(120));
 		expect(collection.logged).toEqual([
-			'The call of "Which firm is best?" to claude for example failed after 5 attempts: Overloaded 5.'
+			'error calls: The call of "Which firm is best?" to claude for example failed after 5 attempts: Overloaded 5.'
 		]);
 	});
 
@@ -326,7 +326,7 @@ describe('a call', () => {
 		});
 		expect(await storedAnswers()).toEqual([]);
 		expect(collection.logged).toEqual([
-			'The call of "Which firm is best?" to claude for example failed after 1 attempt: The model claude-model is unknown.'
+			'error calls: The call of "Which firm is best?" to claude for example failed after 1 attempt: The model claude-model is unknown.'
 		]);
 	});
 

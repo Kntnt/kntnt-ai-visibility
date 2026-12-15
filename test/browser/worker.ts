@@ -1,4 +1,5 @@
 import { systemClock, type Clock } from '#lib/server/clock.ts';
+import { createLog } from '#lib/server/log.ts';
 import { attemptTimeout } from '../../src/worker/calls.ts';
 import { planDeliveries } from '../../src/worker/destinations/deliveries.ts';
 import { startWorker } from '../../src/worker/jobs.ts';
@@ -56,7 +57,8 @@ async function withWorker(
 		chatgpt: new FakeProvider(),
 		gemini: new FakeProvider()
 	};
-	const boss = await startBoss(app.database.url, providers, { worker: false });
+	const log = createLog({ write: () => {} });
+	const boss = await startBoss(app.database.url, providers, { worker: false, log });
 	const services: Services = {
 		db: app.database.db,
 		boss,
@@ -65,7 +67,7 @@ async function withWorker(
 		keys: { env: {}, secret: keySecret },
 		attemptTimeout,
 		allowPrivateDestinations: true,
-		log: () => {}
+		log
 	};
 	const worker = await startWorker(services);
 	try {
