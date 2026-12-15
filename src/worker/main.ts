@@ -3,7 +3,8 @@
 // scheduled runs and makes the calls in the providers' queues.
 import { systemClock } from '#lib/server/clock.ts';
 import { connect } from '#lib/server/db/index.ts';
-import { refuseMistakes, requireEnv } from '#lib/server/env.ts';
+import { databaseProblem } from '#lib/server/db/migrate.ts';
+import { exitWithError, refuseMistakes, requireEnv } from '#lib/server/env.ts';
 import { log } from '#lib/server/log.ts';
 import { attemptTimeout } from './calls.ts';
 import { allowsPrivateDestinations } from './destinations/address.ts';
@@ -15,6 +16,11 @@ import { startBoss } from './queue.ts';
 await refuseMistakes('worker');
 const url = requireEnv('DATABASE_URL');
 const keys = keySourceFrom(process.env);
+const problem = await databaseProblem(url);
+if (problem) {
+	log.error('worker', problem);
+	await exitWithError();
+}
 const db = connect(url);
 const boss = await startBoss(url, providers, { worker: true, log });
 const worker = await startWorker({
