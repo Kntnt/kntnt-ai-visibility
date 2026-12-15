@@ -7,16 +7,11 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
-	import { deliveryErrorText, testDeliveryText, type ShownSecret } from '#lib/destinations.ts';
+	import { deliveryErrorText, type ShownSecret } from '#lib/destinations.ts';
 	import { formatDate, formatDateTime, formatNumber } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ListedDestination } from '#lib/server/destinations.ts';
-	import type { Sent } from '../../../worker/destinations/send.ts';
-
-	/** What the action that sends a test delivery gives. */
-	interface Tested {
-		tested: { sent: Sent };
-	}
+	import { TestDelivery, type Tested } from './test-delivery.svelte.ts';
 
 	/**
 	 * A destination's card in Destinations: its name, address and choices,
@@ -54,9 +49,7 @@
 
 	const id = $props.id();
 
-	/** What its latest test delivery came to, and whether one is being sent. */
-	let tested = $state<Sent>();
-	let testing = $state(false);
+	const testDelivery = new TestDelivery();
 
 	let switching = $state<HTMLFormElement>();
 	/** Whether the form that switches it asks for it on or off. */
@@ -81,12 +74,11 @@
 	};
 
 	const sendingTest: SubmitFunction = () => {
-		testing = true;
-		tested = undefined;
+		testDelivery.start();
 		return ({ result }) => {
-			testing = false;
-			if (result.type === 'success') tested = (result.data as Tested | undefined)?.tested.sent;
-			else if (result.type === 'failure') toast(m.destination_gone());
+			const success = result.type === 'success';
+			testDelivery.end(success ? (result.data as Tested | undefined)?.tested.sent : undefined);
+			if (result.type === 'failure') toast(m.destination_gone());
 		};
 	};
 
@@ -142,7 +134,7 @@
 					id="{id}-on"
 					checked={destination.switchedOn}
 					onCheckedChange={switchOn}
-					aria-label={`${m.destination_switched_on()}: ${destination.name}`}
+					aria-label={m.destination_switched_on_named({ name: destination.name })}
 				/>
 				<Label for="{id}-on" class="font-normal">{m.destination_switched_on()}</Label>
 			</form>
@@ -201,10 +193,10 @@
 					type="submit"
 					variant="outline"
 					size="sm"
-					disabled={testing}
+					disabled={testDelivery.sending}
 					aria-label={m.send_test_delivery_to({ name: destination.name })}
 				>
-					{testing ? m.test_delivery_sending() : m.send_test_delivery()}
+					{testDelivery.label}
 				</Button>
 			</form>
 			<form method="POST" action="?/secret" use:enhance={showingSecret}>
@@ -256,6 +248,6 @@
 				{m.remove()}
 			</Button>
 		</div>
-		<p role="status" class="text-sm print:hidden">{tested ? testDeliveryText(tested) : ''}</p>
+		<p role="status" class="text-sm print:hidden">{testDelivery.text}</p>
 	</section>
 </Card.Root>

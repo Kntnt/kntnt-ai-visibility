@@ -16,7 +16,11 @@ afterEach(() => receiver.stop());
 const secret = makeSecret();
 const delivery: Delivery = {
 	id: '0b8f7c5e-2d1a-4e3b-9c8d-7e6f5a4b3c2d',
-	body: { version: 1, kind: 'test', organisation: { slug: 'example', name: 'Example Ltd' } }
+	body: JSON.stringify({
+		version: 1,
+		kind: 'test',
+		organisation: { slug: 'example', name: 'Example Ltd' }
+	})
 };
 const allowed = { allowPrivate: true };
 
@@ -33,7 +37,10 @@ describe('a delivery that the receiver takes', () => {
 				headers: { 'content-type': 'application/json', 'webhook-id': delivery.id }
 			}
 		]);
-		expect(receiver.deliveries(secret)).toEqual([delivery]);
+		expect(receiver.received[0].body).toBe(delivery.body);
+		expect(receiver.deliveries(secret)).toEqual([
+			{ id: delivery.id, body: JSON.parse(delivery.body) as unknown }
+		]);
 	});
 
 	it('keeps its id when it is sent again, and is signed anew', async () => {

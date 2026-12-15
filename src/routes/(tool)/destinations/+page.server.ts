@@ -13,6 +13,7 @@ import {
 	sendEverythingAgain,
 	sendTestDelivery,
 	switchDestination,
+	type Acting,
 	type DestinationValues,
 	type FirstDays
 } from '#lib/server/destinations.ts';
@@ -55,11 +56,11 @@ export const actions: Actions = {
 	 * chosen. Refused where no key secret is set, which would seal the secret.
 	 */
 	add: async ({ locals, request }) => {
-		const { organisation, user } = administratorOrIntegrator(locals);
+		const acting = actingOn(locals);
 		const { secret: keySecret } = keySource();
 		if (keySecret === undefined) return fail(409, { noKeySecret: true });
 		const form = readForm(await request.formData());
-		const firstDays = await firstDaysOf(database(), organisation.id, now());
+		const firstDays = await firstDaysOf(database(), acting.organisationId, acting.at);
 		const errors = await check(form);
 		const firstDay = chosenFirstDay(form, firstDays);
 		if ('error' in firstDay) errors.day = firstDay.error;
@@ -68,9 +69,7 @@ export const actions: Actions = {
 		}
 
 		const added = await addDestination(database(), {
-			organisationId: organisation.id,
-			by: { id: user.id, name: user.name },
-			at: now(),
+			...acting,
 			values: valuesOf(form),
 			firstDay: firstDay.day,
 			keySecret
@@ -85,7 +84,7 @@ export const actions: Actions = {
 
 	/** Changes a destination's name, address and choices, which keeps its progress. */
 	change: async ({ locals, request }) => {
-		const { organisation, user } = administratorOrIntegrator(locals);
+		const acting = actingOn(locals);
 		const data = await request.formData();
 		const id = field(data, 'destination');
 		const form = readForm(data);
@@ -94,9 +93,7 @@ export const actions: Actions = {
 			return fail(400, { changing: { id, values: form, errors } });
 
 		const changed = await changeDestination(database(), {
-			organisationId: organisation.id,
-			by: { id: user.id, name: user.name },
-			at: now(),
+			...acting,
 			id,
 			values: valuesOf(form)
 		});
@@ -110,13 +107,11 @@ export const actions: Actions = {
 
 	/** Switches a destination on, so that it goes on where it stopped, or off, so that it waits. */
 	switch: async ({ locals, request }) => {
-		const { organisation, user } = administratorOrIntegrator(locals);
+		const acting = actingOn(locals);
 		const data = await request.formData();
 		const on = field(data, 'on') === 'true';
 		const switched = await switchDestination(database(), {
-			organisationId: organisation.id,
-			by: { id: user.id, name: user.name },
-			at: now(),
+			...acting,
 			id: field(data, 'destination'),
 			on
 		});
@@ -130,15 +125,13 @@ export const actions: Actions = {
 	 * and no later than its next day, so that nothing is skipped.
 	 */
 	sendAgain: async ({ locals, request }) => {
-		const { organisation, user } = administratorOrIntegrator(locals);
+		const acting = actingOn(locals);
 		const data = await request.formData();
 		const from = field(data, 'day').trim();
 		const refused = (error: string) => fail(400, { sendingAgain: { error } });
 		if (!isDay(from)) return refused(m.destination_error_first_day());
 		const sent = await sendEverythingAgain(database(), {
-			organisationId: organisation.id,
-			by: { id: user.id, name: user.name },
-			at: now(),
+			...acting,
 			id: field(data, 'destination'),
 			from
 		});
@@ -182,14 +175,12 @@ export const actions: Actions = {
 
 	/** Makes a destination a new secret, which replaces the old one at once, and shows it. */
 	newSecret: async ({ locals, request }) => {
-		const { organisation, user } = administratorOrIntegrator(locals);
+		const acting = actingOn(locals);
 		const { secret: keySecret } = keySource();
 		if (keySecret === undefined) return fail(409, { noKeySecret: true });
 		const data = await request.formData();
 		const made = await makeNewSecret(database(), {
-			organisationId: organisation.id,
-			by: { id: user.id, name: user.name },
-			at: now(),
+			...acting,
 			id: field(data, 'destination'),
 			keySecret
 		});
@@ -221,6 +212,12 @@ export const actions: Actions = {
 };
 
 const now = () => new Date(systemClock.now());
+
+/** Who acts on the destinations of their organisation's, an administrator or an integrator, now. */
+function actingOn(locals: App.Locals): Acting {
+	const { organisation, user } = administratorOrIntegrator(locals);
+	return { organisationId: organisation.id, by: { id: user.id, name: user.name }, at: now() };
+}
 
 /** The form that adds or changes a destination, as sent. */
 function readForm(data: FormData): DestinationForm {

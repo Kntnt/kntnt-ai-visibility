@@ -3,7 +3,7 @@ import { startMetricsTest, type MetricsTest } from '#test/metrics.ts';
 import { brand, domain, groupings, provider, question, settingsFile } from '#test/settings-file.ts';
 import {
 	answersInAPage,
-	type AnswerCounted,
+	type AnswerWithHits,
 	type AnswersCounted,
 	type CountsRequest
 } from './metrics.ts';
@@ -31,14 +31,14 @@ const settings = settingsFile({}, ...parts);
 const january = { first: '2027-01-04', last: '2027-01-31' };
 
 /** Every answer counted, page after page. */
-async function answersOf(counted: AnswersCounted): Promise<AnswerCounted[]> {
-	const answers: AnswerCounted[] = [];
+async function answersOf(counted: AnswersCounted): Promise<AnswerWithHits[]> {
+	const answers: AnswerWithHits[] = [];
 	for await (const page of counted.pages) answers.push(...page);
 	return answers;
 }
 
 /** The texts of the answers, in the order given. */
-const textsOf = (answers: AnswerCounted[]) => answers.map((a) => a.text);
+const textsOf = (answers: AnswerWithHits[]) => answers.map((a) => a.text);
 
 describe('the answers counted', () => {
 	let test: MetricsTest;
@@ -222,7 +222,7 @@ describe('the answers counted', () => {
 		await test.store(...stored.toReversed());
 
 		const counted = await test.answersCounted({ period: january });
-		const pages: AnswerCounted[][] = [];
+		const pages: AnswerWithHits[][] = [];
 		for await (const page of counted.pages) pages.push(page);
 
 		expect(pages.map((p) => p.length)).toEqual([answersInAPage, stored.length - answersInAPage]);

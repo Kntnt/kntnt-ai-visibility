@@ -441,6 +441,39 @@ describe('a day delivered already', () => {
 		expect(new Set(ids).size).toBe(7);
 	});
 
+	it('goes again, refused, as it was first sent, and a change made meanwhile follows as a revision', async () => {
+		const sample = await trackedBrandId('Sample Group');
+		// Thursday's answer mentions the own brand by its shorter name.
+		collection.providers.claude.gives('Which firm is best?', answer({ text: 'Example is best.' }));
+		await at('2027-01-07T06:00:00Z');
+		warehouse.receiver.answerWith({ status: 500 });
+		await at('2027-01-08T00:30:00Z');
+
+		// Meanwhile the shorter name becomes a name variant, and the competitor is renamed.
+		await collection.clock.setTime('2027-01-08T00:30:30Z');
+		await collection.importSettings(
+			held({ example: ['Example Ltd', 'Example'], sample: { name: 'Sample & Co', id: sample } })
+		);
+		warehouse.receiver.answerWith({ status: 204 });
+		await at('2027-01-08T00:31:00Z');
+
+		const [refused, taken] = warehouse.receiver.received.slice(4);
+		expect(taken.headers['webhook-id']).toBe(refused.headers['webhook-id']);
+		expect(taken.body).toBe(refused.body);
+		expect(warehouse.deliveredDays().slice(4)).toEqual([
+			'day 2027-01-07',
+			'day 2027-01-07',
+			'revision 2027-01-04',
+			'revision 2027-01-05',
+			'revision 2027-01-07'
+		]);
+		const [thursday] = warehouse.revisions().slice(2);
+		const example = await trackedBrandId('Example Ltd');
+		expect(thursday.dailyCounts).toContainEqual(
+			expect.objectContaining({ trackedBrandId: example, mentions: 1 })
+		);
+	});
+
 	it('goes no more, once refused, after its destination came to keep what was delivered', async () => {
 		warehouse.receiver.answerWith({ status: 500 });
 		await addExample();

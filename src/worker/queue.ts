@@ -26,8 +26,9 @@ export const noteQueue = 'note';
 
 /**
  * The queue of the deliveries, which holds at most one job of each
- * destination, waiting or being worked, so that a destination gets one
- * delivery at a time, and none waits for another's.
+ * destination waiting, and one being worked, so that a destination gets one
+ * delivery at a time, and a job that has delivered for its turn can send the
+ * next, behind those of the other destinations waiting.
  */
 export const deliveryQueue = 'delivery';
 
@@ -85,12 +86,12 @@ const analysisQueueOptions = { policy: 'stately', retryLimit: 0 } satisfies Omit
 const noteQueueOptions = { retryLimit: 2 } satisfies Omit<Queue, 'name'>;
 
 /**
- * A destination's job is sent with the destination's id as its key, and
- * while one is waiting or being worked, another adds nothing. A job that
- * fails is not run again, since the planner sends one every minute while
- * the destination has a day to deliver.
+ * A destination's job is sent with the destination's id as its key. While
+ * one is waiting, another adds nothing, and one waiting is not worked while
+ * another is. A job that fails is not run again, since the planner sends one
+ * every minute while the destination has something to deliver.
  */
-const deliveryQueueOptions = { policy: 'exclusive', retryLimit: 0 } satisfies Omit<Queue, 'name'>;
+const deliveryQueueOptions = { policy: 'stately', retryLimit: 0 } satisfies Omit<Queue, 'name'>;
 
 /**
  * Starts pg-boss, the job queue kept in the database, with a queue for the

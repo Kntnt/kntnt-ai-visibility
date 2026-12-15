@@ -5,7 +5,7 @@
 // they are never all held at once.
 import { eq } from 'drizzle-orm';
 import type { SourceReference } from '#lib/analysis/index.ts';
-import type { ExportFile } from '#lib/exports.ts';
+import { exportFileNames, type ExportFile } from '#lib/exports.ts';
 import type { Language } from '#lib/language.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { locales } from '#lib/paraglide/runtime.js';
@@ -23,6 +23,7 @@ import {
 	type HitBehind,
 	type Metric,
 	type MetricsRequest,
+	type QuestionNow,
 	type Share,
 	type TrackedBrand,
 	type Values
@@ -36,17 +37,22 @@ export interface ExportRequest extends Omit<MetricsRequest, 'daily'> {
 }
 
 /**
- * Gives the file of the organisation's answers counted in the period under
- * the filters, as the metrics count them: what it holds, its columns and
- * its rows.
+ * Gives a file of the organisation's, of the answers counted in the period
+ * under the filters, as the metrics count them: the answers themselves, the
+ * figures with the comparison asked for, or the daily counts. Each comes
+ * with what it holds, its columns and its rows, page by page.
  */
 export async function exportFile(db: Database, request: ExportRequest): Promise<Table> {
 	const { comparison, ...table } = await files[request.file](db, request);
-	return { about: await aboutOf(db, request, comparison), ...table };
+	return {
+		about: await aboutOf(db, request, comparison),
+		title: inEachLanguage((locale) => exportFileNames[request.file]({}, { locale })),
+		...table
+	};
 }
 
 /** A file's columns and rows, with what its values are compared with, if they are. */
-type FileTable = Omit<Table, 'about'> & { comparison: About['comparison'] };
+type FileTable = Omit<Table, 'about' | 'title'> & { comparison: About['comparison'] };
 
 /** What gives each file's columns and rows. */
 const files: Record<ExportFile, (db: Database, request: ExportRequest) => Promise<FileTable>> = {
@@ -134,7 +140,7 @@ async function answersFile(db: Database, request: ExportRequest): Promise<FileTa
 		column('question id', 'text', m.export_question_id),
 		column('question', 'text', m.export_question),
 		column('asked as', 'text', m.export_asked_as),
-		...counted.groupings.map((grouping): Column => ({ heading: grouping, holds: 'text' })),
+		...groupingColumns(counted.groupings),
 		column('text', 'text', m.export_text),
 		column('source references', 'text', m.export_source_references),
 		...counted.trackedBrands.flatMap(({ name: brand }): Column[] => [
@@ -155,8 +161,6 @@ async function answersFile(db: Database, request: ExportRequest): Promise<FileTa
 	async function* pages(): AsyncGenerator<Cell[][]> {
 		for await (const page of counted.pages) {
 			yield page.map((answer) => {
-				// A question added since the file began is in no group of those read then.
-				const groups = questions.get(answer.questionId)?.groups ?? [];
 				// Whether the answer holds a hit of the kind of the brand, as 1 or 0.
 				const flag = (kind: HitBehind['kind'], trackedBrandId: string) =>
 					answer.hits.some((h) => h.kind === kind && h.trackedBrandId === trackedBrandId) ? 1 : 0;
@@ -175,9 +179,8 @@ async function answersFile(db: Database, request: ExportRequest): Promise<FileTa
 					answer.questionId,
 					answer.question,
 					answer.askedAs ?? answer.question,
-					...counted.groupings.map(
-						(grouping) => groups.find((g) => g.grouping === grouping)?.group ?? null
-					),
+					// A question added since the file began is in no group of those read then.
+					...groupCells(counted.groupings, questions.get(answer.questionId)),
 					answer.text,
 					linesOf(answer.sourceReferences),
 					...counted.trackedBrands.flatMap(({ trackedBrandId }) => [
@@ -190,6 +193,17 @@ async function answersFile(db: Database, request: ExportRequest): Promise<FileTa
 		}
 	}
 	return { columns, pages: pages(), comparison: null };
+}
+
+/** A column of each grouping, headed by its name, which holds the group of the row's question in it. */
+function groupingColumns(groupings: string[]): Column[] {
+	return groupings.map((grouping): Column => ({ heading: grouping, holds: 'text' }));
+}
+
+/** The cells of the groupings' columns: the question's group in each grouping, or nothing where it is in none of it. */
+function groupCells(groupings: string[], question: QuestionNow | undefined): Cell[] {
+	const groups = question?.groups ?? [];
+	return groupings.map((grouping) => groups.find((g) => g.grouping === grouping)?.group ?? null);
 }
 
 /**
@@ -232,7 +246,8 @@ function detailOf(hits: HitBehind[]): Detail {
  * error as the rate's lower and upper bounds; the comparison's value, with
  * its kind; and the change, with its margin of error, and whether it is
  * clear, as 1 or 0. The rates and their bounds are shares from 0 to 1, and
- * the change and its bounds are in percentage points.
+ * the change and its bounds are differences of them, from −1 to 1, in the
+ * same unit, so that a spreadsheet shows them alike, as percentages.
  */
 const figureColumns: Column[] = [
 	column('breakdown', 'text', m.export_breakdown),
@@ -254,19 +269,19 @@ const figureColumns: Column[] = [
 	column('comparison answers with a hit', 'number', m.export_comparison_answers_with_a_hit),
 	column('comparison basis', 'number', m.export_comparison_basis),
 	column('comparison rate', 'rate', m.export_comparison_rate),
-	column('change', 'number', m.export_change),
-	column('change lower bound', 'number', m.export_change_lower_bound),
-	column('change upper bound', 'number', m.export_change_upper_bound),
+	column('change', 'rate', m.export_change),
+	column('change lower bound', 'rate', m.export_change_lower_bound),
+	column('change upper bound', 'rate', m.export_change_upper_bound),
 	column('clear', 'number', m.export_clear)
 ];
 
 /**
- * What a value of the figures is of: its breakdown, which is the own
+ * Where a value of the figures belongs: its breakdown, which is the own
  * brand's values in total, every tracked brand's, the own brand's by
  * question, by provider or by group, or every tracked brand's daily values;
  * its row of the breakdown; and its tracked brand.
  */
-interface ValueOf {
+interface ValuePlace {
 	breakdown: 'total' | 'brand' | 'question' | 'provider' | 'group' | 'daily';
 	/** The question of a row by question. */
 	question?: { questionId: string; text: string };
@@ -295,10 +310,16 @@ async function figuresFile(db: Database, request: ExportRequest): Promise<FileTa
 	const kind = metrics.comparison.kind === 'none' ? null : metrics.comparison.kind;
 	const own = metrics.brands.find((brand) => brand.own);
 	/** The rows of each metric of the values. */
-	const rowsOf = (of: ValueOf, values: Values) =>
+	const rowsOf = (place: ValuePlace, values: Values) =>
 		allMetrics.map((metric) => {
 			const { comparison, change, ...value } = values[metric];
-			return figureRow(of, metric, value, kind === null ? null : { kind, ...comparison! }, change);
+			return figureRow(
+				place,
+				metric,
+				value,
+				kind === null ? null : { kind, ...comparison! },
+				change
+			);
 		});
 	// The metrics are worked out already, and the rows only follow from them, but a table gives its rows as a stream.
 	// eslint-disable-next-line @typescript-eslint/require-await
@@ -350,12 +371,12 @@ async function figuresFile(db: Database, request: ExportRequest): Promise<FileTa
 }
 
 /**
- * A row of the figures: what its value is of, the metric, the value, the
+ * A row of the figures: where its value belongs, the metric, the value, the
  * comparison's value, with its kind, and the change. A comparison with no
  * answers is left empty, as the change is where there is none.
  */
 function figureRow(
-	of: ValueOf,
+	place: ValuePlace,
 	metric: Metric,
 	value: Share,
 	comparison: (Share & { kind: ComparisonKind }) | null,
@@ -363,15 +384,15 @@ function figureRow(
 ): Cell[] {
 	const compared = comparison === null || comparison.basis === 0 ? null : comparison;
 	return [
-		of.breakdown,
-		of.question?.questionId ?? null,
-		of.question?.text ?? null,
-		of.provider ?? null,
-		of.group?.grouping ?? null,
-		of.group?.group ?? null,
-		of.day ?? null,
-		of.brand?.trackedBrandId ?? null,
-		of.brand?.name ?? null,
+		place.breakdown,
+		place.question?.questionId ?? null,
+		place.question?.text ?? null,
+		place.provider ?? null,
+		place.group?.grouping ?? null,
+		place.group?.group ?? null,
+		place.day ?? null,
+		place.brand?.trackedBrandId ?? null,
+		place.brand?.name ?? null,
 		metric,
 		value.answersWithHit,
 		value.basis,
@@ -382,9 +403,9 @@ function figureRow(
 		compared?.answersWithHit ?? null,
 		compared?.basis ?? null,
 		compared?.rate ?? null,
-		change?.points ?? null,
-		change?.marginOfError.low ?? null,
-		change?.marginOfError.high ?? null,
+		change?.difference ?? null,
+		change?.interval.low ?? null,
+		change?.interval.high ?? null,
 		change === null ? null : change.clear ? 1 : 0
 	];
 }
@@ -404,7 +425,7 @@ async function dailyCountsFile(db: Database, request: ExportRequest): Promise<Fi
 		column('provider', 'text', m.export_provider),
 		column('question id', 'text', m.export_question_id),
 		column('question', 'text', m.export_question),
-		...counts.groupings.map((grouping): Column => ({ heading: grouping, holds: 'text' })),
+		...groupingColumns(counts.groupings),
 		column('tracked brand id', 'text', m.export_tracked_brand_id),
 		column('tracked brand', 'text', m.export_tracked_brand),
 		column('own', 'number', m.export_own),
@@ -423,9 +444,7 @@ async function dailyCountsFile(db: Database, request: ExportRequest): Promise<Fi
 					row.provider,
 					row.questionId,
 					question.text,
-					...counts.groupings.map(
-						(grouping) => question.groups.find((g) => g.grouping === grouping)?.group ?? null
-					),
+					...groupCells(counts.groupings, question),
 					row.trackedBrandId,
 					brand.name,
 					brand.own ? 1 : 0,

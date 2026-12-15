@@ -1,6 +1,5 @@
 import { Readable } from 'node:stream';
 import writeExcelFile, { type Cell as ExcelCell, type Row } from 'write-excel-file/node';
-import type { ExportFile } from '#lib/exports.ts';
 import {
 	formatAlternatives,
 	formatDateRange,
@@ -10,7 +9,14 @@ import {
 } from '#lib/format.ts';
 import type { Language } from '#lib/language.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { RefusedTable, type About, type Cell, type Column, type Table } from './table.ts';
+import {
+	columnsOfATable,
+	RefusedTable,
+	type About,
+	type Cell,
+	type Column,
+	type Table
+} from './table.ts';
 
 /** The rows that an Excel sheet holds at most, the headings' among them. */
 export const rowsInASheet = 1_048_576;
@@ -58,9 +64,9 @@ const widths: Record<Column['holds'], number> = {
  * of its rows are not read.
  */
 export async function writeExcel(table: Table, language: Language): Promise<Readable> {
-	const { about, columns } = table;
+	const { about, title, columns } = table;
 	const locale = { locale: language };
-	const written = columns.flatMap((column, i) => (column.holds === 'detail' ? [] : [i]));
+	const written = columnsOfATable(columns);
 	const wallClock = wallClockIn(about.organisation.timeZone);
 	let cut = 0;
 	/** The text, or as much of it as a cell holds, ending with the mark. */
@@ -102,7 +108,7 @@ export async function writeExcel(table: Table, language: Language): Promise<Read
 
 	const bytes = await writeExcelFile([
 		{
-			sheet: fileNames[about.file]({}, locale),
+			sheet: title[language],
 			data: rows,
 			columns: written.map((i, place) => ({
 				width: Math.min(60, Math.max(widths[columns[i].holds], headings[place].length + 2))
@@ -111,7 +117,7 @@ export async function writeExcel(table: Table, language: Language): Promise<Read
 		},
 		{
 			sheet: m.excel_about({}, locale),
-			data: aboutRows(about, cut, language).map(([label, value]) => [
+			data: aboutRows(about, title[language], cut, language).map(([label, value]) => [
 				bold(label),
 				{ value, type: String, wrap: true }
 			]),
@@ -124,15 +130,13 @@ export async function writeExcel(table: Table, language: Language): Promise<Read
 /** A cell of the text in bold, as a heading or a label is. */
 const bold = (text: string): ExcelCell => ({ value: text, type: String, fontWeight: 'bold' });
 
-/** The name of each file in a language, which its sheet is named by. */
-const fileNames: Record<ExportFile, typeof m.download_answers> = {
-	answers: m.download_answers,
-	figures: m.download_figures,
-	'daily-counts': m.download_daily_counts
-};
-
-/** What the file holds, in the language, as labels and values, with how many texts were cut. */
-function aboutRows(about: About, cut: number, language: Language): [string, string][] {
+/** What the file holds, in the language, as labels and values, with its title and how many texts were cut. */
+function aboutRows(
+	about: About,
+	title: string,
+	cut: number,
+	language: Language
+): [string, string][] {
 	const locale = { locale: language };
 	const { organisation, period, comparison, filters } = about;
 	const range = ({ first, last }: { first: string; last: string }) =>
@@ -141,7 +145,7 @@ function aboutRows(about: About, cut: number, language: Language): [string, stri
 	const groupings = Map.groupBy(filters.groups, ({ grouping }) => grouping);
 	return [
 		[m.excel_organisation({}, locale), organisation.name],
-		[m.excel_file({}, locale), fileNames[about.file]({}, locale)],
+		[m.excel_file({}, locale), title],
 		[m.excel_period({}, locale), range(period)],
 		[
 			m.excel_comparison({}, locale),

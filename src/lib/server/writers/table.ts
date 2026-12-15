@@ -6,9 +6,11 @@ import type { ExportFile } from '#lib/exports.ts';
 import type { Language } from '#lib/language.ts';
 import type { ComparisonKind } from '../metrics.ts';
 
-/** A file to write: what it holds, its columns, and its rows in pages, which are never all held at once. */
+/** A file to write: what it holds, its title, its columns, and its rows in pages, which are never all held at once. */
 export interface Table {
 	about: About;
+	/** The file's name as a person reads it, in each language, which a format for people, such as Excel, writes in the reader's. */
+	title: Record<Language, string>;
 	columns: Column[];
 	/** The rows, page after page, each a cell for each column, in their order. They can be read once. */
 	pages: AsyncIterable<Cell[][]>;
@@ -50,12 +52,18 @@ export interface Column {
 	headings?: Record<Language, string>;
 	/**
 	 * Text; a day, as `YYYY-MM-DD`; a time, in UTC as ISO 8601, such as
-	 * `2027-01-10T06:05:00.000Z`; a number; a rate, a share from 0 to 1, which
-	 * a spreadsheet shows as a percentage; or detail, which a format of
+	 * `2027-01-10T06:05:00.000Z`; a number; a rate, a share from 0 to 1, or a
+	 * difference of two, from −1 to 1, which a spreadsheet shows as a
+	 * percentage; or detail, which a format of
 	 * records, such as JSON, writes, and a format of a table, such as CSV,
 	 * leaves out.
 	 */
 	holds: 'text' | 'day' | 'time' | 'number' | 'rate' | 'detail';
+}
+
+/** The places of the columns that a format of a table, such as CSV, writes: every one but those of detail. */
+export function columnsOfATable(columns: Column[]): number[] {
+	return columns.flatMap(({ holds }, place) => (holds === 'detail' ? [] : [place]));
 }
 
 /** What a row holds in a column: text, a day or a time as a string, a number, nothing, or detail. */

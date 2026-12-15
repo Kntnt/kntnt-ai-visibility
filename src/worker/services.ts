@@ -37,6 +37,13 @@ export interface Services {
 	 * it fails; by default 30 seconds. Tests give a shorter one.
 	 */
 	deliveryTimeout?: number;
+	/**
+	 * How long, in milliseconds, a destination's job delivers before it gives
+	 * way to the destinations waiting; by default as long as the worker waits
+	 * between looks for a job, so that it looks again at once. Tests give a
+	 * shorter one.
+	 */
+	deliveryTurn?: number;
 	/** Logs a line for whoever runs the tool, such as a call that failed. */
 	log: (line: string) => void;
 }

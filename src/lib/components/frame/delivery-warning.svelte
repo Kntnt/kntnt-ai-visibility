@@ -2,6 +2,7 @@
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import { resolve } from '$app/paths';
 	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { connectsDestinations } from '#lib/destinations.ts';
 	import { formatDateTime } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { DeliveryWarning } from '#lib/server/destinations.ts';
@@ -35,7 +36,7 @@
 					<p>
 						{m.delivery_warning_text({ time: formatDateTime(failing.since, warning.timeZone) })}
 					</p>
-					{#if role === 'administrator' || role === 'integrator'}
+					{#if connectsDestinations(role)}
 						<p>
 							<a href={resolve('/(tool)/destinations')}>{m.delivery_warning_link()}</a>
 						</p>

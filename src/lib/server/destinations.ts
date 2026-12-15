@@ -8,6 +8,8 @@ import {
 	call,
 	dayDelivered,
 	destination,
+	noDeliveryBeingMade,
+	noPause,
 	organisation,
 	run,
 	type ChangedBy
@@ -18,7 +20,7 @@ import {
 	send,
 	type DeliveryFailure,
 	type SendOptions,
-	type Sent
+	type SendOutcome
 } from '../../worker/destinations/send.ts';
 
 // The organisation's destinations, as administrators and integrators connect
@@ -190,8 +192,8 @@ export interface DestinationValues {
 	getsRevisions: boolean;
 }
 
-/** Who changes a destination, and when. */
-export interface Change {
+/** Who acts on a destination of the organisation's, such as by changing it, and when. */
+export interface Acting {
 	organisationId: string;
 	by: ChangedBy;
 	at: Date;
@@ -211,7 +213,7 @@ export async function addDestination(
 		values,
 		firstDay,
 		keySecret
-	}: Change & { values: DestinationValues; firstDay: string; keySecret: string }
+	}: Acting & { values: DestinationValues; firstDay: string; keySecret: string }
 ): Promise<{ status: 'added'; id: string; secret: string } | { status: 'name in use' }> {
 	if (await nameInUse(db, organisationId, values.name)) return { status: 'name in use' };
 	const id = randomUUID();
@@ -237,17 +239,26 @@ export async function addDestination(
 /**
  * Changes a destination's name, address and choices, which keeps its
  * progress, unless another destination of the organisation has the name, in
- * any case.
+ * any case. A new address may mend a destination that fails, so it ends the
+ * pause before the delivery being made is tried again, which the next
+ * minute's planning then tries.
  */
 export async function changeDestination(
 	db: Executor,
-	{ organisationId, by, at, id, values }: Change & { id: string; values: DestinationValues }
+	{ organisationId, by, at, id, values }: Acting & { id: string; values: DestinationValues }
 ): Promise<'changed' | 'gone' | 'name in use'> {
 	if (await nameInUse(db, organisationId, values.name, id)) return 'name in use';
 	try {
+		const sameAddress = sql`${destination.address} = ${values.address}`;
 		const changed = await db
 			.update(destination)
-			.set({ ...values, changedAt: at, changedBy: by })
+			.set({
+				...values,
+				attempts: sql`case when ${sameAddress} then ${destination.attempts} else ${noPause.attempts} end`,
+				retryAt: sql`case when ${sameAddress} then ${destination.retryAt} end`,
+				changedAt: at,
+				changedBy: by
+			})
 			.where(ofOrganisation(organisationId, id))
 			.returning({ id: destination.id });
 		return changed.length === 0 ? 'gone' : 'changed';
@@ -257,14 +268,17 @@ export async function changeDestination(
 	}
 }
 
-/** Switches a destination on, so that it goes on where it stopped, or off, so that it waits. */
+/**
+ * Switches a destination on, so that it goes on where it stopped, at once,
+ * since whoever switches it on has mended it, or off, so that it waits.
+ */
 export async function switchDestination(
 	db: Executor,
-	{ organisationId, by, at, id, on }: Change & { id: string; on: boolean }
+	{ organisationId, by, at, id, on }: Acting & { id: string; on: boolean }
 ): Promise<'switched' | 'gone'> {
 	const switched = await db
 		.update(destination)
-		.set({ switchedOn: on, changedAt: at, changedBy: by })
+		.set({ switchedOn: on, ...(on && noPause), changedAt: at, changedBy: by })
 		.where(ofOrganisation(organisationId, id))
 		.returning({ id: destination.id });
 	return switched.length === 0 ? 'gone' : 'switched';
@@ -293,7 +307,7 @@ export type SentAgain =
  */
 export async function sendEverythingAgain(
 	db: Database,
-	{ organisationId, by, at, id, from }: Change & { id: string; from: string }
+	{ organisationId, by, at, id, from }: Acting & { id: string; from: string }
 ): Promise<SentAgain> {
 	const earliest = await firstAnswerOf(db, organisationId);
 	return db.transaction(async (tx) => {
@@ -309,15 +323,7 @@ export async function sendEverythingAgain(
 		if (from > found.nextDay) return { status: 'too late', latest: found.nextDay };
 		await tx
 			.update(destination)
-			.set({
-				nextDay: from,
-				deliveryId: null,
-				revisionDay: null,
-				attempts: 0,
-				retryAt: null,
-				changedAt: at,
-				changedBy: by
-			})
+			.set({ nextDay: from, ...noDeliveryBeingMade, changedAt: at, changedBy: by })
 			.where(eq(destination.id, id));
 		return { status: 'set back' };
 	});
@@ -355,16 +361,22 @@ export async function secretOf(
 
 /**
  * Makes a destination a new secret, which replaces its old one at once, so
- * that a delivery signed with the old one is no longer sent. Gives it, to show.
+ * that a delivery signed with the old one is no longer sent, and the delivery
+ * being made is tried with it at the next minute. Gives it, to show.
  */
 export async function makeNewSecret(
 	db: Executor,
-	{ organisationId, by, at, id, keySecret }: Change & { id: string; keySecret: string }
+	{ organisationId, by, at, id, keySecret }: Acting & { id: string; keySecret: string }
 ): Promise<{ status: 'made'; secret: string } | { status: 'gone' }> {
 	const secret = makeSecret();
 	const made = await db
 		.update(destination)
-		.set({ sealedSecret: sealSecret(keySecret, id, secret), changedAt: at, changedBy: by })
+		.set({
+			sealedSecret: sealSecret(keySecret, id, secret),
+			...noPause,
+			changedAt: at,
+			changedBy: by
+		})
 		.where(ofOrganisation(organisationId, id))
 		.returning({ id: destination.id });
 	return made.length === 0 ? { status: 'gone' } : { status: 'made', secret };
@@ -390,17 +402,17 @@ export async function sendTestDelivery(
 		address?: string;
 		keySecret: string | undefined;
 	} & SendOptions
-): Promise<Sent | 'gone'> {
+): Promise<SendOutcome | 'gone'> {
 	const [found] = await db
 		.select({ address: destination.address, sealed: destination.sealedSecret })
 		.from(destination)
 		.where(ofOrganisation(organisationId, id));
 	if (!found) return 'gone';
-	const target = {
-		address: address ?? found.address,
-		secret: openSecret(keySecret, id, found.sealed)
-	};
-	return send(target, testDelivery(await deliveredOrganisation(db, organisationId)), sending);
+	return send(
+		{ address: address ?? found.address, secret: openSecret(keySecret, id, found.sealed) },
+		testDelivery(await deliveredOrganisation(db, organisationId)),
+		sending
+	);
 }
 
 /** Whether another destination of the organisation than the one given has the name, in any case. */

@@ -257,9 +257,13 @@ export interface Value extends Share {
 
 /** The difference between a value and the comparison's. */
 export interface Change {
-	/** The difference in percentage points, such as 2 for a rate that rose from 2% to 4%. */
+	/** The difference of the rates, as a share from −1 to 1, such as 0.02 for a rate that rose from 2% to 4%. */
+	difference: number;
+	/** The 95% interval of the difference by Newcombe's hybrid score method, as shares. */
+	interval: Interval;
+	/** The difference in percentage points, as the Overview shows it, such as 2 for a rate that rose from 2% to 4%. */
 	points: number;
-	/** The 95% interval of the difference by Newcombe's hybrid score method, in percentage points. */
+	/** The 95% interval of the difference, in percentage points. */
 	marginOfError: Interval;
 	/** Whether the change is clear, which it is when its interval leaves out zero. */
 	clear: boolean;
@@ -998,8 +1002,11 @@ function changeBetween(comparison: Share, value: Share): Change | null {
 		comparison.answersWithHit,
 		comparison.basis
 	);
+	const difference = value.rate - comparison.rate;
 	return {
-		points: 100 * (value.rate - comparison.rate),
+		difference,
+		interval: { low, high },
+		points: 100 * difference,
 		marginOfError: { low: 100 * low, high: 100 * high },
 		clear: low > 0 || high < 0
 	};
@@ -1044,14 +1051,16 @@ export interface AnswersBehind {
 }
 
 /** An answer behind a figure: an answer counted, with where its hits are in its text. */
-export interface AnswerBehind extends AnswerCounted {
+export interface AnswerBehind extends AnswerWithHits {
 	/** Where its hits, its other web addresses and its email addresses are in its text, for marking. */
 	positions: PositionsBehind;
 }
 
-/** An answer counted, with what it was asked with and the hits found in it. */
-export interface AnswerCounted {
+/** An answer, with what it was asked with and the hits found in it. */
+export interface AnswerWithHits {
 	id: string;
+	/** The call it answered. */
+	callId: string;
 	/** Its run's day, in the organisation's time zone, as `YYYY-MM-DD`. */
 	day: string;
 	askedAt: Date;
@@ -1131,6 +1140,7 @@ export interface MentionBehind extends HitOf {
 /** An address in an answer that points to one of a tracked brand's domains. */
 export interface CitationBehind extends HitOf {
 	kind: 'citation';
+	domainId: string;
 	/** The domain's name, such as `example.com`. */
 	domain: string;
 	address: string;
@@ -1261,7 +1271,7 @@ async function positionFinder(
 						h.nameVariant === found.nameVariant
 					: found.kind === 'citation' &&
 						h.trackedBrandId === found.trackedBrandId &&
-						h.domain === found.domain &&
+						h.domainId === found.domainId &&
 						h.address === found.address
 			);
 			return i === -1 ? hits.length : i;
@@ -1279,6 +1289,7 @@ async function positionFinder(
 				hit: {
 					kind: 'citation' as const,
 					...brandOf(trackedBrandId),
+					domainId,
 					domain: domains.get(domainId)!,
 					address
 				},
@@ -1305,6 +1316,7 @@ function answersWhere(tx: Executor, where: SQL | undefined) {
 	return tx
 		.select({
 			id: answer.id,
+			callId: call.id,
 			day: run.day,
 			askedAt: answer.askedAt,
 			provider: call.provider,
@@ -1329,11 +1341,28 @@ function answersWhere(tx: Executor, where: SQL | undefined) {
 		.where(where);
 }
 
-/** The answers that `answersWhere` gives, as answers counted, each with the hits stored for it. */
+/**
+ * Gives every answer of the organisation's day, counted or not, oldest
+ * first, those of one moment in the order of their ids, each with the hits
+ * stored for it, read in the transaction given, as a day's delivery reads them.
+ */
+export async function answersOfDay(
+	tx: Executor,
+	organisationId: string,
+	day: string
+): Promise<AnswerWithHits[]> {
+	const answers = await answersWhere(
+		tx,
+		and(eq(run.organisationId, organisationId), eq(run.day, day))
+	).orderBy(asc(answer.askedAt), asc(answer.id));
+	return withHits(tx, answers);
+}
+
+/** The answers that `answersWhere` gives, each with the hits stored for it. */
 async function withHits(
 	tx: Executor,
 	answers: Awaited<ReturnType<typeof answersWhere>>
-): Promise<AnswerCounted[]> {
+): Promise<AnswerWithHits[]> {
 	const hits = await hitsOf(
 		tx,
 		answers.map((a) => a.id)
@@ -1346,7 +1375,12 @@ async function withHits(
 	}));
 }
 
-/** The hits stored for the answers, by answer, each brand's in the order of the settings with the own brand first. */
+/**
+ * The hits stored for the answers, by answer: brand by brand, in the order
+ * of the settings with the own brand first, each brand's mentions, by name
+ * variant, and then its citations, by domain and address, each in the order
+ * of the settings too.
+ */
 async function hitsOf(tx: Executor, answerIds: string[]): Promise<Map<string, HitBehind[]>> {
 	const byAnswer = new Map<string, HitBehind[]>();
 	if (answerIds.length === 0) return byAnswer;
@@ -1358,6 +1392,7 @@ async function hitsOf(tx: Executor, answerIds: string[]): Promise<Map<string, Hi
 			brand: trackedBrand.name,
 			own: trackedBrand.own,
 			nameVariant: hit.nameVariant,
+			domainId: hit.domainId,
 			domain: domain.name,
 			address: hit.address
 		})
@@ -1370,18 +1405,18 @@ async function hitsOf(tx: Executor, answerIds: string[]): Promise<Map<string, Hi
 			asc(trackedBrand.position),
 			// Mentions first, as the kinds are declared.
 			asc(hit.kind),
-			// A brand's name variants and its domains by name, as the settings store them.
+			// A brand's name variants, which the settings keep sorted, and its domains, in their order.
 			asc(hit.nameVariant),
-			asc(domain.name),
+			asc(domain.position),
 			asc(hit.address)
 		);
-	for (const { answerId, kind, nameVariant, domain: domainName, address, ...brand } of hits) {
+	for (const { answerId, kind, nameVariant, domainId, domain: name, address, ...brand } of hits) {
 		const of = byAnswer.get(answerId) ?? [];
 		byAnswer.set(answerId, of);
 		of.push(
 			kind === 'mention'
 				? { kind, ...brand, nameVariant: nameVariant! }
-				: { kind, ...brand, domain: domainName!, address: address! }
+				: { kind, ...brand, domainId: domainId!, domain: name!, address: address! }
 		);
 	}
 	return byAnswer;
@@ -1393,17 +1428,25 @@ async function hitsOf(tx: Executor, answerIds: string[]): Promise<Map<string, Hi
 export type CountsRequest = Omit<MetricsRequest, 'comparison' | 'daily'>;
 
 /**
+ * What the rows of the daily counts and of the answers counted refer to,
+ * each list in the order of the settings.
+ */
+export interface CountedReferences {
+	/** Every tracked brand, with the own brand first. */
+	trackedBrands: TrackedBrand[];
+	/** The organisation's groupings, by name. */
+	groupings: string[];
+	/** The organisation's questions, whatever their status. */
+	questions: QuestionNow[];
+}
+
+/**
  * The daily counts of the answers counted in a period, with what their rows
  * refer to. Unlike the values, they add up to any days, providers, questions
- * or groups among them.
+ * or groups among them. Every tracked brand has a row of every day, provider
+ * and question.
  */
-export interface DailyCounts {
-	/** Every tracked brand, in the order of the settings with the own brand first, each of which has a row of every day, provider and question. */
-	trackedBrands: TrackedBrand[];
-	/** The organisation's groupings, by name, in the order of the settings. */
-	groupings: string[];
-	/** The organisation's questions, whatever their status, in the order of the settings. */
-	questions: QuestionNow[];
+export interface DailyCounts extends CountedReferences {
 	/**
 	 * The rows, oldest first by day, those of a day provider by provider and
 	 * question by question, each with a row of every tracked brand, all in
@@ -1438,6 +1481,38 @@ export interface DailyCount {
 /** The most days with answers whose daily counts a page holds. */
 export const daysInAPage = 31;
 
+/** A transaction that reads in one snapshot, so that what it reads adds up even while the analysis writes. */
+const snapshot = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const;
+
+/**
+ * What the daily counts and the answers counted are read with: which answers
+ * count, as the request asks for them, and what their rows refer to.
+ */
+interface Counting {
+	scope: Scope;
+	trackedBrands: TrackedBrand[];
+	groupings: Grouping[];
+	questions: QuestionNow[];
+	inProviderOrder: ProviderOrder;
+}
+
+/** What the daily counts and the answers counted of the request are read with, as it is now. */
+async function countingOf(tx: Executor, request: CountsRequest): Promise<Counting> {
+	const groupings = await groupingsOf(tx, request.organisationId);
+	return {
+		scope: await scopeOf(tx, request, groupings),
+		trackedBrands: await trackedBrandsOf(tx, request.organisationId),
+		groupings,
+		questions: await questionsOf(tx, request.organisationId, groupings),
+		inProviderOrder: await providerOrderOf(tx, request.organisationId)
+	};
+}
+
+/** What the rows of the daily counts or the answers counted refer to. */
+function referencesOf({ trackedBrands, groupings, questions }: Counting): CountedReferences {
+	return { trackedBrands, groupings: groupings.map(({ name }) => name), questions };
+}
+
 /**
  * Gives the organisation's daily counts in the period: for each day,
  * provider and question with answers counted, a row of each tracked brand,
@@ -1447,122 +1522,119 @@ export const daysInAPage = 31;
  * values. What the rows refer to is read at once, and the rows page by page.
  */
 export async function dailyCounts(db: Database, request: CountsRequest): Promise<DailyCounts> {
-	const held = await db.transaction(
-		async (tx) => {
-			const groupings = await groupingsOf(tx, request.organisationId);
-			return {
-				groupings,
-				scope: await scopeOf(tx, request, groupings),
-				trackedBrands: await trackedBrandsOf(tx, request.organisationId),
-				questions: await questionsOf(tx, request.organisationId, groupings),
-				inProviderOrder: await providerOrderOf(tx, request.organisationId)
-			};
-		},
-		{ isolationLevel: 'repeatable read', accessMode: 'read only' }
-	);
-	return {
-		trackedBrands: held.trackedBrands,
-		groupings: held.groupings.map(({ name }) => name),
-		questions: held.questions,
-		pages: dailyCountPages(db, held)
-	};
+	const counting = await db.transaction((tx) => countingOf(tx, request), snapshot);
+	return { ...referencesOf(counting), pages: dailyCountPages(db, counting) };
 }
 
 /**
- * The daily counts' rows in the scope's window, a page at a time: the rows of
- * the next `daysInAPage` days with answers counted, each page counted in a
- * snapshot of its own.
+ * Gives every row of the organisation's daily counts in the period, the rows
+ * that `dailyCounts` gives, read at once in the transaction given, so that
+ * they are of its snapshot, as a day's delivery reads them with what else it
+ * holds. They are all held at once, so it suits a short period, such as a day.
  */
-async function* dailyCountPages(
-	db: Database,
-	{
-		scope,
-		trackedBrands,
-		questions,
-		inProviderOrder
-	}: {
-		scope: Scope;
-		trackedBrands: TrackedBrand[];
-		questions: QuestionNow[];
-		inProviderOrder: ProviderOrder;
+export async function allDailyCounts(tx: Executor, request: CountsRequest): Promise<DailyCount[]> {
+	const counting = await countingOf(tx, request);
+	const rows: DailyCount[] = [];
+	for (let from: string | null = counting.scope.window.first; from !== null;) {
+		const page: DailyCountPage = await dailyCountPage(tx, counting, from);
+		rows.push(...page.rows);
+		from = page.next;
 	}
-): AsyncGenerator<DailyCount[]> {
+	return rows;
+}
+
+/**
+ * The daily counts' rows in the scope's window, a page at a time, each page
+ * counted in a snapshot of its own.
+ */
+async function* dailyCountPages(db: Database, counting: Counting): AsyncGenerator<DailyCount[]> {
+	for (let from: string | null = counting.scope.window.first; from !== null;) {
+		const start: string = from;
+		const page: DailyCountPage = await db.transaction(
+			(tx) => dailyCountPage(tx, counting, start),
+			snapshot
+		);
+		if (page.rows.length > 0) yield page.rows;
+		from = page.next;
+	}
+}
+
+/** A page of the daily counts' rows, with the day that the next page goes on from, or null where none follows. */
+interface DailyCountPage {
+	rows: DailyCount[];
+	next: string | null;
+}
+
+/**
+ * The rows of the next `daysInAPage` days with answers counted in the
+ * scope's window, from the day given, with the day after them where the page
+ * is full, from which the next page goes on.
+ */
+async function dailyCountPage(
+	tx: Executor,
+	{ scope, trackedBrands, questions, inProviderOrder }: Counting,
+	from: string
+): Promise<DailyCountPage> {
+	const days = await tx
+		.selectDistinct({ day: run.day })
+		.from(answer)
+		.innerJoin(call, eq(call.id, answer.callId))
+		.innerJoin(run, eq(run.id, call.runId))
+		.where(
+			and(
+				inScope({ ...scope, window: { first: from, last: scope.window.last } }),
+				analysisIsCurrent()
+			)
+		)
+		.orderBy(asc(run.day))
+		.limit(daysInAPage);
+	if (days.length === 0) return { rows: [], next: null };
+	const last = days.at(-1)!.day;
+	// Each day, provider and question with answers counted, as one key.
+	const counts = await countIn<string>(
+		tx,
+		{ ...scope, window: { first: from, last } },
+		sql`select answer_id, json_build_array(to_char(day, 'YYYY-MM-DD'), provider, question_id)::text as key from counted`
+	);
 	const places = new Map(questions.map(({ questionId }, place) => [questionId, place]));
 	const questionPlace = (id: string) => places.get(id) ?? Infinity;
-	let from = scope.window.first;
-	while (from <= scope.window.last) {
-		const page = await db.transaction(
-			async (tx) => {
-				const days = await tx
-					.selectDistinct({ day: run.day })
-					.from(answer)
-					.innerJoin(call, eq(call.id, answer.callId))
-					.innerJoin(run, eq(run.id, call.runId))
-					.where(
-						and(
-							inScope({ ...scope, window: { first: from, last: scope.window.last } }),
-							analysisIsCurrent()
-						)
-					)
-					.orderBy(asc(run.day))
-					.limit(daysInAPage);
-				if (days.length === 0) return null;
-				const last = days.at(-1)!.day;
-				// Each day, provider and question with answers counted, as one key.
-				const counts = await countIn<string>(
-					tx,
-					{ ...scope, window: { first: from, last } },
-					sql`select answer_id, json_build_array(to_char(day, 'YYYY-MM-DD'), provider, question_id)::text as key from counted`
-				);
-				return { last, full: days.length === daysInAPage, counts };
-			},
-			{ isolationLevel: 'repeatable read', accessMode: 'read only' }
-		);
-		if (page === null) return;
-		const keys = [...page.counts.keys()].map((key) => {
-			const [day, provider, questionId] = JSON.parse(key) as string[];
-			return { key, day, provider, questionId };
-		});
-		// By question, then by provider and then by day, each sort keeping the order of the one before.
-		const ordered = inProviderOrder(
-			keys.sort((a, b) => questionPlace(a.questionId) - questionPlace(b.questionId)),
-			({ provider }) => provider
-		).sort((a, b) => a.day.localeCompare(b.day));
-		yield ordered.flatMap(({ key, day, provider, questionId }) => {
-			const counts = page.counts.get(key)!;
-			return trackedBrands.map(({ trackedBrandId }) => ({
-				day,
-				provider,
-				questionId,
-				trackedBrandId,
-				answers: counts.basis,
-				mentions: counts.withHit('mention', trackedBrandId),
-				citations: counts.withHit('citation', trackedBrandId),
-				exposures: counts.withHit('exposure', trackedBrandId)
-			}));
-		});
-		if (!page.full) return;
-		from = dayAfter(page.last);
-	}
+	const keys = [...counts.keys()].map((key) => {
+		const [day, provider, questionId] = JSON.parse(key) as string[];
+		return { key, day, provider, questionId };
+	});
+	// By question, then by provider and then by day, each sort keeping the order of the one before.
+	const ordered = inProviderOrder(
+		keys.sort((a, b) => questionPlace(a.questionId) - questionPlace(b.questionId)),
+		({ provider }) => provider
+	).sort((a, b) => a.day.localeCompare(b.day));
+	const rows = ordered.flatMap(({ key, day, provider, questionId }) => {
+		const counted = counts.get(key)!;
+		return trackedBrands.map(({ trackedBrandId }) => ({
+			day,
+			provider,
+			questionId,
+			trackedBrandId,
+			answers: counted.basis,
+			mentions: counted.withHit('mention', trackedBrandId),
+			citations: counted.withHit('citation', trackedBrandId),
+			exposures: counted.withHit('exposure', trackedBrandId)
+		}));
+	});
+	const full = days.length === daysInAPage && last < scope.window.last;
+	return { rows, next: full ? dayAfter(last) : null };
 }
 
 // The answers counted.
 
 /** Every answer counted in a period, with what its rows refer to. */
-export interface AnswersCounted {
-	/** Every tracked brand, in the order of the settings with the own brand first. */
-	trackedBrands: TrackedBrand[];
-	/** The organisation's groupings, by name, in the order of the settings. */
-	groupings: string[];
-	/** The organisation's questions, whatever their status, in the order of the settings. */
-	questions: QuestionNow[];
+export interface AnswersCounted extends CountedReferences {
 	/**
 	 * The answers, oldest first by day and time, those of one moment in the
 	 * order of their ids. They come in pages of up to `answersInAPage`, each
 	 * read in a snapshot of its own as it is asked for, so that they are never
 	 * all held at once. They can be read once.
 	 */
-	pages: AsyncIterable<AnswerCounted[]>;
+	pages: AsyncIterable<AnswerWithHits[]>;
 }
 
 /** The most answers a page of the answers counted holds. */
@@ -1578,24 +1650,8 @@ export async function answersCounted(
 	db: Database,
 	request: CountsRequest
 ): Promise<AnswersCounted> {
-	const held = await db.transaction(
-		async (tx) => {
-			const groupings = await groupingsOf(tx, request.organisationId);
-			return {
-				groupings,
-				scope: await scopeOf(tx, request, groupings),
-				trackedBrands: await trackedBrandsOf(tx, request.organisationId),
-				questions: await questionsOf(tx, request.organisationId, groupings)
-			};
-		},
-		{ isolationLevel: 'repeatable read', accessMode: 'read only' }
-	);
-	return {
-		trackedBrands: held.trackedBrands,
-		groupings: held.groupings.map(({ name }) => name),
-		questions: held.questions,
-		pages: answerPages(db, held.scope)
-	};
+	const counting = await db.transaction((tx) => countingOf(tx, request), snapshot);
+	return { ...referencesOf(counting), pages: answerPages(db, counting.scope) };
 }
 
 /**
@@ -1603,11 +1659,11 @@ export async function answersCounted(
  * `answersInAPage` answers after the last one given, each page read in a
  * snapshot of its own.
  */
-async function* answerPages(db: Database, scope: Scope): AsyncGenerator<AnswerCounted[]> {
+async function* answerPages(db: Database, scope: Scope): AsyncGenerator<AnswerWithHits[]> {
 	let last: string | null = null;
 	for (;;) {
 		const after = last;
-		const page: AnswerCounted[] = await db.transaction(
+		const page: AnswerWithHits[] = await db.transaction(
 			async (tx) => {
 				const answers = await answersWhere(
 					tx,

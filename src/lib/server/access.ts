@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import { connectsDestinations } from '#lib/destinations.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Organisation } from './installation.ts';
 
@@ -32,7 +33,7 @@ export function administratorOrIntegrator(locals: App.Locals): {
 	user: NonNullable<App.Locals['user']>;
 } {
 	const { organisation, user } = locals;
-	if (!organisation || (user?.role !== 'administrator' && user?.role !== 'integrator')) {
+	if (!organisation || !user || !connectsDestinations(user.role)) {
 		error(403, m.destinations_only());
 	}
 	return { organisation, user };

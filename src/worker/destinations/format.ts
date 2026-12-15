@@ -2,24 +2,14 @@
 // delivery is one JSON document, which begins with the format's version, why
 // it is sent and the organisation it is of.
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, gt, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, sql, type SQL } from 'drizzle-orm';
 import type { SourceReference } from '#lib/analysis/index.ts';
 import { changeForCommands, type MadeBy, type RecordedChange } from '#lib/change-records.ts';
 import { recordedChange, recordedChangeColumns } from '#lib/server/change-records.ts';
 import type { Database, Executor } from '#lib/server/db/index.ts';
 import type { FinishReason } from '#lib/server/db/collection.schema.ts';
-import {
-	answer,
-	call,
-	changeRecord,
-	domain,
-	hit,
-	organisation,
-	run,
-	trackedBrand,
-	type QuestionStatus
-} from '#lib/server/db/schema.ts';
-import { dailyCounts, type DailyCount } from '#lib/server/metrics.ts';
+import { changeRecord, organisation, type QuestionStatus } from '#lib/server/db/schema.ts';
+import { allDailyCounts, answersOfDay, type DailyCount } from '#lib/server/metrics.ts';
 import { readHeldSettings } from '../settings/held.ts';
 import type { Delivery } from './send.ts';
 
@@ -74,7 +64,7 @@ export async function deliveredOrganisation(
  */
 export function testDelivery(organisation: DeliveredOrganisation): Delivery {
 	const body: Envelope = { version: formatVersion, kind: 'test', organisation };
-	return { id: randomUUID(), body };
+	return { id: randomUUID(), body: JSON.stringify(body) };
 }
 
 /**
@@ -199,7 +189,8 @@ export type DeliveredChangeRecord = RecordedChange & {
 
 /**
  * The delivery of a day of the organisation, of the kind given, as it is to
- * be sent now, with the day's answers, or without them.
+ * be sent now, with the day's answers, or without them, all read in one
+ * snapshot, so that its counts, answers and settings agree.
  */
 export async function dayDelivery(
 	db: Database,
@@ -217,6 +208,7 @@ export async function dayDelivery(
 			return {
 				organisation,
 				settings: await deliveredSettings(tx, organisationId),
+				dailyCounts: await dailyCountsOf(tx, organisationId, day),
 				changeRecords: await changeRecordsOf(tx, organisationId, day),
 				answers: answers
 					? await answersOf(
@@ -237,7 +229,7 @@ export async function dayDelivery(
 		day,
 		...(why.kind === 'revision' && { causes: why.causes }),
 		settings: read.settings,
-		dailyCounts: await dailyCountsOf(db, organisationId, day),
+		dailyCounts: read.dailyCounts,
 		changeRecords: read.changeRecords,
 		...(read.answers && { answers: read.answers })
 	};
@@ -250,81 +242,34 @@ async function answersOf(
 	day: string,
 	counts: boolean
 ): Promise<DeliveredAnswer[]> {
-	const rows = await tx
-		.select({
-			id: answer.id,
-			callId: call.id,
-			questionId: call.questionId,
-			trigger: run.trigger,
-			askedAt: answer.askedAt,
-			provider: call.provider,
-			modelAskedFor: answer.modelAskedFor,
-			modelThatAnswered: answer.modelThatAnswered,
-			effort: answer.effort,
-			webSearch: answer.webSearch,
-			country: answer.country,
-			longestAnswer: answer.longestAnswer,
-			askedAs: call.questionText,
-			text: answer.text,
-			sourceReferences: answer.sourceReferences,
-			finishReason: answer.finishReason
-		})
-		.from(answer)
-		.innerJoin(call, eq(call.id, answer.callId))
-		.innerJoin(run, eq(run.id, call.runId))
-		.where(and(eq(run.organisationId, organisationId), eq(run.day, day)))
-		.orderBy(asc(answer.askedAt), asc(answer.id));
-	const hits = await hitsOf(
-		tx,
-		rows.map(({ id }) => id)
-	);
-	return rows.map(
-		({ askedAt, effort, webSearch, country, longestAnswer, ...row }): DeliveredAnswer => ({
-			...row,
-			askedAt: askedAt.toISOString(),
-			settings: { effort, webSearch, country, longestAnswer },
-			counts,
-			hits: hits.get(row.id) ?? []
-		})
-	);
-}
-
-/** The hits stored for the answers, by answer, in the order a delivery gives them. */
-async function hitsOf(tx: Executor, answerIds: string[]): Promise<Map<string, DeliveredHit[]>> {
-	const byAnswer = new Map<string, DeliveredHit[]>();
-	if (answerIds.length === 0) return byAnswer;
-	const rows = await tx
-		.select({
-			answerId: hit.answerId,
-			kind: hit.kind,
-			trackedBrandId: hit.trackedBrandId,
-			nameVariant: hit.nameVariant,
-			domainId: hit.domainId,
-			address: hit.address
-		})
-		.from(hit)
-		.innerJoin(trackedBrand, eq(trackedBrand.id, hit.trackedBrandId))
-		.leftJoin(domain, eq(domain.id, hit.domainId))
-		.where(inArray(hit.answerId, answerIds))
-		.orderBy(
-			desc(trackedBrand.own),
-			asc(trackedBrand.position),
-			// Mentions first, as the kinds are declared.
-			asc(hit.kind),
-			asc(hit.nameVariant),
-			asc(domain.position),
-			asc(hit.address)
-		);
-	for (const { answerId, kind, trackedBrandId, nameVariant, domainId, address } of rows) {
-		const of = byAnswer.get(answerId) ?? [];
-		byAnswer.set(answerId, of);
-		of.push(
-			kind === 'mention'
-				? { kind, trackedBrandId, nameVariant: nameVariant! }
-				: { kind, trackedBrandId, domainId: domainId!, address: address! }
-		);
-	}
-	return byAnswer;
+	const answers = await answersOfDay(tx, organisationId, day);
+	// Each answer's keys in the order of the README's example.
+	return answers.map((a): DeliveredAnswer => ({
+		id: a.id,
+		callId: a.callId,
+		questionId: a.questionId,
+		trigger: a.trigger,
+		provider: a.provider,
+		modelAskedFor: a.modelAskedFor,
+		modelThatAnswered: a.modelThatAnswered,
+		askedAs: a.askedAs ?? a.question,
+		text: a.text,
+		sourceReferences: a.sourceReferences,
+		finishReason: a.finishReason,
+		askedAt: a.askedAt.toISOString(),
+		settings: a.settings,
+		counts,
+		hits: a.hits.map((hit): DeliveredHit =>
+			hit.kind === 'mention'
+				? { kind: hit.kind, trackedBrandId: hit.trackedBrandId, nameVariant: hit.nameVariant }
+				: {
+						kind: hit.kind,
+						trackedBrandId: hit.trackedBrandId,
+						domainId: hit.domainId,
+						address: hit.address
+					}
+		)
+	}));
 }
 
 /** The change records the organisation made on the day, in its time zone, in the order they were made. */
@@ -383,31 +328,25 @@ async function deliveredChangeRecords(
 	});
 }
 
-/** The daily counts of the organisation's day, with no filters. */
+/** The daily counts of the organisation's day, with no filters, read in the transaction given. */
 async function dailyCountsOf(
-	db: Database,
+	tx: Executor,
 	organisationId: string,
 	day: string
 ): Promise<Omit<DailyCount, 'day'>[]> {
-	const counts = await dailyCounts(db, { organisationId, period: { first: day, last: day } });
-	const rows: Omit<DailyCount, 'day'>[] = [];
-	for await (const page of counts.pages) {
-		// Every row is of the day, which the delivery gives once.
-		rows.push(
-			...page.map(
-				({ provider, questionId, trackedBrandId, answers, mentions, citations, exposures }) => ({
-					provider,
-					questionId,
-					trackedBrandId,
-					answers,
-					mentions,
-					citations,
-					exposures
-				})
-			)
-		);
-	}
-	return rows;
+	const rows = await allDailyCounts(tx, { organisationId, period: { first: day, last: day } });
+	// Every row is of the day, which the delivery gives once.
+	return rows.map(
+		({ provider, questionId, trackedBrandId, answers, mentions, citations, exposures }) => ({
+			provider,
+			questionId,
+			trackedBrandId,
+			answers,
+			mentions,
+			citations,
+			exposures
+		})
+	);
 }
 
 /** The organisation's settings, as a delivery gives them, as they are now. */

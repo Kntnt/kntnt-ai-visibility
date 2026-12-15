@@ -3,6 +3,7 @@ import { startMetricsTest, type MetricsTest } from '#test/metrics.ts';
 import { brand, domain, groupings, provider, question, settingsFile } from '#test/settings-file.ts';
 import { daysBefore } from '#lib/days.ts';
 import {
+	allDailyCounts,
 	daysInAPage,
 	type CountsRequest,
 	type DailyCount,
@@ -127,6 +128,25 @@ describe('the daily counts', () => {
 				[day, 1, 0]
 			])
 		);
+	});
+
+	it('read at once in a transaction, as a day’s delivery reads them, give the rows the pages give, in its snapshot', async () => {
+		const days = Array.from({ length: daysInAPage + 3 }, (_, i) => daysBefore('2027-01-31', i));
+		await test.store(...days.map((day) => ({ day, text: 'Example Ltd.' })));
+		const period = { first: '2026-12-01', last: '2027-01-31' };
+		const paged = await rowsOf(await test.dailyCounts({ period }));
+		const request = { organisationId: test.organisationId, period };
+
+		await test.database.db.transaction(
+			async (tx) => {
+				expect(await allDailyCounts(tx, request)).toEqual(paged);
+				// An answer stored meanwhile is outside the transaction's snapshot.
+				await test.store({ day: '2027-01-31', text: 'Sample Group.' });
+				expect(await allDailyCounts(tx, request)).toEqual(paged);
+			},
+			{ isolationLevel: 'repeatable read', accessMode: 'read only' }
+		);
+		expect(await allDailyCounts(test.database.db, request)).not.toEqual(paged);
 	});
 });
 
