@@ -5,6 +5,7 @@ import { systemClock } from '#lib/server/clock.ts';
 import { connect } from '#lib/server/db/index.ts';
 import { requireEnv } from '#lib/server/env.ts';
 import { log } from '#lib/server/log.ts';
+import { release } from '#lib/server/release.ts';
 import { attemptTimeout } from './calls.ts';
 import { allowsPrivateDestinations } from './destinations/address.ts';
 import { startWorker } from './jobs.ts';
@@ -43,5 +44,7 @@ async function stop() {
 
 process.once('SIGINT', () => void stop());
 process.once('SIGTERM', () => void stop());
-// Only once it can be stopped, so that whoever is told it has started can stop it.
-log.info('worker', 'The worker has started and reached the database.');
+// Only once it has reached the database and can be stopped, so that whoever is
+// told it has started can stop it. It names the release, so that after an
+// upgrade whoever runs the tool sees that the new one runs.
+log.info('worker', `${release()} started`);
