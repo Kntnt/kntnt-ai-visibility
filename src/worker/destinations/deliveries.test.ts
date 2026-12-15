@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import * as tables from '#lib/server/db/schema.ts';
+import { listDestinations, sendEverythingAgain } from '#lib/server/destinations.ts';
 import { exportFile } from '#lib/server/exports.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { connectDestination, type Connecting } from '#test/deliveries.ts';
@@ -165,8 +166,9 @@ describe('a destination switched on', () => {
 			'day 2027-01-05'
 		]);
 
+		// Tried again once the pause after its first attempt, a minute, has passed.
 		receiver.answerWith({ status: 204 });
-		await aMinutePasses();
+		await at('2027-01-06T10:01:00Z');
 		const deliveries = receiver.deliveries(secret);
 		expect(deliveredDays(secret)).toEqual([
 			'day 2027-01-03',
@@ -180,6 +182,118 @@ describe('a destination switched on', () => {
 		// Each destination's deliveries have ids of their own.
 		const others = another.deliveries(working.secret).map(({ id }) => id);
 		expect(others.filter((id) => ids.includes(id))).toEqual([]);
+	});
+});
+
+describe('everything sent again from a day', () => {
+	/** The id of the organisation, Example Ltd. */
+	async function organisationId(): Promise<string> {
+		const [{ id }] = await collection.database.db
+			.select({ id: tables.organisation.id })
+			.from(tables.organisation)
+			.where(eq(tables.organisation.slug, 'example'));
+		return id;
+	}
+
+	/** Sends everything to the destination again from the day, as Destinations does, and gives what came of it. */
+	async function sendAgain(id: string, from: string) {
+		return sendEverythingAgain(collection.database.db, {
+			organisationId: await organisationId(),
+			by: { id: 'user', name: 'Grace Hopper' },
+			at: new Date(collection.clock.now()),
+			id,
+			from
+		});
+	}
+
+	/** The deliveries the receiver has taken, each checked against the secret, with why each was sent, its day and its id. */
+	function deliveries(secret: string): { delivered: string; id: string }[] {
+		return receiver.deliveries(secret).map(({ id, body }) => {
+			const { kind, day } = body as { kind: string; day: string };
+			return { delivered: `${kind} ${day}`, id };
+		});
+	}
+
+	// Answers on Monday and Tuesday, and a destination from Tuesday, which has
+	// got Tuesday by Wednesday morning.
+	let destination: { id: string; secret: string };
+	beforeEach(async () => {
+		await collection.importSettings(
+			settingsFile({}, provider('claude'), question('Which firm is best?'))
+		);
+		await at('2027-01-04T06:00:00Z');
+		destination = await connect({ firstDay: '2027-01-05' });
+		await at('2027-01-05T06:00:00Z');
+		await at('2027-01-06T05:00:00Z');
+		expect(deliveredDays(destination.secret)).toEqual(['day 2027-01-05']);
+	});
+
+	it('sends each day from the day chosen, as again where it was sent before and as day where not, each with an id of its own', async () => {
+		const { id, secret } = destination;
+		await collection.clock.setTime('2027-01-06T09:00:00Z');
+
+		expect(await sendAgain(id, '2027-01-04')).toEqual({ status: 'set back' });
+		const [shown] = await listDestinations(
+			collection.database.db,
+			await organisationId(),
+			keySecret,
+			new Date(collection.clock.now())
+		);
+		expect(shown).toMatchObject({
+			firstDay: '2027-01-05',
+			lastDay: null,
+			daysWaiting: 2,
+			changedBy: 'Grace Hopper'
+		});
+		await aMinutePasses();
+
+		expect(deliveredDays(secret)).toEqual(['day 2027-01-05', 'day 2027-01-04', 'again 2027-01-05']);
+		expect(new Set(deliveries(secret).map(({ id }) => id)).size).toBe(3);
+		const [again] = bodies(secret).slice(2);
+		expect((again.answers as unknown[]).length).toBe(1);
+		await aMinutePasses();
+		expect(deliveredDays(secret)).toHaveLength(3);
+	});
+
+	it('is refused from a day before the first day with an answer, or after the next day to deliver', async () => {
+		const { id, secret } = destination;
+
+		expect(await sendAgain(id, '2027-01-03')).toEqual({
+			status: 'too early',
+			earliest: '2027-01-04'
+		});
+		expect(await sendAgain(id, '2027-01-07')).toEqual({
+			status: 'too late',
+			latest: '2027-01-06'
+		});
+		expect(await sendAgain('7f1c1d4e-0000-4000-8000-000000000000', '2027-01-05')).toEqual({
+			status: 'gone'
+		});
+		await aMinutePasses();
+		expect(deliveredDays(secret)).toEqual(['day 2027-01-05']);
+
+		// From the next day itself, nothing is sent again, and nothing is skipped.
+		await collection.clock.setTime('2027-01-07T00:30:00Z');
+		expect(await sendAgain(id, '2027-01-06')).toEqual({ status: 'set back' });
+		await aMinutePasses();
+		expect(deliveredDays(secret)).toEqual(['day 2027-01-05', 'day 2027-01-06']);
+	});
+
+	it('while a delivery fails, sets it aside, and sends at once a delivery of its own', async () => {
+		const { id, secret } = destination;
+		receiver.answerWith({ status: 500 });
+		await at('2027-01-07T00:30:00Z');
+		const [failed] = deliveries(secret).slice(1);
+		expect(failed.delivered).toBe('day 2027-01-06');
+
+		receiver.answerWith({ status: 204 });
+		await collection.clock.setTime('2027-01-07T00:30:20Z');
+		expect(await sendAgain(id, '2027-01-05')).toEqual({ status: 'set back' });
+		await aMinutePasses();
+
+		const sent = deliveries(secret).slice(2);
+		expect(sent.map(({ delivered }) => delivered)).toEqual(['again 2027-01-05', 'day 2027-01-06']);
+		expect(sent.map(({ id }) => id)).not.toContain(failed.id);
 	});
 });
 

@@ -1,14 +1,16 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import DeliveryWarning from '#lib/components/frame/delivery-warning.svelte';
 	import Header from '#lib/components/frame/header.svelte';
 	import type { OverviewQuery } from '#lib/overview/address.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { LayoutProps } from './$types';
 
 	/**
-	 * The frame of the tool's own pages, for a user signed in: the header,
-	 * above the content, which is at most 1,320 pixels wide; and below a page
-	 * with results, a footer that says what the tool measures.
+	 * The frame of the tool's own pages, for a user signed in: the header, and
+	 * under it the warning of failing deliveries, if any, above the content,
+	 * which is at most 1,320 pixels wide; and below a page with results, a
+	 * footer that says what the tool measures.
 	 */
 	let { children, data }: LayoutProps = $props();
 
@@ -21,6 +23,7 @@
 </script>
 
 <Header organisation={data.organisation} user={data.user} {overviewQuery} />
+<DeliveryWarning warning={data.deliveryWarning} role={data.user?.role} />
 
 <main class="mx-auto max-w-[1320px] px-4 py-6 print:p-0">
 	{@render children()}

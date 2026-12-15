@@ -3,6 +3,7 @@
 	import DestinationCard from '#lib/components/destinations/destination-card.svelte';
 	import DestinationDialog from '#lib/components/destinations/destination-dialog.svelte';
 	import SecretDialog from '#lib/components/destinations/secret-dialog.svelte';
+	import SendAgainDialog from '#lib/components/destinations/send-again-dialog.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { ShownSecret } from '#lib/destinations.ts';
@@ -13,8 +14,8 @@
 	/**
 	 * Destinations, for administrators and integrators: the organisation's
 	 * destinations, each in a card of its own, which the page adds, changes,
-	 * switches off and on, tests and removes, each at once, outside Settings'
-	 * draft. A destination's secret is shown only when asked for, in a dialog,
+	 * switches off and on, tests, sends everything again from a day and
+	 * removes, each at once, outside Settings' draft. A destination's secret is shown only when asked for, in a dialog,
 	 * which never prints. Without a key secret, no destination can be added,
 	 * and the page says why.
 	 */
@@ -41,6 +42,15 @@
 	function edit(destination: ListedDestination | undefined) {
 		changing = destination;
 		editing = true;
+	}
+
+	/** The destination that the dialog sends everything again to. */
+	let resent = $state<ListedDestination>();
+	let resending = $state(false);
+
+	function sendAgain(destination: ListedDestination) {
+		resent = destination;
+		resending = true;
 	}
 
 	function ask(what: 'remove' | 'new secret', destination: ListedDestination) {
@@ -80,9 +90,11 @@
 			{destination}
 			keySecret={data.keySecret}
 			timeZone={data.firstDays.timeZone}
+			canSendAgain={data.firstDays.firstAnswer !== null}
 			onshown={show}
 			onchange={() => edit(destination)}
 			onnewsecret={() => ask('new secret', destination)}
+			onsendagain={() => sendAgain(destination)}
 			onremove={() => ask('remove', destination)}
 		/>
 	{:else}
@@ -97,4 +109,9 @@
 	onadded={show}
 />
 <SecretDialog bind:open={showing} bind:shown />
+<SendAgainDialog
+	bind:open={resending}
+	destination={resent}
+	firstAnswer={data.firstDays.firstAnswer}
+/>
 <ConfirmDialog bind:open={confirming} {asking} destination={confirmed} onsecret={show} />
