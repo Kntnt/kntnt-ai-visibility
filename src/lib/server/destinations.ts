@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
+import { dayBefore, daysFrom } from '#lib/days.ts';
 import { dayIn } from './clock.ts';
 import type { Executor } from './db/index.ts';
 import { answer, call, destination, organisation, run, type ChangedBy } from './db/schema.ts';
@@ -31,6 +32,10 @@ export interface ListedDestination {
 	secretReadable: boolean;
 	/** Its progress: the next day to deliver, when it last took a delivery, and since when and why it fails, if it does. */
 	nextDay: string;
+	/** The day before its next day, once it has taken a delivery, or null before it has taken any. */
+	lastDay: string | null;
+	/** How many days before today, in the organisation's time zone, wait to be delivered, from its next day on. */
+	daysWaiting: number;
 	lastDeliveredAt: Date | null;
 	failingSince: Date | null;
 	latestError: DeliveryFailure | null;
@@ -39,12 +44,18 @@ export interface ListedDestination {
 	changedBy: string;
 }
 
-/** The organisation's destinations, by name. */
+/** The organisation's destinations, by name, with how far each has got now. */
 export async function listDestinations(
 	db: Executor,
 	organisationId: string,
-	keySecret: string | undefined
+	keySecret: string | undefined,
+	now: Date
 ): Promise<ListedDestination[]> {
+	const [{ timeZone }] = await db
+		.select({ timeZone: organisation.timeZone })
+		.from(organisation)
+		.where(eq(organisation.id, organisationId));
+	const yesterday = dayBefore(dayIn(timeZone, now));
 	const rows = await db
 		.select()
 		.from(destination)
@@ -60,6 +71,8 @@ export async function listDestinations(
 		switchedOn: row.switchedOn,
 		secretReadable: openSecret(keySecret, row.id, row.sealedSecret) !== undefined,
 		nextDay: row.nextDay,
+		lastDay: row.lastDeliveredAt === null ? null : dayBefore(row.nextDay),
+		daysWaiting: row.nextDay <= yesterday ? daysFrom(row.nextDay, yesterday) : 0,
 		lastDeliveredAt: row.lastDeliveredAt,
 		failingSince: row.failingSince,
 		latestError: row.latestError,

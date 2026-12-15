@@ -91,6 +91,9 @@ test('an administrator adds a destination, which shows its secret, stored encryp
 		'First day': today(),
 		Answers: 'Delivered, with their hits',
 		Revisions: 'Send revisions',
+		'Last day delivered': 'None yet',
+		'Days waiting': '0',
+		'Last delivered': 'Never',
 		Secret: 'Stored encrypted, and shown when asked for.'
 	});
 	await expect(card(page, 'Warehouse')).toContainText(/Changed .+ by Ada Lovelace/);

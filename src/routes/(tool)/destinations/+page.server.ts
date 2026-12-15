@@ -40,7 +40,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const db = database();
 	const { secret } = keySource();
 	return {
-		destinations: await listDestinations(db, organisation.id, secret),
+		destinations: await listDestinations(db, organisation.id, secret, now()),
 		firstDays: await firstDaysOf(db, organisation.id, now()),
 		/** Whether a key secret is set, without which no destination can be added. */
 		keySecret: secret !== undefined
