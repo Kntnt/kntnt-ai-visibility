@@ -564,7 +564,10 @@ export async function fillMeasurement({ url, db }: Pick<TestDatabase, 'url' | 'd
 			attemptTimeout,
 			allowPrivateDestinations: true,
 			log: () => {},
-			print: () => {}
+			print: () => {},
+			// The import writes no file.
+			write: () => Promise.resolve(),
+			toTerminal: false
 		};
 		for (const { at, settings } of imports) {
 			now = Date.parse(at);

@@ -42,7 +42,10 @@ const importExample: Fill = (database) =>
 			attemptTimeout,
 			allowPrivateDestinations: true,
 			log: () => {},
-			print: () => {}
+			print: () => {},
+			// The import writes no file.
+			write: () => Promise.resolve(),
+			toTerminal: false
 		},
 		[fileURLToPath(new URL('../../settings.example.toml', import.meta.url))]
 	);
