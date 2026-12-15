@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, lte, ne, sql } from 'drizzle-orm';
 import { dayBefore, daysFrom } from '#lib/days.ts';
 import { dayIn } from './clock.ts';
 import type { Executor } from './db/index.ts';
@@ -79,6 +79,53 @@ export async function listDestinations(
 		changedAt: row.changedAt,
 		changedBy: row.changedBy.name
 	}));
+}
+
+/** How long a destination must have been failing before every page warns of it, in milliseconds. */
+export const warnAfter = 60 * 60_000;
+
+/**
+ * What every page warns of, to every user: the destinations switched on
+ * whose deliveries have been failing for an hour or more, by name, each with
+ * since when, in the organisation's time zone, which the warning gives it in.
+ */
+export interface DeliveryWarning {
+	timeZone: string;
+	failing: { name: string; since: Date }[];
+}
+
+/**
+ * The warning that every page shows now, or none where no destination
+ * switched on has been failing for an hour. A destination switched off waits,
+ * and fails no more meanwhile.
+ */
+export async function deliveryWarning(
+	db: Executor,
+	organisationId: string,
+	now: Date
+): Promise<DeliveryWarning | undefined> {
+	const failing = await db
+		.select({
+			name: destination.name,
+			since: destination.failingSince,
+			timeZone: organisation.timeZone
+		})
+		.from(destination)
+		.innerJoin(organisation, eq(organisation.id, destination.organisationId))
+		.where(
+			and(
+				eq(destination.organisationId, organisationId),
+				eq(destination.switchedOn, true),
+				isNotNull(destination.failingSince),
+				lte(destination.failingSince, new Date(now.getTime() - warnAfter))
+			)
+		)
+		.orderBy(asc(sql`lower(${destination.name})`), asc(destination.name));
+	if (failing.length === 0) return undefined;
+	return {
+		timeZone: failing[0].timeZone,
+		failing: failing.map(({ name, since }) => ({ name, since: since! }))
+	};
 }
 
 /**

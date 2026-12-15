@@ -165,8 +165,9 @@ describe('a destination switched on', () => {
 			'day 2027-01-05'
 		]);
 
+		// Tried again once the pause after its first attempt, a minute, has passed.
 		receiver.answerWith({ status: 204 });
-		await aMinutePasses();
+		await at('2027-01-06T10:01:00Z');
 		const deliveries = receiver.deliveries(secret);
 		expect(deliveredDays(secret)).toEqual([
 			'day 2027-01-03',

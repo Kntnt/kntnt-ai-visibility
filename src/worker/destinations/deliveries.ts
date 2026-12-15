@@ -5,9 +5,11 @@
 // earlier first day catches up on its history. Then it sends the revisions
 // due, oldest first, where the destination gets them. Each destination's jobs
 // run one at a time, in a queue of their own, so that none waits for
-// another, and none holds up the collection.
+// another, and none holds up the collection. A delivery that fails is tried
+// again, with the same id, after a pause that grows with its attempts, and
+// the destination sends nothing else meanwhile, so that no day is skipped.
 import { randomUUID } from 'node:crypto';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { dayAfter } from '#lib/days.ts';
 import { dayIn } from '#lib/server/clock.ts';
 import { reasonOf, type Database, type Executor } from '#lib/server/db/index.ts';
@@ -24,8 +26,9 @@ import {
 	revisionsNoted,
 	type MadeAfter
 } from './revisions.ts';
+import { pauseAfter } from './retries.ts';
 import { openSecret } from './secret.ts';
-import { send } from './send.ts';
+import { send, type DeliveryFailure } from './send.ts';
 
 /**
  * Whether a day of the organisation is complete, and can be delivered: it is
@@ -61,9 +64,10 @@ export async function isComplete(
  * Sends a job of the delivery queue for each destination that is switched on
  * and has something to send, as the planner does every minute: a complete
  * next day, a revision being made, or a day delivered that has been noted
- * since, where it gets revisions. A destination whose job is waiting or
- * being worked gets no other. A failure is logged, so that the planner's
- * other work is done all the same.
+ * since, where it gets revisions. A destination whose delivery failed gets
+ * none until the pause before its next attempt has passed. A destination
+ * whose job is waiting or being worked gets no other. A failure is logged,
+ * so that the planner's other work is done all the same.
  */
 export async function planDeliveries({
 	db,
@@ -79,6 +83,7 @@ export async function planDeliveries({
 			.innerJoin(organisation, eq(organisation.id, destination.organisationId))
 			.where(eq(destination.switchedOn, true));
 		for (const found of destinations) {
+			if (pausing(found, now)) continue;
 			const today = dayIn(found.timeZone, now);
 			const due =
 				found.revisionDay !== null ||
@@ -98,18 +103,19 @@ export async function planDeliveries({
  * Delivers to the destination, as the job of the delivery queue: its next
  * day and the days after it, one at a time, while they are complete, and
  * then the revisions due, oldest first, where it gets them, while it is
- * switched on. It stops at a delivery that fails, which is tried again, with
- * the same id, before anything else, when the planner next sends a job, and
- * between deliveries when the signal is aborted.
+ * switched on. It stops at a delivery that fails, and records the failure:
+ * the delivery is tried again, with the same id, before anything else, once
+ * the pause after its attempts has passed and the planner sends a job. It
+ * stops between deliveries when the signal is aborted.
  */
 export async function deliverDays(
-	{ db, clock, keys, allowPrivateDestinations }: Services,
+	{ db, clock, keys, allowPrivateDestinations, deliveryTimeout }: Services,
 	{ destinationId }: DeliveryJob,
 	signal: AbortSignal
 ): Promise<void> {
 	while (!signal.aborted) {
 		const found = await destinationOf(db, destinationId);
-		if (!found?.switchedOn) return;
+		if (!found?.switchedOn || pausing(found, new Date(clock.now()))) return;
 		if (await dropsRevision(db, found)) continue;
 		const due = await nextDelivery(db, found, new Date(clock.now()), signal);
 		if (!due) return;
@@ -121,10 +127,13 @@ export async function deliverDays(
 		const sent = await send(
 			target,
 			{ id, body: due.delivery },
-			{ allowPrivate: allowPrivateDestinations }
+			{ allowPrivate: allowPrivateDestinations, timeout: deliveryTimeout }
 		);
-		if (!sent.delivered) return;
 		const now = new Date(clock.now());
+		if (!sent.delivered) {
+			await recordFailure(db, found, id, sent.failure, now);
+			return;
+		}
 		await db.transaction(async (tx) => {
 			const [still] = await tx
 				.select({ id: destination.id })
@@ -133,6 +142,17 @@ export async function deliverDays(
 				.for('no key update');
 			if (!still) return;
 			await keepDelivered(tx, destinationId, due.delivery, due.madeAfter, due.at);
+			// The receiver took it, so the destination is failing no more.
+			await tx
+				.update(destination)
+				.set({
+					attempts: 0,
+					retryAt: null,
+					failingSince: null,
+					latestError: null,
+					lastDeliveredAt: now
+				})
+				.where(eq(destination.id, destinationId));
 			// Only where it is still making this delivery, so that a change made
 			// meanwhile, as when everything is sent again, is kept.
 			const making = and(eq(destination.id, destinationId), eq(destination.deliveryId, id));
@@ -142,8 +162,7 @@ export async function deliverDays(
 					...(due.delivery.kind === 'revision'
 						? { revisionDay: null }
 						: { nextDay: dayAfter(due.delivery.day) }),
-					deliveryId: null,
-					lastDeliveredAt: now
+					deliveryId: null
 				})
 				.where(
 					due.delivery.kind === 'revision'
@@ -156,6 +175,38 @@ export async function deliverDays(
 				);
 		});
 	}
+}
+
+/** Whether the destination's delivery failed, and the pause before it is tried again has not passed by the time given. */
+function pausing({ retryAt }: Pick<FoundDestination, 'retryAt'>, now: Date): boolean {
+	return retryAt !== null && retryAt > now;
+}
+
+/**
+ * Records that the delivery being made failed at the time given, and why,
+ * and when it is tried again: after the pause that its attempts, this one
+ * included, call for. The destination has been failing since its first
+ * failure after a delivery that succeeded. Only where it is still making
+ * this delivery, so that a delivery set aside meanwhile, as when everything
+ * is sent again, leaves the next one to be tried at once.
+ */
+async function recordFailure(
+	db: Executor,
+	found: FoundDestination,
+	id: string,
+	failure: DeliveryFailure,
+	now: Date
+): Promise<void> {
+	const attempts = found.attempts + 1;
+	await db
+		.update(destination)
+		.set({
+			attempts,
+			retryAt: new Date(now.getTime() + pauseAfter(attempts)),
+			failingSince: sql`coalesce(${destination.failingSince}, ${now.toISOString()}::timestamptz)`,
+			latestError: failure
+		})
+		.where(and(eq(destination.id, found.id), eq(destination.deliveryId, id)));
 }
 
 /** A day's delivery due to a destination, as it is to be sent now, with what it is made after, and when. */
@@ -242,6 +293,8 @@ const destinationColumns = {
 	nextDay: destination.nextDay,
 	deliveryId: destination.deliveryId,
 	revisionDay: destination.revisionDay,
+	attempts: destination.attempts,
+	retryAt: destination.retryAt,
 	timeZone: organisation.timeZone
 };
 

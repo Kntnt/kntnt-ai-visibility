@@ -72,6 +72,13 @@ export const destination = pgTable(
 		revisionDay: date({ mode: 'string' }),
 		/** The attempts at the delivery being made, which start again at 0 once it succeeds. */
 		attempts: integer().notNull().default(0),
+		/**
+		 * When the delivery being made, which failed, is tried again, after a
+		 * pause that grows with its attempts (`src/worker/destinations/retries.ts`);
+		 * none while it hasn't failed. Whatever sets the progress back clears it,
+		 * so that the delivery made then is tried at once.
+		 */
+		retryAt: timestamp({ withTimezone: true }),
 		/** Since when its deliveries have been failing, or none while they succeed. */
 		failingSince: timestamp({ withTimezone: true }),
 		/** Why its latest delivery failed: the receiver's status or the network's error, never what the receiver answered. */

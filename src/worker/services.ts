@@ -32,6 +32,11 @@ export interface Services {
 	 * in `.env` allows, for testing and for a receiver beside the tool.
 	 */
 	allowPrivateDestinations: boolean;
+	/**
+	 * How long a receiver has to answer a delivery, in milliseconds, before
+	 * it fails; by default 30 seconds. Tests give a shorter one.
+	 */
+	deliveryTimeout?: number;
 	/** Logs a line for whoever runs the tool, such as a call that failed. */
 	log: (line: string) => void;
 }

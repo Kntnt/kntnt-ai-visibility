@@ -421,7 +421,9 @@ describe('a day delivered already', () => {
 		warehouse.receiver.answerWith({ status: 500 });
 		await addExample();
 		await aMinutePasses();
+		// Not again until the pause after its first attempt has passed.
 		await aMinutePasses();
+		await at('2027-01-07T09:01:00Z');
 
 		// Thursday is complete, but the revision being made goes first.
 		warehouse.receiver.answerWith({ status: 204 });
