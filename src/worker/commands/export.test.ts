@@ -278,7 +278,11 @@ describe('export', () => {
 				return buffer(await writers[format].write(table, 'en'));
 			}
 
-			/** The file as it reads, an Excel file by its sheets, since each holds the moment it was written. */
+			/**
+			 * The file as it reads: an Excel file by its sheets, since the zip it
+			 * comes in holds the time, to two seconds, that each of its parts was
+			 * written, and any other as its text.
+			 */
 			const read = (bytes: Buffer) =>
 				format === 'xlsx' ? readWorkbook(bytes) : Promise.resolve(bytes.toString('utf8'));
 
