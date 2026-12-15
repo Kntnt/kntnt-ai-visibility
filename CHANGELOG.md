@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Settings shows one section at a time, rather than all of them one above the other: a menu at its side lists the sections, Organisation, Schedule, Providers, Tracked brands, Questions, Groupings and Users, and shows the one chosen, Organisation until another is. On a phone, the menu is above the section. The page's address keeps the section chosen, such as `/settings#questions`, so that reloading, the back button and a link keep it. Switching sections loses nothing typed in them and leaves the draft, its bar and the review as they are, and it never asks about leaving Settings. The menu marks each section that holds changes not saved with a dot, and each with a field that breaks a rule, or Users where adding a user failed, with a sign, so that they can be found from any section. Printed, Settings shows every section, without the menu, as before. Where the Overview's note lists one thing the settings lack, its link opens Settings at the section that sets it. For developers: a browser test that works in a section other than Organisation chooses it first with `showSection` in `test/browser/settings.ts`, which gives the section; the sections, and which of them hold the draft's changes and errors, are in `src/lib/settings/sections.ts`.
+
 ### Fixed
 
 - For developers: the browser tests that reach the app through Caddy no longer fail on Linux with net::ERR_NETWORK_CHANGED, as they often did in CI. Linux gives a new container's link its address a second or two after the container starts, which Chromium takes for a change of network, so the tests now wait for it before they load a page.
