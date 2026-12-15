@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { hashPassword } from 'better-auth/crypto';
 import { PgBoss } from 'pg-boss';
 import { makeLink, setUpLinkLifetime } from '#lib/server/links.ts';
+import { createLog } from '#lib/server/log.ts';
 import { setUp } from '#lib/server/set-up.ts';
 import { attemptTimeout } from '../../src/worker/calls.ts';
 import { importSettings } from '../../src/worker/commands/import.ts';
@@ -42,7 +43,7 @@ const importExample: Fill = (database) =>
 			keys: { env: {}, secret: undefined },
 			attemptTimeout,
 			allowPrivateDestinations: true,
-			log: () => {},
+			log: createLog({ write: () => {} }),
 			print: () => {},
 			// The import writes no file.
 			write: () => Promise.resolve(),

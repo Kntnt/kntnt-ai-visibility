@@ -1,6 +1,7 @@
 import type { PgBoss } from 'pg-boss';
 import type { Clock } from '#lib/server/clock.ts';
 import type { Database } from '#lib/server/db/index.ts';
+import type { Log } from '#lib/server/log.ts';
 import type { KeySource } from './keys.ts';
 import type { Provider } from './providers.ts';
 
@@ -44,6 +45,14 @@ export interface Services {
 	 * shorter one.
 	 */
 	deliveryTurn?: number;
-	/** Logs a line for whoever runs the tool, such as a call that failed. */
-	log: (line: string) => void;
+	/**
+	 * How long, in milliseconds, the worker waits between looks for a job in
+	 * the queues of the calls, the planner, the analysis and the notes; by
+	 * default two seconds, as pg-boss waits. The deliveries' queue keeps its
+	 * own. Tests give a longer one, since each look that their clock passes
+	 * waits for the database.
+	 */
+	pollingInterval?: number;
+	/** The log, for whoever runs the tool, such as of a call that failed. */
+	log: Log;
 }

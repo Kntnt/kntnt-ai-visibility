@@ -11,9 +11,9 @@
 	<p>
 		<a
 			class="underline"
-			href="https://github.com/Kntnt/kntnt-ai-visibility#the-first-administrator"
+			href="https://github.com/Kntnt/kntnt-ai-visibility/blob/main/docs/running.md#the-first-administrator"
 		>
-			{m.readme_says_more()}
+			{m.running_guide_says_more()}
 		</a>
 	</p>
 </EntryPage>

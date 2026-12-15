@@ -4,6 +4,7 @@ import { pipeline } from 'node:stream/promises';
 import { systemClock } from '#lib/server/clock.ts';
 import { connect } from '#lib/server/db/index.ts';
 import { publicAddress, requireEnv } from '#lib/server/env.ts';
+import { log } from '#lib/server/log.ts';
 import { attemptTimeout } from './calls.ts';
 import { allowsPrivateDestinations } from './destinations/address.ts';
 import { CommandError, type Command } from './command.ts';
@@ -43,18 +44,18 @@ if (!command) {
 	const url = requireEnv('DATABASE_URL');
 	const keys = keySourceFrom(process.env);
 	const db = connect(url);
-	const boss = await startBoss(url, providers, { worker: false });
+	const boss = await startBoss(url, providers, { worker: false, log });
 	try {
-		const print = (line: string) => console.log(line);
 		await command(
 			{
 				db,
 				boss,
-				print,
+				// What the command prints is its output, and no line of the log.
+				print: (line) => console.log(line),
 				// Standard output stays open for what is printed after the file.
 				write: (file) => pipeline(file, process.stdout, { end: false }),
 				toTerminal: process.stdout.isTTY === true,
-				log: print,
+				log,
 				clock: systemClock,
 				providers,
 				keys,

@@ -5,6 +5,7 @@ import { sql } from 'drizzle-orm';
 import { TestClock, type PgBoss } from 'pg-boss';
 import { inject } from 'vitest';
 import { health } from '#lib/server/health.ts';
+import { createLog } from '#lib/server/log.ts';
 import { attemptTimeout as defaultAttemptTimeout } from '../src/worker/calls.ts';
 import type { Command, Context } from '../src/worker/command.ts';
 import { importSettings } from '../src/worker/commands/import.ts';
@@ -28,7 +29,7 @@ export interface Collection {
 	output: string[];
 	/** What the commands have written to standard output as files, chunk by chunk. */
 	written: Buffer[];
-	/** The lines the worker and the app have logged. */
+	/** The lines the worker, the app and the commands have logged, on the test's clock. */
 	logged: string[];
 	context: Context;
 	/** Runs a command, as the CLI would. */
@@ -106,10 +107,11 @@ export async function startCollection({
 	};
 	const database = given ?? (await createTestDatabase(inject('postgresUrl')));
 	const clock = new TestClock(now);
-	const startWorkerBoss = () => startBoss(database.url, providers, { clock, worker: true });
 	const output: string[] = [];
 	const written: Buffer[] = [];
 	const logged: string[] = [];
+	const log = createLog({ clock, write: (line) => logged.push(line) });
+	const startWorkerBoss = () => startBoss(database.url, providers, { clock, worker: true, log });
 	const context: Context = {
 		db: database.db,
 		boss: await startWorkerBoss(),
@@ -119,7 +121,14 @@ export async function startCollection({
 		attemptTimeout,
 		// The tests' workers allow private destinations, so that they reach the fake receiver.
 		allowPrivateDestinations: true,
-		log: (line) => logged.push(line),
+		// The tests' workers look for a job every 15 seconds of the clock, not
+		// every 2. The looks fire only while a test ticks the clock, one after
+		// another, each waiting for the database, so a test that ticks for
+		// minutes, as the schedule's do, would take longer the slower the
+		// database is. The planner's job, which pg-boss sends within 30 seconds
+		// of its minute, is still taken within that minute.
+		pollingInterval: 15_000,
+		log,
 		print: (line) => output.push(line),
 		async write(file) {
 			for await (const chunk of file) {

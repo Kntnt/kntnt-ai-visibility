@@ -6,13 +6,21 @@
 # describes.
 #
 # Every service has a read-only file system with a temporary /tmp, drops every
-# capability and cannot gain new privileges.
+# capability and cannot gain new privileges. Its log, which `docker compose
+# logs` shows, is kept by Docker's default driver in at most 5 files of 10 MB,
+# the oldest dropped first, so that it never fills the disk; a
+# compose.override.yaml can give a service other options.
 
 x-hardened: &hardened
   read_only: true
   tmpfs: [/tmp]
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '5'
 
 x-tool: &tool
   <<: *hardened

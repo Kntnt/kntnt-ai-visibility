@@ -6,6 +6,7 @@ import type { PgBoss } from 'pg-boss';
 import { createAuth, type Auth } from './auth.ts';
 import { connect, type Database } from './db/index.ts';
 import { requireEnv } from './env.ts';
+import { log } from './log.ts';
 import { keySourceFrom, type KeySource } from '../../worker/keys.ts';
 import { providers } from '../../worker/providers.ts';
 import { startBoss } from '../../worker/queue.ts';
@@ -51,7 +52,7 @@ export function auth(): Auth {
  * again.
  */
 export function queue(): Promise<PgBoss> {
-	boss ??= startBoss(requireEnv('DATABASE_URL'), providers, { worker: false }).catch(
+	boss ??= startBoss(requireEnv('DATABASE_URL'), providers, { worker: false, log }).catch(
 		(error: unknown) => {
 			boss = undefined;
 			throw error;

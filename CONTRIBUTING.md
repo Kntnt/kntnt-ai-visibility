@@ -13,7 +13,7 @@ There are two kinds, and they differ in whose the work is afterwards.
 
 ## Receivers
 
-A receiver takes the tool's deliveries over HTTP and writes them to a store, such as a data warehouse, as the README's [Extending](README.md#extending) describes. It talks to the tool only through the deliveries and holds none of its code, so it is a program of its own. It is yours: you choose its licence, its name and where it is published, and Kntnt asks for no rights in it and for no agreement.
+A receiver takes the tool's deliveries over HTTP and writes them to a store, such as a data warehouse, as [the guide to writing a receiver](docs/receivers.md) describes. It talks to the tool only through the deliveries and holds none of its code, so it is a program of its own. It is yours: you choose its licence, its name and where it is published, and Kntnt asks for no rights in it and for no agreement.
 
 For its name, [`TRADEMARKS.md`](TRADEMARKS.md) holds: *for Kntnt AI Visibility* is free to say, and Kntnt AI Visibility in the receiver's own name takes permission.
 
@@ -55,25 +55,7 @@ Work by Kntnt's own people is Kntnt's, and needs no line.
 
 ## The checks
 
-GitHub Actions runs the project's checks for every pull request. Run them yourself first, with pnpm:
-
-| Command | What it checks |
-|---|---|
-| `pnpm lint` | The formatting and the code; `pnpm format` formats it |
-| `pnpm check` | The types |
-| `pnpm test` | The analysis, the metrics and the commands, with Vitest |
-| `pnpm test:e2e` | The interface, in a browser, with Playwright |
-
-The tests start their own PostgreSQL in Docker, so Docker must be running. They need no database of yours and never read `.env`.
-
-### The browser tests
-
-`pnpm test:e2e` installs Playwright's browsers if they are missing, and runs the files that end in `.e2e.ts`, which lie beside what they test. Before the tests, it starts PostgreSQL in a container, migrates a template database, makes the other templates that [`test/browser/templates.ts`](test/browser/templates.ts) lists, and builds the app once, into a temporary folder. Each Playwright worker then runs the built app on a free port of its own, against a copy of a template, so that workers never see each other's writes. When the run ends, the container and the folder are removed. Runs in several checkouts can go on at once.
-
-- **A test** imports `test` and `expect` from [`test/browser/test.ts`](test/browser/test.ts). It starts from an empty installation, unless its file names another template at its top, such as `test.use({ template: 'example' })`.
-- **The client's address.** A test reaches the app directly and gives the client's address in `X-Forwarded-For`, as Caddy does, an address of the test's own, so that Better Auth's rate limiting, three sign-ins from one address in ten seconds, counts each test's sign-ins alone. A test that signs in more often gives its page another address with `newClientAddress()`. A file with `test.use({ behindCaddy: true, ignoreHTTPSErrors: true })` at its top reaches the app through Caddy instead, in a container of its own, from the image and with the Caddyfile of an installation.
-- **The accessibility check,** `await expect(page).toBeAccessible()`, checks the page as it is with axe-core, in the light theme and in the dark, and fails on any violation of WCAG 2.2 AA in either.
-- **Playwright's own options** go after the command, such as `pnpm test:e2e src/routes/page.svelte.e2e.ts` for one file, or `--headed` to watch the browser.
+GitHub Actions runs the project's checks for every pull request. Run them yourself first, as [the guide to developing the tool](docs/developing.md#the-checks) describes.
 
 ## Security
 

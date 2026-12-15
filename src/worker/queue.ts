@@ -1,4 +1,5 @@
 import { PgBoss, type ConstructorOptions, type Queue } from 'pg-boss';
+import type { Log } from '#lib/server/log.ts';
 import type { Provider } from './providers.ts';
 
 /** The queue of the calls to a provider. Each provider has one, with its own limit on calls at once. */
@@ -99,16 +100,23 @@ const deliveryQueueOptions = { policy: 'stately', retryLimit: 0 } satisfies Omit
  * for the notes of the model a provider reported and one for the deliveries.
  * pg-boss installs its own tables, in the schema `pgboss`, if they are not
  * there yet. The worker's instance also looks after the queue; those of the
- * commands and the app only send to it.
+ * commands and the app only send to it. pg-boss's errors and warnings go to
+ * the log, by their message alone.
  */
 export async function startBoss(
 	url: string,
 	providers: Record<string, Provider>,
-	{ clock, worker }: { clock?: ConstructorOptions['clock']; worker: boolean }
+	{ clock, worker, log }: { clock?: ConstructorOptions['clock']; worker: boolean; log: Log }
 ): Promise<PgBoss> {
 	const boss = new PgBoss({ connectionString: url, clock, supervise: worker, schedule: worker });
-	// pg-boss reports errors in its background work as events, which must have a listener.
-	boss.on('error', (error) => console.error(error));
+	// pg-boss reports errors in its background work as events, which must have
+	// a listener. While the database is down, they come several times a second
+	// from each worker, which names itself after the database's error: the
+	// error is logged once for all of them.
+	boss.on('error', (error) =>
+		log.error('queue', error.message.replace(/ \(Queue: [^()]*, Worker: [^()]*\)$/, ''))
+	);
+	boss.on('warning', (warning) => log.warn('queue', warning.message));
 	await boss.start();
 	for (const name of Object.keys(providers)) {
 		await boss.createQueue(callQueue(name), callQueueOptions);

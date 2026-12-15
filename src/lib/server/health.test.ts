@@ -6,6 +6,7 @@ import { provider, question, settingsFile } from '#test/settings-file.ts';
 import { run } from '../../worker/commands/run.ts';
 import { connect } from './db/index.ts';
 import { health } from './health.ts';
+import { createLog } from './log.ts';
 
 describe('/health', () => {
 	let collection: Collection;
@@ -42,7 +43,7 @@ describe('/health', () => {
 			text: 'The day’s scheduled run is missing for 1 organisation.'
 		});
 		expect(collection.logged).toEqual([
-			'/health: the scheduled run of example for 2027-01-04, due at 06:00 in Europe/London, is missing.'
+			'warn health: The scheduled run of example for 2027-01-04, due at 06:00 in Europe/London, is missing.'
 		]);
 	});
 
@@ -77,7 +78,7 @@ describe('/health', () => {
 					text: 'The day’s scheduled run is missing for 1 organisation.'
 				});
 				expect(collection.logged).toEqual([
-					'/health: the scheduled run of example for 2027-01-04, due at 23:55 in Europe/London, is missing.'
+					'warn health: The scheduled run of example for 2027-01-04, due at 23:55 in Europe/London, is missing.'
 				]);
 			}
 		});
@@ -94,7 +95,7 @@ describe('/health', () => {
 			await collection.clock.setTime('2027-01-06T06:09:59Z');
 			expect((await collection.health()).status).toBe(503);
 			expect(collection.logged).toEqual([
-				'/health: the scheduled run of example for 2027-01-05, due at 06:00 in Europe/London, is missing.'
+				'warn health: The scheduled run of example for 2027-01-05, due at 06:00 in Europe/London, is missing.'
 			]);
 		});
 
@@ -131,7 +132,7 @@ describe('/health', () => {
 				text: '10% or more of the calls failed in the latest scheduled run of 1 organisation.'
 			});
 			expect(collection.logged).toContain(
-				'/health: 1 of 10 calls (10%) failed in the latest scheduled run of example, for 2027-01-04.'
+				'warn health: 1 of 10 calls (10%) failed in the latest scheduled run of example, for 2027-01-04.'
 			);
 		});
 
@@ -254,9 +255,9 @@ describe('/health', () => {
 				'10% or more of the calls failed in the latest scheduled run of 1 organisation.'
 		);
 		expect(collection.logged.sort()).toEqual([
-			'/health: 1 of 1 calls (100%) failed in the latest scheduled run of london, for 2027-01-04.',
-			'/health: the scheduled run of london for 2027-01-05, due at 06:00 in Europe/London, is missing.',
-			'/health: the scheduled run of new-york for 2027-01-05, due at 06:00 in America/New_York, is missing.'
+			'warn health: 1 of 1 calls (100%) failed in the latest scheduled run of london, for 2027-01-04.',
+			'warn health: The scheduled run of london for 2027-01-05, due at 06:00 in Europe/London, is missing.',
+			'warn health: The scheduled run of new-york for 2027-01-05, due at 06:00 in America/New_York, is missing.'
 		]);
 	});
 
@@ -269,13 +270,13 @@ describe('/health', () => {
 				db: unreachable,
 				clock: collection.clock,
 				env: {},
-				log: (line) => logged.push(line)
+				log: createLog({ clock: collection.clock, write: (line) => logged.push(line) })
 			});
 
 			expect(response.status).toBe(503);
 			expect(await response.text()).toBe('The database cannot be reached.');
 			expect(logged).toEqual([
-				expect.stringMatching(/^\/health: the database cannot be reached: .*ECONNREFUSED/)
+				expect.stringMatching(/^error health: The database cannot be reached: .*ECONNREFUSED/)
 			]);
 		} finally {
 			await unreachable.$client.end();

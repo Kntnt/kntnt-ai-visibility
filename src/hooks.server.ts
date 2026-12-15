@@ -1,10 +1,17 @@
 import { isHttpError, isRedirect, redirect } from '@sveltejs/kit';
-import { sequence, type Handle, type ServerInit } from '@sveltejs/kit/hooks';
+import {
+	sequence,
+	type Handle,
+	type HandleServerError,
+	type ServerInit
+} from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
 import { auth, database, keySource } from '#lib/server/app.ts';
+import { reasonOf } from '#lib/server/db/index.ts';
 import { member } from '#lib/server/db/schema.ts';
 import { failurePage } from '#lib/server/failure-page.ts';
 import { readInstallation, type Organisation, type Role } from '#lib/server/installation.ts';
+import { log } from '#lib/server/log.ts';
 import { membershipOf } from '#lib/server/users.ts';
 import { languages } from '#lib/language.ts';
 import { chosenTheme, themeCookie } from '#lib/theme.ts';
@@ -18,6 +25,20 @@ import { paraglideMiddleware } from '#lib/paraglide/server.js';
 export const init: ServerInit = () => {
 	if (!building) keySource();
 };
+
+/**
+ * Logs an unexpected error, such as one thrown where a page is loaded or a
+ * form is sent, with the request's method and path. A page gets SvelteKit's
+ * own response, and its error page, which says nothing of it.
+ */
+export const handleError: HandleServerError = ({ kind, error, event }) => {
+	if (kind === 'unknown') logFailure(event.request.method, event.url.pathname, error);
+};
+
+/** Logs that a request failed, by the driver's own message where the database failed, and never by the query. */
+function logFailure(method: string, path: string, error: unknown): void {
+	log.error('app', `${method} ${path} failed: ${reasonOf(error)}`);
+}
 
 /**
  * Responds to a request for a page with an error page of the tool's own, 500,
@@ -34,7 +55,7 @@ const failSafely: Handle = async ({ event, resolve }) => {
 		const forPage =
 			!event.isDataRequest && event.request.headers.get('accept')?.includes('text/html');
 		if (isRedirect(error) || isHttpError(error) || !forPage) throw error;
-		console.error(error);
+		logFailure(event.request.method, event.url.pathname, error);
 		const language = extractLocaleFromRequest(event.request);
 		const theme = chosenTheme(event.cookies.get(themeCookie));
 		return new Response(failurePage(language, theme), {

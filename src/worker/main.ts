@@ -4,6 +4,7 @@
 import { systemClock } from '#lib/server/clock.ts';
 import { connect } from '#lib/server/db/index.ts';
 import { requireEnv } from '#lib/server/env.ts';
+import { log } from '#lib/server/log.ts';
 import { attemptTimeout } from './calls.ts';
 import { allowsPrivateDestinations } from './destinations/address.ts';
 import { startWorker } from './jobs.ts';
@@ -15,8 +16,7 @@ const url = requireEnv('DATABASE_URL');
 // A key secret too short is refused here, before the worker starts.
 const keys = keySourceFrom(process.env);
 const db = connect(url);
-const boss = await startBoss(url, providers, { worker: true });
-const log = (line: string) => console.log(line);
+const boss = await startBoss(url, providers, { worker: true, log });
 const worker = await startWorker({
 	db,
 	boss,
@@ -38,10 +38,10 @@ async function stop() {
 	await worker.stop(7000);
 	await db.$client.end();
 	clearInterval(running);
-	console.log('The worker has stopped.');
+	log.info('worker', 'The worker has stopped.');
 }
 
 process.once('SIGINT', () => void stop());
 process.once('SIGTERM', () => void stop());
 // Only once it can be stopped, so that whoever is told it has started can stop it.
-console.log('The worker has started and reached the database.');
+log.info('worker', 'The worker has started and reached the database.');

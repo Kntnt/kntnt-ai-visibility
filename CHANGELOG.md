@@ -10,12 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Upgrading
 
-Back up the database first, as the README's [Upgrading](README.md#upgrading) says. No other step is needed for the collection to go on: the upgrade adds the tables of the destinations and their deliveries, and changes no answer, setting or user. Four things are new to whoever runs the tool:
+Back up the database first, as [Upgrading](docs/running.md#upgrading) says. No other step is needed for the collection to go on: the upgrade adds the tables of the destinations and their deliveries, and changes no answer, setting or user. Four things are new to whoever runs the tool:
 
 - **A third role, the integrator,** for whoever connects the organisation's store, such as a technician at the organisation or a consultant it hires. Every user keeps their role. An administrator makes a user an integrator in the Users section of Settings, and an integrator connects the destinations in Destinations and sees what an observer sees, but changes nothing else.
 - **Set `AI_VISIBILITY_KEY_SECRET` in `.env` to add destinations,** if it isn't set already, at least 32 random characters, such as from `openssl rand -base64 32`, and start the tool again with `docker compose up -d`. Each destination's secret is stored encrypted with it, as the API keys entered in Settings are, so without it no destination can be added. A new key secret makes each destination's secret unreadable: each then needs a new secret, which its receiver must be given, and its deliveries fail until then. Keep it apart from the backups, which hold the destinations' secrets encrypted with it.
 - **Leave `AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS` out of `.env`,** unless you test against a receiver of your own or run one beside the tool. Set to `true`, the new variable allows a destination with an `http://` address, or one in the server's own network. Without it, a destination's address must be https and lead to the internet, so that a destination can't reach the server's internal services. Compose passes it to the app and the worker, and `.env.example` explains it.
-- **Split an installation that still holds several organisations with the README's SQL as it is now,** as [Splitting an installation](README.md#splitting-an-installation) describes. It also removes the other organisations' destinations and noted days, from this release's new tables: where they hold any, the SQL of an earlier release fails.
+- **Split an installation that still holds several organisations with the SQL as it is now,** as [Splitting an installation](docs/running.md#splitting-an-installation) describes. It also removes the other organisations' destinations and noted days, from this release's new tables: where they hold any, the SQL of an earlier release fails.
 
 ### Added
 
@@ -56,7 +56,7 @@ Back up the database first, as the README's [Upgrading](README.md#upgrading) say
 
 ### Upgrading
 
-Back up the database first, as the README's [Upgrading](README.md#upgrading) says. No other step is needed for the collection to go on: the upgrade carries the settings, the questions and the change records over, and changes no answer. Four things are new to whoever runs the tool:
+Back up the database first, as [Upgrading](docs/running.md#upgrading) says. No other step is needed for the collection to go on: the upgrade carries the settings, the questions and the change records over, and changes no answer. Four things are new to whoever runs the tool:
 
 - **Set `AI_VISIBILITY_KEY_SECRET` in `.env` to enter API keys in Settings,** at least 32 random characters, such as from `openssl rand -base64 32`, and start the tool again with `docker compose up -d`. Keep it apart from the backups: a dump holds the keys entered in Settings encrypted with it, so a lost dump gives no key away as long as the secret is not kept with it. The secret is optional. Without it, keys can't be entered in Settings, and those in `.env` work as before. A secret shorter than 32 characters keeps the app and the worker from starting.
 - **Deleted questions are now archived.** The upgrade archives the questions that were deleted, and keeps their answers, and the import archives a question left out of the settings file, as it deleted one before. An archived question can be brought back, in Settings or by giving it in the file again, word for word.
@@ -105,13 +105,13 @@ Back up the database first, as the README's [Upgrading](README.md#upgrading) say
 
 ### Upgrading
 
-Back up the database first, as the README's [Upgrading](README.md#upgrading) says. Then:
+Back up the database first, as [Upgrading](docs/running.md#upgrading) says. Then:
 
 - **Rename two keys in each settings file** before you import it again: `[[tracked_companies]]` is now `[[tracked_brands]]`, also in `[[tracked_brands.domains]]`, and a provider's `location` is now `country`. The import refuses a file with an old key. The upgrade carries the stored settings over to the new names, so the collection goes on without a new import.
 - **Leave out the organisation's slug** in `run`, `status`, `check` and `metrics`: `status acme` is now `status`.
 - **Check `AI_VISIBILITY_ADDRESS` in `.env`.** With the HTTPS port, it now makes the installation's public address, which the links that `link` prints lead to and which the app checks that a form was sent from, so it must be the address the users open. An installation's `.env` needs no new variable: `BETTER_AUTH_SECRET`, already required, now signs the sessions.
-- **Run `link` to set up the first administrator,** as the README's [The first administrator](README.md#the-first-administrator) describes: `docker compose exec worker node src/worker/cli.ts link` prints a set-up link, which makes whoever opens it the first administrator. Until then, every page says how.
-- **Split an installation that holds several organisations,** as the README's [Splitting an installation](README.md#splitting-an-installation) describes, giving each one an installation of its own from a copy of the database. Until it is split, it goes on collecting for all of them, but nobody can sign in, and the commands need `--organisation <slug>`.
+- **Run `link` to set up the first administrator,** as [The first administrator](docs/running.md#the-first-administrator) describes: `docker compose exec worker node src/worker/cli.ts link` prints a set-up link, which makes whoever opens it the first administrator. Until then, every page says how.
+- **Split an installation that holds several organisations,** as [Splitting an installation](docs/running.md#splitting-an-installation) describes, giving each one an installation of its own from a copy of the database. Until it is split, it goes on collecting for all of them, but nobody can sign in, and the commands need `--organisation <slug>`.
 - **Expect the worker to analyse every stored answer again** as it first starts, a few hundred at a time beside the collection, since the rules for a hit are of a new version. Until it is done, `status` shows how many answers await analysis, and those count in no value.
 
 ### Added
