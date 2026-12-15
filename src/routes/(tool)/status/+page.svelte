@@ -14,11 +14,12 @@
 
 	/**
 	 * Status, for administrators: whether the collection works. It shows the
-	 * runs and the failed calls of the last 14 days, how the analysis is
-	 * going, this month's use per provider, and every change record, and
-	 * starts a run by hand. While a run is going, it updates itself every ten
-	 * seconds. An update that fails keeps the page as it is, says when it
-	 * failed, and the next one tries again.
+	 * release that runs, which an administrator names when they report a
+	 * fault, the runs and the failed calls of the last 14 days, how the
+	 * analysis is going, this month's use per provider, and every change
+	 * record, and starts a run by hand. While a run is going, it updates
+	 * itself every ten seconds. An update that fails keeps the page as it
+	 * is, says when it failed, and the next one tries again.
 	 */
 	let { data }: PageProps = $props();
 
@@ -63,6 +64,7 @@
 	<h1 class="text-2xl font-semibold">{m.status()}</h1>
 	<StartRun toAsk={shown.status.runByHand} onasked={update} />
 </div>
+<p class="mt-2 text-sm text-secondary-foreground">{data.release}</p>
 <div role="status" class="print:hidden">
 	{#if failedAt}
 		<p class="mt-2 text-sm text-secondary-foreground">

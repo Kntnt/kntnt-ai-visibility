@@ -10,7 +10,9 @@ import type { ActiveOrPaused, ProviderValues } from '#lib/settings/edit-schema.t
 // A record stores its kind, what changed, the item it changed and its values
 // before and after, as `Changes` gives them for each kind. A new kind of
 // change is a line in `Changes`, its words in `words`, its messages in both
-// languages and a case in the tests, which the types ask for.
+// languages and a case in the tests, which the types ask for; and its shape
+// in the JSON Schema of a delivery, docs/delivery.schema.json, which the
+// deliveries' tests ask for.
 
 // The item a change is to, by name as it was then.
 type OfProvider = { item: { provider: string } };

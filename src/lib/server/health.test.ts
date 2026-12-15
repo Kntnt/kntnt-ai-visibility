@@ -7,6 +7,7 @@ import { run } from '../../worker/commands/run.ts';
 import { connect } from './db/index.ts';
 import { health } from './health.ts';
 import { createLog } from './log.ts';
+import packageJson from '../../../package.json' with { type: 'json' };
 
 describe('/health', () => {
 	let collection: Collection;
@@ -45,6 +46,36 @@ describe('/health', () => {
 		expect(collection.logged).toEqual([
 			'warn health: The scheduled run of example for 2027-01-04, due at 06:00 in Europe/London, is missing.'
 		]);
+	});
+
+	it('names no release, in its body or its headers, whether it responds with 200 or 503', async () => {
+		await collection.importSettings(
+			settingsFile({}, provider('claude'), question('Which firm is best?'))
+		);
+		/** The response at this time: its status, and its headers and body as text. */
+		async function responseAt(time: string) {
+			await collection.clock.setTime(time);
+			const response = await health({
+				db: collection.database.db,
+				clock: collection.clock,
+				env: {},
+				log: createLog({ clock: collection.clock, write: () => {} })
+			});
+			const text = [...response.headers, await response.text()].join('\n');
+			return { status: response.status, text };
+		}
+
+		// Before the day's run is due, and after it, which the worker never made.
+		const responses = [
+			await responseAt('2027-01-04T05:00:00Z'),
+			await responseAt('2027-01-04T07:00:00Z')
+		];
+
+		expect(responses.map(({ status }) => status)).toEqual([200, 503]);
+		for (const { text } of responses) {
+			expect(text).not.toContain(packageJson.version);
+			expect(text).not.toContain('Kntnt AI Visibility');
+		}
 	});
 
 	it('gives the worker ten minutes to make the run once its time of day has come', async () => {
@@ -202,17 +233,18 @@ describe('/health', () => {
 		it('where a call waiting for a retry has not failed', async () => {
 			collection.providers.claude.gives(
 				'Question 1?',
-				...[1, 2, 3, 4, 5].map((n) => failure(`Overloaded ${n}.`, { retryable: true }))
+				...[1, 2, 3, 4].map((n) => failure(`Overloaded ${n}.`, { retryable: true })),
+				failure('The model claude-model is unknown.')
 			);
 			await at('2027-01-04T06:00:00Z');
 			expect((await collection.health()).status).toBe(200);
 
-			// The retries come 8, 16, 32 and 64 minutes after each attempt.
+			// The retries come 8, 16, 32 and 60 minutes after each attempt.
 			for (const time of ['06:08', '06:24', '06:56']) {
 				await at(`2027-01-04T${time}:00Z`);
 				expect((await collection.health()).status).toBe(200);
 			}
-			await at('2027-01-04T08:00:00Z');
+			await at('2027-01-04T07:56:00Z');
 			expect((await collection.health()).status).toBe(503);
 		});
 	});

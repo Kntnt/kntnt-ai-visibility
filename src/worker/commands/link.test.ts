@@ -5,6 +5,7 @@ import { addUser, openPasswordLink, setPassword } from '#lib/server/users.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { addOrganisation } from '#test/database.ts';
 import { provider, question, settingsFile } from '#test/settings-file.ts';
+import packageJson from '../../../package.json' with { type: 'json' };
 import { CommandError } from '../command.ts';
 import { link } from './link.ts';
 import { run } from './run.ts';
@@ -289,9 +290,10 @@ describe('an organisation that the set-up makes', () => {
 		await collection.command(run);
 		await collection.command(status);
 
-		expect(collection.output.slice(0, 3)).toEqual([
+		expect(collection.output.slice(0, 4)).toEqual([
 			'Started a run by hand for Exämple Ltd & Co. (example-ltd-co): ' +
 				'0 calls, 0 active questions to 0 providers switched on.',
+			`Kntnt AI Visibility ${packageJson.version}`,
 			'Organisation: Exämple Ltd & Co. (example-ltd-co)',
 			'The latest runs, with times in Asia/Tokyo:'
 		]);
@@ -303,6 +305,7 @@ describe('an organisation that the set-up makes', () => {
 		await collection.command(status);
 
 		expect(collection.output).toEqual([
+			`Kntnt AI Visibility ${packageJson.version}`,
 			'Organisation: Exämple Ltd & Co. (example-ltd-co)',
 			'No runs yet.'
 		]);
@@ -319,6 +322,6 @@ describe('an organisation that the set-up makes', () => {
 		collection.output.length = 0;
 		await collection.command(status);
 
-		expect(collection.output[1]).toBe('The latest runs, with times in Europe/London:');
+		expect(collection.output[2]).toBe('The latest runs, with times in Europe/London:');
 	});
 });

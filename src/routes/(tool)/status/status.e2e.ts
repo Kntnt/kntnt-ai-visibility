@@ -14,6 +14,7 @@ import {
 } from '#lib/server/db/schema.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 import { addTestUser, signIn } from '#test/browser/users.ts';
+import packageJson from '../../../../package.json' with { type: 'json' };
 
 // The example organisation, in Europe/London, with its administrator signed
 // in, and the runs, calls and answers of `scenario`, stored relative to when
@@ -419,6 +420,16 @@ test('an administrator finds Status after Settings, with the runs, the failed ca
 	await expect(page).toBeAccessible();
 });
 
+test('an administrator sees the release that runs, by the version in package.json', async ({
+	page
+}) => {
+	await page.goto('/status');
+
+	await expect(
+		page.getByText(`Kntnt AI Visibility ${packageJson.version}`, { exact: true })
+	).toBeVisible();
+});
+
 test('while a run is going, the page updates itself every ten seconds, and stops once none is', async ({
 	page,
 	app
@@ -563,7 +574,10 @@ test.describe('in Swedish', () => {
 test.describe('an observer', () => {
 	test.use({ storageState: { cookies: [], origins: [] } });
 
-	test('has no Status tab, and gets 403 from Status', async ({ page, app }) => {
+	test('has no Status tab, and gets 403 from Status, which names no release', async ({
+		page,
+		app
+	}) => {
 		const password = 'a password long enough';
 		const grace = await addTestUser(app, { name: 'Grace Hopper', password });
 		await signIn(page, grace.email, password);
@@ -572,5 +586,6 @@ test.describe('an observer', () => {
 		expect((await page.goto('/status'))?.status()).toBe(403);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Access refused');
 		await expect(page.getByRole('table')).toHaveCount(0);
+		await expect(page.locator('body')).not.toContainText(packageJson.version);
 	});
 });

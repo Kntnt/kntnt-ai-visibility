@@ -6,8 +6,9 @@ import type { Provider } from './providers.ts';
 export const callQueue = (provider: string) => `call.${provider}`;
 
 /**
- * The queue of the planner, which starts the scheduled runs that are due, and
- * ends the attempts of calls that were left running.
+ * The queue of the planner, which starts the scheduled runs that are due,
+ * ends the attempts of calls that were left running, and gives each waiting
+ * call that lost its job a new one.
  */
 export const plannerQueue = 'planner';
 
@@ -61,9 +62,11 @@ export interface DeliveryJob {
 /**
  * How pg-boss runs a job of a call queue again when it fails before its
  * attempt began, as when the database could not be reached: after a minute,
- * and after pauses that double up to an hour, for some hours. A job whose
- * attempt began asks nothing when it is run again: the attempt is ended by the
- * worker or the planner, which retry the call themselves, after a pause.
+ * and after pauses that double up to an hour, for some hours. A job that uses
+ * them all up leaves its call waiting, and the planner then sends the call a
+ * new job, or fails it once its deadline is past. A job whose attempt began
+ * asks nothing when it is run again: the attempt is ended by the worker or
+ * the planner, which retry the call themselves, after a pause.
  */
 const callQueueOptions = {
 	retryLimit: 10,

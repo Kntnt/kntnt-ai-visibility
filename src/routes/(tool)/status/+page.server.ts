@@ -3,19 +3,21 @@ import { administratorOnly } from '#lib/server/access.ts';
 import { database, queue } from '#lib/server/app.ts';
 import { readChangeRecords } from '#lib/server/change-records.ts';
 import { systemClock } from '#lib/server/clock.ts';
+import { release } from '#lib/server/release.ts';
 import { readStatus, startRunFromStatus } from '#lib/server/status.ts';
 import { readChangeRecordsChoice } from '#lib/status/address.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
- * Status, for administrators: how the collection is going, and the change
- * records that the address chooses. An observer or an integrator gets 403,
- * from the page and from its actions. While a run is going, the page asks
- * for itself again every ten seconds, from its action `update`.
+ * Status, for administrators: the release that runs, how the collection is
+ * going, and the change records that the address chooses. An observer or an
+ * integrator gets 403, from the page and from its actions. While a run is
+ * going, the page asks for itself again every ten seconds, from its action
+ * `update`.
  */
-export const load: PageServerLoad = ({ locals, url }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	const { organisation } = administratorOnly(locals);
-	return statusPage(organisation.id, url);
+	return { release: release(), ...(await statusPage(organisation.id, url)) };
 };
 
 /** What Status shows, as it is now, with the change records that the address chooses. */
