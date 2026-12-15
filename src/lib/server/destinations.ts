@@ -192,8 +192,8 @@ export interface DestinationValues {
 	getsRevisions: boolean;
 }
 
-/** Who changes a destination, and when. */
-export interface Change {
+/** Who acts on a destination of the organisation's, such as by changing it, and when. */
+export interface Acting {
 	organisationId: string;
 	by: ChangedBy;
 	at: Date;
@@ -213,7 +213,7 @@ export async function addDestination(
 		values,
 		firstDay,
 		keySecret
-	}: Change & { values: DestinationValues; firstDay: string; keySecret: string }
+	}: Acting & { values: DestinationValues; firstDay: string; keySecret: string }
 ): Promise<{ status: 'added'; id: string; secret: string } | { status: 'name in use' }> {
 	if (await nameInUse(db, organisationId, values.name)) return { status: 'name in use' };
 	const id = randomUUID();
@@ -245,7 +245,7 @@ export async function addDestination(
  */
 export async function changeDestination(
 	db: Executor,
-	{ organisationId, by, at, id, values }: Change & { id: string; values: DestinationValues }
+	{ organisationId, by, at, id, values }: Acting & { id: string; values: DestinationValues }
 ): Promise<'changed' | 'gone' | 'name in use'> {
 	if (await nameInUse(db, organisationId, values.name, id)) return 'name in use';
 	try {
@@ -274,7 +274,7 @@ export async function changeDestination(
  */
 export async function switchDestination(
 	db: Executor,
-	{ organisationId, by, at, id, on }: Change & { id: string; on: boolean }
+	{ organisationId, by, at, id, on }: Acting & { id: string; on: boolean }
 ): Promise<'switched' | 'gone'> {
 	const switched = await db
 		.update(destination)
@@ -307,7 +307,7 @@ export type SentAgain =
  */
 export async function sendEverythingAgain(
 	db: Database,
-	{ organisationId, by, at, id, from }: Change & { id: string; from: string }
+	{ organisationId, by, at, id, from }: Acting & { id: string; from: string }
 ): Promise<SentAgain> {
 	const earliest = await firstAnswerOf(db, organisationId);
 	return db.transaction(async (tx) => {
@@ -366,7 +366,7 @@ export async function secretOf(
  */
 export async function makeNewSecret(
 	db: Executor,
-	{ organisationId, by, at, id, keySecret }: Change & { id: string; keySecret: string }
+	{ organisationId, by, at, id, keySecret }: Acting & { id: string; keySecret: string }
 ): Promise<{ status: 'made'; secret: string } | { status: 'gone' }> {
 	const secret = makeSecret();
 	const made = await db

@@ -6,7 +6,6 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import {
 		newDestination,
-		testDeliveryText,
 		type DestinationErrors,
 		type DestinationForm,
 		type ShownSecret
@@ -15,6 +14,7 @@
 	import type { FirstDays, ListedDestination } from '#lib/server/destinations.ts';
 	import type { SendOutcome } from '../../../worker/destinations/send.ts';
 	import DestinationFields from './destination-fields.svelte';
+	import { TestDelivery, type Tested } from './test-delivery.svelte.ts';
 
 	/** What the actions that add and change a destination give when they refuse it. */
 	interface Refused {
@@ -46,14 +46,12 @@
 
 	/** The form as it was sent and refused, with its errors, which the fields show again. */
 	let refused = $state<{ values: DestinationForm; errors: DestinationErrors }>();
-	/** What the latest test delivery came to, and whether one is being sent. */
-	let tested = $state<SendOutcome>();
-	let testing = $state(false);
+	const testDelivery = new TestDelivery();
 
 	$effect(() => {
 		if (!open) return;
 		refused = undefined;
-		tested = undefined;
+		testDelivery.clear();
 	});
 
 	const held = $derived<DestinationForm>(
@@ -97,24 +95,22 @@
 	 * Sends the test delivery, with the form as entered, outside the form's
 	 * own submission, so that Enter in a field always saves.
 	 */
-	async function test(event: MouseEvent) {
+	async function sendTest(event: MouseEvent) {
 		const form = (event.currentTarget as HTMLButtonElement).form;
 		if (!form) return;
-		testing = true;
-		tested = undefined;
+		testDelivery.start();
+		let sent: SendOutcome | undefined;
 		try {
 			const response = await fetch('?/test', {
 				method: 'POST',
 				body: new FormData(form),
 				headers: { 'x-sveltekit-action': 'true' }
 			});
-			const result = deserialize<{ tested: { sent: SendOutcome } }, { gone?: boolean }>(
-				await response.text()
-			);
-			if (result.type === 'success') tested = result.data?.tested.sent;
+			const result = deserialize<Tested, { gone?: boolean }>(await response.text());
+			if (result.type === 'success') sent = result.data?.tested.sent;
 			else if (result.type === 'failure' && result.data?.gone) gone();
 		} finally {
-			testing = false;
+			testDelivery.end(sent);
 		}
 	}
 </script>
@@ -147,14 +143,12 @@
 						type="button"
 						variant="outline"
 						class="self-start"
-						disabled={testing}
-						onclick={test}
+						disabled={testDelivery.sending}
+						onclick={sendTest}
 					>
-						{testing ? m.test_delivery_sending() : m.send_test_delivery()}
+						{testDelivery.label}
 					</Button>
-					<p role="status" class="text-sm text-secondary-foreground">
-						{tested ? testDeliveryText(tested) : ''}
-					</p>
+					<p role="status" class="text-sm text-secondary-foreground">{testDelivery.text}</p>
 				</div>
 			{/if}
 			<Dialog.Footer>

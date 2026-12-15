@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { connectsDestinations } from '#lib/destinations.ts';
 	import type { OverviewQuery } from '#lib/overview/address.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Role } from '#lib/server/installation.ts';
@@ -68,7 +69,7 @@
 					{m.status()}
 				</a>
 			{/if}
-			{#if user?.role === 'administrator' || user?.role === 'integrator'}
+			{#if connectsDestinations(user?.role)}
 				<a
 					href={resolve('/(tool)/destinations')}
 					aria-current={page.url.pathname.startsWith('/destinations') ? 'page' : undefined}

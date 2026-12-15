@@ -2,23 +2,13 @@
 // delivery is one JSON document, which begins with the format's version, why
 // it is sent and the organisation it is of.
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, gt, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, sql, type SQL } from 'drizzle-orm';
 import type { SourceReference } from '#lib/analysis/index.ts';
 import { changeForCommands, type MadeBy, type RecordedChange } from '#lib/change-records.ts';
 import { recordedChange, recordedChangeColumns } from '#lib/server/change-records.ts';
 import type { Database, Executor } from '#lib/server/db/index.ts';
 import type { FinishReason } from '#lib/server/db/collection.schema.ts';
-import {
-	answer,
-	call,
-	changeRecord,
-	domain,
-	hit,
-	organisation,
-	run,
-	trackedBrand,
-	type QuestionStatus
-} from '#lib/server/db/schema.ts';
+import { changeRecord, organisation, type QuestionStatus } from '#lib/server/db/schema.ts';
 import { allDailyCounts, answersOfDay, type DailyCount } from '#lib/server/metrics.ts';
 import { readHeldSettings } from '../settings/held.ts';
 import type { Delivery } from './send.ts';
