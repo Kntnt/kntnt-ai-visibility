@@ -82,8 +82,7 @@ export function createLog({
 		const now = clock.now();
 		forget(now);
 		const last = recent.get(text);
-		// A clock set back writes the line again.
-		if (last && now >= last.at && now - last.at < repeatPause) {
+		if (last && withinPause(last.at, now)) {
 			last.repeated++;
 			return;
 		}
@@ -100,9 +99,7 @@ export function createLog({
 	/** Forgets the lines written over a minute ago that have not repeated since, so that the log keeps no more than it needs. */
 	function forget(now: number) {
 		for (const [text, last] of recent) {
-			if (last.repeated === 0 && !(now >= last.at && now - last.at < repeatPause)) {
-				recent.delete(text);
-			}
+			if (last.repeated === 0 && !withinPause(last.at, now)) recent.delete(text);
 		}
 	}
 
@@ -111,6 +108,11 @@ export function createLog({
 		warn: (part, message, options) => line('warn', part, message, options),
 		error: (part, message, options) => line('error', part, message, options)
 	};
+}
+
+/** Whether the time is less than a minute after the line was written then. A clock set back writes it again. */
+function withinPause(written: number, now: number): boolean {
+	return now >= written && now - written < repeatPause;
 }
 
 function toStandardStreams(line: string, level: Level): void {

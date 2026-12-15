@@ -14,7 +14,7 @@ function testLog(start = '2027-01-04T06:00:00Z') {
 		/** The lines written, without their levels. */
 		lines: () => written.map(({ line }) => line),
 		/** Moves the clock on by so many seconds. */
-		after(seconds: number) {
+		after: (seconds: number) => {
 			now += seconds * 1000;
 		}
 	};
