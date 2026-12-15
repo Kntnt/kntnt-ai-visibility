@@ -234,7 +234,7 @@ A destination is an address on the internet, outside the tool, that the tool sen
 - **The test delivery,** sent when asked for, shows at once whether the receiver took it, the status it answered with and how long it took, so that the connection can be tried before the first day comes. A destination can be saved without a test that succeeds, so that the receiver and the destination can be set up in either order.
 - **Switching off and on:** a destination switched off gets nothing, so that the deliveries wait while its receiver is being mended. Switched on again, it goes on where it stopped.
 - **Changing:** a destination's name, address and choices can be changed, and it keeps its progress, so that a receiver that moves goes on where it was.
-- **Sending everything again** from a chosen day, no earlier than the first day with answers, fills again a store that was lost, or one that wants the revisions it kept out.
+- **Sending everything again** from a chosen day, no earlier than the first day with answers and no later than the next day the destination is to get, fills again a store that was lost, or one that wants the revisions it kept out.
 - **Removing** a destination, after a confirmation, sends nothing more to it.
 - **What the view shows** of each destination:
   - its name, address and choices, and whether it is switched on;
@@ -270,11 +270,11 @@ When the hits or the daily counts of a day already delivered change, the tool se
 
 ### When a receiver fails
 
-A delivery fails when the receiver refuses it, or gives no answer within 30 seconds.
+A delivery fails when the receiver refuses it, gives no answer within 30 seconds or can't be reached.
 
 - **Retries:** a failed delivery is tried again with growing pauses, up to an hour apart, for as long as it fails, so that a receiver that is down for a weekend loses nothing.
 - **In order:** the days are delivered in order and none is skipped, so that the store fills its gap once the receiver works again.
-- **The warning:** while a destination has failed for an hour or more, every user sees a warning at the top of the tool, observers too, since the store is the organisation's. It names the destination, says since when, and says that the data is waiting and nothing is lost. For administrators and integrators it links to Destinations, where the destination shows its latest error. It isn't printed.
+- **The warning:** while a destination switched on has failed for an hour or more, every user sees a warning at the top of the tool, observers too, since the store is the organisation's. It names the destination, says since when, and says that the data is waiting and nothing is lost. For administrators and integrators it links to Destinations, where the destination shows its latest error. It isn't printed.
 - **`/health`** is about the collection and ignores the destinations, so that an organisation's broken store sets off no alarm of whoever runs the tool.
 
 ## Printing
