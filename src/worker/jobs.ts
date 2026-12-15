@@ -61,17 +61,23 @@ export interface Worker {
 export async function startWorker(services: Services): Promise<Worker> {
 	const { boss } = services;
 	const stopping = new AbortController();
+	// Given only when set: pg-boss refuses an interval that is undefined.
+	const polling = services.pollingInterval
+		? { pollingIntervalSeconds: services.pollingInterval / 1000 }
+		: {};
 	for (const [name, provider] of Object.entries(services.providers)) {
 		await boss.work<CallJob>(
 			callQueue(name),
-			{ localConcurrency: provider.concurrency },
+			{ localConcurrency: provider.concurrency, ...polling },
 			async ([job]) => makeCall(services, job.data, AbortSignal.any([job.signal, stopping.signal]))
 		);
 	}
-	await boss.work(analysisQueue, async ([job]) =>
+	await boss.work(analysisQueue, polling, async ([job]) =>
 		analyseAwaitingAnswers(services, AbortSignal.any([job.signal, stopping.signal]))
 	);
-	await boss.work<NoteJob>(noteQueue, async ([job]) => noteReportedModel(services, job.data));
+	await boss.work<NoteJob>(noteQueue, polling, async ([job]) =>
+		noteReportedModel(services, job.data)
+	);
 	await boss.work<DeliveryJob>(
 		deliveryQueue,
 		{ localConcurrency: deliveriesAtOnce, pollingIntervalSeconds: deliveryPolling },
@@ -81,7 +87,7 @@ export async function startWorker(services: Services): Promise<Worker> {
 				turn: services.deliveryTurn ?? deliveryPolling * 1000
 			})
 	);
-	await boss.work(plannerQueue, async () => {
+	await boss.work(plannerQueue, polling, async () => {
 		try {
 			await startAnalysis(services);
 			await planRuns(services);
