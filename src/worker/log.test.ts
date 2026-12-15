@@ -94,7 +94,7 @@ describe('the worker’s log', () => {
 			'sk-the-key-that-is-never-logged'
 		]);
 		expect(collection.logged).toEqual([
-			'error calls: The call of "Which firm is best?" to claude for example failed after 1 attempt: Invalid API key.'
+			'error calls: The call of "Which firm is best?" to claude for example, in the run started at 2027-01-04 06:00 (Europe/London), failed at attempt 1, and will not be tried again: Invalid API key.'
 		]);
 	});
 });

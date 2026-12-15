@@ -1,7 +1,8 @@
 import { and, eq, lte, sql } from 'drizzle-orm';
 import { fromDrizzle } from 'pg-boss';
 import { recordChanges } from '#lib/server/change-records.ts';
-import { reasonOf } from '#lib/server/db/index.ts';
+import { timeIn } from '#lib/server/clock.ts';
+import { reasonOf, type Executor } from '#lib/server/db/index.ts';
 import { answer, call, organisation, providerSetting, run } from '#lib/server/db/schema.ts';
 import { count } from '#lib/server/words.ts';
 import { startAnalysis } from './analysis.ts';
@@ -14,11 +15,29 @@ import type { ProviderSettings } from './settings/settings.ts';
 
 type Call = typeof call.$inferSelect;
 
-/** The most attempts a call gets before it fails for good. */
-const mostAttempts = 5;
-
-/** The pause before the first retry. Each pause after it is twice the one before. */
+/** The pause before the first retry. Each pause after it is twice the one before, up to the longest. */
 const firstPause = 8 * 60_000;
+
+/** The longest pause between two attempts of a call, so that a call is made soon after its provider is back. */
+const longestPause = 60 * 60_000;
+
+/** The pause before the next attempt of a call, after its attempts so far, each of which failed. */
+const pauseAfter = (attempts: number) =>
+	Math.min(firstPause * 2 ** Math.max(attempts - 1, 0), longestPause);
+
+/**
+ * The call's deadline, by which its next attempt must start for it to be
+ * tried again: the later of midnight at the end of its run's day, in the
+ * organisation's time zone, and two hours after the run started. So a
+ * provider that is down for a few hours costs no answers once it is back
+ * that day, a run late in the evening is still tried for two hours, and the
+ * day becomes complete soon after midnight. To be selected with the call's
+ * run and organisation joined.
+ */
+const deadline = sql<Date>`greatest(
+	(${run.day} + 1)::timestamp at time zone ${organisation.timeZone},
+	${run.startedAt} + interval '2 hours'
+)`.mapWith(run.startedAt);
 
 /**
  * How long an attempt may take before it is given up: ten minutes, within the
@@ -275,11 +294,12 @@ async function storeAnswer(
 
 /**
  * Decides what becomes of a call whose attempt failed. A failure worth
- * retrying is tried again after a pause, up to five attempts in all: the
- * first pause is eight minutes and each one after it twice the one before, so
- * that the last attempt comes two hours after the first. Otherwise the call is
- * marked failed, with its error, stores no answer, and is logged. An attempt
- * that was ended already, as left running, is left as it is.
+ * retrying is tried again after a pause, while the next attempt can start
+ * before the call's deadline: the first pause is eight minutes, and each one
+ * after it twice the one before, but never more than an hour. Otherwise the
+ * call is marked failed, with its error, and stores no answer. Either way
+ * the failed attempt is logged, with whether it will be tried again. An
+ * attempt that was ended already, as left running, is left as it is.
  */
 async function afterFailure(
 	{ db, boss, log }: Services,
@@ -287,9 +307,12 @@ async function afterFailure(
 	failure: Failure,
 	endedAt: Date
 ) {
-	const failed = await db.transaction(async (tx) => {
+	const pause = pauseAfter(made.attempts);
+	const ended = await db.transaction(async (tx) => {
 		await lockRun(tx, made.runId);
-		const retrying = failure.retryable && made.attempts < mostAttempts;
+		const about = await readAbout(tx, made.id);
+		const startAfter = new Date(endedAt.getTime() + pause);
+		const retrying = failure.retryable && startAfter < about.deadline;
 		const [ended] = await tx
 			.update(call)
 			.set({
@@ -301,26 +324,61 @@ async function afterFailure(
 			.returning({ id: call.id });
 		if (!ended) return undefined;
 		if (retrying) {
-			const startAfter = new Date(endedAt.getTime() + firstPause * 2 ** (made.attempts - 1));
 			const job: CallJob = { callId: made.id, attempt: made.attempts + 1 };
 			await boss.send(callQueue(made.provider), job, { startAfter, db: fromDrizzle(tx, sql) });
-			return undefined;
+		} else {
+			await completeIfDone(tx, made.runId);
 		}
-		await completeIfDone(tx, made.runId);
-		const [asked] = await tx
-			.select({ question: call.questionText, organisation: organisation.slug })
-			.from(call)
-			.innerJoin(run, eq(run.id, call.runId))
-			.innerJoin(organisation, eq(organisation.id, run.organisationId))
-			.where(eq(call.id, made.id));
-		return asked;
+		return { about, retrying };
 	});
-	if (failed) {
-		log.error(
+	if (!ended) return;
+	const failed = `${theCall(made, ended.about)} failed at attempt ${made.attempts}`;
+	if (ended.retrying) {
+		log.warn(
 			'calls',
-			`The call of "${failed.question}" to ${made.provider} for ${failed.organisation} failed after ${count(made.attempts, 'attempt')}: ${failure.error}`
+			`${failed}, and will be tried again in ${count(pause / 60_000, 'minute')}: ${failure.error}`
 		);
+	} else {
+		log.error('calls', `${failed}, and will not be tried again: ${failure.error}`);
 	}
+}
+
+/** What the log says of a call beside its provider, and what decides when it gives up. */
+interface AboutCall {
+	question: string;
+	/** The organisation's slug. */
+	organisation: string;
+	timeZone: string;
+	runStartedAt: Date;
+	/** The call's deadline, by which its next attempt must start for it to be tried again. */
+	deadline: Date;
+}
+
+/** Reads what the log says of the call, and its deadline. */
+async function readAbout(tx: Executor, callId: string): Promise<AboutCall> {
+	const [about] = await tx
+		.select({
+			question: call.questionText,
+			organisation: organisation.slug,
+			timeZone: organisation.timeZone,
+			runStartedAt: run.startedAt,
+			deadline
+		})
+		.from(call)
+		.innerJoin(run, eq(run.id, call.runId))
+		.innerJoin(organisation, eq(organisation.id, run.organisationId))
+		.where(eq(call.id, callId));
+	return about;
+}
+
+/**
+ * The call, as the log names it: its question, its provider, its
+ * organisation, and its run, by when the run started in the organisation's
+ * time zone, as Status and `status` show it.
+ */
+function theCall({ provider }: Pick<Call, 'provider'>, about: AboutCall): string {
+	const started = timeIn(about.timeZone, about.runStartedAt);
+	return `The call of "${about.question}" to ${provider} for ${about.organisation}, in the run started at ${started} (${about.timeZone}),`;
 }
 
 /**

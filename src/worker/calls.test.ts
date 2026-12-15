@@ -6,20 +6,34 @@ import { startCollection, type Collection } from '#test/collection.ts';
 import { answer, failure, FakeProvider, stuck } from '#test/fake-provider.ts';
 import { run } from './commands/run.ts';
 
-const start = Date.parse('2027-01-05T09:30:00Z');
 const minutes = (n: number) => n * 60_000;
+
+/** Failures worth retrying, as many as given: `Overloaded 1.`, `Overloaded 2.` and on. */
+const overloaded = (n: number) =>
+	Array.from({ length: n }, (_, i) => failure(`Overloaded ${i + 1}.`, { retryable: true }));
 
 describe('a call', () => {
 	let collection: Collection;
+	/** When the run started, unless a test starts it at another time. */
+	let start: number;
 
 	beforeEach(async () => {
 		collection = await startCollection({ now: '2027-01-05T09:30:00Z' });
-		await collection.importSettings(settings);
+		await collection.importSettings(settingsIn('Europe/London'));
+		start = collection.clock.now();
 	});
 	afterEach(() => collection.stop());
 
 	/** How many times the question has been put to claude. */
 	const attemptsMade = () => collection.providers.claude.asked.length;
+
+	/** Moves the clock to the time, starts a run by hand then, and lets the worker make its calls. */
+	async function startRunAt(time: string) {
+		await collection.clock.setTime(time);
+		start = Date.parse(time);
+		await collection.command(run);
+		await collection.work();
+	}
 
 	/** Moves the clock to this long after the run started, and lets the worker make the calls due. */
 	async function workAt(after: number) {
@@ -67,35 +81,67 @@ describe('a call', () => {
 			expect(await storedAnswers()).toEqual(['Example Ltd.']);
 			expect(await storedRun()).toBe('complete');
 		});
+	});
 
-		it('is tried five times in all, after pauses of 8, 16, 32 and 64 minutes, and then fails', async () => {
-			collection.providers.claude.gives(
-				'Which firm is best?',
-				...[1, 2, 3, 4, 5].map((n) => failure(`Overloaded ${n}.`, { retryable: true }))
-			);
+	describe('that keeps failing with an error worth retrying', () => {
+		/**
+		 * When each attempt after the first is due, after the run started: after
+		 * pauses of 8, 16 and 32 minutes, and then of an hour.
+		 */
+		const dues = [8, 24, 56, 116, 176, 236, 296].map(minutes);
 
-			await collection.command(run);
-			await collection.work();
+		it.each([
+			['Europe/London', '2027-01-05T18:30:00Z'],
+			['Asia/Tokyo', '2027-01-05T09:30:00Z']
+		])(
+			'is tried again after pauses that grow from eight minutes to an hour, until midnight in the organisation’s time zone, %s, and then fails',
+			async (timeZone, at) => {
+				await collection.importSettings(settingsIn(timeZone));
+				collection.providers.claude.gives('Which firm is best?', ...overloaded(9));
 
-			// When each retry is due, after the run started.
-			for (const [n, due] of [minutes(8), minutes(24), minutes(56), minutes(120)].entries()) {
-				await workAt(due - 1000);
-				expect(attemptsMade()).toBe(n + 1);
-				expect(await storedCall()).toMatchObject({ status: 'waiting', attempts: n + 1 });
-				expect(await storedRun()).toBe('running');
+				// At 18:30 there, five and a half hours before midnight.
+				await startRunAt(at);
 
-				await workAt(due);
-				expect(attemptsMade()).toBe(n + 2);
+				for (const [n, due] of dues.entries()) {
+					await workAt(due - 1000);
+					expect(attemptsMade()).toBe(n + 1);
+					expect(await storedCall()).toMatchObject({ status: 'waiting', attempts: n + 1 });
+					expect(await storedRun()).toBe('running');
+
+					await workAt(due);
+					expect(attemptsMade()).toBe(n + 2);
+				}
+
+				// The next attempt would start at 00:26 there, after midnight.
+				expect(await storedCall()).toEqual({
+					status: 'failed',
+					attempts: 8,
+					lastError: 'Overloaded 8.',
+					startedAt: new Date(start + minutes(296)),
+					endedAt: new Date(start + minutes(296))
+				});
+				expect(await storedAnswers()).toEqual([]);
+				expect(await storedRun()).toBe('complete');
+
+				await workAt(minutes(24 * 60));
+				expect(attemptsMade()).toBe(8);
 			}
+		);
 
-			expect(await storedCall()).toEqual({
+		it('in a run that started at 23:30 is tried for two hours, past midnight, and then fails', async () => {
+			collection.providers.claude.gives('Which firm is best?', ...overloaded(6));
+
+			await startRunAt('2027-01-05T23:30:00Z');
+			for (const due of dues.slice(0, 4)) await workAt(due);
+
+			// The next attempt would start at 02:26, more than two hours after the run started.
+			expect(attemptsMade()).toBe(5);
+			expect(await storedCall()).toMatchObject({
 				status: 'failed',
 				attempts: 5,
 				lastError: 'Overloaded 5.',
-				startedAt: new Date(start + minutes(120)),
-				endedAt: new Date(start + minutes(120))
+				endedAt: new Date(start + minutes(116))
 			});
-			expect(await storedAnswers()).toEqual([]);
 			expect(await storedRun()).toBe('complete');
 
 			await workAt(minutes(24 * 60));
@@ -111,7 +157,7 @@ describe('a call', () => {
 			providers: { claude },
 			attemptTimeout: 100
 		});
-		await collection.importSettings(settings);
+		await collection.importSettings(settingsIn('Europe/London'));
 
 		await collection.command(run);
 		await collection.work();
@@ -128,7 +174,7 @@ describe('a call', () => {
 		await collection.stop();
 		const claude = new FakeProvider({ callTime: 1500 });
 		collection = await startCollection({ now: '2027-01-05T09:30:00Z', providers: { claude } });
-		await collection.importSettings(settings);
+		await collection.importSettings(settingsIn('Europe/London'));
 
 		await collection.command(run);
 		const working = collection.work();
@@ -148,7 +194,9 @@ describe('a call', () => {
 		expect(attemptsMade()).toBe(2);
 		expect(await storedCall()).toMatchObject({ status: 'done', attempts: 2 });
 		expect(await storedAnswers()).toEqual(['An answer to "Which firm is best?".']);
-		expect(collection.logged).toEqual([]);
+		expect(collection.logged).toEqual([
+			'warn calls: The call of "Which firm is best?" to claude for example, in the run started at 2027-01-05 09:30 (Europe/London), failed at attempt 1, and will be tried again in 8 minutes: The attempt was cut short, as when the worker stops.'
+		]);
 
 		await workAt(minutes(24 * 60));
 		expect(attemptsMade()).toBe(2);
@@ -178,24 +226,23 @@ describe('a call', () => {
 			expect(await storedRun()).toBe('complete');
 		});
 
-		it('fails for good after its fifth attempt, and is logged', async () => {
+		it('fails for good once its deadline is past, and is logged', async () => {
 			collection.providers.claude.gives(
 				'Which firm is best?',
-				...[1, 2, 3, 4, 5].map(() => unstorable())
+				...[1, 2, 3, 4, 5, 6].map(() => unstorable())
 			);
 
-			await collection.command(run);
-			await collection.work();
-			for (const due of [minutes(8), minutes(24), minutes(56), minutes(120)]) await workAt(due);
+			// Two hours before the deadline, which gives it five attempts.
+			await startRunAt('2027-01-05T23:30:00Z');
+			for (const due of [8, 24, 56, 116].map(minutes)) await workAt(due);
 
 			expect(attemptsMade()).toBe(5);
 			expect(await storedCall()).toMatchObject({ status: 'failed', attempts: 5 });
 			expect(await storedRun()).toBe('complete');
-			expect(collection.logged).toEqual([
-				expect.stringMatching(
-					/^error calls: The call of "Which firm is best\?" to claude for example failed after 5 attempts: The attempt could not be recorded: /
-				)
-			]);
+			expect(collection.logged).toHaveLength(5);
+			expect(collection.logged.at(-1)).toMatch(
+				/^error calls: The call of "Which firm is best\?" to claude for example, in the run started at 2027-01-05 23:30 \(Europe\/London\), failed at attempt 5, and will not be tried again: The attempt could not be recorded: /
+			);
 		});
 	});
 
@@ -291,27 +338,27 @@ describe('a call', () => {
 		]);
 	});
 
-	it('that fails its last attempt is logged', async () => {
-		collection.providers.claude.gives(
-			'Which firm is best?',
-			...[1, 2, 3, 4, 5].map((n) => failure(`Overloaded ${n}.`, { retryable: true }))
-		);
+	it('logs each failed attempt in one line, with its provider, question and run, and whether it will be tried again', async () => {
+		collection.providers.claude.gives('Which firm is best?', ...overloaded(6));
 
-		await collection.command(run);
-		await collection.work();
-		for (const due of [minutes(8), minutes(24), minutes(56)]) await workAt(due);
-		expect(collection.logged).toEqual([]);
+		await startRunAt('2027-01-05T23:30:00Z');
+		for (const due of [8, 24, 56, 116].map(minutes)) await workAt(due);
 
-		await workAt(minutes(120));
+		const theCall =
+			'The call of "Which firm is best?" to claude for example, in the run started at 2027-01-05 23:30 (Europe/London),';
 		expect(collection.logged).toEqual([
-			'error calls: The call of "Which firm is best?" to claude for example failed after 5 attempts: Overloaded 5.'
+			`warn calls: ${theCall} failed at attempt 1, and will be tried again in 8 minutes: Overloaded 1.`,
+			`warn calls: ${theCall} failed at attempt 2, and will be tried again in 16 minutes: Overloaded 2.`,
+			`warn calls: ${theCall} failed at attempt 3, and will be tried again in 32 minutes: Overloaded 3.`,
+			`warn calls: ${theCall} failed at attempt 4, and will be tried again in 60 minutes: Overloaded 4.`,
+			`error calls: ${theCall} failed at attempt 5, and will not be tried again: Overloaded 5.`
 		]);
 	});
 
-	it('that fails with an error not worth retrying fails after its first attempt, and is logged', async () => {
+	it('whose key the provider refuses fails at its first attempt, and is logged', async () => {
 		collection.providers.claude.gives(
 			'Which firm is best?',
-			failure('The model claude-model is unknown.')
+			failure('HTTP 401: invalid x-api-key')
 		);
 
 		await collection.command(run);
@@ -322,11 +369,12 @@ describe('a call', () => {
 		expect(await storedCall()).toMatchObject({
 			status: 'failed',
 			attempts: 1,
-			lastError: 'The model claude-model is unknown.'
+			lastError: 'HTTP 401: invalid x-api-key'
 		});
 		expect(await storedAnswers()).toEqual([]);
+		expect(await storedRun()).toBe('complete');
 		expect(collection.logged).toEqual([
-			'error calls: The call of "Which firm is best?" to claude for example failed after 1 attempt: The model claude-model is unknown.'
+			'error calls: The call of "Which firm is best?" to claude for example, in the run started at 2027-01-05 09:30 (Europe/London), failed at attempt 1, and will not be tried again: HTTP 401: invalid x-api-key'
 		]);
 	});
 
@@ -361,11 +409,12 @@ describe('a call', () => {
 	}
 });
 
-const settings = `
+/** The settings of an organisation in the time zone, which asks claude one question. */
+const settingsIn = (timeZone: string) => `
 [organisation]
 slug = "example"
 name = "Example Ltd"
-time_zone = "Europe/London"
+time_zone = "${timeZone}"
 
 [schedule]
 times_a_week = 2
