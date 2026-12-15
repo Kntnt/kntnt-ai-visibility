@@ -165,6 +165,19 @@ export function formatDateTime(
 	}).format(instant);
 }
 
+/** A moment, as its time of day in the time zone, such as "13:00" in English and Swedish alike. */
+export function formatTime(
+	instant: Date,
+	timeZone: string,
+	language: Language = getLocale()
+): string {
+	return new Intl.DateTimeFormat(languages[language].tag, {
+		hour: '2-digit',
+		minute: '2-digit',
+		timeZone
+	}).format(instant);
+}
+
 /**
  * Half the width of an interval of shares, such as a Wilson interval, in
  * percentage points with one decimal: "8.0" in English and "8,0" in Swedish,

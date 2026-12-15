@@ -1,6 +1,8 @@
 import { database } from '#lib/server/app.ts';
 import { dayIn, systemClock } from '#lib/server/clock.ts';
+import { reasonOf } from '#lib/server/db/index.ts';
 import { deliveryWarning, type DeliveryWarning } from '#lib/server/destinations.ts';
+import { log } from '#lib/server/log.ts';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -22,12 +24,22 @@ export const load: LayoutServerLoad = async ({ locals, url }) => ({
  * The warning of the destinations that have been failing for an hour or
  * more, for a user signed in. Reading the page's path makes SvelteKit load
  * it again at each page the user goes to, so that the warning comes and goes
- * as the deliveries fail and work again.
+ * as the deliveries fail and work again. Where it can't be read, the page
+ * shows without it, since every page, the error pages too, reads it, and the
+ * failure goes to the log.
  */
 async function warningFor(
 	{ organisation, user }: App.Locals,
 	{ pathname }: URL
 ): Promise<DeliveryWarning | undefined> {
 	if (!organisation || !user || !pathname) return undefined;
-	return deliveryWarning(database(), organisation.id, new Date(systemClock.now()));
+	try {
+		return await deliveryWarning(database(), organisation.id, new Date(systemClock.now()));
+	} catch (error) {
+		log.error(
+			'app',
+			`The warning about failing destinations could not be read: ${reasonOf(error)}`
+		);
+		return undefined;
+	}
 }

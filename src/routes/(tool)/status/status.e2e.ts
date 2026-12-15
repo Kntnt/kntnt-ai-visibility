@@ -340,8 +340,11 @@ function tabs(page: Page): Locator {
 	return page.getByRole('banner').getByRole('navigation').getByRole('link');
 }
 
-/** Whether a request is the page's own load of its data, as when it updates itself. */
-const loadsStatus = (request: Request) => new URL(request.url()).pathname === '/status/__data.json';
+/** Whether a request is the page's update of itself, from its action `update`. */
+const updatesStatus = (request: Request) => {
+	const { pathname, searchParams } = new URL(request.url());
+	return pathname === '/status' && searchParams.has('/update');
+};
 
 test('an administrator finds Status after Settings, with the runs, the failed calls, the analysis and this month’s use', async ({
 	page
@@ -458,7 +461,7 @@ test('while a run is going, the page updates itself every ten seconds, and stops
 
 		await expect(latest).toHaveText([when(going), 'By hand', 'Complete', '2', '1', '0']);
 		await expect(page.getByText(/this page updates itself/)).toBeHidden();
-		const later = page.waitForRequest(loadsStatus, { timeout: 2_000 }).then(
+		const later = page.waitForRequest(updatesStatus, { timeout: 2_000 }).then(
 			() => true,
 			() => false
 		);

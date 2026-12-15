@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { invalidate } from '$app/navigation';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
+	import { isDetour, outcomeOfAction, treat } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Status } from '#lib/server/status.ts';
 
@@ -14,9 +14,18 @@
 	 * providers = 6 calls". The app puts the calls on the worker's queue, and
 	 * the worker makes them. A toast says that the run started, and the page
 	 * then shows it, and updates itself while it goes. With no active question
-	 * or no provider switched on, the button is disabled, and says why.
+	 * or no provider switched on, the button is disabled, and says why. A run
+	 * that fails to start says so in a toast, with the reference of an
+	 * unexpected error, and the page stays as it is.
 	 */
-	let { toAsk }: { toAsk: Status['runByHand'] } = $props();
+	let {
+		toAsk,
+		onasked
+	}: {
+		toAsk: Status['runByHand'];
+		/** Updates the page once the run has been asked for, whatever came of it, so that it shows the run, or why none can start. */
+		onasked: () => Promise<void>;
+	} = $props();
 
 	/** Why a run can't start, with what it would ask, if it can't. */
 	function whyNot({ questions, providers }: Status['runByHand']): string | undefined {
@@ -34,21 +43,29 @@
 
 	const starting: SubmitFunction = () => {
 		sending = true;
-		return async ({ result, update }) => {
+		return async ({ result }) => {
 			sending = false;
 			confirming = false;
-			if (result.type === 'success') {
-				const calls = Number(result.data?.calls);
-				toast(m.run_started({ calls: m.start_run_calls({ count: calls }) }));
-			} else if (result.type === 'failure') {
-				// Refused, since the run would make no calls: the settings have
-				// changed since the page was loaded. The page loads them again,
-				// which a failure doesn't by itself, so that the button says why.
-				const refused = result.data?.toAsk as Status['runByHand'] | undefined;
-				toast((refused && whyNot(refused)) ?? m.start_run_nothing_to_ask());
-				await invalidate('app:status');
+			const outcome = outcomeOfAction<{ calls: number }, { toAsk: Status['runByHand'] }>(result);
+			switch (outcome.kind) {
+				case 'success':
+					toast(m.run_started({ calls: m.start_run_calls({ count: outcome.data.calls }) }));
+					break;
+				case 'refusal':
+					// Refused, since the run would make no calls: the settings have
+					// changed since the page was loaded. The page updates itself, so
+					// that the button says why.
+					toast(whyNot(outcome.data.toAsk) ?? m.start_run_nothing_to_ask());
+					break;
+				case 'no answer':
+					toast(m.start_run_no_answer());
+					break;
+				default:
+					await treat(outcome, m.start_run_failed());
+					// Where the user was taken elsewhere, the page has nothing to update.
+					if (isDetour(outcome)) return;
 			}
-			await update();
+			await onasked();
 		};
 	};
 </script>

@@ -12,10 +12,11 @@ import type { Theme } from '#lib/theme.ts';
  * that no page of its own, nor its style sheet, can be drawn: a page of its
  * own that says that something went wrong, in the user's language and theme,
  * with the colours of the spec's table. Like the error page, it says nothing
- * of what went wrong. It prints as every page does, within the tool's own
- * header and footer, in the light theme.
+ * of what went wrong, but shows the reference that the error's log line
+ * carries. It prints as every page does, within the tool's own header and
+ * footer, in the light theme.
  */
-export function failurePage(language: Language, theme: Theme): string {
+export function failurePage(language: Language, theme: Theme, reference: string): string {
 	const options = { locale: language };
 	const title = m.error_failed({}, options);
 	return `<!doctype html>
@@ -40,6 +41,7 @@ export function failurePage(language: Language, theme: Theme): string {
 					<h1>${escaped(title)}</h1>
 					<p>${escaped(m.error_failed_text({}, options))}</p>
 					<p class="muted">${escaped(m.error_code({ status: 500 }, options))}</p>
+					<p class="muted">${escaped(m.error_reference({ reference }, options))}</p>
 				</div>
 			</main>
 			<div class="printed" data-print="footer">

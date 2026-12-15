@@ -11,7 +11,8 @@ import {
 	formatMonth,
 	formatNumber,
 	formatPercentage,
-	formatPoints
+	formatPoints,
+	formatTime
 } from './format.ts';
 
 // Intl writes a no-break space (\u00a0) and a thin space (\u2009) where a
@@ -100,6 +101,16 @@ describe('a time', () => {
 		['en', 'Asia/Tokyo', '2026-12-31T15:30:00Z', '1 Jan 2027, 00:30']
 	] as const)('in %s and %s, %s is written %s', ([language, timeZone, instant, text]) => {
 		expect(formatDateTime(new Date(instant), timeZone, language)).toBe(text);
+	});
+});
+
+describe('a time of day', () => {
+	test.for([
+		['en', 'Europe/London', '2026-12-14T10:14:59Z', '10:14'],
+		['sv', 'Europe/Stockholm', '2026-12-14T10:14:00Z', '11:14'],
+		['en', 'America/New_York', '2027-01-01T03:05:00Z', '22:05']
+	] as const)('in %s and %s, %s is written %s', ([language, timeZone, instant, text]) => {
+		expect(formatTime(new Date(instant), timeZone, language)).toBe(text);
 	});
 });
 
