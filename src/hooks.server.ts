@@ -12,6 +12,7 @@ import { member } from '#lib/server/db/schema.ts';
 import { failurePage } from '#lib/server/failure-page.ts';
 import { readInstallation, type Organisation, type Role } from '#lib/server/installation.ts';
 import { log } from '#lib/server/log.ts';
+import { release } from '#lib/server/release.ts';
 import { membershipOf } from '#lib/server/users.ts';
 import { languages } from '#lib/language.ts';
 import { chosenTheme, themeCookie } from '#lib/theme.ts';
@@ -20,10 +21,14 @@ import { paraglideMiddleware } from '#lib/paraglide/server.js';
 
 /**
  * Refuses to start the app with a key secret shorter than 32 characters, as
- * the worker does. Building the app needs no secret.
+ * the worker does, and logs that it has started, naming the release, so that
+ * after an upgrade whoever runs the tool sees that the new one runs. Building
+ * the app needs no secret, and logs nothing.
  */
 export const init: ServerInit = () => {
-	if (!building) keySource();
+	if (building) return;
+	keySource();
+	log.info('app', `${release()} started`);
 };
 
 /**

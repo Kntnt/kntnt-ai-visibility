@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, inject, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '#test/database.ts';
+import packageJson from '../../package.json' with { type: 'json' };
 
 // The worker runs straight from the TypeScript sources, with Node and no build step.
 const main = fileURLToPath(new URL('main.ts', import.meta.url));
@@ -12,7 +13,7 @@ describe('the worker', () => {
 	beforeEach(async () => (database = await createTestDatabase(inject('postgresUrl'))));
 	afterEach(() => database.drop());
 
-	it('starts from the sources, reaches the database and stops when told to', async () => {
+	it('starts from the sources, reaches the database, names its release and stops when told to', async () => {
 		const worker = spawn(process.execPath, [main], {
 			env: { ...process.env, DATABASE_URL: database.url }
 		});
@@ -32,7 +33,8 @@ describe('the worker', () => {
 		const code = await exited;
 
 		expect(output).toBe(
-			'info worker: The worker has started and reached the database.\ninfo worker: The worker has stopped.\n'
+			`info worker: Kntnt AI Visibility ${packageJson.version} started\n` +
+				'info worker: The worker has stopped.\n'
 		);
 		expect(code).toBe(0);
 	});
