@@ -1,16 +1,34 @@
 import { setTimeout } from 'node:timers/promises';
 import { analyseAwaitingAnswers, startAnalysis } from './analysis.ts';
 import { endAttemptsLeftRunning, makeCall, noteReportedModel } from './calls.ts';
+import { deliverDays, planDeliveries } from './destinations/deliveries.ts';
 import { planRuns } from './planner.ts';
 import {
 	analysisQueue,
 	callQueue,
+	deliveryQueue,
 	noteQueue,
 	plannerQueue,
 	type CallJob,
+	type DeliveryJob,
 	type NoteJob
 } from './queue.ts';
 import type { Services } from './services.ts';
+
+/**
+ * How many destinations the worker delivers to at once. Each destination
+ * gets one delivery at a time, so this many can catch up, or wait for a
+ * receiver that is slow to answer, without holding up the others.
+ */
+const deliveriesAtOnce = 4;
+
+/**
+ * How often, in seconds, the worker looks for a destination's job. The
+ * planner sends them once a minute, and a day is delivered once it is
+ * complete, soon after midnight, so a few seconds more make no difference,
+ * and fewer looks keep the job queue's work small.
+ */
+const deliveryPolling = 15;
 
 /** The worker's jobs, once started. */
 export interface Worker {
@@ -32,7 +50,9 @@ export interface Worker {
  * call also starts once it has stored its answer. It starts the analysis at
  * once as well, for the answers stored while it was down, or analysed by
  * older rules. It makes the notes of the model a provider reported, which
- * the calls send, one at a time.
+ * the calls send, one at a time. When it plans, it also sends a job for each
+ * destination with a complete day to deliver, and it works the deliveries of
+ * several destinations at once, each destination's one at a time.
  */
 export async function startWorker(services: Services): Promise<Worker> {
 	const { boss } = services;
@@ -48,10 +68,16 @@ export async function startWorker(services: Services): Promise<Worker> {
 		analyseAwaitingAnswers(services, AbortSignal.any([job.signal, stopping.signal]))
 	);
 	await boss.work<NoteJob>(noteQueue, async ([job]) => noteReportedModel(services, job.data));
+	await boss.work<DeliveryJob>(
+		deliveryQueue,
+		{ localConcurrency: deliveriesAtOnce, pollingIntervalSeconds: deliveryPolling },
+		async ([job]) => deliverDays(services, job.data, AbortSignal.any([job.signal, stopping.signal]))
+	);
 	await boss.work(plannerQueue, async () => {
 		await startAnalysis(services);
 		await planRuns(services);
 		await endAttemptsLeftRunning(services);
+		await planDeliveries(services);
 	});
 	await boss.schedule(plannerQueue, '* * * * *', null, { missed: 'once' });
 	await startAnalysis(services);
@@ -60,7 +86,8 @@ export async function startWorker(services: Services): Promise<Worker> {
 		...Object.keys(services.providers).map(callQueue),
 		plannerQueue,
 		analysisQueue,
-		noteQueue
+		noteQueue,
+		deliveryQueue
 	];
 	return {
 		async stop(timeout) {

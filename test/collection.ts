@@ -114,6 +114,8 @@ export async function startCollection({
 		providers,
 		keys: keySourceFrom(env),
 		attemptTimeout,
+		// The tests' workers allow private destinations, so that they reach the fake receiver.
+		allowPrivateDestinations: true,
 		log: (line) => logged.push(line),
 		print: (line) => output.push(line),
 		publicAddress: 'https://visibility.example.com'

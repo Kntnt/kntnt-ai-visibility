@@ -8,7 +8,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { testDeliveryText, type ShownSecret } from '#lib/destinations.ts';
-	import { formatDate, formatDateTime } from '#lib/format.ts';
+	import { formatDate, formatDateTime, formatNumber } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ListedDestination } from '#lib/server/destinations.ts';
 	import type { Sent } from '../../../worker/destinations/send.ts';
@@ -20,8 +20,8 @@
 
 	/**
 	 * A destination's card in Destinations: its name, address and choices,
-	 * whether it is switched on, whether its secret can be read, and who
-	 * changed it last. Its controls, which never print, switch it off and on,
+	 * whether it is switched on, how far it has got, whether its secret can
+	 * be read, and who changed it last. Its controls, which never print, switch it off and on,
 	 * send it a test delivery, show its secret, make it a new one, change it
 	 * and remove it; the last three through the page's dialogs.
 	 */
@@ -149,6 +149,20 @@
 			</dd>
 			<dt class="text-secondary-foreground">{m.destination_revisions()}</dt>
 			<dd>{destination.getsRevisions ? m.send_revisions() : m.keep_delivered()}</dd>
+			<dt class="text-secondary-foreground">{m.destination_last_day()}</dt>
+			<dd>
+				{destination.lastDay === null
+					? m.destination_last_day_none()
+					: formatDate(destination.lastDay)}
+			</dd>
+			<dt class="text-secondary-foreground">{m.destination_days_waiting()}</dt>
+			<dd>{formatNumber(destination.daysWaiting)}</dd>
+			<dt class="text-secondary-foreground">{m.destination_last_delivered()}</dt>
+			<dd>
+				{destination.lastDeliveredAt === null
+					? m.destination_last_delivered_never()
+					: formatDateTime(destination.lastDeliveredAt, timeZone)}
+			</dd>
 			<dt class="text-secondary-foreground">{m.destination_secret()}</dt>
 			<dd class={[!destination.secretReadable && 'text-destructive']}>{secretText}</dd>
 		</dl>
