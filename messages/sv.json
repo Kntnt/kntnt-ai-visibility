@@ -755,6 +755,7 @@
 	"excel_cut_none": "Inga",
 	"excel_cut_count": "{count}, längre än de {limit} tecken som en cell rymmer: var och en slutar med {mark} där den är avkortad. CSV- och JSON-filerna har dem hela.",
 	"excel_too_many_rows": "Filen har fler än {rows} rader, fler än ett kalkylblad i Excel rymmer. Välj en kortare period, eller CSV.",
+	"excel_too_large": "Filen är för stor för Excel: att göra den skulle kräva mer av serverns minne än verktyget tillåter. Välj en kortare period, eller CSV eller JSON.",
 	"export_answer_id": "svars-id",
 	"export_day": "dag",
 	"export_time": "tid",
