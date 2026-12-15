@@ -202,7 +202,7 @@ test.describe('in Swedish', () => {
 	});
 });
 
-test('the app refuses to start with a key secret shorter than 32 characters', async () => {
+test('the app refuses to start with a key secret shorter than 32 characters, in one line', async () => {
 	const run = handedOver();
 	const database = await createTestDatabase(run.serverUrl, 'migrated');
 	try {
@@ -212,8 +212,9 @@ test('the app refuses to start with a key secret shorter than 32 characters', as
 			keySecret: 'too short'
 		});
 
+		// All that the app wrote, after the harness's own line, with no stack trace.
 		await expect(starting).rejects.toThrow(
-			/The key secret, AI_VISIBILITY_KEY_SECRET, has 9 characters, and needs at least 32/
+			/:\nerror app: AI_VISIBILITY_KEY_SECRET has 9 characters; it needs at least 32\. Make one with openssl rand -base64 32\.\n$/
 		);
 	} finally {
 		await database.drop();

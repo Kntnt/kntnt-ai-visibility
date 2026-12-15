@@ -6,9 +6,10 @@ import {
 	type ServerInit
 } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
-import { auth, database, keySource } from '#lib/server/app.ts';
+import { auth, database } from '#lib/server/app.ts';
 import { reasonOf } from '#lib/server/db/index.ts';
 import { member } from '#lib/server/db/schema.ts';
+import { refuseMistakes } from '#lib/server/env.ts';
 import { failurePage } from '#lib/server/failure-page.ts';
 import { readInstallation, type Organisation, type Role } from '#lib/server/installation.ts';
 import { log } from '#lib/server/log.ts';
@@ -19,11 +20,13 @@ import { extractLocaleFromRequest, getTextDirection } from '#lib/paraglide/runti
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 
 /**
- * Refuses to start the app with a key secret shorter than 32 characters, as
- * the worker does. Building the app needs no secret.
+ * Refuses to start the app with a mistake in its environment, as the worker
+ * does: it logs each, and exits with an error. In the image, the preload
+ * that gives SvelteKit its origin has refused it already. Building the app
+ * needs no environment.
  */
-export const init: ServerInit = () => {
-	if (!building) keySource();
+export const init: ServerInit = async () => {
+	if (!building) await refuseMistakes('app');
 };
 
 /**
