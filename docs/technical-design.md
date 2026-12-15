@@ -213,9 +213,9 @@ All data belongs to an organisation, and the answers are the only source of the 
 | Hit | Kind (mention or citation) and tracked brand; for a mention the name variant found, and for a citation the domain and the address. One per answer, tracked brand and name variant, or per answer, domain and address. It goes when its tracked brand or domain goes | Answer |
 | Analysis record | The version of the rules the answer's hits were found by | Answer |
 | Change record | Date and kind of a change to the settings that can affect the metrics; from release 0.4.0, who made it and what changed, as data, and before it an English description. A change to any brand's domains or patterns is of the kind `domain`, and one to the tracked brands of the kind `tracked-brand` | Organisation |
-| Destination | Name, unique in the organisation, and address; its secret, encrypted with the key secret; its first day, and whether it gets the answers and the revisions; whether it is switched on; its progress: the next day to deliver, the id of the delivery being made, which it keeps while the delivery is tried again, the attempts, since when it has been failing, the latest error and when it last delivered; and who changed it last, and when | Organisation |
-| Day delivered | A day sent to a destination, with a digest of the daily counts sent and one of the answers' hits sent, and when it was last sent, for [the revisions](#destinations-and-deliveries) | Destination |
-| Noted day | A day whose hits or daily counts may have changed, which the analysis, a save's recalculation or a change of the measurement start notes, for the revisions | Organisation |
+| Destination | Name, unique in the organisation, and address; its secret, encrypted with the key secret; its first day, and whether it gets the answers and the revisions; whether it is switched on; its progress: the next day to deliver, the id of the delivery being made, which it keeps while the delivery is tried again, and its day where it is a revision, the attempts, since when it has been failing, the latest error and when it last delivered; and who changed it last, and when | Organisation |
+| Day delivered | A day sent to a destination, by the latest delivery of it that the receiver took, of whatever kind, with a digest of the daily counts sent and one of the answers' hits sent, if any were; the version of the rules, the organisation's latest change record and how many times the day had been noted, as it was sent; and when it was last sent, for [the revisions](#revisions) | Destination |
+| Noted day | A day whose hits or daily counts may have changed, which the analysis, a save's recalculation or a change of the measurement start notes, with how many times it has been noted, for the revisions | Organisation |
 
 - **Answers never change** once they have been stored. The database refuses to update or remove them, and the analysis only reads them.
 - **Hits are derived** from the answers. Writing an answer's hits replaces those it had, in one transaction with its analysis record, so they can be worked out again whenever the settings for hits or the rules change. A delivery therefore knows a hit by what it is, not by the id of its row: the answer, the kind, and the brand and name variant or the domain and address.
@@ -473,11 +473,15 @@ PostgreSQL is the tool's own database and does not count as a destination. Every
 
 ### Revisions
 
-- **Digests:** for each destination and each day it has been sent, the tool keeps a digest of what was sent: one of the day's counts, and one of its answers' hits.
-- **Noting days:** some events note the days whose content may have changed:
+- **Digests:** for each destination and each day it has been sent, the tool keeps a digest of what was sent: one of the day's counts, and one of its answers' hits, or none where the destination got no answers. Each delivery of a day that the receiver takes, of whatever kind, replaces them. A digest sorts what it covers, so that the order of the settings changes none.
+- **Noting days:** some events note the days whose content may have changed, in the transaction that makes the change:
   - the analysis, in the worker or in a save's recalculation, from the interface or an import, notes the days of the answers it analysed;
-  - a change of the measurement start notes the days between its old and its new place.
-- **Sending:** the delivery job compares a noted day's digests with those that each destination got. The days that differ go to each destination that gets revisions, as revisions, oldest first, after any complete day not yet sent. Where a destination doesn't get the answers, only the digest of the counts is compared.
+  - a change of the measurement start notes the days with runs between its old and its new place, or before the other, where it is set or removed.
+
+  A noted day counts how many times it has been noted, and each day delivered keeps the count as it was when the day was sent, or last compared. A day noted since is compared again, so that a change made while a day is being sent is never missed.
+- **Sending:** the delivery job compares a day noted since with what each destination got. A day that is the same is kept as compared. The days that differ go to each destination that gets revisions, as revisions, oldest first, after any complete day not yet sent. Where a destination doesn't get the answers, only the digest of the counts is compared. A noted day that is not complete, as while its answers are analysed again after a new version of the rules, waits, and the days after it with it.
+- **Causes:** a revision's change records are those after the organisation's latest change record as the day was sent, of the kinds that can change hits or counts: a change to a tracked brand, other than a rename or which brand is the own, to a domain, to the endings or to the measurement start. The rules have changed where the version the day was sent with is not the current one.
+- **A revision that fails** is tried again, with the same id, before anything else, as any delivery is. It is dropped where the destination comes to keep what was delivered meanwhile.
 - **No revisions:** a destination that keeps what was delivered gets none, and can ask for everything again from a day. A rename changes no digest, since the digests cover counts and hits that know the tracked brands, groupings and groups by their ids, not their names, and the next delivery carries the new name.
 
 ### When a receiver fails

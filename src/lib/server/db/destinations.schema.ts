@@ -1,6 +1,7 @@
-// The destinations, which the tool sends deliveries to. They are no part of
-// the settings: no change record is made of them, and the settings file
-// holds none.
+// The destinations, which the tool sends deliveries to, with the days
+// delivered to each, and the organisation's noted days, which the revisions
+// are found by. They are no part of the settings: no change record is made of
+// them, and the settings file holds none.
 import { sql } from 'drizzle-orm';
 import {
 	boolean,
@@ -9,6 +10,7 @@ import {
 	integer,
 	jsonb,
 	pgTable,
+	primaryKey,
 	text,
 	timestamp,
 	unique,
@@ -61,6 +63,13 @@ export const destination = pgTable(
 		 * next delivery gets an id of its own.
 		 */
 		deliveryId: uuid(),
+		/**
+		 * The day of the delivery being made, where it is a revision; none where
+		 * it is the next day. It is kept, with the delivery's id, while the
+		 * revision is tried again, so that nothing else is sent meanwhile.
+		 * Whatever clears the delivery's id must clear it too.
+		 */
+		revisionDay: date({ mode: 'string' }),
 		/** The attempts at the delivery being made, which start again at 0 once it succeeds. */
 		attempts: integer().notNull().default(0),
 		/** Since when its deliveries have been failing, or none while they succeed. */
@@ -76,5 +85,68 @@ export const destination = pgTable(
 	(t) => [
 		unique().on(t.organisationId, t.name),
 		check('destination_attempts', sql`${t.attempts} >= 0`)
+	]
+);
+
+/**
+ * A day delivered to a destination, by the latest delivery of it that the
+ * receiver took, of whatever kind: digests of what it held, which a revision
+ * is found by, and what it was sent with.
+ */
+export const dayDelivered = pgTable(
+	'day_delivered',
+	{
+		destinationId: uuid()
+			.notNull()
+			.references(() => destination.id, { onDelete: 'cascade' }),
+		/** As `YYYY-MM-DD`, in the organisation's time zone. */
+		day: date({ mode: 'string' }).notNull(),
+		/** A digest of the daily counts sent, which knows each row by the ids it gives, never by a name. */
+		countsDigest: text().notNull(),
+		/** A digest of the hits of the answers sent, by their ids, or none where no answers were sent. */
+		hitsDigest: text(),
+		/** The version of the rules for a hit that the hits sent were found by. */
+		rulesVersion: integer().notNull(),
+		/**
+		 * The number of the organisation's latest change record as it was sent,
+		 * or none where it had none, so that a revision's causes are the records
+		 * after it.
+		 */
+		lastChangeRecord: integer(),
+		/**
+		 * How many times the day had been noted as it was sent, or as it was last
+		 * found the same as sent, so that a note after that tells that it may
+		 * have changed.
+		 */
+		timesNoted: integer().notNull(),
+		/** When it was last sent. */
+		sentAt: timestamp({ withTimezone: true }).notNull()
+	},
+	(t) => [
+		primaryKey({ columns: [t.destinationId, t.day] }),
+		check('day_delivered_times_noted', sql`${t.timesNoted} >= 0`)
+	]
+);
+
+/**
+ * A day of the organisation whose hits or daily counts may have changed, as
+ * the analysis notes the days of the answers it analyses, and a change of the
+ * measurement start the days between its old and its new place. The
+ * deliveries compare a noted day with what each destination got of it.
+ */
+export const notedDay = pgTable(
+	'noted_day',
+	{
+		organisationId: text()
+			.notNull()
+			.references(() => organisation.id),
+		/** As `YYYY-MM-DD`, in the organisation's time zone. */
+		day: date({ mode: 'string' }).notNull(),
+		/** How many times it has been noted, which only grows. */
+		times: integer().notNull().default(1)
+	},
+	(t) => [
+		primaryKey({ columns: [t.organisationId, t.day] }),
+		check('noted_day_times', sql`${t.times} >= 1`)
 	]
 );

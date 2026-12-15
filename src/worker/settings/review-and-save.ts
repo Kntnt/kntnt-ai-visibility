@@ -4,7 +4,9 @@
 // each to an item by its id with only the fields it changes. `review` says
 // what saving them would do against the settings as they are now, and `save`
 // writes them in one transaction, under the import's locks, with their
-// change records and one recalculation of the hits however many call for it.
+// change records and one recalculation of the hits however many call for it,
+// and notes the days whose hits or daily counts it may change, for the
+// revisions.
 import { createHash } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { lastFour } from '#lib/api-keys.ts';
@@ -19,6 +21,7 @@ import {
 	recalculateHits,
 	type AnswersWithHits
 } from '#lib/server/hits.ts';
+import { noteDaysBetween } from '#lib/server/noted-days.ts';
 import { keyInEnv, storeKeys, type KeySource } from '../keys.ts';
 import { keyVariable, type Provider } from '../providers.ts';
 import { affectsHits, changesBetween, type Unrecorded } from './changes.ts';
@@ -149,6 +152,14 @@ export async function save(db: Executor, request: SaveRequest): Promise<Saved> {
 		if (request.keys?.secret) await storeKeys(tx, organisationId, at, keys, request.keys.secret);
 		await storeTested(tx, organisationId, at, tested);
 		await recordChanges(tx, { organisationId, recordedAt: at, madeBy }, review.records);
+		// The days whose answers count now and didn't, or the other way round,
+		// for the revisions. The hits worked out again note the days of their own.
+		await noteDaysBetween(
+			tx,
+			organisationId,
+			before.organisation.measurementStart,
+			after.organisation.measurementStart
+		);
 		const hits = hitsBefore && (await workOutHitsAgain(tx, before, after, hitsBefore));
 		return { saved: true, review, hits };
 	});
