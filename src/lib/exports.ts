@@ -4,8 +4,8 @@ import type { Days } from '#lib/days.ts';
 import { overviewQuery, type OverviewChoice } from '#lib/overview/address.ts';
 import { defaultTab } from '#lib/overview/breakdown.ts';
 
-/** The files: the daily counts. */
-export const exportFiles = ['daily-counts'] as const;
+/** The files: the answers and the daily counts. */
+export const exportFiles = ['answers', 'daily-counts'] as const;
 
 /** A file of the exports. */
 export type ExportFile = (typeof exportFiles)[number];

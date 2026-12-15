@@ -17,6 +17,7 @@ const settings = settingsFile(
 	provider('claude'),
 	provider('chatgpt'),
 	brand('Sample Group', ['Sample Group']),
+	domain('sample.test'),
 	groupings({ Area: ['Accounting', 'Payroll'], Place: ['Leeds', 'York'] }),
 	question(questions.leeds, 'groups = ["Accounting", "Leeds"]'),
 	question(questions.best)
@@ -91,5 +92,208 @@ describe('the daily counts file', () => {
 			['2027-01-12', 'chatgpt', ...inLeeds, sample, 'Sample Group', 0, 1, 1, 0, 1]
 		]);
 		expect(await rowsOf(chatgpt)).toEqual(rows.slice(2));
+	});
+});
+
+describe('the answers file', () => {
+	let test: MetricsTest;
+
+	beforeEach(async () => (test = await startMetricsTest(settings)));
+	afterEach(() => test.drop());
+
+	it('has a column of the answer’s id, day and time, the provider, models and settings, how its run started and how it ended, the question’s id, text and text asked, each grouping, the text and source references, a mention and a citation of each tracked brand, and the hits', async () => {
+		const table = await test.exportFile({ file: 'answers', period: january });
+
+		expect(table.columns).toEqual([
+			{ heading: 'answer id', holds: 'text' },
+			{ heading: 'day', holds: 'day' },
+			{ heading: 'time', holds: 'time' },
+			{ heading: 'provider', holds: 'text' },
+			{ heading: 'model asked for', holds: 'text' },
+			{ heading: 'model that answered', holds: 'text' },
+			{ heading: 'effort', holds: 'text' },
+			{ heading: 'web search', holds: 'number' },
+			{ heading: 'country', holds: 'text' },
+			{ heading: 'run started by', holds: 'text' },
+			{ heading: 'ended', holds: 'text' },
+			{ heading: 'question id', holds: 'text' },
+			{ heading: 'question', holds: 'text' },
+			{ heading: 'asked as', holds: 'text' },
+			{ heading: 'Area', holds: 'text' },
+			{ heading: 'Place', holds: 'text' },
+			{ heading: 'text', holds: 'text' },
+			{ heading: 'source references', holds: 'text' },
+			{ heading: 'mention: Example Ltd', holds: 'number' },
+			{ heading: 'citation: Example Ltd', holds: 'number' },
+			{ heading: 'mention: Sample Group', holds: 'number' },
+			{ heading: 'citation: Sample Group', holds: 'number' },
+			{ heading: 'hits', holds: 'detail' }
+		]);
+	});
+
+	it('holds a row of each answer counted under the filters, oldest first by day and time, with what it was asked with, its question as it is now and as it was asked, its groups, text and source references, whether it mentions and cites each tracked brand, and its hits in detail', async () => {
+		await test.store(
+			{
+				day: '2027-01-10',
+				askedAt: '2027-01-10T06:05:00Z',
+				question: questions.leeds,
+				text: 'Example Ltd and Sample Group.',
+				sourceReferences: [
+					{ title: 'Guide', url: 'https://example.com/guide' },
+					{
+						title: null,
+						url: 'https://redirect.test/abc',
+						redirect: { followed: true, finalUrl: 'https://www.sample.test/page' }
+					},
+					{ title: 'Gone', url: 'https://redirect.test/def', redirect: { followed: false } }
+				]
+			},
+			{
+				day: '2027-01-11',
+				askedAt: '2027-01-11T23:30:00Z',
+				provider: 'chatgpt',
+				model: 'gpt-6.1',
+				modelThatAnswered: 'gpt-6.1-2027-01-01',
+				webSearch: false,
+				country: null,
+				trigger: 'hand',
+				finishReason: 'length',
+				question: questions.best,
+				// Asked before a correction of its question.
+				askedAs: 'Which firm is the best?',
+				text: 'Nobody, "quoted",\nat length.'
+			},
+			{ day: '2027-01-03', question: questions.best, text: 'Example Ltd, before the period.' },
+			{ day: '2027-01-12', text: 'Example Ltd, awaiting analysis.', analysis: 'none' },
+			{
+				day: '2027-01-12',
+				provider: 'chatgpt',
+				question: questions.leeds,
+				text: 'Example Ltd, at https://sample.test/x.'
+			}
+		);
+		const leeds = await test.questionId(questions.leeds);
+		const best = await test.questionId(questions.best);
+		const [own, sample] = (await test.metrics({ period: january })).brands.map(
+			(b) => b.trackedBrandId
+		);
+		const ids = (await test.answers({ period: january, figure: 'basis', page: 1 })).answers
+			.map((a) => a.id)
+			.toReversed();
+		const ofOwn = { trackedBrandId: own, trackedBrand: 'Example Ltd' };
+		const ofSample = { trackedBrandId: sample, trackedBrand: 'Sample Group' };
+
+		const all = await test.exportFile({ file: 'answers', period: january });
+		const chatgpt = await test.exportFile({
+			file: 'answers',
+			period: january,
+			providers: ['chatgpt']
+		});
+		const inLeeds = await test.exportFile({ file: 'answers', period: january, groups: ['Leeds'] });
+
+		const rows = await rowsOf(all);
+		expect(rows).toEqual([
+			[
+				ids[0],
+				'2027-01-10',
+				'2027-01-10T06:05:00.000Z',
+				'claude',
+				'claude-model',
+				'claude-model',
+				'medium',
+				1,
+				'GB',
+				'schedule',
+				'stop',
+				leeds,
+				questions.leeds,
+				questions.leeds,
+				'Accounting',
+				'Leeds',
+				'Example Ltd and Sample Group.',
+				'https://example.com/guide\nhttps://redirect.test/abc https://www.sample.test/page\nhttps://redirect.test/def',
+				1,
+				1,
+				1,
+				1,
+				[
+					{ kind: 'mention', ...ofOwn, nameVariant: 'Example Ltd' },
+					{
+						kind: 'citation',
+						...ofOwn,
+						domain: 'example.com',
+						address: 'https://example.com/guide'
+					},
+					{ kind: 'mention', ...ofSample, nameVariant: 'Sample Group' },
+					{
+						kind: 'citation',
+						...ofSample,
+						domain: 'sample.test',
+						address: 'https://www.sample.test/page'
+					}
+				]
+			],
+			[
+				ids[1],
+				'2027-01-11',
+				'2027-01-11T23:30:00.000Z',
+				'chatgpt',
+				'gpt-6.1',
+				'gpt-6.1-2027-01-01',
+				'medium',
+				0,
+				null,
+				'hand',
+				'length',
+				best,
+				questions.best,
+				'Which firm is the best?',
+				null,
+				null,
+				'Nobody, "quoted",\nat length.',
+				null,
+				0,
+				0,
+				0,
+				0,
+				[]
+			],
+			[
+				ids[2],
+				'2027-01-12',
+				'2027-01-12T12:00:00.000Z',
+				'chatgpt',
+				'chatgpt-model',
+				'chatgpt-model',
+				'medium',
+				1,
+				'GB',
+				'schedule',
+				'stop',
+				leeds,
+				questions.leeds,
+				questions.leeds,
+				'Accounting',
+				'Leeds',
+				'Example Ltd, at https://sample.test/x.',
+				null,
+				1,
+				0,
+				0,
+				1,
+				[
+					{ kind: 'mention', ...ofOwn, nameVariant: 'Example Ltd' },
+					{
+						kind: 'citation',
+						...ofSample,
+						domain: 'sample.test',
+						address: 'https://sample.test/x'
+					}
+				]
+			]
+		]);
+		expect(ids).toHaveLength(3);
+		expect(await rowsOf(chatgpt)).toEqual(rows.slice(1));
+		expect(await rowsOf(inLeeds)).toEqual([rows[0], rows[2]]);
 	});
 });
