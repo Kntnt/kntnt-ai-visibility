@@ -110,8 +110,12 @@ export async function startBoss(
 ): Promise<PgBoss> {
 	const boss = new PgBoss({ connectionString: url, clock, supervise: worker, schedule: worker });
 	// pg-boss reports errors in its background work as events, which must have
-	// a listener. While the database is down, they come several times a second.
-	boss.on('error', (error) => log.error('queue', error.message));
+	// a listener. While the database is down, they come several times a second
+	// from each worker, which names itself after the database's error: the
+	// error is logged once for all of them.
+	boss.on('error', (error) =>
+		log.error('queue', error.message.replace(/ \(Queue: [^()]*, Worker: [^()]*\)$/, ''))
+	);
 	boss.on('warning', (warning) => log.warn('queue', warning.message));
 	await boss.start();
 	for (const name of Object.keys(providers)) {

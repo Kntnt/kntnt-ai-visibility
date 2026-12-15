@@ -1,9 +1,12 @@
 import { sql } from 'drizzle-orm';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, inject, it, vi } from 'vitest';
+import { createLog } from '#lib/server/log.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
+import { createTestDatabase, onServer } from '#test/database.ts';
 import { failure } from '#test/fake-provider.ts';
 import { provider, question, settingsFile } from '#test/settings-file.ts';
 import { run } from './commands/run.ts';
+import { analysisQueue, plannerQueue, startBoss } from './queue.ts';
 
 // The worker's log, at the collection's seam: the failures that it logs, one
 // line each, and what it never logs. The worker runs in the test's process on
@@ -93,5 +96,56 @@ describe('the worker’s log', () => {
 		expect(collection.logged).toEqual([
 			'error calls: The call of "Which firm is best?" to claude for example failed after 1 attempt: Invalid API key.'
 		]);
+	});
+});
+
+describe('a database outage', () => {
+	it('is logged at most once a minute for each of the database’s errors, with how many times it repeated', async () => {
+		const server = inject('postgresUrl');
+		const database = await createTestDatabase(server);
+		const name = new URL(database.url).pathname.slice(1);
+		let now = Date.parse('2027-01-04T06:00:00Z');
+		const logged: string[] = [];
+		const log = createLog({ clock: { now: () => now }, write: (line) => logged.push(line) });
+		// The job queue looks for jobs by the real clock, twice a second, in each of two queues.
+		const boss = await startBoss(database.url, {}, { worker: false, log });
+		const errors: string[] = [];
+		boss.on('error', (error) => errors.push(error.message));
+		for (const queue of [plannerQueue, analysisQueue]) {
+			await boss.work(queue, { pollingIntervalSeconds: 0.5 }, async () => {});
+		}
+
+		try {
+			// The database goes down: it takes no connection, and those open end.
+			await onServer(server, `alter database ${name} with allow_connections false`);
+			await onServer(
+				server,
+				`select pg_terminate_backend(pid) from pg_stat_activity where datname = '${name}'`
+			);
+			const refused = `database "${name}" is not currently accepting connections`;
+			const refusals = () => errors.filter((message) => message.startsWith(refused)).length;
+			await vi.waitFor(() => expect(refusals()).toBeGreaterThanOrEqual(6), { timeout: 20_000 });
+
+			// Each of the queues' errors is the same error of the database, which is logged once.
+			const lines = logged.slice();
+			expect(lines).toContain(`error queue: ${refused}`);
+			expect(lines.every((line) => line.startsWith('error queue: '))).toBe(true);
+			expect(new Set(lines).size).toBe(lines.length);
+			expect(lines.length).toBeLessThan(errors.length);
+
+			// A minute later, the next refusal is logged, with how many came meanwhile.
+			now += 60_000;
+			const meanwhile = refusals() - 1;
+			await vi.waitFor(() => expect(logged.length).toBeGreaterThan(lines.length), {
+				timeout: 20_000
+			});
+			expect(logged.slice(lines.length)).toContain(
+				`error queue: ${refused} (repeated ${meanwhile} times since it was last logged)`
+			);
+		} finally {
+			await onServer(server, `alter database ${name} with allow_connections true`);
+			await boss.stop({ graceful: false });
+			await database.drop();
+		}
 	});
 });
