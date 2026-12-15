@@ -30,7 +30,11 @@
 </script>
 
 <svelte:head>
-	<link rel="icon" href={favicon} />
+	<!-- The SVG for browsers that take one, the ICO for the others, and a PNG for
+	     a phone's home screen; static/ holds the last two, drawn from the SVG. -->
+	<link rel="icon" href="/favicon.ico" sizes="32x32" />
+	<link rel="icon" href={favicon} type="image/svg+xml" />
+	<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 	<!-- eslint-disable svelte/no-at-html-tags -- the tool's own words, written as CSS strings -->
 	{@html `<style>${pageNumbering()}</style>`}
 	<!-- eslint-enable svelte/no-at-html-tags -->

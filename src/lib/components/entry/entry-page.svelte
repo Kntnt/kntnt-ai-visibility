@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import Logo from '#lib/components/frame/logo.svelte';
 	import ThemeButton from '#lib/components/frame/theme-button.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -28,13 +29,16 @@
 <main class="flex min-h-svh items-center justify-center p-4 print:block print:min-h-0 print:p-0">
 	<Card.Root class="w-full max-w-md">
 		<Card.Header>
-			<p class="text-sm text-muted-foreground">
-				{m.product()}
-				{#if organisation}
-					<br />
-					<span class="font-medium text-foreground">{organisation}</span>
-				{/if}
-			</p>
+			<div class="flex items-center gap-3">
+				<Logo class="size-8" />
+				<p class="text-sm text-muted-foreground">
+					{m.product()}
+					{#if organisation}
+						<br />
+						<span class="font-medium text-foreground">{organisation}</span>
+					{/if}
+				</p>
+			</div>
 			<h1 class="text-xl font-semibold">{title}</h1>
 		</Card.Header>
 		<Card.Content class="flex flex-col gap-4">

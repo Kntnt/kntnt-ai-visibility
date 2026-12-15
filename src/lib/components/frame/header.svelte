@@ -4,6 +4,7 @@
 	import type { OverviewQuery } from '#lib/overview/address.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Role } from '#lib/server/installation.ts';
+	import Logo from './logo.svelte';
 	import ThemeButton from './theme-button.svelte';
 	import UserMenu from './user-menu.svelte';
 
@@ -33,9 +34,12 @@
 	<div
 		class="mx-auto flex max-w-[1320px] flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 sm:gap-x-8"
 	>
-		<div class="leading-tight">
-			<a href={resolve('/(tool)')} class="font-semibold">{m.product()}</a>
-			<div class="text-sm text-muted-foreground">{organisation?.name}</div>
+		<div class="flex items-center gap-3">
+			<Logo class="size-8" />
+			<div class="leading-tight">
+				<a href={resolve('/(tool)')} class="font-semibold">{m.product()}</a>
+				<div class="text-sm text-muted-foreground">{organisation?.name}</div>
+			</div>
 		</div>
 		<nav aria-label={m.views()} class="flex gap-4 sm:gap-6">
 			<a
