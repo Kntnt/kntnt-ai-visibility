@@ -790,6 +790,9 @@
 	"draft_question_brought_back": "Återinförd",
 	"draft_changed": "Ändrat",
 	"draft_bar": "Ändringar som inte är sparade",
+	"settings_sections": "Avsnitt",
+	"settings_section_changed": "Ändringar som inte är sparade",
+	"settings_section_errors": "Fel att rätta",
 	"draft_unsaved": [
 		{
 			"declarations": [

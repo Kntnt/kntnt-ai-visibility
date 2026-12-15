@@ -1,6 +1,7 @@
 import type { Browser, Locator, Page } from '@playwright/test';
 import { eq, sql } from 'drizzle-orm';
 import { user } from '#lib/server/db/schema.ts';
+import { showSection } from '#test/browser/settings.ts';
 import { expect, newClientAddress, test, type App } from '#test/browser/test.ts';
 import { administrator } from '#test/browser/templates.ts';
 import { addTestUser, signIn, type TestUser } from '#test/browser/users.ts';
@@ -11,10 +12,15 @@ test.use({ template: 'users' });
 /** The password that the users these tests add choose. */
 const password = 'a password long enough';
 
-/** Signs a user in, the administrator unless another is given, and opens Settings by its tab. */
+/**
+ * Signs a user in, the administrator unless another is given, and opens
+ * Settings by its tab, at its Users section, by its heading in the page's
+ * language.
+ */
 async function openSettings(
 	page: Page,
-	{ email, password }: { email: string; password: string } = administrator
+	{ email, password }: { email: string; password: string } = administrator,
+	users = 'Users'
 ): Promise<void> {
 	await signIn(page, email, password);
 	await page
@@ -22,6 +28,7 @@ async function openSettings(
 		.getByRole('link', { name: /^(Settings|Inställningar)$/ })
 		.click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Settings|Inställningar)$/);
+	await showSection(page, users);
 }
 
 /** The row of the users' table that holds the email. */
@@ -258,6 +265,7 @@ test('the server refuses to remove or demote the last administrator, also when a
 	}
 
 	await page.goto('/settings');
+	await showSection(page, 'Users');
 	await expect(roleOf(page, administrator)).toHaveValue('administrator');
 });
 
@@ -270,7 +278,7 @@ test.describe('in Swedish', () => {
 	}) => {
 		await leaveOneAdministrator(app);
 		const grace = await addTestUser(app, { name: 'Grace Hopper' });
-		await openSettings(page);
+		await openSettings(page, administrator, 'Användare');
 
 		const ada = rowOf(page, administrator).getByRole('button', { name: 'Ta bort' });
 		await expect(ada).toBeDisabled();

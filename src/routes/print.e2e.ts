@@ -79,30 +79,28 @@ test.describe('signed out', () => {
 	});
 });
 
-test('Settings prints with the tool’s own header and footer, the settings as text and the users with their roles, without the page’s header or any control', async ({
+test('Settings prints with the tool’s own header and footer, every section, the settings as text and the users with their roles, without the page’s header, its menu or any control', async ({
 	page
 }) => {
 	await open(page, '/settings');
-	const organisation = page.getByRole('region', { name: 'Organisation' });
-	const schedule = page.getByRole('region', { name: 'Schedule' });
-	const users = page.getByRole('region', { name: 'Users' });
-	const role = users.getByRole('combobox', { name: 'Role of Ada Lovelace' });
+	const menu = page.getByRole('main').getByRole('navigation', { name: 'Sections' });
+	const section = (name: string) => page.getByRole('region', { name, exact: true });
+	const organisation = section('Organisation');
+	const schedule = section('Schedule');
+	const users = section('Users');
+	// On screen, the section chosen alone, the first, with its fields.
 	const left = [
 		page.getByRole('banner'),
+		menu,
 		organisation.getByRole('textbox', { name: 'Name' }),
-		organisation.getByRole('combobox', { name: 'Time zone' }),
-		schedule.getByRole('combobox', { name: 'Times a week' }),
-		role,
-		users.getByRole('button', { name: 'New password link for Ada Lovelace' }),
-		page.getByRole('region', { name: 'Add a user' })
+		organisation.getByRole('combobox', { name: 'Time zone' })
 	];
 	for (const part of left) await expect(part).toBeVisible();
+	for (const part of [schedule, users, section('Add a user')]) await expect(part).toBeHidden();
 	const printed = [
 		organisation.getByText('Name: Example Ltd'),
 		organisation.getByText('Time zone: Europe/London'),
-		organisation.getByText('Measurement start: 1 Jul 2024'),
-		schedule.getByText('Times a week: 5'),
-		schedule.getByText('Time of day: 06:00')
+		organisation.getByText('Measurement start: 1 Jul 2024')
 	];
 	for (const part of printed) await expect(part).toBeHidden();
 
@@ -111,9 +109,16 @@ test('Settings prints with the tool’s own header and footer, the settings as t
 	for (const part of left) await expect(part).toBeHidden();
 	for (const part of printed) await expect(part).toBeVisible();
 	await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+	for (const name of ['Providers', 'Tracked brands', 'Questions', 'Groupings']) {
+		await expect(section(name)).toBeVisible();
+	}
 	await expect(organisation.getByText('example', { exact: true })).toBeVisible();
+	await expect(schedule.getByText('Times a week: 5')).toBeVisible();
+	await expect(schedule.getByText('Time of day: 06:00')).toBeVisible();
 	await expect(schedule).toContainText(/About [\d,]+ calls a month/);
 	await expect(users.getByRole('row', { name: /Ada Lovelace/ })).toContainText('Administrator');
+	await expect(users.getByRole('combobox', { name: 'Role of Ada Lovelace' })).toBeHidden();
+	await expect(section('Add a user')).toBeHidden();
 	await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
 });
 

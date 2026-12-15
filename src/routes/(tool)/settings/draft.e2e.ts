@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { sql } from 'drizzle-orm';
 import { changeRecord, organisation } from '#lib/server/db/schema.ts';
 import { answers, held, putBack } from '#test/browser/draft.ts';
+import { showSection } from '#test/browser/settings.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 import { addTestUser, signIn } from '#test/browser/users.ts';
 
@@ -12,7 +13,7 @@ test.use({ template: 'settings-draft' });
 
 test.beforeEach(async ({ app }) => putBack(app.database.db));
 
-/** A section of Settings, by its heading. */
+/** A section of Settings, by its heading, while it is shown, as Organisation is at first. */
 function section(page: Page, name: string): Locator {
 	return page.getByRole('region', { name, exact: true });
 }
@@ -42,7 +43,7 @@ async function changeNameEndingsAndSchedule(page: Page): Promise<void> {
 	const organisation = section(page, 'Organisation');
 	await organisation.getByLabel('Name', { exact: true }).fill('Example Group');
 	await organisation.getByLabel('Endings').fill('s, es');
-	const schedule = section(page, 'Schedule');
+	const schedule = await showSection(page, 'Schedule');
 	await schedule.getByLabel('Times a week').selectOption('4');
 	await schedule.getByLabel('Time of day').fill('07:30');
 	await expect(bar(page)).toContainText('4 changes are not saved');
@@ -68,7 +69,7 @@ test('Organisation and Schedule show the settings, with the slug, which can’t 
 	await expect(organisation.getByLabel('Endings')).toHaveValue('s');
 	await expect(organisation.getByLabel('Measurement start')).toHaveValue(held.measurementStart);
 
-	const schedule = section(page, 'Schedule');
+	const schedule = await showSection(page, 'Schedule');
 	await expect(schedule.getByLabel('Times a week')).toHaveValue(String(held.timesAWeek));
 	await expect(schedule.getByLabel('Time of day')).toHaveValue(held.timeOfDay);
 	// 3 active questions × 2 providers switched on × 2 times a week × 52 ÷ 12.
@@ -91,7 +92,7 @@ test('a changed field is marked, the bar counts the changes, and a field changed
 	await expect(name).toHaveAccessibleDescription('Changed');
 	await expect(bar(page)).toContainText('1 change is not saved');
 
-	const schedule = section(page, 'Schedule');
+	const schedule = await showSection(page, 'Schedule');
 	await schedule.getByLabel('Times a week').selectOption('4');
 	await schedule.getByLabel('Time of day').fill('07:30');
 	await expect(bar(page)).toContainText('3 changes are not saved');
@@ -101,9 +102,11 @@ test('a changed field is marked, the bar counts the changes, and a field changed
 	);
 	await expect(page).toBeAccessible();
 
+	await showSection(page, 'Organisation');
 	await name.fill(held.name);
 	await expect(name).not.toHaveAccessibleDescription(/Changed/);
 	await expect(bar(page)).toContainText('2 changes are not saved');
+	await showSection(page, 'Schedule');
 	await schedule.getByLabel('Times a week').selectOption('2');
 	await schedule.getByLabel('Time of day').fill('06:00');
 	await expect(bar(page)).toBeHidden();
@@ -139,10 +142,10 @@ test('an administrator changes the name, the endings and the schedule, reviews t
 	// Saved, as the page shows once it has loaded them again.
 	await page.reload();
 	await expect(page.getByRole('banner')).toContainText('Example Group');
-	const organisation = section(page, 'Organisation');
+	const organisation = await showSection(page, 'Organisation');
 	await expect(organisation.getByLabel('Name', { exact: true })).toHaveValue('Example Group');
 	await expect(organisation.getByLabel('Endings')).toHaveValue('es, s');
-	const schedule = section(page, 'Schedule');
+	const schedule = await showSection(page, 'Schedule');
 	await expect(schedule.getByLabel('Times a week')).toHaveValue('4');
 	await expect(schedule.getByLabel('Time of day')).toHaveValue('07:30');
 
@@ -311,15 +314,15 @@ test('a change made elsewhere after the review opened makes the save show the ne
 }) => {
 	await openSettings(page);
 	await section(page, 'Organisation').getByLabel('Name', { exact: true }).fill('Example Group');
-	await section(page, 'Schedule').getByLabel('Times a week').selectOption('4');
+	await (await showSection(page, 'Schedule')).getByLabel('Times a week').selectOption('4');
 	await bar(page).getByRole('button', { name: 'Review and save' }).click();
 	const review = reviewDialog(page);
 	await expect(listed(review, 'The change records it makes')).toHaveText([
 		'Times a week changed from 2 to 4.'
 	]);
 
-	await saveElsewhere(page, (other) =>
-		section(other, 'Schedule').getByLabel('Times a week').selectOption('3')
+	await saveElsewhere(page, async (other) =>
+		(await showSection(other, 'Schedule')).getByLabel('Times a week').selectOption('3')
 	);
 	await review.getByRole('button', { name: 'Save' }).click();
 
@@ -336,21 +339,22 @@ test('a change made elsewhere after the review opened makes the save show the ne
 	// Nothing was saved, as another tab shows.
 	const other = await page.context().newPage();
 	await openSettings(other);
-	await expect(section(other, 'Schedule').getByLabel('Times a week')).toHaveValue('3');
 	await expect(section(other, 'Organisation').getByLabel('Name', { exact: true })).toHaveValue(
 		held.name
 	);
+	await expect((await showSection(other, 'Schedule')).getByLabel('Times a week')).toHaveValue('3');
 
 	await review.getByRole('button', { name: 'Save' }).click();
 	await expect(review).toContainText('The changes are saved.');
 	await expect(listed(review, 'The change records made')).toHaveText([
 		'Times a week changed from 3 to 4.'
 	]);
+	// Reloaded, the other tab still shows Schedule, which its address keeps.
 	await other.reload();
 	await expect(section(other, 'Schedule').getByLabel('Times a week')).toHaveValue('4');
-	await expect(section(other, 'Organisation').getByLabel('Name', { exact: true })).toHaveValue(
-		'Example Group'
-	);
+	await expect(
+		(await showSection(other, 'Organisation')).getByLabel('Name', { exact: true })
+	).toHaveValue('Example Group');
 });
 
 test('a save leaves a field that was changed elsewhere meanwhile as it was left there', async ({
@@ -358,10 +362,11 @@ test('a save leaves a field that was changed elsewhere meanwhile as it was left 
 }) => {
 	await openSettings(page);
 	await section(page, 'Organisation').getByLabel('Name', { exact: true }).fill('Example Group');
-	await section(page, 'Schedule').getByLabel('Times a week').selectOption('4');
+	const schedule = await showSection(page, 'Schedule');
+	await schedule.getByLabel('Times a week').selectOption('4');
 
-	await saveElsewhere(page, (other) =>
-		section(other, 'Schedule').getByLabel('Time of day').fill('08:15')
+	await saveElsewhere(page, async (other) =>
+		(await showSection(other, 'Schedule')).getByLabel('Time of day').fill('08:15')
 	);
 
 	await bar(page).getByRole('button', { name: 'Review and save' }).click();
@@ -374,14 +379,13 @@ test('a save leaves a field that was changed elsewhere meanwhile as it was left 
 	await review.getByRole('button', { name: 'Close' }).first().click();
 
 	// The page shows the settings as they now are, the time of day as it was left elsewhere.
-	const schedule = section(page, 'Schedule');
 	await expect(schedule.getByLabel('Time of day')).toHaveValue('08:15');
 	await page.reload();
 	await expect(schedule.getByLabel('Time of day')).toHaveValue('08:15');
 	await expect(schedule.getByLabel('Times a week')).toHaveValue('4');
-	await expect(section(page, 'Organisation').getByLabel('Name', { exact: true })).toHaveValue(
-		'Example Group'
-	);
+	await expect(
+		(await showSection(page, 'Organisation')).getByLabel('Name', { exact: true })
+	).toHaveValue('Example Group');
 });
 
 test('a field that breaks a rule shows its error at the field, and the review refuses to save', async ({
@@ -424,9 +428,10 @@ test('the measurement start can be moved, removed and set, and the time zone cha
 
 	await start.fill('2026-11-01');
 	await organisation.getByLabel('Time zone').selectOption('Europe/Stockholm');
-	await expect(section(page, 'Schedule')).toContainText(
+	await expect(await showSection(page, 'Schedule')).toContainText(
 		'In the organisation’s time zone, Europe/Stockholm.'
 	);
+	await showSection(page, 'Organisation');
 	await openReview();
 	await expect(listed(review, 'The change records it makes')).toHaveText([
 		'Time zone changed from Europe/London to Europe/Stockholm.',
@@ -481,17 +486,17 @@ test.describe('in Swedish', () => {
 		const organisation = section(page, 'Organisation');
 		await expect(organisation.getByLabel('Kortnamn')).toHaveCount(0);
 		await expect(organisation).toContainText('Kortnamn');
-		const schedule = section(page, 'Schema');
-		await expect(schedule).toContainText(
-			'Ungefär 52 anrop i månaden: 3 frågor, 2 leverantörer, 2 gånger i veckan'
-		);
-
 		await organisation.getByLabel('Namn', { exact: true }).fill('Example Group');
 		await organisation.getByLabel('Ändelser').fill('s, es');
-		await schedule.getByLabel('Gånger i veckan').selectOption('4');
 		await expect(organisation.getByLabel('Namn', { exact: true })).toHaveAccessibleDescription(
 			'Ändrat'
 		);
+
+		const schedule = await showSection(page, 'Schema');
+		await expect(schedule).toContainText(
+			'Ungefär 52 anrop i månaden: 3 frågor, 2 leverantörer, 2 gånger i veckan'
+		);
+		await schedule.getByLabel('Gånger i veckan').selectOption('4');
 		const swedishBar = page.getByRole('region', { name: 'Ändringar som inte är sparade' });
 		await expect(swedishBar).toContainText('3 ändringar är inte sparade');
 		await expect(swedishBar.getByRole('button', { name: 'Släng' })).toBeVisible();
