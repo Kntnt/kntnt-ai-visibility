@@ -175,13 +175,13 @@ A user downloads the answers, the figures or the daily counts from the Overview,
   In JSON, each answer also holds its hits in detail: for a mention, the tracked brand and the name variant; for a citation, the tracked brand, the domain and the address.
 - **The columns of the figures,** one row per value that the Overview can show under its filters:
   - the breakdown: total, brand, question, provider, group or daily;
-  - the row: the brand, question, provider, grouping and group, or day;
-  - the tracked brand and the metric;
+  - the row: the question's id and text, the provider, the grouping and group, or the day, each in a column of its own, which a row of another breakdown leaves empty; a brand's row is its tracked brand, and a grouping's row for the answers in none of its groups leaves the group empty;
+  - the tracked brand's id and name, and the metric;
   - the answers with a hit, the basis, the rate, and the rate's lower and upper bounds;
-  - the comparison's kind, and its answers with a hit, basis and rate;
-  - the change, its lower and upper bounds, and whether it is clear.
+  - the comparison's kind, `year` or `previous`, and its answers with a hit, basis and rate;
+  - the change, its lower and upper bounds, and whether it is clear, as 1 or 0.
 
-  Rates are shares between 0 and 1.
+  Rates are shares between 0 and 1, and the change and its bounds are in percentage points, as the Overview gives them. The rows come in the order of the breakdowns above, and a breakdown's rows are those that the Overview's tables can show: of what has answers in the period or in the comparison. A value with no comparison, or whose comparison has no answers, leaves the comparison's columns empty, and one with no change, such as a daily value, leaves the change's.
 - **The columns of the daily counts:** the day; the provider; the question's id and text; a column per grouping; the tracked brand's id and name; whether it is the own brand, as 1 or 0; and the answers, mentions, citations and exposures.
 - **The writers** know nothing of the files' content, so that every file comes in every format alike. Each takes the columns and the rows.
   - **CSV** follows RFC 4180: comma-separated, a point for decimals, CRLF line endings, UTF-8, and a header row in English. Days are written `YYYY-MM-DD`, times in UTC, and numbers without thousands separators. csv-stringify writes it, as a stream.

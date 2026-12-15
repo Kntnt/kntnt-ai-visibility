@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startMetricsTest, type MetricsTest } from '#test/metrics.ts';
 import { brand, domain, groupings, provider, question, settingsFile } from '#test/settings-file.ts';
+import { newcombe, wilson } from './intervals.ts';
 import type { Cell, Table } from './writers/table.ts';
 
 // The export module's files, at the metrics' seam: the columns of each and
@@ -93,3 +94,438 @@ describe('the daily counts file', () => {
 		expect(await rowsOf(chatgpt)).toEqual(rows.slice(2));
 	});
 });
+
+describe('the figures file', () => {
+	let test: MetricsTest;
+
+	beforeEach(async () => (test = await startMetricsTest(settings)));
+	afterEach(() => test.drop());
+
+	it('has a column of the breakdown, of what its row is, of the tracked brand and the metric, of the value with its margin of error, of the comparison’s, and of the change with its margin of error', async () => {
+		const table = await test.exportFile({ file: 'figures', period: january });
+
+		expect(table.columns).toEqual([
+			{ heading: 'breakdown', holds: 'text' },
+			{ heading: 'question id', holds: 'text' },
+			{ heading: 'question', holds: 'text' },
+			{ heading: 'provider', holds: 'text' },
+			{ heading: 'grouping', holds: 'text' },
+			{ heading: 'group', holds: 'text' },
+			{ heading: 'day', holds: 'day' },
+			{ heading: 'tracked brand id', holds: 'text' },
+			{ heading: 'tracked brand', holds: 'text' },
+			{ heading: 'metric', holds: 'text' },
+			{ heading: 'answers with a hit', holds: 'number' },
+			{ heading: 'basis', holds: 'number' },
+			{ heading: 'rate', holds: 'number' },
+			{ heading: 'rate lower bound', holds: 'number' },
+			{ heading: 'rate upper bound', holds: 'number' },
+			{ heading: 'comparison', holds: 'text' },
+			{ heading: 'comparison answers with a hit', holds: 'number' },
+			{ heading: 'comparison basis', holds: 'number' },
+			{ heading: 'comparison rate', holds: 'number' },
+			{ heading: 'change', holds: 'number' },
+			{ heading: 'change lower bound', holds: 'number' },
+			{ heading: 'change upper bound', holds: 'number' },
+			{ heading: 'clear', holds: 'number' }
+		]);
+	});
+
+	/**
+	 * Stores three answers in January, the period, and two in the previous
+	 * period: in January, from Claude to Leeds' question, one that mentions
+	 * both tracked brands and one that cites the own brand, and from ChatGPT
+	 * to the other question, one with no hit; in the previous period, from
+	 * Claude to Leeds' question, one that mentions the own brand, and from
+	 * ChatGPT to the other question, one with no hit.
+	 */
+	const storeJanuaryAndBefore = () =>
+		test.store(
+			{ day: '2027-01-10', question: questions.leeds, text: 'Example Ltd and Sample Group.' },
+			{ day: '2027-01-10', question: questions.leeds, text: 'See https://example.com/.' },
+			{ day: '2027-01-11', provider: 'chatgpt', question: questions.best },
+			{
+				day: '2027-01-02',
+				question: questions.leeds,
+				text: 'Example Ltd, in the previous period.'
+			},
+			{ day: '2026-12-20', provider: 'chatgpt', question: questions.best }
+		);
+
+	it('holds the own brand’s three metrics in total, each with the answers with a hit, the basis, the rate and its margin of error, the comparison’s, and the change with its margin of error', async () => {
+		await storeJanuaryAndBefore();
+		const [own] = await trackedBrandIds();
+
+		const table = await test.exportFile({
+			file: 'figures',
+			period: january,
+			comparison: 'previous'
+		});
+
+		const totals = (await rowsOf(table)).filter((row) => row[0] === 'total');
+		const ofTotal = ['total', null, null, null, null, null, null, own, 'Example Ltd'];
+		expect(totals).toEqual([
+			[
+				...ofTotal,
+				'exposure',
+				...share(2, 3),
+				...compared('previous', 1, 2),
+				...change(2, 3, 1, 2)
+			],
+			[...ofTotal, 'mention', ...share(1, 3), ...compared('previous', 1, 2), ...change(1, 3, 1, 2)],
+			[...ofTotal, 'citation', ...share(1, 3), ...compared('previous', 0, 2), ...change(1, 3, 0, 2)]
+		]);
+	});
+
+	it('holds every tracked brand’s three metrics, in the order of the settings with the own brand first', async () => {
+		await storeJanuaryAndBefore();
+		const [own, sample] = await trackedBrandIds();
+
+		const table = await test.exportFile({
+			file: 'figures',
+			period: january,
+			comparison: 'previous'
+		});
+
+		const brands = (await rowsOf(table)).filter((row) => row[0] === 'brand');
+		const ofOwn = ['brand', null, null, null, null, null, null, own, 'Example Ltd'];
+		const ofSample = ['brand', null, null, null, null, null, null, sample, 'Sample Group'];
+		expect(brands).toEqual([
+			[...ofOwn, 'exposure', ...share(2, 3), ...compared('previous', 1, 2), ...change(2, 3, 1, 2)],
+			[...ofOwn, 'mention', ...share(1, 3), ...compared('previous', 1, 2), ...change(1, 3, 1, 2)],
+			[...ofOwn, 'citation', ...share(1, 3), ...compared('previous', 0, 2), ...change(1, 3, 0, 2)],
+			[
+				...ofSample,
+				'exposure',
+				...share(1, 3),
+				...compared('previous', 0, 2),
+				...change(1, 3, 0, 2)
+			],
+			[
+				...ofSample,
+				'mention',
+				...share(1, 3),
+				...compared('previous', 0, 2),
+				...change(1, 3, 0, 2)
+			],
+			[
+				...ofSample,
+				'citation',
+				...share(0, 3),
+				...compared('previous', 0, 2),
+				...change(0, 3, 0, 2)
+			]
+		]);
+	});
+
+	it('holds the own brand’s three metrics by question, with its id and text, and by provider, in the order of the settings', async () => {
+		await storeJanuaryAndBefore();
+		const [own] = await trackedBrandIds();
+		const leeds = await test.questionId(questions.leeds);
+		const best = await test.questionId(questions.best);
+
+		const table = await test.exportFile({
+			file: 'figures',
+			period: january,
+			comparison: 'previous'
+		});
+
+		const rows = await rowsOf(table);
+		const ownBrand = [own, 'Example Ltd'];
+		const ofLeeds = ['question', leeds, questions.leeds, null, null, null, null, ...ownBrand];
+		const ofBest = ['question', best, questions.best, null, null, null, null, ...ownBrand];
+		expect(rows.filter((row) => row[0] === 'question')).toEqual([
+			[
+				...ofLeeds,
+				'exposure',
+				...share(2, 2),
+				...compared('previous', 1, 1),
+				...change(2, 2, 1, 1)
+			],
+			[...ofLeeds, 'mention', ...share(1, 2), ...compared('previous', 1, 1), ...change(1, 2, 1, 1)],
+			[
+				...ofLeeds,
+				'citation',
+				...share(1, 2),
+				...compared('previous', 0, 1),
+				...change(1, 2, 0, 1)
+			],
+			[...ofBest, 'exposure', ...share(0, 1), ...compared('previous', 0, 1), ...change(0, 1, 0, 1)],
+			[...ofBest, 'mention', ...share(0, 1), ...compared('previous', 0, 1), ...change(0, 1, 0, 1)],
+			[...ofBest, 'citation', ...share(0, 1), ...compared('previous', 0, 1), ...change(0, 1, 0, 1)]
+		]);
+		const ofClaude = ['provider', null, null, 'claude', null, null, null, ...ownBrand];
+		const ofChatgpt = ['provider', null, null, 'chatgpt', null, null, null, ...ownBrand];
+		expect(rows.filter((row) => row[0] === 'provider')).toEqual([
+			[
+				...ofClaude,
+				'exposure',
+				...share(2, 2),
+				...compared('previous', 1, 1),
+				...change(2, 2, 1, 1)
+			],
+			[
+				...ofClaude,
+				'mention',
+				...share(1, 2),
+				...compared('previous', 1, 1),
+				...change(1, 2, 1, 1)
+			],
+			[
+				...ofClaude,
+				'citation',
+				...share(1, 2),
+				...compared('previous', 0, 1),
+				...change(1, 2, 0, 1)
+			],
+			[
+				...ofChatgpt,
+				'exposure',
+				...share(0, 1),
+				...compared('previous', 0, 1),
+				...change(0, 1, 0, 1)
+			],
+			[
+				...ofChatgpt,
+				'mention',
+				...share(0, 1),
+				...compared('previous', 0, 1),
+				...change(0, 1, 0, 1)
+			],
+			[
+				...ofChatgpt,
+				'citation',
+				...share(0, 1),
+				...compared('previous', 0, 1),
+				...change(0, 1, 0, 1)
+			]
+		]);
+	});
+
+	it('holds the own brand’s three metrics by group, grouping by grouping in the order of the settings, with the row of the answers in none of its groups last, and only the rows of what has answers, as the Overview’s table', async () => {
+		await storeJanuaryAndBefore();
+		const [own] = await trackedBrandIds();
+
+		const table = await test.exportFile({
+			file: 'figures',
+			period: january,
+			comparison: 'previous'
+		});
+
+		const groups = (await rowsOf(table)).filter((row) => row[0] === 'group');
+		const of = (grouping: string, group: string | null) => [
+			...['group', null, null, null, grouping, group, null, own, 'Example Ltd']
+		];
+		/** The values of Leeds' question, which is in Accounting and Leeds, and of the other question, which is in no group. */
+		const leeds = (row: Cell[]) =>
+			valueRows(row, 'previous', [2, 2, 1, 1], [1, 2, 1, 1], [1, 2, 0, 1]);
+		const best = (row: Cell[]) =>
+			valueRows(row, 'previous', [0, 1, 0, 1], [0, 1, 0, 1], [0, 1, 0, 1]);
+		expect(groups).toEqual([
+			...leeds(of('Area', 'Accounting')),
+			...best(of('Area', null)),
+			...leeds(of('Place', 'Leeds')),
+			...best(of('Place', null))
+		]);
+	});
+
+	it('holds, of a period whose answers and comparison’s answers are none, the total with no rate and no comparison, and none of the breakdowns, as the Overview', async () => {
+		await test.store({ day: '2026-06-01', text: 'Example Ltd, long before.' });
+		const [own] = await trackedBrandIds();
+
+		const table = await test.exportFile({
+			file: 'figures',
+			period: january,
+			comparison: 'previous'
+		});
+
+		const none = Array<null>(11).fill(null);
+		const ofTotal = ['total', null, null, null, null, null, null, own, 'Example Ltd'];
+		expect((await rowsOf(table)).filter((row) => row[0] !== 'daily')).toEqual([
+			[...ofTotal, 'exposure', 0, 0, ...none],
+			[...ofTotal, 'mention', 0, 0, ...none],
+			[...ofTotal, 'citation', 0, 0, ...none]
+		]);
+	});
+
+	it('holds every tracked brand’s daily values, of the 28 days up to each day of the period, with the comparison’s day’s in the same place, and no change, oldest first', async () => {
+		await test.store(
+			{ day: '2027-01-01', text: 'Nobody, in the first comparison day’s 28 days alone.' },
+			{ day: '2027-01-03', text: 'Example Ltd and Sample Group, in all but the last day’s.' },
+			{ day: '2027-01-31', text: 'See https://example.com/, on the last day.' }
+		);
+		const [own, sample] = await trackedBrandIds();
+
+		const table = await test.exportFile({
+			file: 'figures',
+			period: { first: '2027-01-30', last: '2027-01-31' },
+			comparison: 'previous'
+		});
+
+		const daily = (await rowsOf(table)).filter((row) => row[0] === 'daily');
+		const of = (day: string, brand: Cell, name: string) => [
+			...['daily', null, null, null, null, null, day, brand, name]
+		];
+		/** The rows of the three metrics, each from its answers with a hit and basis on the day and on the comparison’s, with no change. */
+		const dayRows = (row: Cell[], ...counts: [number, number, number, number][]) =>
+			(['exposure', 'mention', 'citation'] as const).map((metric, i) => {
+				const [withHit, basis, thenWithHit, thenBasis] = counts[i];
+				return [
+					...row,
+					metric,
+					...share(withHit, basis),
+					...compared('previous', thenWithHit, thenBasis),
+					...[null, null, null, null]
+				];
+			});
+		expect(daily).toEqual([
+			...dayRows(of('2027-01-30', own, 'Example Ltd'), [1, 1, 1, 2], [1, 1, 1, 2], [0, 1, 0, 2]),
+			...dayRows(
+				of('2027-01-30', sample, 'Sample Group'),
+				[1, 1, 1, 2],
+				[1, 1, 1, 2],
+				[0, 1, 0, 2]
+			),
+			...dayRows(of('2027-01-31', own, 'Example Ltd'), [1, 1, 1, 1], [0, 1, 1, 1], [1, 1, 0, 1]),
+			...dayRows(of('2027-01-31', sample, 'Sample Group'), [0, 1, 1, 1], [0, 1, 1, 1], [0, 1, 0, 1])
+		]);
+	});
+
+	it('leaves the comparison’s columns and the change’s empty in every row without a comparison', async () => {
+		await storeJanuaryAndBefore();
+
+		const none = await test.exportFile({ file: 'figures', period: january, comparison: 'none' });
+		// No answers a year earlier.
+		const year = await test.exportFile({ file: 'figures', period: january, comparison: 'year' });
+
+		const rows = [...(await rowsOf(none)), ...(await rowsOf(year))];
+		expect(rows.length).toBeGreaterThan(0);
+		for (const row of rows) expect(comparedAndChange(row)).toEqual(empty);
+	});
+
+	it('leaves the comparison’s columns and the change’s empty in a row whose comparison has no answers', async () => {
+		await test.store(
+			{ day: '2027-01-10', question: questions.leeds, text: 'Example Ltd.' },
+			{ day: '2027-01-11', provider: 'chatgpt', question: questions.best, text: 'Example Ltd.' },
+			{ day: '2027-01-02', question: questions.leeds, text: 'Nobody, in the previous period.' }
+		);
+
+		const table = await test.exportFile({
+			file: 'figures',
+			period: january,
+			comparison: 'previous'
+		});
+
+		const rows = await rowsOf(table);
+		const questionRows = rows.filter((row) => row[0] === 'question');
+		expect(questionRows.map((row) => [row[2], row[9], ...comparedAndChange(row)])).toEqual([
+			[questions.leeds, 'exposure', ...compared('previous', 0, 1), ...change(1, 1, 0, 1)],
+			[questions.leeds, 'mention', ...compared('previous', 0, 1), ...change(1, 1, 0, 1)],
+			[questions.leeds, 'citation', ...compared('previous', 0, 1), ...change(0, 1, 0, 1)],
+			[questions.best, 'exposure', ...empty],
+			[questions.best, 'mention', ...empty],
+			[questions.best, 'citation', ...empty]
+		]);
+		// The comparison’s first day’s 28 days, to 7 December, hold no answers.
+		const firstDay = rows.filter((row) => row[0] === 'daily' && row[6] === january.first);
+		expect(firstDay.map(comparedAndChange)).toEqual(Array(6).fill(empty));
+	});
+
+	it('compares by default as the Overview does: with a year earlier where that holds answers, else with the previous period', async () => {
+		await storeJanuaryAndBefore();
+		const kinds = async () => {
+			const rows = await rowsOf(await test.exportFile({ file: 'figures', period: january }));
+			return new Set(rows.filter((row) => row[0] === 'total').map((row) => row[15]));
+		};
+
+		expect(await kinds()).toEqual(new Set(['previous']));
+		await test.store({ day: '2026-01-10', text: 'Example Ltd, a year earlier.' });
+		expect(await kinds()).toEqual(new Set(['year']));
+	});
+
+	it('holds the values of the answers that the filters let through, every breakdown narrowed as the Overview’s', async () => {
+		await storeJanuaryAndBefore();
+		const [own, sample] = await trackedBrandIds();
+		const best = await test.questionId(questions.best);
+
+		const table = await test.exportFile({
+			file: 'figures',
+			period: january,
+			comparison: 'previous',
+			providers: ['chatgpt']
+		});
+
+		const rows = (await rowsOf(table)).filter((row) => row[0] !== 'daily');
+		const ownBrand = [own, 'Example Ltd'];
+		/** The values of ChatGPT’s answers, one in each window, to the other question, in no group, with no hit. */
+		const noHit = (row: Cell[]) =>
+			valueRows(row, 'previous', [0, 1, 0, 1], [0, 1, 0, 1], [0, 1, 0, 1]);
+		expect(rows).toEqual([
+			...noHit(['total', null, null, null, null, null, null, ...ownBrand]),
+			...noHit(['brand', null, null, null, null, null, null, ...ownBrand]),
+			...noHit(['brand', null, null, null, null, null, null, sample, 'Sample Group']),
+			...noHit(['question', best, questions.best, null, null, null, null, ...ownBrand]),
+			...noHit(['provider', null, null, 'chatgpt', null, null, null, ...ownBrand]),
+			...noHit(['group', null, null, null, 'Area', null, null, ...ownBrand]),
+			...noHit(['group', null, null, null, 'Place', null, null, ...ownBrand])
+		]);
+	});
+
+	/** The ids of the tracked brands, in the order of the settings with the own brand, Example Ltd, first, and then Sample Group. */
+	async function trackedBrandIds(): Promise<string[]> {
+		const { brands } = await test.metrics({ period: january });
+		return brands.map((b) => b.trackedBrandId);
+	}
+});
+
+/** A row's cells of the comparison and of the change. */
+const comparedAndChange = (row: Cell[]) => row.slice(15);
+
+/** The cells of the comparison and of the change of a row with neither. */
+const empty = Array<null>(8).fill(null);
+
+/**
+ * The rows of the exposure, mention and citation rates of what a row is
+ * of, with the comparison of the kind, from each one's answers with a hit
+ * and basis in the period and in the comparison.
+ */
+function valueRows(
+	of: Cell[],
+	kind: 'year' | 'previous',
+	...counts: [number, number, number, number][]
+): Cell[][] {
+	return (['exposure', 'mention', 'citation'] as const).map((metric, i) => {
+		const [withHit, basis, thenWithHit, thenBasis] = counts[i];
+		return [
+			...of,
+			metric,
+			...share(withHit, basis),
+			...compared(kind, thenWithHit, thenBasis),
+			...change(withHit, basis, thenWithHit, thenBasis)
+		];
+	});
+}
+
+/** The cells of a value of answers with a hit in a basis: the two, the rate, and its margin of error by Wilson's method. */
+function share(withHit: number, basis: number): Cell[] {
+	if (basis === 0) return [withHit, basis, null, null, null];
+	const { low, high } = wilson(withHit, basis);
+	return [withHit, basis, withHit / basis, low, high];
+}
+
+/** The cells of the comparison's value: its kind, the answers with a hit, the basis and the rate. */
+function compared(kind: 'year' | 'previous', withHit: number, basis: number): Cell[] {
+	return [kind, withHit, basis, withHit / basis];
+}
+
+/**
+ * The cells of the change from the comparison's value to the value: the
+ * difference in percentage points, and its margin of error by Newcombe's
+ * method, in points too, and whether it is clear, which it is when that
+ * leaves out zero.
+ */
+function change(withHit: number, basis: number, thenWithHit: number, thenBasis: number): Cell[] {
+	const { low, high } = newcombe(withHit, basis, thenWithHit, thenBasis);
+	const points = 100 * (withHit / basis - thenWithHit / thenBasis);
+	return [points, 100 * low, 100 * high, low > 0 || high < 0 ? 1 : 0];
+}

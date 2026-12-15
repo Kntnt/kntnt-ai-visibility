@@ -703,6 +703,7 @@
 	"report_parentheses": "En förändring inom parentes har ett intervall som omfattar noll, så den är inte tydlig.",
 	"download": "Ladda ner",
 	"download_daily_counts": "Antal per dag",
+	"download_figures": "Siffrorna",
 	"download_csv": "CSV",
 	"print": "Skriv ut",
 	"print_preview": "Förhandsgranskning",
