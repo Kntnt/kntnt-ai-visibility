@@ -19,7 +19,7 @@ import {
 	trackedBrand,
 	type QuestionStatus
 } from '#lib/server/db/schema.ts';
-import { allDailyCounts, type DailyCount } from '#lib/server/metrics.ts';
+import { allDailyCounts, answersOfDay, type DailyCount } from '#lib/server/metrics.ts';
 import { readHeldSettings } from '../settings/held.ts';
 import type { Delivery } from './send.ts';
 
@@ -252,81 +252,36 @@ async function answersOf(
 	day: string,
 	counts: boolean
 ): Promise<DeliveredAnswer[]> {
-	const rows = await tx
-		.select({
-			id: answer.id,
-			callId: call.id,
-			questionId: call.questionId,
-			trigger: run.trigger,
-			askedAt: answer.askedAt,
-			provider: call.provider,
-			modelAskedFor: answer.modelAskedFor,
-			modelThatAnswered: answer.modelThatAnswered,
-			effort: answer.effort,
-			webSearch: answer.webSearch,
-			country: answer.country,
-			longestAnswer: answer.longestAnswer,
-			askedAs: call.questionText,
-			text: answer.text,
-			sourceReferences: answer.sourceReferences,
-			finishReason: answer.finishReason
-		})
-		.from(answer)
-		.innerJoin(call, eq(call.id, answer.callId))
-		.innerJoin(run, eq(run.id, call.runId))
-		.where(and(eq(run.organisationId, organisationId), eq(run.day, day)))
-		.orderBy(asc(answer.askedAt), asc(answer.id));
-	const hits = await hitsOf(
-		tx,
-		rows.map(({ id }) => id)
-	);
-	return rows.map(
-		({ askedAt, effort, webSearch, country, longestAnswer, ...row }): DeliveredAnswer => ({
-			...row,
-			askedAt: askedAt.toISOString(),
-			settings: { effort, webSearch, country, longestAnswer },
+	const answers = await answersOfDay(tx, organisationId, day);
+	return answers.map(
+		(a): DeliveredAnswer => ({
+			id: a.id,
+			callId: a.callId,
+			questionId: a.questionId,
+			trigger: a.trigger,
+			askedAt: a.askedAt.toISOString(),
+			provider: a.provider,
+			modelAskedFor: a.modelAskedFor,
+			modelThatAnswered: a.modelThatAnswered,
+			settings: a.settings,
+			askedAs: a.askedAs ?? a.question,
+			text: a.text,
+			sourceReferences: a.sourceReferences,
+			finishReason: a.finishReason,
 			counts,
-			hits: hits.get(row.id) ?? []
+			hits: a.hits.map(
+				(hit): DeliveredHit =>
+					hit.kind === 'mention'
+						? { kind: hit.kind, trackedBrandId: hit.trackedBrandId, nameVariant: hit.nameVariant }
+						: {
+								kind: hit.kind,
+								trackedBrandId: hit.trackedBrandId,
+								domainId: hit.domainId,
+								address: hit.address
+							}
+			)
 		})
 	);
-}
-
-/** The hits stored for the answers, by answer, in the order a delivery gives them. */
-async function hitsOf(tx: Executor, answerIds: string[]): Promise<Map<string, DeliveredHit[]>> {
-	const byAnswer = new Map<string, DeliveredHit[]>();
-	if (answerIds.length === 0) return byAnswer;
-	const rows = await tx
-		.select({
-			answerId: hit.answerId,
-			kind: hit.kind,
-			trackedBrandId: hit.trackedBrandId,
-			nameVariant: hit.nameVariant,
-			domainId: hit.domainId,
-			address: hit.address
-		})
-		.from(hit)
-		.innerJoin(trackedBrand, eq(trackedBrand.id, hit.trackedBrandId))
-		.leftJoin(domain, eq(domain.id, hit.domainId))
-		.where(inArray(hit.answerId, answerIds))
-		.orderBy(
-			desc(trackedBrand.own),
-			asc(trackedBrand.position),
-			// Mentions first, as the kinds are declared.
-			asc(hit.kind),
-			asc(hit.nameVariant),
-			asc(domain.position),
-			asc(hit.address)
-		);
-	for (const { answerId, kind, trackedBrandId, nameVariant, domainId, address } of rows) {
-		const of = byAnswer.get(answerId) ?? [];
-		byAnswer.set(answerId, of);
-		of.push(
-			kind === 'mention'
-				? { kind, trackedBrandId, nameVariant: nameVariant! }
-				: { kind, trackedBrandId, domainId: domainId!, address: address! }
-		);
-	}
-	return byAnswer;
 }
 
 /** The change records the organisation made on the day, in its time zone, in the order they were made. */

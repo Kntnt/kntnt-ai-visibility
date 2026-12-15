@@ -1056,9 +1056,11 @@ export interface AnswerBehind extends AnswerWithHits {
 	positions: PositionsBehind;
 }
 
-/** An answer counted, with what it was asked with and the hits found in it. */
+/** An answer, with what it was asked with and the hits found in it. */
 export interface AnswerWithHits {
 	id: string;
+	/** The call it answered. */
+	callId: string;
 	/** Its run's day, in the organisation's time zone, as `YYYY-MM-DD`. */
 	day: string;
 	askedAt: Date;
@@ -1138,6 +1140,7 @@ export interface MentionBehind extends HitOf {
 /** An address in an answer that points to one of a tracked brand's domains. */
 export interface CitationBehind extends HitOf {
 	kind: 'citation';
+	domainId: string;
 	/** The domain's name, such as `example.com`. */
 	domain: string;
 	address: string;
@@ -1268,7 +1271,7 @@ async function positionFinder(
 						h.nameVariant === found.nameVariant
 					: found.kind === 'citation' &&
 						h.trackedBrandId === found.trackedBrandId &&
-						h.domain === found.domain &&
+						h.domainId === found.domainId &&
 						h.address === found.address
 			);
 			return i === -1 ? hits.length : i;
@@ -1286,6 +1289,7 @@ async function positionFinder(
 				hit: {
 					kind: 'citation' as const,
 					...brandOf(trackedBrandId),
+					domainId,
 					domain: domains.get(domainId)!,
 					address
 				},
@@ -1312,6 +1316,7 @@ function answersWhere(tx: Executor, where: SQL | undefined) {
 	return tx
 		.select({
 			id: answer.id,
+			callId: call.id,
 			day: run.day,
 			askedAt: answer.askedAt,
 			provider: call.provider,
@@ -1336,7 +1341,24 @@ function answersWhere(tx: Executor, where: SQL | undefined) {
 		.where(where);
 }
 
-/** The answers that `answersWhere` gives, as answers counted, each with the hits stored for it. */
+/**
+ * Gives every answer of the organisation's day, counted or not, oldest
+ * first, those of one moment in the order of their ids, each with the hits
+ * stored for it, read in the transaction given, as a day's delivery reads them.
+ */
+export async function answersOfDay(
+	tx: Executor,
+	organisationId: string,
+	day: string
+): Promise<AnswerWithHits[]> {
+	const answers = await answersWhere(
+		tx,
+		and(eq(run.organisationId, organisationId), eq(run.day, day))
+	).orderBy(asc(answer.askedAt), asc(answer.id));
+	return withHits(tx, answers);
+}
+
+/** The answers that `answersWhere` gives, each with the hits stored for it. */
 async function withHits(
 	tx: Executor,
 	answers: Awaited<ReturnType<typeof answersWhere>>
@@ -1353,7 +1375,12 @@ async function withHits(
 	}));
 }
 
-/** The hits stored for the answers, by answer, each brand's in the order of the settings with the own brand first. */
+/**
+ * The hits stored for the answers, by answer: brand by brand, in the order
+ * of the settings with the own brand first, each brand's mentions, by name
+ * variant, and then its citations, by domain and address, each in the order
+ * of the settings too.
+ */
 async function hitsOf(tx: Executor, answerIds: string[]): Promise<Map<string, HitBehind[]>> {
 	const byAnswer = new Map<string, HitBehind[]>();
 	if (answerIds.length === 0) return byAnswer;
@@ -1365,6 +1392,7 @@ async function hitsOf(tx: Executor, answerIds: string[]): Promise<Map<string, Hi
 			brand: trackedBrand.name,
 			own: trackedBrand.own,
 			nameVariant: hit.nameVariant,
+			domainId: hit.domainId,
 			domain: domain.name,
 			address: hit.address
 		})
@@ -1377,18 +1405,18 @@ async function hitsOf(tx: Executor, answerIds: string[]): Promise<Map<string, Hi
 			asc(trackedBrand.position),
 			// Mentions first, as the kinds are declared.
 			asc(hit.kind),
-			// A brand's name variants and its domains by name, as the settings store them.
+			// A brand's name variants, which the settings keep sorted, and its domains, in their order.
 			asc(hit.nameVariant),
-			asc(domain.name),
+			asc(domain.position),
 			asc(hit.address)
 		);
-	for (const { answerId, kind, nameVariant, domain: domainName, address, ...brand } of hits) {
+	for (const { answerId, kind, nameVariant, domainId, domain: name, address, ...brand } of hits) {
 		const of = byAnswer.get(answerId) ?? [];
 		byAnswer.set(answerId, of);
 		of.push(
 			kind === 'mention'
 				? { kind, ...brand, nameVariant: nameVariant! }
-				: { kind, ...brand, domain: domainName!, address: address! }
+				: { kind, ...brand, domainId: domainId!, domain: name!, address: address! }
 		);
 	}
 	return byAnswer;
@@ -1508,7 +1536,7 @@ export async function allDailyCounts(tx: Executor, request: CountsRequest): Prom
 	const counting = await countingOf(tx, request);
 	const rows: DailyCount[] = [];
 	for (let from: string | null = counting.scope.window.first; from !== null; ) {
-		const page = await dailyCountPage(tx, counting, from);
+		const page: DailyCountPage = await dailyCountPage(tx, counting, from);
 		rows.push(...page.rows);
 		from = page.next;
 	}
@@ -1521,23 +1549,32 @@ export async function allDailyCounts(tx: Executor, request: CountsRequest): Prom
  */
 async function* dailyCountPages(db: Database, counting: Counting): AsyncGenerator<DailyCount[]> {
 	for (let from: string | null = counting.scope.window.first; from !== null; ) {
-		const start = from;
-		const page = await db.transaction((tx) => dailyCountPage(tx, counting, start), snapshot);
+		const start: string = from;
+		const page: DailyCountPage = await db.transaction(
+			(tx) => dailyCountPage(tx, counting, start),
+			snapshot
+		);
 		if (page.rows.length > 0) yield page.rows;
 		from = page.next;
 	}
 }
 
+/** A page of the daily counts' rows, with the day that the next page goes on from, or null where none follows. */
+interface DailyCountPage {
+	rows: DailyCount[];
+	next: string | null;
+}
+
 /**
  * The rows of the next `daysInAPage` days with answers counted in the
  * scope's window, from the day given, with the day after them where the page
- * is full, from which the next page goes on, or null where none follows.
+ * is full, from which the next page goes on.
  */
 async function dailyCountPage(
 	tx: Executor,
 	{ scope, trackedBrands, questions, inProviderOrder }: Counting,
 	from: string
-): Promise<{ rows: DailyCount[]; next: string | null }> {
+): Promise<DailyCountPage> {
 	const days = await tx
 		.selectDistinct({ day: run.day })
 		.from(answer)
