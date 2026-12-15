@@ -1,9 +1,9 @@
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import * as tables from '#lib/server/db/schema.ts';
-import { addDestination } from '#lib/server/destinations.ts';
 import { exportFile } from '#lib/server/exports.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
+import { connectDestination, type Connecting } from '#test/deliveries.ts';
 import { answer, failure } from '#test/fake-provider.ts';
 import { startReceiver, type Receiver } from '#test/receiver.ts';
 import { brand, domain, grouping, provider, question, settingsFile } from '#test/settings-file.ts';
@@ -33,37 +33,9 @@ afterEach(async () => {
 	await collection.stop();
 });
 
-/** What a destination is connected with: its name and first day, and whether it gets the answers. */
-interface Connecting {
-	name?: string;
-	firstDay: string;
-	getsAnswers?: boolean;
-	/** The receiver it is at; the test's own unless given. */
-	at?: Receiver;
-}
-
-/** Connects a destination at a fake receiver, as Destinations adds one, and gives its id and secret. */
-async function connect({
-	name = 'Warehouse',
-	firstDay,
-	getsAnswers = true,
-	at = receiver
-}: Connecting): Promise<{ id: string; secret: string }> {
-	const { db } = collection.database;
-	const [{ id: organisationId }] = await db
-		.select({ id: tables.organisation.id })
-		.from(tables.organisation)
-		.where(eq(tables.organisation.slug, 'example'));
-	const added = await addDestination(db, {
-		organisationId,
-		by: { id: 'user', name: 'Ada Lovelace' },
-		at: new Date(collection.clock.now()),
-		values: { name, address: `${at.url}/deliveries`, getsAnswers, getsRevisions: true },
-		firstDay,
-		keySecret
-	});
-	if (added.status !== 'added') throw new Error(`${name} was not added.`);
-	return added;
+/** Connects a destination at a fake receiver, the test's own unless given, as Destinations adds one, and gives its id and secret. */
+function connect(connecting: Omit<Connecting, 'at'> & { at?: Receiver }) {
+	return connectDestination(collection, keySecret, { at: receiver, ...connecting });
 }
 
 /** Lets the worker plan, as it does every minute, and work every job that is due. */
