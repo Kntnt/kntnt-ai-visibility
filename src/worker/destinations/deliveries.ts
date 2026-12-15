@@ -24,6 +24,7 @@ import {
 	madeAfter,
 	revisionOfDay,
 	revisionsNoted,
+	sentBefore,
 	type MadeAfter
 } from './revisions.ts';
 import { pauseAfter } from './retries.ts';
@@ -219,7 +220,7 @@ interface Due {
 /**
  * The delivery due to the destination now, if any: the revision being made,
  * which is tried again before anything else, once its day is complete; else
- * its next day, if complete; else, unless a delivery of its next day is
+ * its next day, if complete, as `again` where it was sent before; else, unless a delivery of its next day is
  * being made, which waits for the day to be complete again, the oldest
  * revision due, where it gets them.
  */
@@ -239,7 +240,9 @@ async function nextDelivery(
 	if (await complete(found.nextDay)) {
 		const day = { organisationId: found.organisationId, day: found.nextDay };
 		const made = await madeAfter(db, day.organisationId, day.day);
-		const delivery = await dayDelivery(db, { ...day, answers: found.getsAnswers, kind: 'day' });
+		// A day sent before goes again, as when everything is sent again from a day.
+		const kind = (await sentBefore(db, found.id, day.day)) ? 'again' : 'day';
+		const delivery = await dayDelivery(db, { ...day, answers: found.getsAnswers, kind });
 		return { delivery, madeAfter: made, at: now };
 	}
 	if (found.deliveryId !== null || !found.getsRevisions) return undefined;

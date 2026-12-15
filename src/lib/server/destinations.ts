@@ -1,9 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, isNotNull, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, isNotNull, lt, lte, max, ne, sql } from 'drizzle-orm';
 import { dayBefore, daysFrom } from '#lib/days.ts';
 import { dayIn } from './clock.ts';
-import type { Executor } from './db/index.ts';
-import { answer, call, destination, organisation, run, type ChangedBy } from './db/schema.ts';
+import type { Database, Executor } from './db/index.ts';
+import {
+	answer,
+	call,
+	dayDelivered,
+	destination,
+	organisation,
+	run,
+	type ChangedBy
+} from './db/schema.ts';
 import { deliveredOrganisation, testDelivery } from '../../worker/destinations/format.ts';
 import { makeSecret, openSecret, sealSecret } from '../../worker/destinations/secret.ts';
 import {
@@ -32,7 +40,7 @@ export interface ListedDestination {
 	secretReadable: boolean;
 	/** Its progress: the next day to deliver, when it last took a delivery, and since when and why it fails, if it does. */
 	nextDay: string;
-	/** The day before its next day, once it has taken a delivery, or null before it has taken any. */
+	/** The last day delivered before its next day, or null where it has taken none of them. */
 	lastDay: string | null;
 	/** How many days before today, in the organisation's time zone, wait to be delivered, from its next day on. */
 	daysWaiting: number;
@@ -56,8 +64,16 @@ export async function listDestinations(
 		.from(organisation)
 		.where(eq(organisation.id, organisationId));
 	const yesterday = dayBefore(dayIn(timeZone, now));
+	// The last day delivered before the next day, which is the day before it,
+	// unless everything was sent again from a day never delivered before.
+	const lastDay = db
+		.select({ day: max(dayDelivered.day) })
+		.from(dayDelivered)
+		.where(
+			and(eq(dayDelivered.destinationId, destination.id), lt(dayDelivered.day, destination.nextDay))
+		);
 	const rows = await db
-		.select()
+		.select({ ...getTableColumns(destination), lastDay: sql<string | null>`(${lastDay})` })
 		.from(destination)
 		.where(eq(destination.organisationId, organisationId))
 		.orderBy(asc(sql`lower(${destination.name})`), asc(destination.name));
@@ -71,7 +87,7 @@ export async function listDestinations(
 		switchedOn: row.switchedOn,
 		secretReadable: openSecret(keySecret, row.id, row.sealedSecret) !== undefined,
 		nextDay: row.nextDay,
-		lastDay: row.lastDeliveredAt === null ? null : dayBefore(row.nextDay),
+		lastDay: row.lastDay,
 		daysWaiting: row.nextDay <= yesterday ? daysFrom(row.nextDay, yesterday) : 0,
 		lastDeliveredAt: row.lastDeliveredAt,
 		failingSince: row.failingSince,
@@ -150,13 +166,19 @@ export async function firstDaysOf(
 		.select({ timeZone: organisation.timeZone })
 		.from(organisation)
 		.where(eq(organisation.id, organisationId));
+	const firstAnswer = await firstAnswerOf(db, organisationId);
+	return { today: dayIn(timeZone, now), firstAnswer, timeZone };
+}
+
+/** The organisation's first day with an answer, or null where it has none yet. */
+async function firstAnswerOf(db: Executor, organisationId: string): Promise<string | null> {
 	const [{ first }] = await db
 		.select({ first: sql<string | null>`min(${run.day})` })
 		.from(answer)
 		.innerJoin(call, eq(call.id, answer.callId))
 		.innerJoin(run, eq(run.id, call.runId))
 		.where(eq(run.organisationId, organisationId));
-	return { today: dayIn(timeZone, now), firstAnswer: first, timeZone };
+	return first;
 }
 
 /** What a destination is saved with, beside its first day, which only adding it sets. */
@@ -246,6 +268,59 @@ export async function switchDestination(
 		.where(ofOrganisation(organisationId, id))
 		.returning({ id: destination.id });
 	return switched.length === 0 ? 'gone' : 'switched';
+}
+
+/**
+ * What came of sending everything again from a day: the progress set back,
+ * or refused since the day is before the first day with an answer, or after
+ * the next day to deliver, which would skip the days between; or the
+ * destination is gone.
+ */
+export type SentAgain =
+	| { status: 'set back' }
+	| { status: 'too early'; earliest: string }
+	| { status: 'too late'; latest: string }
+	| { status: 'gone' };
+
+/**
+ * Sends everything to a destination again from a day: sets its progress back
+ * to the day, which can be no earlier than the first day with an answer, or
+ * than its next day where there is none, and no later than its next day. Each
+ * day from it is then delivered again, oldest first, as `again` where it was
+ * delivered before and as `day` where not. The delivery being made, if any,
+ * is set aside, with its attempts, so that the next delivery has an id of its
+ * own and is tried at once.
+ */
+export async function sendEverythingAgain(
+	db: Database,
+	{ organisationId, by, at, id, from }: Change & { id: string; from: string }
+): Promise<SentAgain> {
+	const earliest = await firstAnswerOf(db, organisationId);
+	return db.transaction(async (tx) => {
+		const [found] = await tx
+			.select({ nextDay: destination.nextDay })
+			.from(destination)
+			.where(ofOrganisation(organisationId, id))
+			.for('update');
+		if (!found) return { status: 'gone' };
+		if (from < (earliest ?? found.nextDay)) {
+			return { status: 'too early', earliest: earliest ?? found.nextDay };
+		}
+		if (from > found.nextDay) return { status: 'too late', latest: found.nextDay };
+		await tx
+			.update(destination)
+			.set({
+				nextDay: from,
+				deliveryId: null,
+				revisionDay: null,
+				attempts: 0,
+				retryAt: null,
+				changedAt: at,
+				changedBy: by
+			})
+			.where(eq(destination.id, id));
+		return { status: 'set back' };
+	});
 }
 
 /** Removes a destination, which is sent nothing more. */
