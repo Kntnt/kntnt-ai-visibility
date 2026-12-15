@@ -120,9 +120,11 @@ export interface Delivering {
  * planner sends a job. It stops between deliveries when the signal is
  * aborted, and once a delivery taken ends its turn, when it sends the
  * destination's next job, behind those of the other destinations waiting.
+ * Each failure is logged, with the destination, the day, the kind and why,
+ * never with the destination's address or secret.
  */
 export async function deliverDays(
-	{ db, boss, clock, keys, allowPrivateDestinations, deliveryTimeout }: Services,
+	{ db, boss, clock, keys, allowPrivateDestinations, deliveryTimeout, log }: Services,
 	{ destinationId }: DeliveryJob,
 	{ signal, turn }: Delivering
 ): Promise<void> {
@@ -149,6 +151,11 @@ export async function deliverDays(
 		const now = new Date(clock.now());
 		if (!sent.delivered) {
 			await recordFailure(db, found, making.id, sent.failure, now);
+			const { day, kind } = making.delivery;
+			log.warn(
+				'deliveries',
+				`The delivery of ${day} (${kind}) to ${found.name} for ${found.organisation} failed at attempt ${found.attempts + 1}: ${failureText(sent.failure)}.`
+			);
 			return;
 		}
 		await recordTaken(db, destinationId, making, now);
@@ -156,6 +163,22 @@ export async function deliverDays(
 			await sendDeliveryJob(boss, destinationId);
 			return;
 		}
+	}
+}
+
+/** Why a delivery failed, for the log: never what the receiver answered, beyond its status. */
+function failureText(failure: DeliveryFailure): string {
+	switch (failure.failure) {
+		case 'status':
+			return `the receiver answered with the status ${failure.status}`;
+		case 'timeout':
+			return 'the receiver did not answer in time';
+		case 'network':
+			return `the network failed with ${failure.error}`;
+		case 'secret':
+			return 'the secret of the destination cannot be read';
+		case 'address':
+			return `the address no longer passes the check: ${failure.problem}`;
 	}
 }
 
@@ -350,10 +373,12 @@ async function dropsRevision(db: Executor, found: FoundDestination): Promise<boo
 	return true;
 }
 
-/** The columns of a destination that the deliveries read, with its organisation's time zone. */
+/** The columns of a destination that the deliveries read, with its organisation's slug and time zone. */
 const destinationColumns = {
 	id: destination.id,
+	name: destination.name,
 	organisationId: destination.organisationId,
+	organisation: organisation.slug,
 	address: destination.address,
 	sealedSecret: destination.sealedSecret,
 	switchedOn: destination.switchedOn,
