@@ -1,0 +1,103 @@
+<!doctype html>
+<!--
+	SvelteKit's static fallback page, which it shows where even the error page
+	can't be drawn. It knows neither the user's language nor their theme, and
+	can't use the app's style sheet, so it is in British English and Swedish,
+	in the system's colours, and holds its own style. Its texts are those of
+	`error_failed`, `error_failed_text` and `error_code` in the messages,
+	which `src/error-html.test.ts` checks. SvelteKit gives it only the status
+	and the message, which holds the reference of an unexpected error.
+-->
+<html lang="en-GB">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Something went wrong · Något gick fel</title>
+		<style>
+			:root {
+				color-scheme: light;
+				--background: #ffffff;
+				--foreground: #0a0a0b;
+				--card: #ffffff;
+				--border: #e4e4e7;
+				--muted-foreground: #71717a;
+			}
+			@media screen and (prefers-color-scheme: dark) {
+				:root {
+					color-scheme: dark;
+					--background: #222226;
+					--foreground: #f4f4f5;
+					--card: #2a2a2f;
+					--border: #3b3b42;
+					--muted-foreground: #a1a1ab;
+				}
+			}
+			body {
+				margin: 0;
+				background: var(--background);
+				color: var(--foreground);
+				font-family: ui-sans-serif, system-ui, sans-serif;
+				line-height: 1.5;
+			}
+			main {
+				box-sizing: border-box;
+				display: flex;
+				min-height: 100svh;
+				align-items: center;
+				justify-content: center;
+				padding: 1rem;
+			}
+			main > div {
+				box-sizing: border-box;
+				width: 100%;
+				max-width: 28rem;
+				padding: 1.5rem;
+				border: 1px solid var(--border);
+				border-radius: 0.875rem;
+				background: var(--card);
+			}
+			section {
+				margin-bottom: 1.5rem;
+			}
+			h1 {
+				margin: 0 0 1rem;
+				font-size: 1.25rem;
+				font-weight: 600;
+			}
+			p {
+				margin: 0 0 1rem;
+			}
+			p:last-child {
+				margin-bottom: 0;
+			}
+			.muted {
+				color: var(--muted-foreground);
+				font-size: 0.875rem;
+			}
+		</style>
+	</head>
+	<body>
+		<main>
+			<div>
+				<p class="muted">Kntnt AI Visibility</p>
+				<section>
+					<h1>Something went wrong</h1>
+					<p>
+						The tool could not show this page. Try again in a while, and if it happens again, tell
+						whoever runs the server.
+					</p>
+					<p class="muted">Error %sveltekit.status%</p>
+				</section>
+				<section lang="sv-SE">
+					<h1>Något gick fel</h1>
+					<p>
+						Verktyget kunde inte visa sidan. Försök igen om en stund, och om det händer igen, säg
+						till den som driver servern.
+					</p>
+					<p class="muted">Felkod %sveltekit.status%</p>
+				</section>
+				<p class="muted">%sveltekit.error.message%</p>
+			</div>
+		</main>
+	</body>
+</html>

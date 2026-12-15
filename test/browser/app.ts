@@ -11,6 +11,8 @@ import { startCaddy, type RunningCaddy } from './caddy.ts';
 export interface RunningApp {
 	/** Its address, such as `http://127.0.0.1:52817`, or Caddy's in front of it. */
 	url: string;
+	/** What it has logged since it started listening, to standard output and standard error alike. */
+	logged(): string;
 	/** Stops it. */
 	stop(): Promise<void>;
 }
@@ -110,14 +112,18 @@ async function startAppOn(
 		throw output.includes('EADDRINUSE') ? new PortTaken(message) : new Error(message);
 	});
 	await Promise.race([listening, exited]);
-	// What the app writes from now on, such as an error that a test caused,
-	// goes to the test's output; what it prints, such as its log, does not.
+	// What the app logs from now on is kept for the tests to read. Its
+	// warnings and errors, such as one that a test caused, also go to the
+	// test's output; its other lines do not.
 	exited.catch(() => {});
-	app.stdout.removeAllListeners('data').resume();
-	app.stderr.removeAllListeners('data').pipe(process.stderr, { end: false });
+	let logged = '';
+	app.stdout.removeAllListeners('data').on('data', (text: string) => (logged += text));
+	app.stderr.removeAllListeners('data').on('data', (text: string) => (logged += text));
+	app.stderr.pipe(process.stderr, { end: false });
 
 	return {
 		url,
+		logged: () => logged,
 		async stop() {
 			await caddy?.stop();
 			if (app.exitCode !== null || app.signalCode !== null) return;

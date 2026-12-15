@@ -14,6 +14,8 @@ export interface App {
 	url: string;
 	/** The database of its own that it runs against. */
 	database: TestDatabase;
+	/** What it has logged since it started, such as `error app [7F3A9C2D]: …`. */
+	logged(): string;
 }
 
 /**
@@ -85,7 +87,7 @@ export const test = playwrightTest.extend<
 				behindCaddy,
 				allowPrivateDestinations
 			});
-			await use({ url: app.url, database });
+			await use({ url: app.url, database, logged: app.logged });
 			await app.stop();
 			await database.drop();
 		},

@@ -7,11 +7,10 @@ import {
 } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
 import { auth, database, keySource } from '#lib/server/app.ts';
-import { reasonOf } from '#lib/server/db/index.ts';
 import { member } from '#lib/server/db/schema.ts';
 import { failurePage } from '#lib/server/failure-page.ts';
 import { readInstallation, type Organisation, type Role } from '#lib/server/installation.ts';
-import { log } from '#lib/server/log.ts';
+import { logUnexpectedError } from '#lib/server/unexpected-errors.ts';
 import { membershipOf } from '#lib/server/users.ts';
 import { languages } from '#lib/language.ts';
 import { chosenTheme, themeCookie } from '#lib/theme.ts';
@@ -27,26 +26,26 @@ export const init: ServerInit = () => {
 };
 
 /**
- * Logs an unexpected error, such as one thrown where a page is loaded or a
- * form is sent, with the request's method and path. A page gets SvelteKit's
- * own response, and its error page, which says nothing of it.
+ * Gives an unexpected error, such as one thrown where a page is loaded or a
+ * form is sent, a reference, and logs it with the reference. The page gets
+ * the generic message and the reference, which its error page, or the
+ * message of a failed action, shows, and never the error itself. The message
+ * carries the reference too, for SvelteKit's static fallback page, which is
+ * given only the message.
  */
 export const handleError: HandleServerError = ({ kind, error, event }) => {
-	if (kind === 'unknown') logFailure(event.request.method, event.url.pathname, error);
+	if (kind !== 'unknown') return;
+	const reference = logUnexpectedError(event, error);
+	return { message: `Internal Error. Reference: ${reference}`, reference };
 };
-
-/** Logs that a request failed, by the driver's own message where the database failed, and never by the query. */
-function logFailure(method: string, path: string, error: unknown): void {
-	log.error('app', `${method} ${path} failed: ${reasonOf(error)}`);
-}
 
 /**
  * Responds to a request for a page with an error page of the tool's own, 500,
  * in the user's language and theme, where the hooks below fail, such as when
  * the database can't be read, rather than with SvelteKit's bare fallback
- * page. The error goes to the log, and the page says nothing of it. A request
- * for data or for JSON, such as a form sent from a page, gets SvelteKit's own
- * response, which the page then shows on its error page.
+ * page. The error goes to the log, and the page shows only its reference. A
+ * request for data or for JSON, such as a form sent from a page, gets
+ * SvelteKit's own response, which `handleError` gives the reference.
  */
 const failSafely: Handle = async ({ event, resolve }) => {
 	try {
@@ -55,10 +54,10 @@ const failSafely: Handle = async ({ event, resolve }) => {
 		const forPage =
 			!event.isDataRequest && event.request.headers.get('accept')?.includes('text/html');
 		if (isRedirect(error) || isHttpError(error) || !forPage) throw error;
-		logFailure(event.request.method, event.url.pathname, error);
+		const reference = logUnexpectedError(event, error);
 		const language = extractLocaleFromRequest(event.request);
 		const theme = chosenTheme(event.cookies.get(themeCookie));
-		return new Response(failurePage(language, theme), {
+		return new Response(failurePage(language, theme, reference), {
 			status: 500,
 			headers: { 'content-type': 'text/html; charset=utf-8' }
 		});
