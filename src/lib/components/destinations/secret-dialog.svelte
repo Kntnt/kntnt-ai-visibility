@@ -8,12 +8,12 @@
 	/**
 	 * The dialog that shows a destination's secret, for the receiver: when
 	 * asked for, when a new one is made, and when the destination is added.
-	 * Copy secret puts it on the clipboard. The page holds the secret only
-	 * while the dialog shows it, and a dialog is never printed.
+	 * Copy secret puts it on the clipboard. The page forgets the secret once
+	 * the dialog has closed, and a dialog is never printed.
 	 */
 	let {
 		open = $bindable(false),
-		shown
+		shown = $bindable()
 	}: {
 		open?: boolean;
 		shown: ShownSecret | undefined;
@@ -35,9 +35,10 @@
 	};
 </script>
 
-<Dialog.Root bind:open>
+<Dialog.Root bind:open onOpenChangeComplete={(opened) => !opened && (shown = undefined)}>
 	<Dialog.Content>
 		{#if shown}
+			{@const { secret } = shown}
 			<Dialog.Header>
 				<Dialog.Title level={2} class="text-base">
 					{titles[shown.kind]({ name: shown.name })}
@@ -51,9 +52,9 @@
 					data-testid="secret"
 					class="block rounded-md bg-background p-2 text-xs break-all select-all"
 				>
-					{shown.secret}
+					{secret}
 				</code>
-				<Button variant="outline" size="sm" class="self-start" onclick={() => copy(shown.secret)}>
+				<Button variant="outline" size="sm" class="self-start" onclick={() => copy(secret)}>
 					{m.copy_secret()}
 				</Button>
 			</div>

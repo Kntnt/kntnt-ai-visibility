@@ -4,6 +4,7 @@ import { addDestination as storeDestination } from '#lib/server/destinations.ts'
 import {
 	addDestination,
 	card,
+	fillDestination,
 	keySecret,
 	organisationId,
 	putBack,
@@ -40,7 +41,7 @@ async function stored(app: App, name: string): Promise<string> {
 	return added.id;
 }
 
-test('an integrator finds Destinations in the header, and adds, switches off and removes a destination, but finds no Settings', async ({
+test('an integrator finds Destinations in the header, and adds, changes, switches off and removes a destination, but finds no Settings', async ({
 	page,
 	app,
 	receiver
@@ -57,11 +58,16 @@ test('an integrator finds Destinations in the header, and adds, switches off and
 	await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
 	await expect(card(page, 'Warehouse')).toContainText(/Changed .+ by Grace Hopper/);
 
-	await card(page, 'Warehouse').getByRole('switch').click();
-	await expect(card(page, 'Warehouse')).toContainText('Switched off');
-	await card(page, 'Warehouse').getByRole('button', { name: 'Remove Warehouse' }).click();
+	await card(page, 'Warehouse').getByRole('button', { name: 'Change Warehouse' }).click();
+	const changing = page.getByRole('dialog', { name: 'Change Warehouse' });
+	await fillDestination(changing, { name: 'Store', revisions: 'Keep what was delivered' });
+	await changing.getByRole('button', { name: 'Save' }).click();
+	await expect(card(page, 'Store')).toContainText('Keep what was delivered');
+	await card(page, 'Store').getByRole('switch').click();
+	await expect(card(page, 'Store')).toContainText('Switched off');
+	await card(page, 'Store').getByRole('button', { name: 'Remove Store' }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
-	await expect(card(page, 'Warehouse')).toHaveCount(0);
+	await expect(card(page, 'Store')).toHaveCount(0);
 	expect(await storedDestinations(app.database.db)).toEqual([]);
 	await expect(page).toBeAccessible();
 });

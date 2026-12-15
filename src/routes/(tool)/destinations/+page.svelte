@@ -96,5 +96,5 @@
 	firstDays={data.firstDays}
 	onadded={show}
 />
-<SecretDialog bind:open={showing} {shown} />
+<SecretDialog bind:open={showing} bind:shown />
 <ConfirmDialog bind:open={confirming} {asking} destination={confirmed} onsecret={show} />

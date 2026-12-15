@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
 	import { deserialize, enhance, type SubmitFunction } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import {
@@ -78,7 +79,10 @@
 			}
 			if (result.type !== 'success') return update();
 			open = false;
-			await update();
+			// The page's data is loaded again, but the secret of a destination
+			// added is kept out of its form, which would hold it after its
+			// dialog has closed.
+			await invalidateAll();
 			if (result.data?.shown) onadded(result.data.shown as ShownSecret);
 			else toast(m.destination_saved({ name: String(result.data?.saved ?? '') }));
 		};
