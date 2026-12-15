@@ -65,7 +65,30 @@ const chart = (page: Page, name: string) => page.getByRole('figure', { name });
 const curves = (figure: Locator | Page) => figure.locator('[data-mark="competitor"]');
 const labels = (figure: Locator) => figure.locator('[data-mark="label"]');
 const toasts = (page: Page) => page.getByRole('region', { name: /^(Notifications|Aviseringar)/ });
-const hiddenNote = 'The comparison curve is hidden while competitors are shown.';
+const hiddenNote =
+	'The comparison curve and the 95% interval are hidden while competitors are shown.';
+const bandNote = 'The 95% interval is hidden while competitors are shown.';
+const anyNote = /hidden while competitors are shown/;
+
+/** The key to the own brand's curve, in the legend. */
+const ownKey = (page: Page) =>
+	overTime(page)
+		.locator('p')
+		.filter({ hasText: /^\s*Example Ltd/ });
+
+/** How a key draws its mark: the colour it fills, and how thick the edges above and below it are. */
+const swatchOf = (key: Locator) =>
+	key.locator('[aria-hidden="true"]').evaluate((swatch) => {
+		const style = getComputedStyle(swatch);
+		return { fill: style.backgroundColor, edges: style.borderTopWidth };
+	});
+
+/** The colour of a mark in a chart, as CSS gives it. */
+const colourOf = (figure: Locator, mark: string, property: 'fill' | 'stroke') =>
+	figure
+		.locator(`[data-mark="${mark}"]`)
+		.first()
+		.evaluate((element, property) => getComputedStyle(element)[property], property);
 
 /** The ids of the tracked brands, by name. */
 async function idsOf(app: App): Promise<Record<string, string>> {
@@ -121,7 +144,7 @@ test('the legend has the own brand first, always shown, and then a toggle for ea
 		await expect(each).toHaveAttribute('aria-pressed', 'false');
 	}
 	await expect(curves(page)).toHaveCount(0);
-	await expect(overTime(page)).not.toContainText(hiddenNote);
+	await expect(overTime(page)).not.toContainText(anyNote);
 	await expect(page).toBeAccessible();
 });
 
@@ -212,18 +235,33 @@ test('at most seven competitors show at once, and an eighth is refused with a to
 	await expect(page).toBeAccessible();
 });
 
-test('the comparison curve is hidden while any competitor is shown, with a note, and Hide all competitors brings it back', async ({
+test('the comparison curve and the own brand’s band are hidden while any competitor is shown, with a note, and Hide all competitors brings them back', async ({
 	page,
 	app
 }) => {
 	const ids = await idsOf(app);
 	await page.goto(`/?from=${quarter.first}&to=${quarter.last}`, { waitUntil: 'networkidle' });
 	await expect(page.locator('[data-mark="comparison"]')).toHaveCount(3);
+	await expect(page.locator('[data-mark="band"]')).toHaveCount(3);
+	await expect(page.locator('[data-mark="band-edge"]')).toHaveCount(6);
+	// The key shows the own brand's curve with its band and the band's edges.
+	const figure = chart(page, 'Mention rate');
+	const ownColour = await colourOf(figure, 'own', 'stroke');
+	await expect(ownKey(page)).toHaveText('Example Ltd, with its 95% interval');
+	expect(await swatchOf(ownKey(page))).toEqual({
+		fill: await colourOf(figure, 'band', 'fill'),
+		edges: '1px'
+	});
 
 	await toggle(page, 'Harrow & Finch').click();
 	await toggle(page, 'Northwind Ledger').click();
 	await expect(curves(chart(page, 'Mention rate'))).toHaveCount(2);
 	await expect(page.locator('[data-mark="comparison"]')).toHaveCount(0);
+	await expect(page.locator('[data-mark="band"]')).toHaveCount(0);
+	await expect(page.locator('[data-mark="band-edge"]')).toHaveCount(0);
+	// The key shows the own brand's curve alone, a plain line in its colour.
+	await expect(ownKey(page)).toHaveText('Example Ltd');
+	expect(await swatchOf(ownKey(page))).toEqual({ fill: ownColour, edges: '0px' });
 	await expect(overTime(page)).toContainText(`${hiddenNote} Hide all competitors`);
 	// The key no longer names the comparison's curve.
 	await expect(overTime(page).getByRole('listitem')).toHaveText(['Change record']);
@@ -233,17 +271,25 @@ test('the comparison curve is hidden while any competitor is shown, with a note,
 	await expect(toggles(page).first()).toBeFocused();
 	await expect(curves(page)).toHaveCount(0);
 	await expect(page.locator('[data-mark="comparison"]')).toHaveCount(3);
-	await expect(overTime(page)).not.toContainText(hiddenNote);
+	await expect(page.locator('[data-mark="band"]')).toHaveCount(3);
+	await expect(page.locator('[data-mark="band-edge"]')).toHaveCount(6);
+	await expect(ownKey(page)).toHaveText('Example Ltd, with its 95% interval');
+	await expect(overTime(page)).not.toContainText(anyNote);
 	await expect.poll(() => shownIn(page)).toEqual([]);
 	expect(new URL(page.url()).searchParams.get('to')).toBe(quarter.last);
 	for (const each of await toggles(page).all()) {
 		await expect(each).toHaveAttribute('aria-pressed', 'false');
 	}
 
-	// Without a comparison, there is no curve to hide, and no note.
+	// Without a comparison, there is no curve to hide, so the note names the band alone.
 	await page.goto(`/?from=${quarter.first}&to=${quarter.last}&cmp=none&show=${ids['Clearbook']}`);
 	await expect(curves(chart(page, 'Mention rate'))).toHaveCount(1);
-	await expect(overTime(page)).not.toContainText(hiddenNote);
+	await expect(page.locator('[data-mark="band"]')).toHaveCount(0);
+	await expect(ownKey(page)).toHaveText('Example Ltd');
+	await expect(overTime(page)).toContainText(`${bandNote} Hide all competitors`);
+	await overTime(page).getByRole('link', { name: 'Hide all competitors' }).click();
+	await expect(page.locator('[data-mark="band"]')).toHaveCount(3);
+	await expect(overTime(page)).not.toContainText(anyNote);
 });
 
 test('the crosshair’s tooltip lists the competitors shown, highest first, and the table has a column for each, in the order of the settings', async ({
@@ -405,8 +451,9 @@ test.describe('in Swedish', () => {
 
 		await expect(toggles(page)).toHaveText(competitors);
 		await expect(overTime(page)).toContainText(
-			'Jämförelsekurvan är dold medan konkurrenter visas. Dölj alla konkurrenter'
+			'Jämförelsekurvan och 95 %-intervallet är dolda medan konkurrenter visas. Dölj alla konkurrenter'
 		);
+		await expect(overTime(page)).not.toContainText('med sitt 95 %-intervall');
 		await toggle(page, competitors[7]).click();
 		await expect(toasts(page)).toContainText('Högst sju konkurrenter åt gången: dölj en först.');
 		await expect(page).toBeAccessible();
@@ -414,5 +461,11 @@ test.describe('in Swedish', () => {
 		await overTime(page).getByRole('link', { name: 'Dölj alla konkurrenter' }).click();
 		await expect(curves(page)).toHaveCount(0);
 		await expect(page.locator('[data-mark="comparison"]')).toHaveCount(3);
+		await expect(overTime(page)).toContainText('Example Ltd, med sitt 95 %-intervall');
+
+		await page.goto(`/?from=${quarter.first}&to=${quarter.last}&cmp=none&show=${ids['Clearbook']}`);
+		await expect(overTime(page)).toContainText(
+			'Medan konkurrenter visas är 95 %-intervallet dolt. Dölj alla konkurrenter'
+		);
 	});
 });

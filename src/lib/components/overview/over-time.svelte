@@ -76,9 +76,11 @@
 		void showOverview({ ...choice, show: [] });
 	}
 
-	// The comparison's curve, where there is one, is hidden while any competitor is shown.
+	// The comparison's curve, where there is one, and the own brand's band are
+	// hidden while any competitor is shown.
 	const hasComparison = $derived(comparison.window !== null && daily.comparison !== null);
 	const comparisonHidden = $derived(hasComparison && shown.length > 0);
+	const bandHidden = $derived(own !== undefined && shown.length > 0);
 
 	/** The curves of a metric: the own brand's, and those of the competitors shown, each in its colour. */
 	const seriesOf = (metric: Metric): ChartSeries[] =>
@@ -108,12 +110,18 @@
 
 	<div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
 		{#if own !== undefined}
+			<!-- The own brand's curve, with its band while the band is drawn. -->
 			<p class="flex items-center gap-2 text-secondary-foreground">
-				<span
-					aria-hidden="true"
-					class="inline-block h-2.5 w-[18px] border-y border-chart-band-edge bg-chart-band bg-[linear-gradient(var(--chart-1),var(--chart-1))] bg-[length:100%_2px] bg-center bg-no-repeat"
-				></span>
-				{m.chart_key_own({ brand: own.name })}
+				{#if bandHidden}
+					<span aria-hidden="true" class="inline-block h-0.5 w-[18px] bg-chart-1"></span>
+					{own.name}
+				{:else}
+					<span
+						aria-hidden="true"
+						class="inline-block h-2.5 w-[18px] border-y border-chart-band-edge bg-chart-band bg-[linear-gradient(var(--chart-1),var(--chart-1))] bg-[length:100%_2px] bg-center bg-no-repeat"
+					></span>
+					{m.chart_key_own({ brand: own.name })}
+				{/if}
 			</p>
 		{/if}
 		{#if daily.competitors.length > 0}
@@ -171,9 +179,10 @@
 		</li>
 	</ul>
 
-	{#if comparisonHidden}
+	<!-- The comparison is the own brand's, so where its curve is hidden, so is the band. -->
+	{#if bandHidden}
 		<p class="mt-2 text-sm text-secondary-foreground">
-			{m.chart_comparison_hidden()}
+			{comparisonHidden ? m.chart_comparison_and_band_hidden() : m.chart_band_hidden()}
 			<a
 				class="text-foreground underline underline-offset-2 print:hidden"
 				href={resolve(`/(tool)${overviewQuery({ ...choice, show: [] })}`)}
@@ -199,6 +208,7 @@
 					days={daily.days}
 					series={seriesOf(metric)}
 					comparison={comparisonOf(metric)}
+					{bandHidden}
 					{records}
 				/>
 			{/each}

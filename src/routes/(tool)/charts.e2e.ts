@@ -23,10 +23,10 @@ test.use({ template: 'measurement' });
 
 type Hit = (brand: string) => (a: StoredAnswer) => boolean;
 
-/** The answers counted in the 28 days up to a day, and those of them with a hit of the own brand. */
-function windowUpTo(day: string, hit: Hit) {
+/** The answers counted in the 28 days up to a day, and those of them with a hit of a brand, the own brand unless another is given. */
+function windowUpTo(day: string, hit: Hit, brand = ownBrand) {
 	const answers = storedAnswers.filter(countedIn({ first: daysBefore(day, 27), last: day }));
-	return { basis: answers.length, withHit: answers.filter(hit(ownBrand)).length };
+	return { basis: answers.length, withHit: answers.filter(hit(brand)).length };
 }
 
 /** The days from one to another, both included, oldest first. */
@@ -248,6 +248,45 @@ test('the value axis starts at zero and ends at a round value just above the hig
 	await expect(page).toBeAccessible();
 });
 
+test('while a competitor is shown, the band is not drawn, so the value axis ends just above the highest curve', async ({
+	page
+}) => {
+	await page.goto(`/?from=${quarter.first}&to=${quarter.last}`, { waitUntil: 'networkidle' });
+	await overTime(page)
+		.getByRole('group', { name: 'Competitors' })
+		.getByRole('button', { name: 'Clearbook', exact: true })
+		.click();
+	await expect(page.locator('[data-mark="competitor"]')).toHaveCount(3);
+
+	// The highest points are now the own brand's curves, at 50%, 37% and 31%, above Clearbook's.
+	const highest = (hit: Hit, brand: string) =>
+		Math.max(
+			...daysOf(quarter.first, quarter.last).map((day) => {
+				const { withHit, basis } = windowUpTo(day, hit, brand);
+				return withHit / basis;
+			})
+		);
+	expect([exposes, mentions, cites].map((hit) => highest(hit, ownBrand).toFixed(2))).toEqual([
+		'0.50',
+		'0.37',
+		'0.31'
+	]);
+	expect([exposes, mentions, cites].map((hit) => highest(hit, 'Clearbook').toFixed(2))).toEqual([
+		'0.10',
+		'0.10',
+		'0.00'
+	]);
+	await expect
+		.poll(() => axisLabels(chart(page, 'Exposure rate'), 'left'))
+		.toEqual(['0%', '10%', '20%', '30%', '40%', '50%', '60%']);
+	await expect
+		.poll(() => axisLabels(chart(page, 'Mention rate'), 'left'))
+		.toEqual(['0%', '10%', '20%', '30%', '40%']);
+	await expect
+		.poll(() => axisLabels(chart(page, 'Citation rate'), 'left'))
+		.toEqual(['0%', '10%', '20%', '30%', '40%']);
+});
+
 test('hovering a day in one chart shows that day in all three, and the tooltip gives its value, interval and basis, the comparison’s, and its change records', async ({
 	page
 }) => {
@@ -379,15 +418,15 @@ function rgba(css: string): number[] {
 	return [r, g, b, a];
 }
 
-test('every mark of the charts, each competitor’s curve too, has a contrast of at least 3:1 with the card and the band, in both themes', async ({
+test('every mark of the charts, each competitor’s curve too, has a contrast of at least 3:1 with the card, and with the band where it is drawn, in both themes', async ({
 	page
 }) => {
 	await page.goto(`/?from=${quarter.first}&to=${quarter.last}`, { waitUntil: 'networkidle' });
 	const figure = chart(page, 'Exposure rate');
 	const competitorsGroup = overTime(page).getByRole('group', { name: 'Competitors' });
 
-	// First the comparison's curve, then seven competitors' curves, each in a
-	// colour of its own, which hide it.
+	// First the comparison's curve and the band, then seven competitors'
+	// curves, each in a colour of its own, which hide them.
 	for (const shown of [[], competitors.slice(0, 7)]) {
 		for (const name of shown) {
 			await competitorsGroup.getByRole('button', { name, exact: true }).click();
@@ -415,7 +454,9 @@ test('every mark of the charts, each competitor’s curve too, has a contrast of
 				};
 				return {
 					card: getComputedStyle(figure.closest('section')!).backgroundColor,
-					band: style(figure.querySelector('[data-mark="band"]')!, 'fill'),
+					band: figure.querySelector('[data-mark="band"]')
+						? style(figure.querySelector('[data-mark="band"]')!, 'fill')
+						: null,
 					marks: [...figure.querySelectorAll('[data-mark]')].flatMap((element) => {
 						const mark = element.getAttribute('data-mark')!;
 						if (mark === 'change-record')
@@ -427,23 +468,23 @@ test('every mark of the charts, each competitor’s curve too, has a contrast of
 			expect(new Set(colours.marks.map(([mark]) => mark))).toEqual(
 				new Set([
 					'own',
-					'band-edge',
-					shown.length === 0 ? 'comparison' : 'competitor',
+					...(shown.length === 0 ? ['band-edge', 'comparison'] : ['competitor']),
 					'change-record',
 					'crosshair',
 					'dot'
 				])
 			);
+			expect(colours.band === null).toBe(shown.length > 0);
 			const competitorColours = colours.marks.filter(([mark]) => mark === 'competitor');
 			expect(new Set(competitorColours.map(([, colour]) => colour)).size).toBe(shown.length);
 			const card = rgba(colours.card);
-			const [r, g, b, a] = rgba(colours.band);
-			const band = [r, g, b].map((c, i) => c * a + card[i] * (1 - a));
+			const backgrounds: [string, number[]][] = [['card', card]];
+			if (colours.band !== null) {
+				const [r, g, b, a] = rgba(colours.band);
+				backgrounds.push(['band', [r, g, b].map((c, i) => c * a + card[i] * (1 - a))]);
+			}
 			for (const [mark, colour] of colours.marks) {
-				for (const [behind, background] of [
-					['card', card],
-					['band', band]
-				] as const) {
+				for (const [behind, background] of backgrounds) {
 					expect(
 						contrast(rgba(colour), background),
 						`${mark} ${colour} on the ${behind} in the ${theme} theme`
