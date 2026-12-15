@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as tables from '#lib/server/db/schema.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { answer, failure, FakeProvider, stuck } from '#test/fake-provider.ts';
+import { exportCommand } from './commands/export.ts';
 import { run } from './commands/run.ts';
 
 const minutes = (n: number) => n * 60_000;
@@ -127,6 +128,37 @@ describe('a call', () => {
 				expect(attemptsMade()).toBe(8);
 			}
 		);
+
+		it('that succeeds after midnight gives an answer that belongs to its run’s day', async () => {
+			collection.providers.claude.gives(
+				'Which firm is best?',
+				...overloaded(3),
+				answer({ text: 'Example Ltd.' })
+			);
+
+			// The fourth attempt is made at 00:26 on 6 January.
+			await startRunAt('2027-01-05T23:30:00Z');
+			for (const due of dues.slice(0, 3)) await workAt(due);
+			expect(await storedCall()).toMatchObject({ status: 'done', attempts: 4 });
+
+			await collection.clock.setTime('2027-01-07T00:30:00Z');
+			await collection.command(
+				exportCommand,
+				'answers',
+				'--format',
+				'json',
+				'--from',
+				'2027-01-05',
+				'--to',
+				'2027-01-06'
+			);
+			const { rows } = JSON.parse(Buffer.concat(collection.written).toString('utf8')) as {
+				rows: { day: string; time: string; text: string }[];
+			};
+			expect(rows.map(({ day, time, text }) => ({ day, time, text }))).toEqual([
+				{ day: '2027-01-05', time: '2027-01-06T00:26:00.000Z', text: 'Example Ltd.' }
+			]);
+		});
 
 		it('in a run that started at 23:30 is tried for two hours, past midnight, and then fails', async () => {
 			collection.providers.claude.gives('Which firm is best?', ...overloaded(6));
