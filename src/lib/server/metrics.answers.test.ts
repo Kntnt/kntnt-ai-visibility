@@ -297,7 +297,7 @@ describe('the answers behind a figure', () => {
 		expect([...textsOf(first), ...textsOf(second)]).toEqual(stored.map((a) => a.text).reverse());
 	});
 
-	it('give each answer its day and time, provider, models, the settings it was asked with, how it ended and how its run started, its question, text and source references, and its hits', async () => {
+	it('give each answer its day and time, provider, models, the settings it was asked with, how it ended and how its run started, its question’s id and text, its text and source references, and its hits', async () => {
 		await test.store({
 			day: '2027-01-10',
 			askedAt: '2027-01-11T00:20:00Z',
@@ -321,6 +321,7 @@ describe('the answers behind a figure', () => {
 			]
 		});
 		const [own, sample] = (await test.metrics({ period: january })).brands;
+		const best = await test.questionId('Which firm is best?');
 
 		const {
 			answers: [behind]
@@ -338,6 +339,7 @@ describe('the answers behind a figure', () => {
 			settings: { effort: 'medium', webSearch: false, country: null, longestAnswer: 16000 },
 			finishReason: 'length',
 			trigger: 'hand',
+			questionId: best,
 			question: 'Which firm is best?',
 			// Asked in its question's text now.
 			askedAs: null,

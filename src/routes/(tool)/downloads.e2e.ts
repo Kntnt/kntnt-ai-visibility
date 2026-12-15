@@ -1,5 +1,6 @@
 import type { Browser, Page } from '@playwright/test';
 import { downloadFrom, readCsv } from '#test/browser/downloads.ts';
+import { card } from '#test/browser/overview.ts';
 import {
 	cites,
 	competitors,
@@ -9,6 +10,7 @@ import {
 	groupsOf,
 	inGroups,
 	lastDay,
+	markdown,
 	mentions,
 	ownBrand,
 	storedAnswers,
@@ -159,6 +161,137 @@ test('the Download menu, beside Print, gives the daily counts of the period and 
 	expect(records.some((r) => r[0] === '2026-03-11')).toBe(true);
 });
 
+/** The headings of the answers, in English, with the measurement's groupings and tracked brands. */
+const answerHeadings = [
+	'answer id',
+	'day',
+	'time',
+	'provider',
+	'model asked for',
+	'model that answered',
+	'effort',
+	'web search',
+	'country',
+	'run started by',
+	'ended',
+	'question id',
+	'question',
+	'asked as',
+	'Area',
+	'Place',
+	'text',
+	'source references',
+	...trackedBrands.flatMap((brand) => [`mention: ${brand}`, `citation: ${brand}`])
+];
+
+/**
+ * The rows that the answers file holds of the answers, oldest first by day
+ * and time, as the file writes them, without the ids of the answers and
+ * the questions.
+ */
+function answerRowsOf(answers: StoredAnswer[]): string[][] {
+	const flag = (holds: boolean) => (holds ? '1' : '0');
+	return answers
+		.toSorted((a, b) => a.day.localeCompare(b.day) || a.askedAt.localeCompare(b.askedAt))
+		.map((a) => {
+			const groupIn = (grouping: string) =>
+				groupsOf[a.question].find((g) => groupingOf[g] === grouping) ?? '';
+			return [
+				a.day,
+				a.askedAt,
+				a.provider,
+				a.model,
+				a.model,
+				// Every answer the template stores was asked with medium effort.
+				'medium',
+				flag(a.webSearch),
+				a.country ?? '',
+				a.trigger,
+				a.finishReason,
+				a.question,
+				a.askedAs ?? a.question,
+				groupIn('Area'),
+				groupIn('Place'),
+				a.text,
+				a.sourceReferences.map((r) => r.url).join('\n'),
+				...trackedBrands.flatMap((brand) => [flag(mentions(brand)(a)), flag(cites(brand)(a))])
+			];
+		});
+}
+
+/** The answers file's rows, after its headings, which it checks. */
+function answerRowsIn(bytes: Buffer): string[][] {
+	const [first, ...records] = readCsv(bytes.toString('utf8'));
+	expect(first).toEqual(answerHeadings);
+	return records;
+}
+
+/**
+ * The rows of the answers file without the ids of the answers and the
+ * questions, once it has checked that each answer has an id of its own and
+ * each question one id, which no other has.
+ */
+function withoutAnswerIds(records: string[][]): string[][] {
+	const answerIds = records.map((r) => r[0]);
+	expect(new Set(answerIds).size).toBe(records.length);
+	for (const id of answerIds) expect(id).toMatch(/^[0-9a-f-]{36}$/);
+	const pairs = new Set(records.map((r) => `${r[11]} ${r[12]}`));
+	expect(new Set(records.map((r) => r[11])).size).toBe(pairs.size);
+	expect(new Set(records.map((r) => r[12])).size).toBe(pairs.size);
+	return records.map(([, ...rest]) => rest.toSpliced(10, 1));
+}
+
+test('the Download menu gives the answers of the period and filters the Overview shows, as CSV, as many as its basis', async ({
+	page
+}) => {
+	await open(
+		page,
+		`/?from=${quarter.first}&to=${quarter.last}&prov=claude,gemini&g=Area:Accounting`
+	);
+	const answers = storedAnswers
+		.filter(countedIn(quarter))
+		.filter(fromProviders('claude', 'gemini'))
+		.filter(inGroups(['Accounting']));
+	await expect(card(page, 'Exposure rate')).toContainText(`Basis: ${answers.length} answers`);
+
+	const file = await downloadFrom(page, 'Answers', 'CSV');
+
+	expect(file.name).toBe('example-answers-2026-01-01-to-2026-03-31.csv');
+	const records = answerRowsIn(file.bytes);
+	expect(records).toHaveLength(answers.length);
+	expect(withoutAnswerIds(records)).toEqual(answerRowsOf(answers));
+	// The run by hand's answer in Markdown is among them, whole, cut off at the length limit.
+	expect(records.find((r) => r[16] === markdown)?.slice(9, 11)).toEqual(['hand', 'length']);
+});
+
+test('a download of years of answers starts at once, as a stream, gives each answer from before a correction as it was asked, and leaves out the answers before the measurement start and those awaiting analysis', async ({
+	page
+}) => {
+	const response = await page.request.get(
+		`/download?file=answers&format=csv&from=2024-01-01&to=${lastDay}`
+	);
+
+	expect(response.status()).toBe(200);
+	const all: Days = { first: '2024-07-01', last: lastDay };
+	expect(response.headers()).toMatchObject({
+		'content-type': 'text/csv; charset=utf-8',
+		'content-disposition': `attachment; filename="example-answers-${all.first}-to-${all.last}.csv"`,
+		'transfer-encoding': 'chunked'
+	});
+	const records = withoutAnswerIds(answerRowsIn(await response.body()));
+	expect(records).toEqual(answerRowsOf(storedAnswers.filter(countedIn(all))));
+	expect(records.some((r) => r[0] === '2024-06-24')).toBe(false);
+	expect(records.some((r) => r[0] === lastDay && r[2] === 'chatgpt')).toBe(false);
+	const corrected = records.filter((r) => r[10] !== r[11]);
+	expect(corrected.map((r) => [r[0], r[10], r[11]])).toEqual([
+		[
+			'2026-03-11',
+			'Who can run the payroll for a café with ten staff in York?',
+			'Who can run the payrol for a café with ten staff in York?'
+		]
+	]);
+});
+
 /** A page of another browser context, in the language, with a client's address of its own, and the user signed in. */
 async function signedInElsewhere(
 	browser: Browser,
@@ -180,14 +313,13 @@ async function signedInElsewhere(
 
 const password = 'a password long enough';
 
-test('the CSV file is the same, byte for byte, whoever downloads it, an observer or an integrator too, in whatever language', async ({
+test('each CSV file is the same, byte for byte, whoever downloads it, an observer or an integrator too, in whatever language', async ({
 	page,
 	app,
 	browser
 }) => {
 	const address = '/?from=2025-09-01&to=2025-10-31';
 	await open(page, address);
-	const administrators = await downloadFrom(page, 'Daily counts', 'CSV');
 	const grace = await addTestUser(app, { name: 'Grace Hopper', password });
 	const observer = await signedInElsewhere(browser, app, grace, 'sv-SE');
 	const linus = await addTestUser(app, { name: 'Linus Torvalds', role: 'integrator', password });
@@ -196,34 +328,53 @@ test('the CSV file is the same, byte for byte, whoever downloads it, an observer
 	await open(integrator, address);
 	await expect(observer.getByRole('heading', { level: 1 })).toHaveText('Översikt');
 
-	const observers = await downloadFrom(observer, 'Antal per dag', 'CSV');
-	const integrators = await downloadFrom(integrator, 'Daily counts', 'CSV');
-
-	for (const theirs of [observers, integrators]) {
-		expect(theirs.name).toBe(administrators.name);
-		expect(theirs.bytes.equals(administrators.bytes)).toBe(true);
-	}
 	const answers = storedAnswers.filter(countedIn({ first: '2025-09-01', last: '2025-10-31' }));
-	expect(sorted(withoutIds(rowsOf(observers.bytes)))).toEqual(sorted(dailyCountsOf(answers)));
+	for (const [file, swedish] of [
+		['Answers', 'Svaren'],
+		['Figures', 'Siffrorna'],
+		['Daily counts', 'Antal per dag']
+	]) {
+		const administrators = await downloadFrom(page, file, 'CSV');
+		const observers = await downloadFrom(observer, swedish, 'CSV');
+		const integrators = await downloadFrom(integrator, file, 'CSV');
+
+		for (const theirs of [observers, integrators]) {
+			expect(theirs.name, file).toBe(administrators.name);
+			expect(theirs.bytes.equals(administrators.bytes), file).toBe(true);
+		}
+		// The figures' rows are checked in figures-file.e2e.ts.
+		if (file === 'Answers') {
+			expect(withoutAnswerIds(answerRowsIn(observers.bytes))).toEqual(answerRowsOf(answers));
+		} else if (file === 'Daily counts') {
+			expect(sorted(withoutIds(rowsOf(observers.bytes)))).toEqual(sorted(dailyCountsOf(answers)));
+		}
+	}
 	await observer.context().close();
 	await integrator.context().close();
 });
 
-test('the menu and its file are reached by keyboard, and pass the accessibility check in both themes', async ({
+test('the menu and its files are reached by keyboard, and pass the accessibility check in both themes', async ({
 	page
 }) => {
 	await open(page, `/?from=${quarter.first}&to=${quarter.last}`);
 	const button = page.getByRole('button', { name: 'Download' });
 	await button.focus();
+	const csvOf = (file: string) =>
+		page
+			.getByRole('menu')
+			.getByRole('group', { name: file })
+			.getByRole('menuitem', { name: 'CSV' });
 
 	await page.keyboard.press('Enter');
 
-	const csv = page
-		.getByRole('menu')
-		.getByRole('group', { name: 'Daily counts' })
-		.getByRole('menuitem', { name: 'CSV' });
-	await expect(csv).toBeFocused();
+	await expect(csvOf('Answers')).toBeFocused();
 	await expect(page).toBeAccessible();
+	const csv = csvOf('Daily counts');
+	// Down the menu, item by item, to the daily counts as CSV.
+	for (let i = 0; i < 10 && !(await csv.evaluate((item) => item === document.activeElement)); i++) {
+		await page.keyboard.press('ArrowDown');
+	}
+	await expect(csv).toBeFocused();
 	const [download] = await Promise.all([
 		page.waitForEvent('download'),
 		page.keyboard.press('Enter')
@@ -242,8 +393,11 @@ test.describe('in Swedish', () => {
 		await page.getByRole('button', { name: 'Ladda ner' }).click();
 
 		const menu = page.getByRole('menu');
-		await expect(menu.getByRole('group', { name: 'Antal per dag' })).toBeVisible();
-		await expect(menu.getByRole('menuitem', { name: 'CSV' })).toBeVisible();
+		for (const file of ['Svaren', 'Siffrorna', 'Antal per dag']) {
+			const group = menu.getByRole('group', { name: file });
+			await expect(group.getByRole('menuitem', { name: 'CSV' })).toBeVisible();
+		}
+		await expect(menu.getByRole('menuitem', { name: 'CSV' })).toHaveCount(3);
 		await expect(page).toBeAccessible();
 	});
 });
