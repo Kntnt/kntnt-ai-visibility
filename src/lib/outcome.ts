@@ -1,12 +1,27 @@
-import type { ActionResult } from '@sveltejs/kit';
-import { deserialize } from '$app/forms';
+import { toast } from 'svelte-sonner';
+import { deserialize, type ActionResult } from '$app/forms';
+import { goto } from '$app/navigation';
+import { resolve } from '$app/paths';
 import type { Language } from '#lib/language.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 
 // How a page treats the outcome of a request that its own script makes,
 // whether an enhanced form's action or a fetch, so that every page treats
-// them alike.
+// them alike. A page sorts what came back into an outcome, with
+// `outcomeOfAction` for an enhanced form or `sendToAction` for a fetch, does
+// what it does of its own with a success, a refusal and, where it can tell
+// what no answer means, no answer, and leaves the rest to `treat`:
+//
+//     const outcome = outcomeOfAction<Started, Refused>(result);
+//     switch (outcome.kind) {
+//         case 'success': …; break;
+//         case 'refusal': …; break;
+//         default: await treat(outcome, m.start_run_failed());
+//     }
+//
+// No page is replaced by an error page when a request fails: the message
+// shows where the user is, and what was typed stays.
 
 /** What a request made by a page's own script came to. */
 export type Outcome<Data = Record<string, unknown>, Refusal = Record<string, unknown>> =
@@ -25,6 +40,12 @@ export type Outcome<Data = Record<string, unknown>, Refusal = Record<string, unk
 	/** No answer came: the network failed, the time limit passed, or a server in front of the tool answered in its place. */
 	| { kind: 'no answer' };
 
+/** An outcome that every page treats alike, whatever it asked: all but a success and a refusal. */
+export type Common = Exclude<Outcome<unknown, unknown>, { kind: 'success' } | { kind: 'refusal' }>;
+
+/** An outcome that takes the user from what the page was doing: a redirect, or the sign-in ended. */
+export type Detour = Extract<Outcome<unknown, unknown>, { kind: 'redirect' | 'sign-in ended' }>;
+
 /** An outcome that every page says the same of, whatever it asked. */
 export type Failure = Extract<
 	Outcome<unknown, unknown>,
@@ -33,14 +54,15 @@ export type Failure = Extract<
 
 /**
  * The outcome of an enhanced form's action, from the result that SvelteKit
- * gives the form's callback. An error that the tool answered with has the
+ * gives the form's callback, with the types of data that the action gives
+ * on a success and on a refusal. An error that the tool answered with has the
  * response's status, or the reference of an unexpected error. One with
  * neither was made in the browser, since no answer of the tool's came: the
  * network failed, the time limit passed, or a server in front of the tool,
  * such as Caddy, answered for it.
  */
-export function outcomeOfAction<Data, Refusal>(
-	result: ActionResult<Data & Record<string, unknown>, Refusal & Record<string, unknown>>
+export function outcomeOfAction<Data = Record<string, unknown>, Refusal = Record<string, unknown>>(
+	result: ActionResult
 ): Outcome<Data, Refusal> {
 	switch (result.type) {
 		case 'success':
@@ -67,11 +89,10 @@ export function outcomeOfAction<Data, Refusal>(
  * as an enhanced form would, and gives the outcome. One that hasn't answered
  * within the time limit, in milliseconds, is no answer.
  */
-export async function sendToAction<Data, Refusal>(
-	address: string,
-	form: FormData,
-	limit: number
-): Promise<Outcome<Data, Refusal>> {
+export async function sendToAction<
+	Data = Record<string, unknown>,
+	Refusal = Record<string, unknown>
+>(address: string, form: FormData, limit: number): Promise<Outcome<Data, Refusal>> {
 	let response: Response;
 	let text: string;
 	try {
@@ -86,7 +107,7 @@ export async function sendToAction<Data, Refusal>(
 	} catch {
 		return { kind: 'no answer' };
 	}
-	return outcomeOfAction(resultOf(response, text));
+	return outcomeOfAction<Data, Refusal>(resultOf(response, text));
 }
 
 /**
@@ -109,7 +130,10 @@ function resultOf(response: Response, text: string): ActionResult {
 			: parsed;
 	}
 	const error = isError(parsed) ? parsed : {};
-	return { type: 'error', error: { status: response.status, message: response.statusText, ...error } };
+	return {
+		type: 'error',
+		error: { status: response.status, message: response.statusText, ...error }
+	};
 }
 
 function isActionResult(parsed: unknown): parsed is ActionResult {
@@ -139,4 +163,37 @@ export function messageOf(failure: Failure, language: Language = getLocale()): s
 		case 'no answer':
 			return m.outcome_no_answer({}, options);
 	}
+}
+
+/**
+ * Treats an outcome as every page does: takes a detour, and says otherwise
+ * in a toast, under the title that says what failed, such as "The run could
+ * not be started.", what every page says of it.
+ */
+export async function treat(outcome: Common, failed: string): Promise<void> {
+	if (isDetour(outcome)) return takeDetour(outcome);
+	toast(failed, { description: messageOf(outcome) });
+}
+
+/** Whether the outcome takes the user from what the page was doing. */
+export function isDetour(outcome: Outcome<unknown, unknown>): outcome is Detour {
+	return outcome.kind === 'redirect' || outcome.kind === 'sign-in ended';
+}
+
+/** Follows a redirect, or lets the user sign in again where the sign-in has ended. */
+export function takeDetour(detour: Detour): Promise<void> {
+	if (detour.kind === 'sign-in ended') return signInAgain();
+	// eslint-disable-next-line svelte/no-navigation-without-resolve -- the address is the server's own redirect.
+	return goto(detour.location);
+}
+
+/**
+ * Lets the user sign in again, where a request found that the sign-in has
+ * ended: the page goes to sign-in, which leads back to it. This is the one
+ * place that treats the sign-in ended, for every page.
+ */
+export function signInAgain(): Promise<void> {
+	const here = location.pathname + location.search;
+	// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved, with the page to return to.
+	return goto(`${resolve('/sign-in')}?to=${encodeURIComponent(here)}`);
 }

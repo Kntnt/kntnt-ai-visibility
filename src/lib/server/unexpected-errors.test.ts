@@ -15,7 +15,7 @@ function requestTo(
 		method = 'GET',
 		route,
 		role
-	}: { method?: string; route: string | null; role?: 'administrator' | 'observer' }
+	}: { method?: string; route: FailedRequest['route']['id']; role?: 'administrator' | 'observer' }
 ): FailedRequest {
 	return {
 		request: new Request(`http://localhost${address}`, { method }),
@@ -34,7 +34,11 @@ describe('an unexpected error in a request', () => {
 		const error = new Error('The queue is gone.');
 
 		const reference = logUnexpectedError(
-			requestTo('/status?/start', { method: 'POST', route: '/(tool)/status', role: 'administrator' }),
+			requestTo('/status?/start', {
+				method: 'POST',
+				route: '/(tool)/status',
+				role: 'administrator'
+			}),
 			error,
 			log
 		);
@@ -56,7 +60,9 @@ describe('an unexpected error in a request', () => {
 			log
 		);
 
-		expect(lines[0]).toBe(`error app [${reference}]: GET /nowhere, role none: The database is gone.`);
+		expect(lines[0]).toBe(
+			`error app [${reference}]: GET /nowhere, role none: The database is gone.`
+		);
 	});
 
 	test('of the database is logged by the driver’s reason, never by the query and its values', () => {
@@ -67,7 +73,11 @@ describe('an unexpected error in a request', () => {
 			{ cause: new Error('duplicate key value violates unique constraint "user_email_key"') }
 		);
 
-		logUnexpectedError(requestTo('/settings?/add', { method: 'POST', route: '/(tool)/settings' }), error, log);
+		logUnexpectedError(
+			requestTo('/settings?/add', { method: 'POST', route: '/(tool)/settings' }),
+			error,
+			log
+		);
 
 		expect(lines[0]).toMatch(
 			/: POST \/\(tool\)\/settings\?\/add, role none: duplicate key value violates unique constraint "user_email_key"$/

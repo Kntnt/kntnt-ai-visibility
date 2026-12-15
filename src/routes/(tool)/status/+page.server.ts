@@ -10,29 +10,42 @@ import type { Actions, PageServerLoad } from './$types';
 /**
  * Status, for administrators: how the collection is going, and the change
  * records that the address chooses. An observer or an integrator gets 403,
- * from the page and from its action. While a run is going, the page loads it
- * again every ten seconds, by invalidating `app:status`.
+ * from the page and from its actions. While a run is going, the page asks
+ * for itself again every ten seconds, from its action `update`.
  */
-export const load: PageServerLoad = async ({ locals, depends, url }) => {
+export const load: PageServerLoad = ({ locals, url }) => {
 	const { organisation } = administratorOnly(locals);
-	depends('app:status');
+	return statusPage(organisation.id, url);
+};
+
+/** What Status shows, as it is now, with the change records that the address chooses. */
+async function statusPage(organisationId: string, url: URL) {
 	const choice = readChangeRecordsChoice(url.searchParams);
 	return {
-		status: await readStatus(database(), {
-			organisationId: organisation.id,
-			now: new Date(systemClock.now())
-		}),
+		status: await readStatus(database(), { organisationId, now: new Date(systemClock.now()) }),
 		changeRecords: {
 			choice,
-			...(await readChangeRecords(database(), organisation.id, {
+			...(await readChangeRecords(database(), organisationId, {
 				kind: choice.kind,
 				latest: choice.shown
 			}))
 		}
 	};
-};
+}
+
+/** What Status shows, which its action `update` gives. */
+export type StatusPage = Awaited<ReturnType<typeof statusPage>>;
 
 export const actions: Actions = {
+	/**
+	 * An update of the page: what it shows, as it is now, which the page asks
+	 * for while a run is going, and after **Start a run**. Unlike loading the
+	 * page again, it lets the page keep what it shows where it fails.
+	 */
+	update: ({ locals, url }) => {
+		const { organisation } = administratorOnly(locals);
+		return statusPage(organisation.id, url);
+	},
 	/**
 	 * **Start a run**: starts a run by hand, as `run` does, whose calls the
 	 * worker makes, and gives how many. Refused with 409 where it would make no

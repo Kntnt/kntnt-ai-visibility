@@ -87,7 +87,7 @@ export const test = playwrightTest.extend<
 				behindCaddy,
 				allowPrivateDestinations
 			});
-			await use({ url: app.url, database, logged: app.logged });
+			await use({ url: app.url, database, logged: () => app.logged() });
 			await app.stop();
 			await database.drop();
 		},

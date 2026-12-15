@@ -36,7 +36,10 @@ async function warningFor(
 	try {
 		return await deliveryWarning(database(), organisation.id, new Date(systemClock.now()));
 	} catch (error) {
-		log.error('app', `The warning about failing destinations could not be read: ${reasonOf(error)}`);
+		log.error(
+			'app',
+			`The warning about failing destinations could not be read: ${reasonOf(error)}`
+		);
 		return undefined;
 	}
 }

@@ -1,31 +1,58 @@
 <script lang="ts">
-	import { invalidate } from '$app/navigation';
 	import Analysis from '#lib/components/status/analysis.svelte';
 	import ChangeRecords from '#lib/components/status/change-records.svelte';
 	import FailedCalls from '#lib/components/status/failed-calls.svelte';
 	import Runs from '#lib/components/status/runs.svelte';
 	import StartRun from '#lib/components/status/start-run.svelte';
 	import Use from '#lib/components/status/use.svelte';
+	import { formatTime } from '#lib/format.ts';
+	import { isDetour, sendToAction, takeDetour } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { statusUpdate } from '#lib/status/address.ts';
 	import type { PageProps } from './$types';
+	import type { StatusPage } from './+page.server.ts';
 
 	/**
 	 * Status, for administrators: whether the collection works. It shows the
 	 * runs and the failed calls of the last 14 days, how the analysis is
 	 * going, this month's use per provider, and every change record, and
 	 * starts a run by hand. While a run is going, it updates itself every ten
-	 * seconds.
+	 * seconds. An update that fails keeps the page as it is, says when it
+	 * failed, and the next one tries again.
 	 */
 	let { data }: PageProps = $props();
 
-	/** How often the page updates itself while a run is going, in milliseconds. */
+	/** What the page shows: what it was loaded with, or what its latest update gave, until it is loaded again, as when other change records are chosen. */
+	let shown: StatusPage = $derived({ status: data.status, changeRecords: data.changeRecords });
+	/** When the latest update failed, unless one has worked since. */
+	let failedAt = $state<Date>();
+	const running = $derived(shown.status.running);
+
+	/** How often the page updates itself while a run is going, and how long an update may take, in milliseconds. */
 	const updateEvery = 10_000;
 
 	$effect(() => {
-		if (!data.status.running) return;
-		const timer = setInterval(() => void invalidate('app:status'), updateEvery);
+		if (!running) return;
+		const timer = setInterval(() => void update(), updateEvery);
 		return () => clearInterval(timer);
 	});
+
+	/** Updates what the page shows from its action, or, where that fails, says when it failed and keeps what it shows. */
+	async function update(): Promise<void> {
+		const outcome = await sendToAction<StatusPage, never>(
+			statusUpdate(shown.changeRecords.choice),
+			new FormData(),
+			updateEvery
+		);
+		if (outcome.kind === 'success') {
+			shown = outcome.data;
+			failedAt = undefined;
+		} else if (isDetour(outcome)) {
+			await takeDetour(outcome);
+		} else {
+			failedAt = new Date();
+		}
+	}
 </script>
 
 <svelte:head>
@@ -34,16 +61,22 @@
 
 <div class="flex flex-wrap items-center justify-between gap-4">
 	<h1 class="text-2xl font-semibold">{m.status()}</h1>
-	<StartRun toAsk={data.status.runByHand} />
+	<StartRun toAsk={shown.status.runByHand} onasked={update} />
 </div>
-{#if data.status.running}
-	<p class="mt-2 text-sm text-secondary-foreground print:hidden">{m.status_running()}</p>
-{/if}
+<div role="status" class="print:hidden">
+	{#if failedAt}
+		<p class="mt-2 text-sm text-secondary-foreground">
+			{m.status_update_failed({ time: formatTime(failedAt, shown.status.timeZone) })}
+		</p>
+	{:else if running}
+		<p class="mt-2 text-sm text-secondary-foreground">{m.status_running()}</p>
+	{/if}
+</div>
 
 <div class="mt-6 flex flex-col gap-6">
-	<Runs runs={data.status.runs} timeZone={data.status.timeZone} />
-	<FailedCalls calls={data.status.failedCalls} timeZone={data.status.timeZone} />
-	<Analysis analysis={data.status.analysis} timeZone={data.status.timeZone} />
-	<Use month={data.status.month} use={data.status.use} />
-	<ChangeRecords {...data.changeRecords} timeZone={data.status.timeZone} />
+	<Runs runs={shown.status.runs} timeZone={shown.status.timeZone} />
+	<FailedCalls calls={shown.status.failedCalls} timeZone={shown.status.timeZone} />
+	<Analysis analysis={shown.status.analysis} timeZone={shown.status.timeZone} />
+	<Use month={shown.status.month} use={shown.status.use} />
+	<ChangeRecords {...shown.changeRecords} timeZone={shown.status.timeZone} />
 </div>

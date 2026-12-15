@@ -50,14 +50,15 @@ async function hide(app: App, table: 'member' | 'account'): Promise<() => Promis
 	};
 }
 
-/** The reference of an unexpected error, which the page shows as "Reference: 7F3A9C2D". */
-const shownReference = /(?:Reference|Referens): ([0-9A-Z]{8})/;
-
-/** The reference that the page shows, as "Reference: 7F3A9C2D" in English or "Referens: 7F3A9C2D" in Swedish. */
-async function referenceOn(page: Page): Promise<string> {
-	const line = page.getByText(shownReference);
+/**
+ * The reference that the page shows, as "Reference: 7F3A9C2D" in English, or
+ * as "Referens: 7F3A9C2D" in Swedish.
+ */
+async function referenceOn(page: Page, label = 'Reference'): Promise<string> {
+	const shown = new RegExp(`${label}: ([0-9A-Z]{8})`);
+	const line = page.getByText(shown);
 	await expect(line).toBeVisible();
-	return shownReference.exec((await line.textContent())!)![1];
+	return shown.exec((await line.textContent())!)![1];
 }
 
 /** The lines that the app has logged with the reference, without their prefix. */
@@ -354,7 +355,7 @@ test.describe('in Swedish', () => {
 			expect((await answer).status()).toBe(500);
 			await expect(page.getByRole('heading', { level: 1 })).toHaveText('Något gick fel');
 			await expect(page.getByRole('main')).toContainText('Felkod 500');
-			const reference = await referenceOn(page);
+			const reference = await referenceOn(page, 'Referens');
 			await expect
 				.poll(() => loggedWith(app, reference)[0])
 				.toMatch(/^POST \/sign-in\?\/signIn, role none: /);
@@ -383,7 +384,7 @@ test.describe('in Swedish', () => {
 			await expect(page).toHaveTitle('Något gick fel · Kntnt AI Visibility');
 			await expect(page.getByRole('heading', { level: 1 })).toHaveText('Något gick fel');
 			await expect(page.getByRole('main')).toContainText('Felkod 500');
-			await referenceOn(page);
+			await referenceOn(page, 'Referens');
 			await expect(page).toBeAccessible();
 		} finally {
 			await putRight();

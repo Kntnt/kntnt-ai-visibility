@@ -27,9 +27,8 @@ export function logUnexpectedError(
 	const action = [...url.searchParams.keys()].find((key) => key.startsWith('/'));
 	const where = (route.id ?? url.pathname) + (action ? `?${action}` : '');
 	const role = locals.user?.role ?? 'none';
-	log.error('app', `${request.method} ${where}, role ${role}: ${reasonOf(error)}${framesOf(error)}`, {
-		reference
-	});
+	const message = `${request.method} ${where}, role ${role}: ${reasonOf(error)}`;
+	log.error('app', message + framesOf(error), { reference });
 	return reference;
 }
 

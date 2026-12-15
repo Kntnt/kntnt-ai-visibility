@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { providerSetting, question, run } from '#lib/server/db/schema.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 import { addTestUser, signIn } from '#test/browser/users.ts';
@@ -57,6 +57,94 @@ test('an administrator starts a run after the confirmation, and Status shows it 
 
 	await expect(newestRun(page)).toHaveText([started, 'By hand', 'Complete', '6', '0', '0']);
 	await expect(page.getByText(/this page updates itself/)).toBeHidden();
+});
+
+test('a run that fails to start says so where the administrator is, with a reference that the log holds', async ({
+	page,
+	app
+}) => {
+	const { db } = app.database;
+	await page.goto('/status', { waitUntil: 'networkidle' });
+	const runsBefore = await db.$count(run);
+	// As a fault inside the tool would, the database refuses every new run.
+	await db.execute(
+		sql.raw(`create function refuse_run() returns trigger language plpgsql
+			as $$ begin raise exception 'a fault inside the tool'; end $$;
+			create trigger refuse_run before insert on run
+			for each row execute function refuse_run()`)
+	);
+	try {
+		await page.getByRole('button', { name: 'Start a run' }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Start a run' }).click();
+
+		const toast = toasts(page).getByRole('listitem').filter({
+			hasText: 'The run could not be started.'
+		});
+		await expect(toast).toContainText(
+			'Something went wrong in the tool. Try again, and if it happens again, tell whoever runs the server.'
+		);
+		const reference = /Reference: ([0-9A-Z]{8})/.exec((await toast.textContent())!)![1];
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Status');
+		await expect(page.getByRole('button', { name: 'Start a run' })).toBeVisible();
+		expect(await db.$count(run)).toBe(runsBefore);
+		await expect
+			.poll(() => app.logged())
+			.toContain(
+				`error app [${reference}]: POST /(tool)/status?/start, role administrator: a fault inside the tool`
+			);
+	} finally {
+		await db.execute(sql`drop trigger refuse_run on run; drop function refuse_run()`);
+	}
+});
+
+test('a run asked for without an answer says that the tool can’t tell whether it started', async ({
+	page,
+	context
+}) => {
+	await page.goto('/status', { waitUntil: 'networkidle' });
+	await page.getByRole('button', { name: 'Start a run' }).click();
+	await context.setOffline(true);
+	try {
+		await page.getByRole('dialog').getByRole('button', { name: 'Start a run' }).click();
+
+		await expect(toasts(page)).toContainText(
+			'The tool did not answer, so it can’t tell whether the run started.'
+		);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Status');
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+	} finally {
+		await context.setOffline(false);
+	}
+});
+
+test('an update that fails, as when the network is cut, keeps the page as it is, says so, and tries again at the next', async ({
+	page,
+	context,
+	app
+}) => {
+	await page.clock.install();
+	await page.goto('/status');
+	await page.getByRole('button', { name: 'Start a run' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Start a run' }).click();
+	await expect(newestRun(page)).toHaveText([started, 'By hand', 'Running', '0', '0', '6']);
+
+	await context.setOffline(true);
+	try {
+		await page.clock.runFor(10_000);
+
+		await expect(page.getByText(/^Couldn’t update at \d{2}:\d{2}\. Trying again\.$/)).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Status');
+		await expect(newestRun(page)).toHaveText([started, 'By hand', 'Running', '0', '0', '6']);
+		await expect(page).toBeAccessible();
+	} finally {
+		await context.setOffline(false);
+	}
+
+	await work(app);
+	await page.clock.runFor(10_000);
+	await expect(newestRun(page)).toHaveText([started, 'By hand', 'Complete', '6', '0', '0']);
+	await expect(page.getByText(/Couldn’t update/)).toBeHidden();
 });
 
 test('with no provider switched on, or no active question, the button says why a run can’t start, and the server starts none', async ({
@@ -175,6 +263,28 @@ test.describe('in Swedish', () => {
 		await work(app);
 		await page.clock.runFor(10_000);
 		await expect(newest).toHaveText([started, 'Manuellt', 'Klar', '6', '0', '0']);
+	});
+
+	test('a failed update and a run asked for without an answer say so in Swedish', async ({
+		page,
+		context
+	}) => {
+		await page.clock.install();
+		await page.goto('/status');
+		await page.getByRole('button', { name: 'Starta en körning' }).click();
+		await context.setOffline(true);
+		try {
+			await page.getByRole('dialog').getByRole('button', { name: 'Starta en körning' }).click();
+
+			await expect(toasts(page)).toContainText(
+				'Verktyget svarade inte, så det går inte att veta om körningen startade.'
+			);
+			await expect(
+				page.getByText(/^Det gick inte att uppdatera kl\. \d{2}:\d{2}\. Försöker igen\.$/)
+			).toBeVisible();
+		} finally {
+			await context.setOffline(false);
+		}
 	});
 });
 

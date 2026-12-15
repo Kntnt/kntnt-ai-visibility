@@ -63,9 +63,10 @@ describe('the outcome of an enhanced form’s action', () => {
 
 	test('is an unexpected error, with the reference, where the tool failed before the action', () => {
 		const error = { status: 500, message: 'Internal Error. Reference: 7F3A9C2D' };
-		expect(outcomeOfAction({ type: 'error', error: { ...error, reference: '7F3A9C2D' } })).toEqual(
-			{ kind: 'unexpected error', reference: '7F3A9C2D' }
-		);
+		expect(outcomeOfAction({ type: 'error', error: { ...error, reference: '7F3A9C2D' } })).toEqual({
+			kind: 'unexpected error',
+			reference: '7F3A9C2D'
+		});
 	});
 
 	test('is an unexpected error, with no reference, where the action’s response has none', () => {
@@ -219,7 +220,11 @@ describe('what a page says of an outcome that every page treats alike', () => {
 			{ kind: 'access refused' },
 			'Your role does not allow this. An administrator can change it.'
 		],
-		['sv', { kind: 'access refused' }, 'Din roll tillåter inte det här. En administratör kan ändra den.'],
+		[
+			'sv',
+			{ kind: 'access refused' },
+			'Din roll tillåter inte det här. En administratör kan ändra den.'
+		],
 		[
 			'en',
 			{ kind: 'unexpected error', reference: '7F3A9C2D' },
@@ -236,7 +241,11 @@ describe('what a page says of an outcome that every page treats alike', () => {
 			'Something went wrong in the tool. Try again, and if it happens again, tell whoever runs the server.'
 		],
 		['en', { kind: 'no answer' }, 'The tool did not answer. Check the connection, and try again.'],
-		['sv', { kind: 'no answer' }, 'Verktyget svarade inte. Kontrollera anslutningen och försök igen.']
+		[
+			'sv',
+			{ kind: 'no answer' },
+			'Verktyget svarade inte. Kontrollera anslutningen och försök igen.'
+		]
 	] as const)('in %s, %j is “%s”', ([language, outcome, text]) => {
 		expect(messageOf(outcome, language)).toBe(text);
 	});
