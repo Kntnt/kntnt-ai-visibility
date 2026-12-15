@@ -109,8 +109,15 @@ test('the note lists what the settings lack, less and less as Settings fills the
 	await openOverview(page);
 	await expect(note(page).getByRole('listitem')).toHaveText(['the schedule']);
 
+	// With one thing missing, the link leads to its section.
+	await expect(note(page).getByRole('link', { name: 'Finish them in Settings' })).toHaveAttribute(
+		'href',
+		'/settings#schedule'
+	);
 	await followToSettings(page);
-	const schedule = await showSection(page, 'Schedule');
+	const schedule = page.getByRole('region', { name: 'Schedule', exact: true });
+	await expect(schedule).toBeVisible();
+	await expect(page.getByRole('region', { name: 'Organisation', exact: true })).toHaveCount(0);
 	await schedule.getByLabel('Times a week').selectOption('2');
 	await schedule.getByLabel('Time of day').fill('06:00');
 	await reviewAndSave(page);
