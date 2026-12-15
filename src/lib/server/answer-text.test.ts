@@ -32,6 +32,7 @@ const mention = (
 const citation = (brand: typeof own, domain: string, address: string): CitationBehind => ({
 	kind: 'citation',
 	...brand,
+	domainId: `the id of ${domain}`,
 	domain,
 	address
 });

@@ -47,6 +47,9 @@ describe('import', () => {
 			// The import sends no jobs, so the job queue is never started.
 			boss: new PgBoss(database.url),
 			print: (line) => output.push(line),
+			// The import writes no file.
+			write: () => Promise.resolve(),
+			toTerminal: false,
 			clock: { now: () => Date.parse('2027-01-05T09:30:00Z') },
 			providers: {
 				claude: new FakeProvider(),
@@ -55,6 +58,7 @@ describe('import', () => {
 			},
 			keys: { env: {}, secret: undefined },
 			attemptTimeout,
+			allowPrivateDestinations: true,
 			log: () => {}
 		};
 	});

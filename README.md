@@ -4,7 +4,7 @@ A web app that puts the same questions to Claude, Gemini and ChatGPT, week after
 
 ## Status
 
-**Under construction.** The work goes in five stages: collecting answers, measuring them, the interface, export and deliveries, and hardening. The first three are built. The tool puts the questions to the providers on a schedule, keeps every answer and finds the hits in it. Users sign in as administrators or observers, follow the metrics on the Overview, read the answers behind every figure, and print any page, in British English or Swedish. Administrators change the settings and the API keys in Settings, and follow the runs, the failed calls and the use in Status, as [Usage](#usage) describes. The fourth stage, export and deliveries, is not built yet, so where this README describes the exports, the destinations and the deliveries, it describes what is planned. [`CHANGELOG.md`](CHANGELOG.md) says what each release holds.
+**Under construction.** The work goes in five stages: collecting answers, measuring them, the interface, export and deliveries, and hardening. The first four are built. The tool puts the questions to the providers on a schedule, keeps every answer and finds the hits in it. Users sign in as administrators, integrators or observers, follow the metrics on the Overview, read the answers behind every figure, download the answers, the figures and the daily counts, and print any page, in British English or Swedish. Administrators change the settings and the API keys in Settings, and follow the runs, the failed calls and the use in Status. Administrators and integrators connect destinations in Destinations, and the tool delivers each complete day to them, signed, as [Usage](#usage) describes. The fifth stage, hardening, is still to come. [`CHANGELOG.md`](CHANGELOG.md) says what each release holds.
 
 ## Description
 
@@ -21,8 +21,8 @@ Kntnt AI Visibility asks a fixed set of questions through the providers' APIs on
 - **The answers behind every figure.** Every count of answers on the Overview's cards and tables opens the answers it counts, with the mentions and citations marked in them.
 - **Answers kept as they came.** Answers never change. Hits and metrics are worked out from them, and are worked out again when you add a name variant or an ending or change what counts as a brand's website.
 - **Set up in the browser.** Administrators change the settings in Settings, as a draft that a review lists in plain words before one confirmation saves it, and follow the collection in Status, with no shell on the server. A settings file, imported with a command, does the same.
-- **A customer can watch.** Administrators set everything up. Observers see all results, read the answers, download and print, but change nothing and never see the keys.
-- **Your data, out when you want it.** Raw and processed data download as CSV and JSON, can be delivered automatically to stores of your own, and can be taken out in full.
+- **The organisation's people can watch.** Administrators set everything up. Observers see all results, read the answers, download and print, but change nothing and never see the keys. Integrators, such as a technician at the organisation or a consultant it hires, do the same, and also connect the organisation's store, but change nothing else.
+- **Your data, out when you want it.** Raw and processed data download as CSV, Excel and JSON, are delivered a day at a time, signed, to receivers that write them to stores of your own, such as a data warehouse, and can be taken out in full.
 - **A report on paper.** Every page prints cleanly from the browser, which can also save it as a PDF, and the Overview prints as a report that stands on its own, after a preview of its pages.
 - **In English and Swedish.** The interface is in British English with a Swedish translation, and can be translated into other languages.
 
@@ -68,7 +68,7 @@ docker compose up -d
 | --- | --- |
 | `migrate` | Applies the database migrations that the database has not had yet, and exits |
 | `app` | The web app: the interface, and `/health` |
-| `worker` | Starts the scheduled runs and makes the calls. The commands run in its container |
+| `worker` | Starts the scheduled runs, makes the calls and delivers the days to the destinations. The commands run in its container |
 | `postgres` | PostgreSQL, the database, which keeps its data in a volume of its own |
 | `caddy` | Caddy, the web server, which serves the app at the address in `.env` with a certificate for HTTPS that it gets by itself |
 
@@ -91,7 +91,8 @@ docker compose up -d
 | `POSTGRES_PASSWORD` | The database's password, in letters and digits only. It is set when the database is made, at the first start |
 | `BETTER_AUTH_SECRET` | The secret that signs the sessions of the users signed in, at least 32 random characters. A new one signs everybody out |
 | `AI_VISIBILITY_CLAUDE_API_KEY`, `AI_VISIBILITY_CHATGPT_API_KEY`, `AI_VISIBILITY_GEMINI_API_KEY` | The API key of each provider you switch on, unless it is entered in Settings. A key here wins over one entered there |
-| `AI_VISIBILITY_KEY_SECRET` | The key secret, at least 32 random characters, such as from `openssl rand -base64 32`, which encrypts the API keys entered in Settings. It is optional: without it, keys can't be entered there, and those in `.env` work as before. A shorter one keeps the app and the worker from starting. Keep it apart from the backups, as [Backups](#backups) says. A new one makes the keys entered unreadable, so they must be entered again |
+| `AI_VISIBILITY_KEY_SECRET` | The key secret, at least 32 random characters, such as from `openssl rand -base64 32`, which encrypts the API keys entered in Settings and the destinations' secrets. It is optional: without it, keys can't be entered there, and those in `.env` work as before, but no destination can be added. A shorter one keeps the app and the worker from starting. Keep it apart from the backups, as [Backups](#backups) says. A new one makes the keys entered and the destinations' secrets unreadable, so the keys must be entered again, and each destination needs a new secret |
+| `AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS` | `true` allows a destination with an `http://` address, or one in the server's own network, such as `localhost` or `192.168.1.20`, for testing against a receiver of your own or running one beside the tool. Leave it out otherwise, so that a destination can't reach the server's internal services |
 | `AI_VISIBILITY_HEALTH_THRESHOLD` | The share of failed calls, in per cent, at which `/health` fails, 10 when not set |
 | `DATABASE_URL`, `ORIGIN` | Only in development, outside Docker, as described under [Development](#development) |
 
@@ -108,13 +109,14 @@ docker compose exec worker node src/worker/cli.ts import /settings/acme.toml
 The other commands run the same way, and [Usage](#usage) describes each. They work on the installation's organisation, and so name none:
 
 ```bash
-docker compose exec worker node src/worker/cli.ts link          # print a set-up link, as The first administrator describes
-docker compose exec worker node src/worker/cli.ts link <email>  # print a password link for a user, as Users describes
-docker compose exec worker node src/worker/cli.ts run           # start a run by hand
-docker compose exec worker node src/worker/cli.ts status        # show the latest runs, the failed calls and the month's use
-docker compose exec worker node src/worker/cli.ts metrics       # print the metrics for the 28 days up to yesterday
-docker compose exec worker node src/worker/cli.ts check         # make one short call to each provider switched on
-docker compose exec worker node src/worker/cli.ts settings      # print the settings as a settings file
+docker compose exec worker node src/worker/cli.ts link            # print a set-up link, as The first administrator describes
+docker compose exec worker node src/worker/cli.ts link <email>    # print a password link for a user, as Users describes
+docker compose exec worker node src/worker/cli.ts run             # start a run by hand
+docker compose exec worker node src/worker/cli.ts status          # show the latest runs, the failed calls and the month's use
+docker compose exec worker node src/worker/cli.ts metrics         # print the metrics for the 28 days up to yesterday
+docker compose exec worker node src/worker/cli.ts check           # make one short call to each provider switched on
+docker compose exec worker node src/worker/cli.ts settings        # print the settings as a settings file
+docker compose exec worker node src/worker/cli.ts export answers  # print the answers of the last 90 days as CSV
 ```
 
 `settings` prints the organisation's settings as a settings file that `import` reads, to standard output, since the worker sees the folder of settings files read-only. Write it to a file on the host, with `-T`, so that Compose gives the command no terminal:
@@ -122,6 +124,8 @@ docker compose exec worker node src/worker/cli.ts settings      # print the sett
 ```bash
 docker compose exec -T worker node src/worker/cli.ts settings > settings/acme.toml
 ```
+
+`export` writes a file of the exports to standard output in the same way, as [Export](#export) describes, such as `docker compose exec -T worker node src/worker/cli.ts export answers --format xlsx > answers.xlsx`.
 
 The file gives every setting in the order of the settings, after a comment that says when it was written, and the tracked brands, groupings and groups their ids, as [The settings file](#the-settings-file) describes. It leaves out the archived questions, which stay archived when it is imported, and never holds an API key. Imported as it is, it changes nothing. While the settings lack a schedule or an own brand, as they may while they are built in Settings, `settings` writes no file and says what they lack, such as "The settings have no schedule yet: save one in Settings first."
 
@@ -158,7 +162,7 @@ An administrator lets people in under **Settings**, a tab beside Overview that o
 - **Choosing a password** signs the user out everywhere else, so that a password someone else knew stops working. A link that has been used, has run out or has been replaced says to ask an administrator for a new one.
 - **A user's role** is changed in their row, and takes effect at once: at their next request, a demoted administrator no longer gets Settings.
 - **Remove,** beside each user, asks first, then deletes their account and ends their sessions, so that their next request leads to sign-in. Nothing they did is undone. An administrator may remove themselves, and is then signed out.
-- **The organisation keeps at least one administrator.** The last one can be neither removed nor made an observer, until there is another.
+- **The organisation keeps at least one administrator.** The last one can be neither removed nor made an integrator or an observer, until there is another.
 
 If the only administrator has lost their password, whoever runs the server prints a password link for them with `link` and their email:
 
@@ -198,7 +202,7 @@ bin/restore < ai-visibility.dump    # replace the database with the one in the f
 
 The restore stops `app` and `worker`, restores the dump into a new, empty database, puts it in place of the old one, and starts them again once the migrations have run. If the restore fails, it says so and exits with an error, and the old database is left as it was. While it runs, the disk needs room for both databases.
 
-**Keep the key secret apart from the backups.** A dump holds the API keys entered in Settings, encrypted with `AI_VISIBILITY_KEY_SECRET`, so a lost dump gives no key away as long as the secret is not kept with it. A dump restored where the secret is another, or missing, holds keys that can't be read: Settings then asks for them again.
+**Keep the key secret apart from the backups.** A dump holds the API keys entered in Settings and the destinations' secrets, encrypted with `AI_VISIBILITY_KEY_SECRET`, so a lost dump gives no key or secret away as long as the key secret is not kept with it. A dump restored where the key secret is another, or missing, holds keys and secrets that can't be read: Settings then asks for the keys again, and Destinations for a new secret for each destination.
 
 The tool is tied to no store. How often to back up, and where to keep the dumps and for how long, is for whoever runs it to decide, but keep them away from the machine that runs the tool. Here is an example with [restic](https://restic.net), which runs on the host, outside the tool's containers. It keeps the dumps encrypted in a repository of their own, here on another server over SFTP:
 
@@ -214,7 +218,7 @@ restic backup --stdin-filename ai-visibility.dump --stdin-from-command -- bin/ba
 restic dump latest ai-visibility.dump | bin/restore
 ```
 
-Run the backup on a schedule, such as every night with cron. **Test a restore now and then,** on another machine with the tool installed as above, with `localhost` as its address and neither API keys nor the key secret in its `.env`, so that it asks no provider: the keys entered in Settings can't be read there, and its calls fail. `status` then shows whether the latest runs are there.
+Run the backup on a schedule, such as every night with cron. **Test a restore now and then,** on another machine with the tool installed as above, with `localhost` as its address and neither API keys nor the key secret in its `.env`, so that it asks no provider and delivers nothing: the keys entered in Settings and the destinations' secrets can't be read there, so its calls and its deliveries fail. `status` then shows whether the latest runs are there.
 
 ### Upgrading
 
@@ -257,7 +261,7 @@ Then, for each of the other organisations:
 
 Last, remove the other organisations from the installation as it is, with its own organisation's slug, and start it again with `docker compose up -d`. Each installation then collects for its own organisation alone. Keep `split.dump` until each of them has a backup of its own.
 
-The SQL removes, in one transaction, every organisation but the one whose slug it is given, with their settings, runs, calls, answers, hits and change records. The database refuses to remove an answer, so the SQL lets it for the transaction alone. A slug that no organisation has changes nothing.
+The SQL removes, in one transaction, every organisation but the one whose slug it is given, with their settings, runs, calls, answers, hits, change records and destinations. The database refuses to remove an answer, so the SQL lets it for the transaction alone. A slug that no organisation has changes nothing.
 
 ```bash
 docker compose exec -T postgres psql --username postgres --quiet --set slug=acme <<'SQL'
@@ -281,6 +285,8 @@ delete from provider_setting where organisation_id <> :'keep';
 delete from schedule where organisation_id <> :'keep';
 delete from change_record where organisation_id <> :'keep';
 delete from analysis_failure where organisation_id <> :'keep';
+delete from noted_day where organisation_id <> :'keep';
+delete from destination where organisation_id <> :'keep';
 delete from organisation where id <> :'keep';
 alter table answer enable trigger answer_refuse_delete;
 commit;
@@ -467,6 +473,8 @@ It answers 200, with `The collection is running.`, when the organisation passes 
 
 Otherwise it answers 503, with a line for each reason, such as `The day’s scheduled run is missing for 1 organisation.` It also answers 503 when the database cannot be reached, and when `AI_VISIBILITY_HEALTH_THRESHOLD` is not a number of per cent over 0 and at most 100.
 
+`/health` ignores the destinations. A receiver that fails is the organisation's, so it sets off no alarm of whoever runs the tool: the tool warns its users instead, as [Destinations](#destinations) describes.
+
 ### Keeping the metrics comparable
 
 Keep the model and the settings fixed for as long as you want to compare the metrics, since a new model answers differently. Every change to the settings that can affect the metrics, such as the questions, the name variants, the schedule, a model or its web search, is saved with its date, and who made it, as a change record, so that a report can state it. A provider that replaces its model without saying so is noticed too, since every answer stores the model that gave it.
@@ -477,24 +485,28 @@ A release that changes the rules for a hit has the worker work out the hits of e
 
 The answers collected while the settings were still being tried out can be kept out of every metric with a measurement start, as [Setting it up](#setting-it-up) describes. Setting, moving or removing it is saved as a change record too.
 
+A change to the daily counts of a day already delivered, or to the hits of its answers, sends the day again, as a revision, to the destinations that get revisions, so that their stores agree with the Overview, as [Destinations](#destinations) describes.
+
 ### Roles
 
-- **Administrator:** does everything: the providers and their keys, the questions, the tracked brands, the schedule and the users, in Settings, the runs and the use, in Status, and the destinations, once they come.
-- **Observer:** sees all results, filters them, reads the answers, prints, and will download exports. An observer changes nothing, and sees neither the settings, Status, the API keys nor the destinations' secrets.
+- **Administrator:** does everything: the providers and their keys, the questions, the tracked brands, the schedule and the users, in Settings, the runs and the use, in Status, and the destinations, in Destinations.
+- **Integrator:** sees and does all that an observer does, and also connects, changes and removes the destinations, in Destinations, sees their secrets and makes new ones, and has everything sent again from a day, but changes nothing else, and sees neither the settings, Status nor the API keys. It is the role of whoever connects the organisation's store, such as a technician at the organisation or a consultant it hires, as [ADR 0005](docs/adr/0005-let-an-integrator-connect-the-destinations.md) records.
+- **Observer:** sees all results, filters them, reads the answers, downloads and prints. An observer changes nothing, and sees neither the settings, Status, Destinations, the API keys nor the destinations' secrets, but sees the warning about a destination that fails, since the store is the organisation's.
 
-The user menu shows each user's role. An observer sees neither the Settings tab nor the Status tab, and the server refuses an observer who asks for their addresses, or sends them a form, so that access never rests on a hidden link.
+The user menu shows each user's role. Only administrators see the Settings tab and the Status tab, and only administrators and integrators the Destinations tab. The server refuses anyone else who asks for their addresses, or sends them a form, with 403, so that access never rests on a hidden link.
 
 ### Views
 
 | View | Shows |
 | --- | --- |
-| Overview | The own brand's exposure rate, mention rate and citation rate for a period, compared with a year earlier or with the previous period: in cards, in charts of the daily values with any competitor's curve a click away, and in tables by question, brand, provider and group, with the answers behind every count |
-| Settings | The organisation with its endings and measurement start, the schedule with the calls a month, the providers with their keys, the tracked brands with their name variants and domains, the questions, with the archived questions apart, the groupings, and the users, every section but Users changed as one draft, as [Editing the settings](#editing-the-settings) describes. Later also the destinations. For administrators only |
+| Overview | The own brand's exposure rate, mention rate and citation rate for a period, compared with a year earlier or with the previous period: in cards, in charts of the daily values with any competitor's curve a click away, and in tables by question, brand, provider and group, with the answers behind every count, and a Download menu of the exports |
+| Settings | The organisation with its endings and measurement start, the schedule with the calls a month, the providers with their keys, the tracked brands with their name variants and domains, the questions, with the archived questions apart, the groupings, and the users, every section but Users changed as one draft, as [Editing the settings](#editing-the-settings) describes. For administrators only |
 | Status | The runs and the failed calls of the last 14 days, the analysis, this month's use of calls, tokens and searches per provider, every change record with who made it, and a button that starts a run by hand, as [Status](#status) describes. For administrators only |
+| Destinations | The destinations, each with its address and choices, how far it has got, and whether it is failing, with its latest error. They are added, changed, switched off and on, tested, sent everything again from a day and removed here, each at once, outside Settings' draft, as [Destinations](#destinations) describes. For administrators and integrators |
 
 ### The Overview
 
-The Overview is the tool's first page, the same for administrators and observers. It works out everything it shows from the answers when it is asked for, so it is always up to date.
+The Overview is the tool's first page, the same for every user. It works out everything it shows from the answers when it is asked for, so it is always up to date.
 
 - **The filter bar,** at the top, chooses what the page shows. Wider than a phone, it stays at the top as the page scrolls, and what gets the focus or is scrolled to comes out below it. The period is chosen by its first and last day, up to yesterday, or from presets: the last 28 or 90 days, the default being 90, this or last quarter, the year to date, or the last 12 months. The comparison is the same dates a year earlier, the previous period or none. Until you choose it, the fallback does, and a line says why. A menu of the providers, and a menu of the questions, by their groups or one question alone, narrow every figure on the page, and a chip for each choice removes it.
 - **The address** keeps every choice, so a view can be bookmarked, or sent to anyone who can sign in.
@@ -502,7 +514,8 @@ The Overview is the tool's first page, the same for administrators and observers
 - **Over time** draws each metric's daily values, the share of the answers in the 28 days up to each day, with the margin of error as a band and the comparison as a dashed curve, and marks the change records on their days, in the reader's language. The legend adds any competitor's curve, up to seven at once. Each chart can be read by keyboard, a day at a time, and shown as a table.
 - **Breakdown** gives the period's values in tables, by question, by brand, by provider and by group, in the metric chosen, and each sorts by any column. The brand table holds every tracked brand, with the own brand first, so that it compares directly with the competitors, and the provider table names the models that answered.
 - **The answers behind a count.** Every count of answers on the cards and in the tables, the basis among them, opens exactly the answers it counts in a side sheet, newest first. An answer opens in place, formatted as the provider's app would show it or as raw text, with its mentions and citations marked, the own brand's apart from the competitors', and with the model, the settings it was asked with, how it ended and its source references. An answer from before a correction of its question shows how the question was asked, "Asked as: …". HTML in an answer shows as text, and nothing in an answer runs.
-- **Notes** say how many answers in the period await analysis, and list the period's change records. While the settings lack a provider switched on with an API key, the own brand, an active question or the schedule, a note lists what is missing, with a link to Settings for an administrator, and tells an observer that an administrator must finish the settings; the printed report leaves it out. The foot of the page says that the tool measures what the providers' APIs answer.
+- **Download,** beside Print, gives the answers, the figures and the daily counts of the period, the comparison and the filters that the page shows, each as CSV, Excel or JSON, as [Export](#export) describes.
+- **Notes** say how many answers in the period await analysis, and list the period's change records. While the settings lack a provider switched on with an API key, the own brand, an active question or the schedule, a note lists what is missing, with a link to Settings for an administrator, and tells an observer or an integrator that an administrator must finish the settings; the printed report leaves it out. The foot of the page says that the tool measures what the providers' APIs answer.
 
 ### Status
 
@@ -519,17 +532,70 @@ Status, a tab after Settings that only administrators see, shows whether the col
 
 ### Export
 
-Export and deliveries are planned for the fourth stage.
+The organisation's data, raw and processed, leaves the tool in three ways:
 
-- **Raw data:** every answer with its question, provider, model, time, text and source references.
-- **Processed data:** the hits in each answer, and daily metric values by brand, provider and group.
-- **As files:** CSV and JSON, and the Overview's figures as CSV, with a button on the Overview.
-- **To destinations:** new answers and hits are delivered automatically to stores of your own, as described under [Extending](#extending).
-- **In full:** all the data collected can be taken out, so that someone else can take over the measurement. Since an installation holds one organisation, a backup of its database is such an extraction.
+- **As files,** the exports, which any user downloads from the Overview, and which `export` writes on the server, as this section describes.
+- **To destinations,** a day at a time, signed, where receivers write them to stores of the organisation's own, as [Destinations](#destinations) describes.
+- **In full,** as a backup of the database, as [Backups](#backups) describes. Since an installation holds one organisation, the backup holds everything collected for it, so that someone else can take over the measurement.
+
+The providers' raw responses stay in the database, and leave it only with a backup.
+
+**Download,** beside Print on the Overview, gives three files of the period, the comparison and the filters that the Overview shows, whatever its tabs, its metric and its curves show at the moment. The period ends yesterday at the latest, so that no file holds a day still being collected.
+
+- **Answers:** a row for each answer counted, the same answers that the Overview's basis counts, oldest first. Each row gives the answer's id, so that the file can be matched with the deliveries; its day, and its time; the provider, the model asked for and the model that answered; the effort, web search, as 1 or 0, and the country; how its run was started, `schedule` or `hand`, and how it ended, such as `stop` or `length`; the question's id, its text now and the text it was asked as; the question's group in each grouping, a column per grouping; the text; the source references, one per line, each an address followed, after a space, by the address a redirect led to, where one was followed; and for each tracked brand, in the order of the settings, `mention: <name>` and `citation: <name>`, each 1 or 0, so that the answers that mention a competitor can be filtered and added up.
+- **Figures:** every value that the Overview can show under its filters, in one long table with a row per value, so that it can be turned in code or a pivot table: the own brand's three metrics in total, by question, by provider and by group; every tracked brand's; and every tracked brand's daily value, of the 28 days up to each day of the period. Each row says what its value is of, by its `breakdown`, `total`, `brand`, `question`, `provider`, `group` or `daily`, its question, provider, grouping and group, or day, its tracked brand and its `metric`, `exposure`, `mention` or `citation`. It gives the answers with a hit, the basis, the rate and its lower and upper bounds; the comparison's kind, `year` or `previous`, and its answers with a hit, basis and rate; and the change, its lower and upper bounds, and whether it is clear, as 1 or 0. Rates are shares between 0 and 1, and the change and its bounds are differences of them, between −1 and 1, in the same unit, such as 0.02 for a rate that rose from 2% to 4%, which the Overview gives as 2 percentage points. The comparison is the Overview's, the one chosen or the fallback.
+- **Daily counts:** for each day, provider and question with answers counted, a row for each tracked brand, also one with no hit, with the question's id and text, its group in each grouping, the tracked brand's id and name, whether it is the own brand, as 1 or 0, the number of answers counted, and how many of them mention, cite and expose the brand. Unlike the metric values, they add up to any period, provider, question or group, and the rates worked out from their sums equal the Overview's, since they count the same answers, from the measurement start and with a current analysis.
+
+Each file comes in three formats, named for the organisation, the file and the period, such as `example-daily-counts-2026-09-01-to-2026-11-30.csv`:
+
+- **CSV** follows RFC 4180, with commas between columns, a point for decimals, CRLF line endings, UTF-8, headings in English, days as `YYYY-MM-DD` and times in UTC, as ISO 8601. It is the same whoever downloads it, in whatever language, so that code can rely on it.
+- **Excel** has the table on its first sheet, with its headings in the reader's language, the numbers as numbers, the rates, the change and its bounds as percentages, the days as dates and the answers' times in the organisation's time zone, which their heading names, such as `time (Europe/London)`, so that a spreadsheet in any language shows them right, a Swedish one with a decimal comma. Its second sheet, About this file, says what the file holds: the organisation, the file, the period, the comparison, the filters, the time zone and when it was made. A text longer than the 32,767 characters that a cell holds is cut, and ends with `[…]`, and the second sheet says how many were. A table with more rows than a sheet holds, 1,048,575 after the headings, is refused, with a message that says to choose a shorter period, or CSV.
+- **JSON** is one document, with keys in English. At its top it says what it holds: the format's version, 1, the organisation, the file, the period, the comparison, the filters, when it was made, in UTC, and the columns, each by its name, the CSV file's heading, with what it holds. The rows follow, one per line, each an object keyed by the columns' names. Each answer also holds its hits in detail, which CSV and Excel leave out: a mention with its tracked brand and the name variant found, and a citation with its tracked brand, its domain and the address.
+
+CSV and JSON are streamed, a page of rows at a time, so a download of years starts at once and takes the server little memory. An Excel file is made whole, in memory, before it is sent, so a message says that it is being made meanwhile; for a very large file, choose CSV or JSON. The menu can be used with the keyboard, and isn't printed.
+
+`export` writes the same files to standard output, so that a script on the server can fetch them. Run it with `-T`, so that Compose gives it no terminal, and send what it writes to a file on the host:
+
+```bash
+docker compose exec -T worker node src/worker/cli.ts export daily-counts --from 2027-01-01 --to 2027-03-31 --group Leeds > daily-counts.csv
+```
+
+- **The file** comes first: `answers`, `figures` or `daily-counts`.
+- **The period** is the Overview's default, the last 90 days up to yesterday, from the first day with answers where that is later. `--from` and `--to`, as `YYYY-MM-DD`, replace its first and last day with the days they give, as they are, also where there are no answers, so that a script gets the days it asks for. The period ends yesterday at the latest, as a download's does, so that no file holds a day still being collected.
+- **The comparison:** `--compare year|previous|none`, the fallback by default, as `metrics` takes it.
+- **The filters:** `--provider <name>` and `--group <name>`, each as often as needed, as `metrics` takes them, or `--question <id>`, with a question's id as the files give it, in their column `question id`, in place of the groups, as on the Overview.
+- **The format:** `--format csv|xlsx|json`, CSV by default. Its headings are in English, in Excel too.
+
+It writes the same file as a download for the same period, comparison and filters. It refuses to write Excel to a terminal, and says to send it to a file instead. It refuses a provider that the tool can't ask, a group or question that the organisation doesn't have, `--question` with `--group`, a `--to` of today or later, a period that ends before it begins and a table with more rows than an Excel sheet holds, each with a message that says why.
+
+### Destinations
+
+A destination is an address on the internet, outside the tool, that the tool delivers the organisation's data to, a day at a time. A receiver at that address takes the deliveries and writes them to a store of the organisation's own, such as a data warehouse, as [Destinations and receivers](#destinations-and-receivers) describes for whoever writes one. The tool's own database still holds everything, and the store gets copies.
+
+Destinations, a tab that administrators and integrators see, connects them. Each change there takes effect at once, outside Settings' draft, and makes no change record, since it can't affect the metrics, and neither the settings file nor `settings` holds a destination.
+
+- **Add destination** takes a name, which no other destination has, in any case, and the receiver's address, which must begin with `https://`, hold no user name or password, and lead to the internet: its host must resolve to public addresses only, never to the server's own network or to addresses kept for other uses. The address is checked when it is saved and again at each delivery, and a delivery goes to the addresses that the check found, so that a name that later resolves elsewhere is still refused. `AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS` allows `http://` and private addresses, as [The environment](#the-environment) says.
+- **The first day** is today, which is preselected, a day of your choice, no earlier than the first day with an answer, or the first day with an answer. The destination gets every complete day from it, oldest first, so that a store that can hold only so much gets only what it needs.
+- **Deliver the answers,** on by default, sends each day's answers with their hits beside its daily counts. Leave them out for a store that holds only the counts.
+- **Send revisions,** which is preselected, sends a day already delivered again when it changes, such as after a new name variant, so that the store agrees with the Overview. **Keep what was delivered** delivers each day once, so that the store shows what held when the data came in.
+- **The secret** signs every delivery by the Standard Webhooks specification, so that the receiver can tell that it comes from the tool. The tool makes it, as `whsec_` and 32 random bytes in base64, and shows it once the destination is added. **Show the secret** shows it again, and **Make a new secret**, after a confirmation, replaces it at once, so that the receiver must be given the new one, and a failing delivery is tried with it at the next minute. It is stored encrypted with the key secret, and never printed or logged. Without the key secret, **Add destination** is disabled, and the view says that whoever runs the server must set it. A secret that can't be read, as after the key secret changed, needs a new one, and until it gets one, each delivery fails with an error that says so.
+- **Send a test delivery** sends a delivery of the kind `test`, which holds no data, signed as any delivery is, to the address and with the secret as saved, or, from the dialog that changes a destination, to the address as entered, and shows the receiver's status, or the network's error, and how long it took. A destination can be saved before its receiver works, so that the two can be set up in either order.
+- **The switch** switches a destination off, so that it gets nothing while its receiver is mended, and on again, when it goes on where it stopped, and a failing delivery is tried again at the next minute.
+- **Change** changes a destination's name, address and choices, and it keeps its progress, so that a receiver that moves goes on where it was. A new address has a failing delivery tried again at the next minute.
+- **Send everything again from a day** sets the destination's progress back to a day you choose, no earlier than the first day with an answer and no later than its next day to deliver, and every day from it is delivered again, oldest first. It fills a store that was lost, or one that wants the revisions it kept out. It can't start after the next day to deliver, which a failing destination holds where it is, since the days after it have not been sent.
+- **Remove,** after a confirmation, sends the destination nothing more. What its store holds stays there.
+
+Each destination's card shows its address, its first day and its choices, whether it is switched on, the last day delivered, how many days wait, when it last delivered, and who changed it last, and when.
+
+**The deliveries.** A day is delivered once it is complete: it has passed in the organisation's time zone, all its runs have ended and all its answers are analysed, which is usually soon after midnight. So a store never holds half a day. A delivery holds the day's daily counts, the tracked brands, groupings and questions they refer to, the day's change records, and, unless the destination leaves them out, every answer of the day, counted or not, with its hits. A day with no answers is delivered too, so that the receiver knows that the day is done. The providers' raw responses and the failed calls are never delivered. A destination gets one delivery at a time, and no destination's deliveries wait for another's or hold up the collection: destinations catching up on many days take turns.
+
+**Revisions.** When the daily counts of a day already delivered change, or the hits of its answers, for a destination that gets them, the destination gets the day again, as a revision, unless it keeps what was delivered. That happens after a new name variant or ending, a removed tracked brand or domain, a changed pattern, a moved measurement start, or a release that changes the rules for a hit. Only the days that changed go again, oldest first, after any complete day not yet delivered. A revision says what caused it: the change records behind it, or a new version of the rules. A tracked brand, grouping or group renamed sends no revision, since a delivery knows them by their ids, and the next delivery carries the new name.
+
+**When a receiver fails.** A receiver takes a delivery by answering with a status of 2xx within 30 seconds. Any other status, a redirect among them, since a delivery follows none, no answer within 30 seconds, or a network error fails the delivery, as do a secret that can't be read and an address that no longer passes the check. The same delivery, with the same id and the same content as at first, is then tried again after 1, 2, 4… minutes, never more than an hour apart, for as long as it fails, and the destination gets nothing else meanwhile, so that no day is skipped and its store fills the gap in order once the receiver works again; a change made meanwhile follows as a revision, unless the destination keeps what was delivered. A new address, a new secret or switching the destination off and on has it tried again at the next minute. The card then says that the destination is failing, since when, and its latest error: the receiver's status, or the network's error, never what the receiver answered. While a destination switched on has failed for an hour or more, every page shows a warning at its top to every user, observers too, since the store is the organisation's: it names the destination, says since when, and says that the data is waiting and nothing is lost, and for administrators and integrators it links to Destinations. It goes once a delivery succeeds, or the destination is switched off, since a destination switched off gives no warning, and it isn't printed.
 
 ### Printing
 
-Every page prints from the browser, which can also save it as a PDF. It prints on A4, upright, on white and in the light theme whatever theme is chosen, with the tool's own header and footer on every page, the page number in the corner, and none of the page's controls, such as the filter bar, the buttons and the tabs. A table breaks only between its rows, keeps at least three rows on each page, and repeats its header. Settings prints each field as a line with its value, and an API key only as where it comes from or by its last four characters.
+Every page prints from the browser, which can also save it as a PDF. It prints on A4, upright, on white and in the light theme whatever theme is chosen, with the tool's own header and footer on every page, the page number in the corner, and none of the page's controls, such as the filter bar, the buttons, the menus and the tabs, nor the warning about a destination that fails. A table breaks only between its rows, keeps at least three rows on each page, and repeats its header. Settings prints each field as a line with its value, and an API key only as where it comes from or by its last four characters. Destinations prints each destination as its card shows it, never with its secret.
 
 The Overview prints as a report that stands on its own. **Print**, beside its heading, first shows its pages in a preview, whose own Print prints them: the filters it shows, the cards, the charts, every table in the metric and sort shown, the period's change records, and a short guide to reading it.
 
@@ -561,32 +627,332 @@ Yes, in Settings. Change its text, and choose **Small correction (same question)
 
 Text matching is repeatable and cheap: the same answer always gives the same hits, and checking an answer costs nothing. The price is that it judges no tone and understands no paraphrase, as [Limitations](#limitations) says.
 
-#### Can a customer follow the results without being able to change anything?
+#### Can someone follow the results without being able to change anything?
 
-Yes. Give them the observer role, as [Users](#users) describes. They see every result and every answer and print the Overview, and will download exports, but change nothing and see neither the settings nor the keys.
+Yes. Give them the observer role, as [Users](#users) describes. They see every result and every answer, download the exports and print the Overview, but change nothing and see neither the settings nor the keys.
+
+#### Can someone connect our data warehouse without being able to change the measurement?
+
+Yes. Give them the integrator role, as [Users](#users) describes. They connect the destinations in Destinations, with the help of [Destinations and receivers](#destinations-and-receivers), and see what an observer sees, but change nothing else, and see neither the settings nor the keys.
 
 #### Where is my data, and can I take it with me?
 
-In your own PostgreSQL database, in the Compose project that runs the tool. Destinations you connect will get copies. Since an installation holds one organisation, a backup of its database, made with `bin/backup`, holds everything the tool has collected for it, and can be restored elsewhere, as [Backups](#backups) describes.
+In your own PostgreSQL database, in the Compose project that runs the tool. Destinations you connect get copies, a day at a time. Since an installation holds one organisation, a backup of its database, made with `bin/backup`, holds everything the tool has collected for it, and can be restored elsewhere, as [Backups](#backups) describes.
 
 ## Extending
 
 ### Destinations and receivers
 
-The tool's own database, PostgreSQL, holds everything and is written to first. A destination is a store outside the tool that gets a copy of the data, such as a data warehouse. It complements the database and never replaces it, since the tool reads the answers from there.
+The tool's own database, PostgreSQL, holds everything and is written to first. A destination is an address on the internet, outside the tool, that the tool sends deliveries to, as [Destinations](#destinations) describes. A receiver is a program at that address that takes the deliveries and writes them to a store of its own, such as BigQuery or another data warehouse. The store complements the tool's database and never replaces it, since the tool reads the answers from its own.
 
-The tool has one mechanism for destinations: signed deliveries over HTTP to an address you give, that is, a webhook. A receiver is a stand-alone program that takes the deliveries and writes them to a particular store, such as BigQuery. The project supplies no receivers and is tied to no store. Anyone can write one, in any language, as a project of their own.
+The tool has one mechanism for destinations: deliveries of JSON, signed, and POSTed to the destination's address, that is, a webhook. The project supplies no receivers and is tied to no store. Anyone can write one, in any language, as a project of their own, as [`CONTRIBUTING.md`](CONTRIBUTING.md#receivers) says.
 
 What a receiver can count on:
 
-- **Content:** new answers and their hits, together with the questions, the groups and the tracked brands, so that the receiver can work out metrics by group.
-- **Signed:** each delivery is signed with the destination's own secret, so that the receiver can tell that it comes from the tool.
-- **At least once:** every record has a stable id and is delivered at least once, so the receiver discards duplicates.
+- **A whole day at a time:** each delivery holds one day of the organisation, in its time zone, once the day is complete, so that the receiver can replace the day whole.
+- **In order, with none skipped:** a destination gets every day from its first day, oldest first and one delivery at a time, and nothing after a delivery that fails until its receiver takes it.
+- **Signed:** each delivery is signed with the destination's own secret, by the Standard Webhooks specification, so that the receiver can tell with a ready-made library that it comes from the tool.
+- **At least once, with stable ids:** each delivery has an id, and each time it is tried again it has the same id and the same body, as it was first made, so that the receiver may discard a delivery whose id it has taken already; and each answer, tracked brand, domain, grouping, group and question has an id that never changes, so that a renamed one keeps its rows.
 - **Independent:** zero, one or several destinations can be connected, each with its own progress and its own retries. A destination that is down holds up neither the collection nor the other destinations.
-- **The whole history:** a new destination, or one that is reset, can be given everything from the start.
-- **Versioned:** the format has a version number, since the receivers depend on it.
+- **The whole history:** a new destination can start from the first day with an answer, and everything can be sent again from a day.
+- **Versioned:** each delivery gives the format's version, since the receivers depend on it.
 
-The format itself, its fields and how to check the signature, is described here when deliveries are built, in the fourth stage.
+#### A delivery
+
+A delivery is a POST request to the destination's address, with a JSON body in UTF-8, written on one line, and these headers:
+
+| Header | Holds |
+| --- | --- |
+| `webhook-id` | The delivery's id, a UUID, which stays the same, with the body, each time the delivery is tried again |
+| `webhook-timestamp` | When it was sent, in seconds since 1 January 1970, in UTC |
+| `webhook-signature` | The signature of the id, the timestamp and the body, made with the destination's secret, as `v1,` followed by the signature in base64 |
+| `content-type` | `application/json` |
+| `user-agent` | `Kntnt-AI-Visibility` |
+
+Here is a day delivered to a destination at `https://receiver.example.com/deliveries` that gets the answers, with the body indented to be read. The organisation, Example Ltd, puts one question to Claude every day, and that morning added the name variant Example to its own brand:
+
+```http
+POST /deliveries HTTP/1.1
+Host: receiver.example.com
+content-type: application/json
+user-agent: Kntnt-AI-Visibility
+webhook-id: 55459bee-051f-4412-8ae0-53992efd67b7
+webhook-timestamp: 1799109000
+webhook-signature: v1,QLDkqcE+Ae1C4I2+s5yXPfHGF/byY7Y2ylKlgLcDNt4=
+
+{
+  "version": 1,
+  "kind": "day",
+  "organisation": {
+    "slug": "example",
+    "name": "Example Ltd",
+    "timeZone": "Europe/London",
+    "measurementStart": "2027-01-01"
+  },
+  "day": "2027-01-04",
+  "settings": {
+    "trackedBrands": [
+      {
+        "id": "37e6db9e-e142-4d75-92df-ac0d19b90c2a",
+        "name": "Example Ltd",
+        "own": true,
+        "nameVariants": [
+          "Example",
+          "Example Ltd"
+        ],
+        "domains": [
+          {
+            "id": "cf16db32-bb6c-4dbd-8cc1-9e04f96e5f73",
+            "name": "example.com",
+            "pattern": "^https?://([a-z0-9-]+\\.)*example\\.com(:[0-9]+)?([/?#]|$)"
+          }
+        ]
+      },
+      {
+        "id": "ba758488-0875-4991-892e-7cce4b75509a",
+        "name": "Sample Group",
+        "own": false,
+        "nameVariants": [
+          "Sample Group"
+        ],
+        "domains": [
+          {
+            "id": "dab75c60-12bc-41a7-897e-5a454bac203d",
+            "name": "sample.example",
+            "pattern": "^https?://([a-z0-9-]+\\.)*sample\\.example(:[0-9]+)?([/?#]|$)"
+          }
+        ]
+      }
+    ],
+    "groupings": [
+      {
+        "id": "63919377-c73c-4404-876a-b0434c91fffe",
+        "name": "Area",
+        "groups": [
+          {
+            "id": "3695e5f9-1d35-4add-83a9-3b9efc7ec19f",
+            "name": "Payroll"
+          },
+          {
+            "id": "783a6b07-7ee6-450b-b427-f4785e13d899",
+            "name": "Accounting"
+          }
+        ]
+      }
+    ],
+    "questions": [
+      {
+        "id": "3dfbbd46-00df-4121-b90b-36a774d21b09",
+        "text": "Which payroll provider is best for a small business in Leeds?",
+        "status": "active",
+        "groups": [
+          "3695e5f9-1d35-4add-83a9-3b9efc7ec19f"
+        ]
+      }
+    ]
+  },
+  "dailyCounts": [
+    {
+      "provider": "claude",
+      "questionId": "3dfbbd46-00df-4121-b90b-36a774d21b09",
+      "trackedBrandId": "37e6db9e-e142-4d75-92df-ac0d19b90c2a",
+      "answers": 1,
+      "mentions": 1,
+      "citations": 1,
+      "exposures": 1
+    },
+    {
+      "provider": "claude",
+      "questionId": "3dfbbd46-00df-4121-b90b-36a774d21b09",
+      "trackedBrandId": "ba758488-0875-4991-892e-7cce4b75509a",
+      "answers": 1,
+      "mentions": 0,
+      "citations": 1,
+      "exposures": 1
+    }
+  ],
+  "changeRecords": [
+    {
+      "recordedAt": "2027-01-04T09:12:00.000Z",
+      "madeBy": {
+        "by": "import"
+      },
+      "kind": "tracked-brand",
+      "change": "name-variant-added",
+      "item": {
+        "trackedBrand": "Example Ltd"
+      },
+      "before": null,
+      "after": "Example",
+      "words": "Name variant added to Example Ltd: \"Example\"."
+    }
+  ],
+  "answers": [
+    {
+      "id": "c5b3f70a-d59d-40ab-9b9f-300aa06d53d4",
+      "callId": "c0fdc411-67a2-4a1c-b218-8cddf113d403",
+      "questionId": "3dfbbd46-00df-4121-b90b-36a774d21b09",
+      "trigger": "schedule",
+      "provider": "claude",
+      "modelAskedFor": "claude-model",
+      "modelThatAnswered": "claude-model",
+      "askedAs": "Which payroll provider is best for a small business in Leeds?",
+      "text": "For a small business in Leeds, **Example** runs payroll well, as [its guide](https://example.com/payroll) shows, and Sample is cheaper.",
+      "sourceReferences": [
+        {
+          "url": "https://example.com/payroll",
+          "title": "Payroll for small businesses"
+        },
+        {
+          "url": "https://redirect.provider.example/abc",
+          "title": "sample.example",
+          "redirect": {
+            "finalUrl": "https://sample.example/prices",
+            "followed": true
+          }
+        }
+      ],
+      "finishReason": "stop",
+      "askedAt": "2027-01-04T06:00:00.000Z",
+      "settings": {
+        "effort": "medium",
+        "webSearch": true,
+        "country": "GB",
+        "longestAnswer": 16000
+      },
+      "counts": true,
+      "hits": [
+        {
+          "kind": "mention",
+          "trackedBrandId": "37e6db9e-e142-4d75-92df-ac0d19b90c2a",
+          "nameVariant": "Example"
+        },
+        {
+          "kind": "citation",
+          "trackedBrandId": "37e6db9e-e142-4d75-92df-ac0d19b90c2a",
+          "domainId": "cf16db32-bb6c-4dbd-8cc1-9e04f96e5f73",
+          "address": "https://example.com/payroll"
+        },
+        {
+          "kind": "citation",
+          "trackedBrandId": "ba758488-0875-4991-892e-7cce4b75509a",
+          "domainId": "dab75c60-12bc-41a7-897e-5a454bac203d",
+          "address": "https://sample.example/prices"
+        }
+      ]
+    }
+  ]
+}
+```
+
+The body holds:
+
+- `version`: the format's version, now 1.
+- `kind`: why it is sent, `day`, `revision`, `again` or `test`, as the table below says.
+- `organisation`: its `slug`, its `name`, its `timeZone` and its `measurementStart`, the first day whose answers count, as `YYYY-MM-DD`, or `null` where it has none.
+- `day`: the day, as `YYYY-MM-DD`, in the organisation's time zone.
+- `causes`: in a revision only, what caused it, as below.
+- `settings`: the settings as they are when the delivery is sent, each item with its `id`:
+  - `trackedBrands`: the own brand first, then the competitors in the order of the settings, each with its `name`, whether it is the `own` brand, its `nameVariants`, and its `domains`, each with its `name` and its `pattern`, the regular expression that decides which addresses are citations of it;
+  - `groupings`: each with its `name` and its `groups`, each with its `name`;
+  - `questions`: every question, whatever its `status`, `active`, `paused` or `archived`, with its `text` and the ids of its `groups`, at most one of each grouping.
+- `dailyCounts`: the day's daily counts, the same as the daily counts file gives for the day. For each provider and question with answers counted, there is a row for each tracked brand, also one with no hit, with the number of `answers` counted, and how many of them hold `mentions`, `citations` and `exposures` of it. They count the answers as the Overview counts them, so a day before the measurement start has none.
+- `changeRecords`: the change records made on the day, in the organisation's time zone, oldest first. Each gives when it was made, `recordedAt`, in UTC; who made it, `madeBy`, whose `by` is `user`, with the user's `id` and `name`, `import` or `provider`; its `kind` and `change`, the `item` it changed and its values `before` and `after`, which differ with the kind of change; and its `words` in English, as the commands print it. A change record from before release 0.4.0 gives a `description` in English in place of its `change`, `item`, `before` and `after`, and `null` for `madeBy`.
+- `answers`: every answer of the day, counted or not, oldest first, unless the destination leaves them out, when the body has no `answers`. Each gives:
+  - its `id`, its `callId`, its `questionId`, and how its run was started, `trigger`, `schedule` or `hand`;
+  - its `provider`, the `modelAskedFor` and the `modelThatAnswered`;
+  - the text its question was asked as, `askedAs`, its `text`, and its `sourceReferences`, each with its `url` and its `title`, or `null`, and for a provider's redirect, its `redirect`: whether it was `followed`, and where it was, the `finalUrl` it led to;
+  - how it ended, `finishReason`: `stop`, `length`, `content-filter` or `other`;
+  - when it was asked, `askedAt`, in UTC, and the `settings` it was asked with: the `effort`, `webSearch`, the `country`, or `null`, and the `longestAnswer` in tokens;
+  - whether it `counts`, that is, whether its day is on or after the measurement start;
+  - its `hits`, by the ids of the settings: a mention by its tracked brand and the name variant found, and a citation by its tracked brand, its domain and the address.
+
+The providers' raw responses and the failed calls are never delivered. A day's delivery with its answers runs to some hundreds of kilobytes in a typical measurement, and grows with the questions, the providers and the times a week, so let the receiver take a body of several megabytes.
+
+#### The kinds of delivery
+
+| `kind` | What it is |
+| --- | --- |
+| `day` | A day delivered for the first time, once it is complete. A day never delivered before is a `day` also when everything is sent again from a day before it |
+| `revision` | A day already delivered, sent again since its daily counts, or the hits of its answers where the destination gets them, have changed, as after a new name variant. A destination that keeps what was delivered gets none |
+| `again` | A day delivered before, sent again since someone sent everything again from a day |
+| `test` | A test delivery, sent when someone asks for it in Destinations. It holds only `version`, `kind` and `organisation` |
+
+A revision also says what caused it, in `causes`, right after `day`: `changeRecords`, the change records made since the day was last delivered, of the kinds that can change hits or daily counts, in the order they were made, and `rulesChanged`, whether the version of the rules for a hit has changed since. When the name variant Sample is added to the competitor Sample Group the next morning, the day above comes again, as a revision, with Sample Group's mentions at 1, its answer with a mention of Sample Group, and these causes:
+
+```json
+"causes": {
+  "changeRecords": [
+    {
+      "recordedAt": "2027-01-05T10:00:00.000Z",
+      "madeBy": {
+        "by": "import"
+      },
+      "kind": "tracked-brand",
+      "change": "name-variant-added",
+      "item": {
+        "trackedBrand": "Sample Group"
+      },
+      "before": null,
+      "after": "Sample",
+      "words": "Name variant added to Sample Group: \"Sample\"."
+    }
+  ],
+  "rulesChanged": false
+}
+```
+
+#### Checking the signature
+
+A receiver checks each delivery's signature with the destination's secret before it trusts it, with a library of [Standard Webhooks](https://www.standardwebhooks.com), which has them for many languages, such as JavaScript, Python, Go, Java, PHP, Ruby and Rust. The library checks the signature against the body as it came, byte for byte, so give it the body before it is parsed. It also refuses a timestamp more than five minutes from the receiver's own clock, so keep that clock right. Here is a receiver in JavaScript, on Node.js, with `standardwebhooks`, the package the tool signs with:
+
+```js
+import { createServer } from 'node:http';
+import { Webhook } from 'standardwebhooks';
+
+// The destination's secret, as Destinations shows it: whsec_…
+const webhook = new Webhook(process.env.DESTINATION_SECRET);
+
+createServer((request, response) => {
+  const chunks = [];
+  request.on('data', (chunk) => chunks.push(chunk));
+  request.on('end', async () => {
+    let delivery;
+    try {
+      // The body as it came, and the headers. Throws unless the signature
+      // holds and the timestamp is within five minutes of this clock.
+      delivery = webhook.verify(Buffer.concat(chunks), request.headers);
+    } catch {
+      response.writeHead(401).end();
+      return;
+    }
+    try {
+      // A test delivery holds no day.
+      if (delivery.kind !== 'test') await replaceTheDay(delivery, request.headers['webhook-id']);
+      response.writeHead(204).end();
+    } catch {
+      response.writeHead(500).end();
+    }
+  });
+}).listen(8080);
+```
+
+`replaceTheDay` is the receiver's own, as the next section describes. A delivery whose signature doesn't hold, such as after a new secret was made that the receiver hasn't been given, is refused with an error status, so that the tool tries it again until the receiver has the new secret.
+
+#### Replacing a day
+
+Each delivery of a day holds the whole day, as it is when the delivery is sent, so a receiver that replaces the day whole with each one stays right, whatever its kind:
+
+1. **In one transaction,** remove what the store holds of the organisation's day, its daily counts, change records, answers and hits, and write those of the delivery. A revision or a day sent again then takes the place of what was delivered before.
+2. **Keep the settings by their ids,** and take their names and the rest from each delivery, so that a tracked brand, grouping, group or question keeps its rows when it is renamed or corrected.
+3. **Keep a log of the deliveries,** with each one's id, `kind`, `day` and any `causes`, so that the store can show why its data changed.
+4. **Answer with a status of 2xx within 30 seconds, once the delivery is safe with the receiver.** A 2xx tells the tool that the day is taken, and it goes on to the next. Any other status, a redirect among them, or no answer within 30 seconds, and the tool sends the same delivery again, with the same id and the same body, after 1, 2, 4… minutes, never more than an hour apart, for as long as it fails, and sends nothing else meanwhile. The tool follows no redirect, and keeps only the status of the answer, never what the receiver answered.
+
+The id tells a delivery tried again from a new one. A delivery tried again holds the same body as the first time, the day as it was when the delivery was first made, so a receiver that has taken the id already, as its log tells it, may discard it, and answer with a 2xx all the same. A change made meanwhile, such as a name variant added, comes as a revision once the delivery is taken, where the destination gets revisions. Every new delivery, whatever its kind, still replaces its day whole. A destination's days never come two at once, but those of two destinations at the same receiver may.
+
+#### Versions
+
+Each delivery gives the format's version, now 1. It changes when a receiver would have to read a delivery otherwise, and the changelog says so. A receiver that gets a version it doesn't know can answer with an error status: the delivery is then tried again, with no day skipped, until the receiver has been brought up to date.
 
 ### Another provider
 
@@ -594,18 +960,18 @@ Each provider sits behind a common interface in the code, so that another, such 
 
 ## Development
 
-Kntnt AI Visibility is a [SvelteKit](https://svelte.dev/docs/kit) app in TypeScript, on Node.js, with PostgreSQL as the only other service it needs. The scheduled runs go through a job queue kept in the same database. To work on it you need:
+Kntnt AI Visibility is a [SvelteKit](https://svelte.dev/docs/kit) app in TypeScript, on Node.js, with PostgreSQL as the only other service it needs. The scheduled runs and the deliveries go through a job queue kept in the same database. To work on it you need:
 
 - Node.js 26, a long-term support release;
 - [pnpm](https://pnpm.io), in the version that `packageManager` in `package.json` names;
 - Docker with Compose, for PostgreSQL and the smoke test.
 
-To start, install the packages, copy `.env.example` to `.env`, point `DATABASE_URL` in it at a PostgreSQL, such as one started with `docker run -d -e POSTGRES_PASSWORD=password -p 5432:5432 postgres:19.0-alpine`, set `BETTER_AUTH_SECRET`, and set the API keys of the providers you will ask, or the key secret, `AI_VISIBILITY_KEY_SECRET`, to enter them in Settings. `ORIGIN` is the address of `pnpm dev`, `http://localhost:5173`, which the set-up link leads to. Then:
+To start, install the packages, copy `.env.example` to `.env`, point `DATABASE_URL` in it at a PostgreSQL, such as one started with `docker run -d -e POSTGRES_PASSWORD=password -p 5432:5432 postgres:19.0-alpine`, set `BETTER_AUTH_SECRET`, and set the API keys of the providers you will ask, or the key secret, `AI_VISIBILITY_KEY_SECRET`, to enter them in Settings. Set the key secret to add destinations too, and `AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS="true"` to deliver to a receiver on your own machine, such as at `http://localhost:8080`. `ORIGIN` is the address of `pnpm dev`, `http://localhost:5173`, which the set-up link leads to. Then:
 
 ```bash
 pnpm db:migrate              # apply the migrations to the database
 pnpm dev                     # start the app
-pnpm worker                  # start the worker, which starts the scheduled runs and makes the calls
+pnpm worker                  # start the worker, which starts the scheduled runs, makes the calls and delivers the days
 pnpm cli import <file>       # import the organisation's settings file, such as settings.example.toml
 pnpm cli link                # print a set-up link to the app that pnpm dev starts
 pnpm cli run                 # start a run by hand, whose calls the worker makes
@@ -613,6 +979,7 @@ pnpm cli status              # show the latest runs, the failed calls and the mo
 pnpm cli metrics             # print the metrics for the 28 days up to yesterday
 pnpm cli check               # make one short call to each provider switched on
 pnpm cli settings            # print the settings as a settings file
+pnpm cli export answers      # print the answers of the last 90 days as CSV
 ```
 
 The tests of an adapter play back HTTP responses recorded from the provider, and never call it. To record one, put a key in `.env`, import a settings file with the provider settings you need, run `pnpm cli check --save <folder>`, and copy `<folder>/<provider>.json` to `test/recordings/<provider>/<name>.json`. Check the file before you commit it: it must hold no key and nothing about the account. A response that cannot be provoked on purpose, such as a rate limit, is built by hand from the provider's documented format, and says so in its `built` field.
@@ -627,8 +994,8 @@ Each release gets a tag, `vX.Y.Z`, once `package.json` holds its version and `CH
 
 ### Layout
 
-- `src/routes/` holds the app's pages: `(tool)/` those in the frame, for users signed in, such as `settings/` and `status/`; `sign-in/`, `set-up/` and `set-password/` those outside it; and `health/` the `/health` that `src/lib/server/health.ts` answers. `src/hooks.server.ts` decides, at every request, whether the installation is set up and who is signed in, and `src/lib/server/app.ts` starts the app's database and Better Auth, which `src/lib/server/auth.ts` sets up. The components are in `src/lib/components/`: those of [shadcn-svelte](https://www.shadcn-svelte.com) in `ui/`, and the Overview's, Settings' and Status's in `overview/`, `settings/` and `status/`. The texts are in `messages/`, `en.json` in British English and `sv.json` in Swedish, which Paraglide turns into code in `src/lib/paraglide/`.
-- `src/lib/server/installation.ts` reads whether the installation has an administrator and how many organisations it holds, `src/lib/server/links.ts` makes and checks the links that `link` and the administrators make, `src/lib/server/set-up.ts` is the set-up that a set-up link opens, and `src/lib/server/users.ts` adds, changes and removes the users and sets the passwords that the password links choose. `src/lib/server/access.ts` refuses anyone but an administrator Settings and Status.
+- `src/routes/` holds the app's pages: `(tool)/` those in the frame, for users signed in, such as `settings/`, `status/` and `destinations/`, with the downloads in `download/`; `sign-in/`, `set-up/` and `set-password/` those outside it; and `health/` the `/health` that `src/lib/server/health.ts` answers. `src/hooks.server.ts` decides, at every request, whether the installation is set up and who is signed in, and `src/lib/server/app.ts` starts the app's database and Better Auth, which `src/lib/server/auth.ts` sets up. The components are in `src/lib/components/`: those of [shadcn-svelte](https://www.shadcn-svelte.com) in `ui/`, and the Overview's, Settings', Status's and Destinations' in `overview/`, `settings/`, `status/` and `destinations/`, and the page's frame, with its header and the warning about a destination that fails, in `frame/`. The texts are in `messages/`, `en.json` in British English and `sv.json` in Swedish, which Paraglide turns into code in `src/lib/paraglide/`.
+- `src/lib/server/installation.ts` reads whether the installation has an administrator and how many organisations it holds, `src/lib/server/links.ts` makes and checks the links that `link` and the administrators make, `src/lib/server/set-up.ts` is the set-up that a set-up link opens, and `src/lib/server/users.ts` adds, changes and removes the users and sets the passwords that the password links choose. `src/lib/server/access.ts` refuses anyone but an administrator Settings and Status, and an observer Destinations.
 - `src/lib/server/` holds the server code that the app and the worker share, such as the database schema in `db/`. It is imported as `#lib/server/…` with file extensions, and reads its configuration from `process.env`.
 - `src/worker/main.ts` is the worker, which runs the background jobs apart from the app. `jobs.ts` starts the jobs on the job queue, which `queue.ts` starts: [pg-boss](https://github.com/timgit/pg-boss), kept in the same database. `migrate.ts` applies the migrations, for the `migrate` service.
 - `src/worker/cli.ts` runs the commands, each in a file of its own in `src/worker/commands/`.
@@ -638,14 +1005,16 @@ Each release gets a tag, `vX.Y.Z`, once `package.json` holds its version and `CH
 - `src/lib/change-records.ts` puts the change records into words, in the reader's language, with days, numbers and countries as it writes them, or in English for the commands, with them as stored, and `src/lib/server/change-records.ts` writes them, with who made them. `src/lib/server/status.ts` holds the queries that Status and `status` share.
 - `src/worker/planner.ts` starts the scheduled runs that are due, `src/worker/runs.ts` starts a run with its calls, and `src/worker/calls.ts` makes a call and stores its answer. `src/worker/settings/days.ts` works out the days of the week each question is asked on.
 - `src/lib/analysis/` is the analysis, which finds the hits in an answer by the rules for a hit. It is pure, with no database and no clock, so that the worker and the app can share it, and `rulesVersion` names the version of the rules. `src/lib/server/hits.ts` writes the hits it finds, and `src/worker/analysis.ts` is the worker's job that analyses the answers awaiting analysis.
-- `src/lib/server/metrics.ts` works out the metrics from the hits in the database, and the answers behind each figure, for `metrics` and the Overview now and for the exports later, with the margins of error from `src/lib/server/intervals.ts`. `src/lib/overview/` reads the Overview's choices from its address and shapes what it shows, `src/lib/server/overview.ts` asks the metrics for it, and `src/lib/server/answer-text.ts` renders an answer's text with its hits marked.
+- `src/lib/server/metrics.ts` works out the metrics from the hits in the database, and the answers behind each figure, for `metrics`, the Overview, the exports and the deliveries, with the margins of error from `src/lib/server/intervals.ts`. It also gives the daily counts and the answers counted, in pages, for the exports and the deliveries. `src/lib/overview/` reads the Overview's choices from its address and shapes what it shows, `src/lib/server/overview.ts` asks the metrics for it, and `src/lib/server/answer-text.ts` renders an answer's text with its hits marked.
+- `src/lib/server/exports.ts` is the export module, which gives each file of the exports as what it holds, its columns and its rows, in pages, for the downloads and `export`, and the writers in `src/lib/server/writers/` turn it into CSV, Excel or JSON without knowing which file it is. `src/lib/exports.ts` names the files and the formats, for the Download menu too.
+- `src/lib/server/destinations.ts` adds, changes, switches, tests and removes the destinations, for Destinations, sends everything again from a day, and gives the warning about a destination that fails. `src/worker/destinations/` delivers the days: `deliveries.ts` decides when a day is complete and delivers the days, `format.ts` makes each delivery, in the format that [Destinations and receivers](#destinations-and-receivers) describes, `send.ts` signs and sends every delivery, the test delivery too, after `address.ts` has checked its address, `revisions.ts` and `digests.ts` find the days due a revision, `retries.ts` gives the pauses between the attempts, and `secret.ts` makes the secrets and encrypts them with the key secret. `src/lib/server/noted-days.ts` notes the days whose hits or daily counts may have changed.
 - `src/lib/print.ts` holds what printing needs, such as the page numbers, and `src/lib/print-preview.ts` lays out the Overview's print preview with Paged.js. The print rules themselves are in `src/routes/layout.css`.
 - `src/worker/providers.ts` holds the interface that every provider's adapter implements, with what each declares for its card in Settings, and names the providers the tool can ask. The adapters are in `src/worker/providers/`, one file each, such as `claude.ts`, with what they share in `http.ts`: the fetch through which they reach their provider, the saving of exchanges for `check`, the sorting of failures, and the check of the effort.
 - `drizzle/` holds the migrations, which `pnpm db:generate` writes from the schema. A migration of SQL written by hand, such as the triggers that refuse to change or remove answers, is made with `pnpm db:generate --custom --name <name>`.
 - `Dockerfile` builds the one image that `migrate`, `app` and `worker` run, and `compose.yaml` runs them with PostgreSQL and Caddy, which `Caddyfile` sets up.
 - `bin/` holds `backup` and `restore`, which back up and restore the database from the host.
 - `.github/workflows/` holds what GitHub Actions runs: `ci.yml` checks every pull request and every push to `main`, and `release.yml` publishes the image of each release.
-- `test/` holds what the tests share, such as the throwaway database, and the smoke test of the Compose stack. The tests themselves sit beside the code, as `*.test.ts`, and so do the browser tests, as `*.e2e.ts`, with what they share in `test/browser/`. Tests of the collection as a whole start it with `test/collection.ts`, with a clock they set and fake providers from `test/fake-provider.ts` that give the answers and failures the test scripts. Tests of an adapter give it a fetch from `test/playback.ts`, which plays back a recording from `test/recordings/`, and the browser tests run a playback server, `test/browser/playback-server.ts`, that every app they start asks in place of the providers. Tests of the metrics store answers on the days, from the providers and to the questions they choose with `test/metrics.ts`, and analyse them with the real analysis. The tests of the analysis need no database: they give it answers made up in the forms the providers write.
+- `test/` holds what the tests share, such as the throwaway database, and the smoke test of the Compose stack. The tests themselves sit beside the code, as `*.test.ts`, and so do the browser tests, as `*.e2e.ts`, with what they share in `test/browser/`. Tests of the collection as a whole start it with `test/collection.ts`, with a clock they set and fake providers from `test/fake-provider.ts` that give the answers and failures the test scripts. Tests of an adapter give it a fetch from `test/playback.ts`, which plays back a recording from `test/recordings/`, and the browser tests run a playback server, `test/browser/playback-server.ts`, that every app they start asks in place of the providers. Tests of the metrics store answers on the days, from the providers and to the questions they choose with `test/metrics.ts`, and analyse them with the real analysis. The tests of the deliveries, and the browser tests, send them to a fake receiver from `test/receiver.ts`, which checks their signatures as a receiver does, and the browser tests download and read the files of the exports with `test/browser/downloads.ts`. The tests of the analysis need no database: they give it answers made up in the forms the providers write.
 
 The worker and the commands run with Node straight from the TypeScript sources, with no build step of their own.
 

@@ -14,6 +14,7 @@ import { filterOptionsOf } from './filter-options.ts';
 import {
 	answersBehind,
 	firstDayWithAnswers,
+	restOnAnswers,
 	workOutMetrics,
 	type AnsweringModel,
 	type BrandValues,
@@ -157,18 +158,16 @@ export async function workOutOverview(db: Database, asked: OverviewAsked): Promi
  * answers in the period or in the comparison.
  */
 function overviewBreakdown(metrics: Metrics): OverviewBreakdown {
-	const answered = (values: Values) =>
-		values.basis > 0 || (values.exposure.comparison?.basis ?? 0) > 0;
 	return {
-		questions: metrics.byQuestion.filter(answered),
-		brands: answered(metrics.total) ? metrics.brands : [],
-		providers: metrics.byProvider.filter(answered).map((values) => ({
+		questions: metrics.byQuestion.filter(restOnAnswers),
+		brands: restOnAnswers(metrics.total) ? metrics.brands : [],
+		providers: metrics.byProvider.filter(restOnAnswers).map((values) => ({
 			...values,
 			models: metrics.models.find((m) => m.provider === values.provider)?.models ?? []
 		})),
 		groupings: metrics.byGroup.map(({ grouping, groups }) => ({
 			grouping,
-			groups: groups.filter(answered)
+			groups: groups.filter(restOnAnswers)
 		}))
 	};
 }
@@ -241,6 +240,16 @@ export async function answersBehindOverview(
 			providerName: providerName(answer.provider)
 		}))
 	};
+}
+
+/**
+ * What the metrics are asked for, for the period, comparison and filters
+ * that the Overview's query string chooses, falling back from a value as the
+ * Overview does: what a download of one of its files is worked out for.
+ */
+export async function overviewRequest(db: Database, asked: OverviewAsked): Promise<MetricsRequest> {
+	const { choice } = await readChoice(db, asked);
+	return metricsRequest(asked.organisationId, choice);
 }
 
 /**

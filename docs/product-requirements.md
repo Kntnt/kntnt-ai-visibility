@@ -1,6 +1,6 @@
 # Kntnt AI Visibility – product requirements
 
-Version 0.10 · 14 December 2026 · Thomas Barregren
+Version 0.11 · 15 December 2026 · Thomas Barregren
 
 This document says what the first version of Kntnt AI Visibility is to do, for whom and why. [The technical design](technical-design.md) says how it is built, and [the glossary](../GLOSSARY.md) defines the words both use. The document sets out goals and direction. Whoever builds the tool may choose how to work, and may depart from it where the project's actual state requires.
 
@@ -15,7 +15,7 @@ Kntnt AI Visibility regularly puts questions to AI assistants and measures how o
 
 ## How the tool works
 
-At every run the questions go to every provider that is switched on. The answers are stored unchanged, and everything that is shown, exported or printed is worked out from them.
+At every run the questions go to every provider that is switched on. The answers are stored unchanged, and everything that is shown, exported, delivered or printed is worked out from them.
 
 An installation of the tool holds one organisation, the body whose measurement it is, with its users, settings and answers. Whoever measures several, such as an agency or a host, runs one installation for each, each with a database of its own. A backup of that database is then the complete extraction of one measurement, and one organisation's data never meets another's. [ADR 0002](adr/0002-hold-one-organisation-per-installation.md) records why. An installation that already holds several, from before the third stage, goes on collecting for all of them until it is split, and its interface says that it must be.
 
@@ -29,8 +29,8 @@ The first version should do its job and not much more. It should let a user:
 - measure the same for the competitors, in the same answers
 - follow the metrics over any period, and compare them with the year before or with the period before
 - see the results in a modern interface, in British English and Swedish, that can be translated
-- let the customer in as an observer, with the right to see but not to change
-- export both raw and processed data, and have them delivered automatically to stores outside the tool
+- let the organisation's people in as observers, with the right to see but not to change, and let whoever connects the organisation's store in as an integrator, with the right to connect it but not to change the measurement
+- download both raw and processed data, as CSV, Excel or JSON, and have them delivered automatically, a day at a time, to stores outside the tool
 - print any page straight from the browser, and the Overview as a report
 
 Three quality goals carry as much weight as the features:
@@ -46,7 +46,9 @@ The first version leaves out the following:
 - **Analytics and search engines:** the tool should not become a full-blown AI analytics tool or a SERP tool, that is, a tool that tracks positions in search engines.
 - **The SaaS stage:** payment, self-registration and customer administration belong to it.
 - **Several organisations in one installation:** an installation holds one, and there is no role above the administrator.
-- **Email:** the tool sends no email. An administrator passes on the links for choosing a password that the tool gives.
+- **Email:** the tool sends no email, not even about a failing delivery, which it warns of in the interface instead. An administrator passes on the links for choosing a password that the tool gives.
+- **An API for fetching data:** the tool has no API, REST or GraphQL, that other tools fetch its data from. The data leaves the tool as exports and deliveries, and other tools read it from the stores that the deliveries fill.
+- **The providers' raw responses** are kept in the tool's database, but never delivered or downloaded, so that the deliveries stay small.
 - **Other ways to sign in:** passkeys, and signing in through Google or Microsoft.
 - **Receivers:** a receiver for a particular store, such as BigQuery, is a project of its own. This project supplies none, and the tool is tied to no particular store.
 - **A PDF file:** no finished PDF file is produced. Printing from the browser takes its place. A PDF file, for example for automatic mailings, can be added later if printing is not enough.
@@ -70,8 +72,8 @@ Kntnt runs the tool for a company that wants to know how often AI assistants men
 | Metrics | The exposure rate of the own brand, with its mention rate and citation rate, and the same rates of the competitors on the same answers beside them |
 | Reporting | For a period, such as a quarter, and within it by provider, by group, such as area or place, and by question, where a single question's margin of error is wide |
 | Storage | The answers are kept word for word for years, both in the tool and in a store outside it. The company owns its data and must be able to get it out |
-| Reporting elsewhere | The company's own reporting is done in other tools. They read the tool's data and combine it with other measurements, such as visibility in Google's search results |
-| Operation | Kntnt runs an installation of the tool for the company, holds the accounts with the providers and lets the company's people in as observers |
+| Reporting elsewhere | The company's own reporting is done in other tools. They read the tool's data from the store and combine it with other measurements, such as visibility in Google's search results |
+| Operation | Kntnt runs an installation of the tool for the company, holds the accounts with the providers and lets the company's people in as observers, and the company's technician, or a consultant it hires, as an integrator who connects the store |
 
 A measurement can rest on mentions alone, but the tool counts citations, and with them exposure, all the same. Getting the answers into a store such as BigQuery is the work of a receiver, a project of its own outside this one, which takes the tool's deliveries at a destination.
 
@@ -150,7 +152,7 @@ The metrics are shares of the answers in a window, worked out for every tracked 
 - **Breakdown:** by provider, by tracked brand, by group and by question. A breakdown by a grouping has a row for the answers to questions in no group of it, so that its rows add up to the total. A question counts in the groups it is in now. A single question gets few answers, so its margin of error is wide, but its values are shown all the same, since the margin of error shows how certain each is, and together they show which questions the brand does well in.
 - **Filters:** the values can be narrowed to some providers, and to some groups or a single question. Groups of the same grouping are taken together, and groups of different groupings narrow each other.
 - **Basis and margin of error:** every value is shown with its basis, the number of answers it rests on, and with its margin of error at 95% confidence. The margin of error must hold even with few answers and with shares close to zero. There is no fixed limit for how few answers will do; the margin of error shows how certain the value is.
-- **Changed settings:** when the tracked brands, the name variants, the endings, the domains or their patterns change, the hits of every stored answer are worked out again at once, a single time however many such changes are saved together, and the user sees how many answers held a mention and a citation of each brand before and after. Renaming a tracked brand, or making a competitor the own brand, changes no hit and works nothing out again. When a release changes the rules for a hit, the stored answers are analysed again by themselves. A reworded question cannot be worked out again backwards.
+- **Changed settings:** when the tracked brands, the name variants, the endings, the domains or their patterns change, the hits of every stored answer are worked out again at once, a single time however many such changes are saved together, and the user sees how many answers held a mention and a citation of each brand before and after. Renaming a tracked brand, or making a competitor the own brand, changes no hit and works nothing out again. When a release changes the rules for a hit, the stored answers are analysed again by themselves. A reworded question cannot be worked out again backwards. A destination that gets revisions is sent again each day already delivered whose hits or daily counts changed, as [Export and deliveries](#export-and-deliveries) says.
 
 ## Interface
 
@@ -158,9 +160,10 @@ The interface should feel modern and fresh, and it is where the user sees their 
 
 - **Signing in:** users sign in with their email and a password of at least 12 characters, and stay signed in for 30 days, renewed whenever they use the tool. Every page but those for signing in, setting up and choosing a password needs sign-in.
 - **Setting up:** whoever runs the server makes a one-time set-up link with a command. Whoever opens it becomes the first administrator, and gives the organisation its name and time zone, unless an import has already created it. The same command makes a link for choosing a new password, to rescue an administrator who has lost theirs. The rest of the settings can then be built in Settings, in any order, without a settings file. Once the tool is installed, its users need no shell.
-- **Users:** an administrator adds users as administrators or observers, passes on the link for choosing a password that the tool gives each, and can change their roles and remove them. The organisation keeps at least one administrator.
+- **Users:** an administrator adds users as administrators, integrators or observers, observer by default, passes on the link for choosing a password that the tool gives each, and can change their roles and remove them. The organisation keeps at least one administrator, so the last one can be neither removed nor made an integrator or an observer.
 - **Administrator:** the role that can do everything: settings, keys, questions, tracked brands, schedule, destinations, users and Status.
-- **Observer:** the customer's role. An observer can see all results, filter them, read the answers behind them, see the change records and the models, download exports and print. An observer cannot change anything and sees neither settings, Status, API keys nor the destinations' secrets, and the server refuses an observer whatever an observer may not see.
+- **Integrator:** the role of whoever connects the organisation's stores, such as a technician at the organisation or a consultant it hires. An integrator may see and do all that an observer may, and also connects, changes and removes the destinations, sees their secrets and asks for their deliveries again, but changes nothing else, and sees neither settings, Status nor API keys. The server refuses an integrator whatever an integrator may not do. [ADR 0005](adr/0005-let-an-integrator-connect-the-destinations.md) records why there is a third role.
+- **Observer:** the role of whoever follows the results without changing them, such as the organisation's own people. An observer can see all results, filter them, read the answers behind them, see the change records and the models, download exports and print. An observer cannot change anything and sees neither settings, Status, Destinations, API keys nor the destinations' secrets, and the server refuses an observer whatever an observer may not see. An observer still sees the warning about a failing destination, since the store is the organisation's.
 - **Settings' sections:** Settings shows one section at a time, chosen in a menu at its side, or above it on a phone, and the page's address keeps the one chosen, so that reloading, the back button and a link keep it. Switching sections loses nothing typed and leaves the draft as it is, and the menu marks each section that holds changes not saved or a field that breaks a rule, so that they can be found from any section. On paper, every section prints, without the menu.
 - **Editing the settings:** every section of Settings but Users can be edited. The changes are kept as a draft in the browser tab, each changed field marked, and a bar says how many are unsaved, with **Review and save** and **Discard**. The review is worked out against the settings as they are when it opens. It lists every change record that saving will make, what it changes without a change record, such as the organisation's name or a new API key, anything slow or costly, how the calls a month change, and any change that can no longer be made, since its item has been removed or archived meanwhile, which is left out. One confirmation saves the whole draft at once. If the settings change between the review and the confirmation, the administrator is asked again, with the new review, and if any part of the save fails, nothing is saved and the draft stays. Leaving Settings, by a link or the browser's back button, reloading or closing the tab with changes unsaved asks first. Users are added, changed and removed at once, outside the draft, so that a link for choosing a password is never held back.
 - **Language:** the source language is British English, and the project supplies a Swedish translation, sv_SE, in the glossary's Swedish terms. Others can be added. The language is chosen from the browser at the first visit and can be changed in the user menu, and numbers and dates are written as the language writes them.
@@ -171,23 +174,108 @@ The views:
 
 | View | Shows |
 | --- | --- |
-| Overview | The own brand's exposure rate, mention rate and citation rate for a chosen period, compared with a year earlier or with the previous period: as cards, as curves of the daily values with any competitor's a click away, and in tables by question, brand, provider and group, the brand table with every tracked brand |
-| Settings | Providers and keys, questions and groupings, with the archived questions apart, tracked brands with their name variants and domains, the endings, the measurement start, the schedule, destinations and users, one section at a time, every section but Users edited as one draft. For administrators only |
+| Overview | The own brand's exposure rate, mention rate and citation rate for a chosen period, compared with a year earlier or with the previous period: as cards, as curves of the daily values with any competitor's a click away, and in tables by question, brand, provider and group, the brand table with every tracked brand. Its Download menu gives the exports |
+| Settings | Providers and keys, questions and groupings, with the archived questions apart, tracked brands with their name variants and domains, the endings, the measurement start, the schedule and users, one section at a time, every section but Users edited as one draft. For administrators only |
+| Destinations | The destinations, each with its address and choices, how far it has got, and whether it is failing, with its latest error. They are added, changed, switched off and on, tested, sent again from a day and removed here, each at once, outside Settings' draft, and their secrets are shown and made anew. For administrators and integrators |
 | Status | The runs and the failed calls of the last 14 days, the answers that await analysis with the analysis's latest error, this month's use of calls, tokens and searches per provider, every change record with who made it, and a button that starts a run by hand. It updates itself while a run is going. For administrators only |
 
 - **The answers behind a figure:** every count of answers on the Overview, a basis among them, opens exactly the answers it counts, newest first. An answer shows as formatted Markdown, as the provider's app would show it, or as raw text, with its hits marked: the own brand's mentions and citations apart from the competitors', and other web addresses and email addresses as neither. It also shows the model asked for and the model that answered, the settings it was asked with, how it ended, how its run was started, and its source references as links that can be clicked. An answer from before a correction of its question shows how the question was asked. HTML in an answer is shown as text and never run.
 - **Filters:** the Overview can be narrowed to a period, to some providers, and to some groups or a single question. Its filters are kept in the page's address, so that a view can be bookmarked or sent to someone with access.
-- **Notes:** the Overview says how many answers await analysis and lists the period's change records. While the settings lack a provider switched on with a key, the own brand, an active question or the schedule, it lists what is missing, with a link to Settings for an administrator, to the section that sets it where one thing is missing, while an observer is told that an administrator must finish the settings.
+- **Notes:** the Overview says how many answers await analysis and lists the period's change records. While the settings lack a provider switched on with a key, the own brand, an active question or the schedule, it lists what is missing, with a link to Settings for an administrator, to the section that sets it where one thing is missing, while an observer or an integrator is told that an administrator must finish the settings.
 
 ## Export and deliveries
 
-The tool hands out data as files, CSV and JSON, and as deliveries to destinations outside the tool:
+The organisation owns its data and must be able to get it out of the tool. Both the raw and the processed data leave it:
 
-- **Raw data:** every answer with its question, provider, model, time, answer text and source references.
-- **Processed data:** hits per answer and daily metric values by brand, provider and group.
-- **The Overview's figures:** a button on the Overview downloads what it shows as CSV.
-- **Destinations:** new answers and hits should be delivered automatically to destinations, addresses outside the tool where a receiver writes them to a store of its own. Several destinations can be connected at once. The data then exists both in the tool's own database and in those stores. A destination connected later can be given the whole history.
-- **Complete extraction:** all collected data must be extractable, so that the measurement can be moved to someone else. Since an installation holds one organisation, a backup of its database is such an extraction.
+- **Raw data:** every answer, word for word, with its question, provider, models, the settings it was asked with, its time and its source references.
+- **Processed data:** each answer's hits, the daily counts, and the figures the Overview shows.
+
+They leave in three ways: as exports that a user downloads, as deliveries to destinations, and as a backup of the database. Since an installation holds one organisation, a backup of its database is a complete extraction, so that the measurement can be moved to someone else.
+
+The daily counts are, for each day, provider, question and tracked brand, the number of answers counted and how many of them mention, cite or expose the brand. They follow the Overview's rules for which answers count exactly, the measurement start and the current analysis among them. So, unlike the metric values, they add up to any period or group, and the values worked out from their sums equal the Overview's. Every tracked brand gets a row, also where it has no hit, so that a zero shows as a zero and not as a missing row.
+
+### Exports
+
+- **The Download menu:** beside Print on the Overview, every user can download three files for the period, the comparison and the filters that the Overview shows, so that a file holds what they are looking at. The period ends yesterday at the latest, as the Overview's does, so that no file holds a day still being collected. The menu and every file in it can be reached with a keyboard and a screen reader, and the menu isn't printed.
+- **The answers:** one row per answer counted, the same answers that the Overview's basis counts. Each row gives:
+  - the answer's id, so that the file can be matched with the deliveries, and its day and time;
+  - its provider, the model asked for and the model that answered, the settings it was asked with, how it ended and how its run was started;
+  - its question, the text it was asked as, and its group in each grouping, a column per grouping;
+  - its text and its source references, with the address each followed redirect led to;
+  - for each tracked brand, whether the answer mentions it and whether it cites it, as 1 or 0, so that the answers that mention a competitor can be filtered and added up.
+
+  In JSON, each hit is also given in detail, so that it shows why it counted: the name variant found for a mention, and the domain and address for a citation.
+- **The figures:** every value the Overview can show under its filters, whether it shows it now or not, in one long table with a row per value, so that it can be turned in code or a pivot table. That is the own brand's three metrics in total, by question, by provider and by group; every tracked brand's; and the curves' daily values, every tracked brand's 28-day value for each day, with the comparison's. Each row says what its value is of, by its breakdown and row, tracked brand and metric, and gives all that the Overview gives with it: the answers with a hit, the basis, the rate and its margin of error, and the comparison's, with the change, its margin of error and whether it is clear. The rates are shares, and the change and its margin of error are differences of them, in the same unit, so that a spreadsheet shows them alike. The comparison is the one the Overview uses, and the file names its kind.
+- **The daily counts:** as above, for the period, each row with the question's group in each grouping, so that they can be added up by group.
+- **Three formats:** each file comes as CSV, Excel or JSON.
+  - **CSV** follows the standard, with commas between columns, a point for decimals and headings in English. It is the same whoever downloads it, so that code can rely on it.
+  - **Excel** stores numbers as numbers and days as dates, with headings in the reader's language, so that a spreadsheet in any language shows them right, a Swedish one with a decimal comma. A text longer than an Excel cell holds is cut with a mark, and the file says so, since CSV and JSON hold the whole text. A table longer than a sheet holds is refused, with a message that says to choose a shorter period or CSV.
+  - **JSON** is one document, with keys in English.
+- **What a file says:** its name gives the organisation, the file and the period, such as `example-daily-counts-2026-09-01-to-2026-11-30.csv`, so that downloads can be told apart. The Excel and JSON files also say what they hold, so that a file passed on can't be misread: the organisation, the period, the comparison, the filters and when the file was made.
+- **Large files:** a download of CSV or JSON starts at once and doesn't time out, so that years of answers can be downloaded. An Excel file is made whole before it is sent, so a very large file is best had as CSV or JSON.
+- **The `export` command** writes the same files to standard output, so that a script on the server can fetch them. Its options mirror the Overview's: the period, the comparison, the providers, the groups, the question and the format. It writes CSV unless told otherwise, uses the Overview's default period unless given one, ends the period yesterday at the latest, as a download does, takes a question in place of groups, as the Overview does, and refuses to write an Excel file to a terminal.
+
+A download of the answers behind a single figure, from the side sheet, is not part of the first version.
+
+### Destinations
+
+A destination is an address on the internet, outside the tool, that the tool sends deliveries to. A receiver at that address takes them and writes them to a store of the organisation's own, such as a data warehouse, so that the data exists both in the tool's own database and in that store. Whoever connects one is often not whoever runs the tool, but a technician at the organisation, or a consultant it hires, who works from the documentation. So administrators and integrators connect the destinations, in a view of their own, Destinations, as [ADR 0005](adr/0005-let-an-integrator-connect-the-destinations.md) records.
+
+- **No part of the settings:** adding, changing, switching off and on, sending again and removing a destination take effect at once, outside Settings' draft, as a change to a user does. They make no change records, since they can't affect the metrics, and the settings file and the `settings` command hold no destinations, so that the file stays about the measurement.
+- **Several at once:** any number of destinations can be connected, each by a name of its own, so that they are easy to tell apart. Each gets the whole organisation's data, never only some providers, groups or questions.
+- **The address** must be an https address on the internet, and is checked before anything is sent, so that a typo, or an address in the server's own network, is refused, and a destination can't reach the server's internal services. Whoever runs the tool can allow http and addresses in the server's own network in `.env`, to test against a receiver of their own or to run one beside the tool. A delivery never follows a redirect, so that it never ends up somewhere else.
+- **The secret:** the tool makes each destination's secret and signs every delivery with it by the Standard Webhooks specification, so that the receiver can check the signature with a ready-made library in its own language.
+  - Administrators and integrators see the secret when they ask, as often as they ask, and can make a new one, which stops the old one at once, so that a secret that has leaked can be replaced. An observer never sees it, and it is never printed or logged.
+  - It is stored encrypted with the key secret, as an API key entered in Settings is, so that a copy of the database alone can't forge a delivery. Without the key secret, no destination can be added, and the view says that whoever runs the server must set it.
+  - A destination whose secret can't be read, such as after the key secret changed, says so and asks for a new secret, and its deliveries fail until it gets one.
+- **The first day:** whoever connects a destination chooses the first day it gets: today, which is preselected, a day of their choice, or the first day with answers, so that a store that can hold only so much gets only what it needs.
+- **The answers:** a destination gets each day's answers with their hits, unless it is set to leave them out, so that a store that can't hold them gets the daily counts alone.
+- **Revisions or not:** **Send revisions**, which is preselected, or **Keep what was delivered**, each explained in plain words, so that nobody's store changes behind their back.
+- **The test delivery,** sent when asked for, shows at once whether the receiver took it, the status it answered with and how long it took, so that the connection can be tried before the first day comes. A destination can be saved without a test that succeeds, so that the receiver and the destination can be set up in either order.
+- **Switching off and on:** a destination switched off gets nothing, so that the deliveries wait while its receiver is being mended. Switched on again, it goes on where it stopped, at once, without waiting out a pause before a failed delivery is tried again.
+- **Changing:** a destination's name, address and choices can be changed, and it keeps its progress, so that a receiver that moves goes on where it was. A new address, like a new secret, has a failed delivery tried again at once.
+- **Sending everything again** from a chosen day, no earlier than the first day with answers and no later than the next day the destination is to get, fills again a store that was lost, or one that wants the revisions it kept out. It can't start after that next day, which a destination that fails holds where it is, since nothing after it has been sent.
+- **Removing** a destination, after a confirmation, sends nothing more to it.
+- **What the view shows** of each destination:
+  - its name, address and choices, and whether it is switched on;
+  - how far it has got: the last day delivered, how many days wait, and when it last delivered;
+  - whether it is failing, since when, and its latest error, which is the receiver's status code or the network's error, never what the receiver answered, so that the view never shows what lies behind an address;
+  - who changed it last, and when.
+
+  On paper, Destinations prints as other pages do, without its controls or secrets.
+
+### Deliveries
+
+The tool delivers one day at a time, once the day is complete: when it has ended, its runs are done and its answers are analysed. In practice that is soon after midnight. A store therefore never holds half a day, and can replace a day whole.
+
+- **What a delivery holds:**
+  - the day's daily counts, so that a store can recreate every figure on the Overview;
+  - the organisation's tracked brands, groupings with their groups, and questions, as they are when it is sent and with their ids, so that the receiver can name and group what it counts;
+  - the day's change records, with their data and their words in English, so that reports elsewhere can mark the changes that affect comparability;
+  - unless the destination leaves them out, every answer of the day, counted or not, with its text, its source references, the settings it was asked with, its hits, and whether it counts, that is, whether it is on or after the measurement start.
+
+  The providers' raw responses and the failed calls are never delivered.
+- **Every day:** a destination gets every complete day from its first day, a day with no answers too, so that the receiver knows that the day is done. A destination whose first day lies back in time gets its days oldest first, one after another, until it has caught up.
+- **Why it is sent:** each delivery says whether it is a new day, a revision, a day sent again on request, or a test, and has an id. A delivery tried again has the same id and the same content as the first time, so that the receiver can discard duplicates; a change made meanwhile follows as a revision, where the destination gets revisions. The format is versioned, and the README documents it with an example.
+- **On its own:** each destination's deliveries wait for no other destination, destinations catching up take turns, and the deliveries never hold up the collection.
+
+### Revisions
+
+When the hits or the daily counts of a day already delivered change, the tool sends the day again, as a revision, to each destination that gets revisions, so that its store agrees with the Overview. That happens after a new name variant, a removed tracked brand, a moved measurement start, or a release that changes the rules for a hit.
+
+- **Only what changed:** only the days whose daily counts changed, or the hits of their answers where the destination gets the answers, are sent again, so that a small change doesn't resend years.
+- **Its causes:** a revision says what caused it: the change records behind it, or a new version of the rules.
+- **A rename** of a tracked brand, grouping or group makes no revision. The next delivery carries the new name, by the item's id.
+- **Keep what was delivered:** a destination set so gets no revisions, so that its store shows what held when the data came in. Sending everything again from a day gives it the revised data when it wants them.
+
+### When a receiver fails
+
+A delivery fails when the receiver refuses it, gives no answer within 30 seconds or can't be reached.
+
+- **Retries:** a failed delivery is tried again with growing pauses, up to an hour apart, for as long as it fails, so that a receiver that is down for a weekend loses nothing.
+- **In order:** the days are delivered in order and none is skipped, so that the store fills its gap once the receiver works again.
+- **The warning:** while a destination switched on has failed for an hour or more, every user sees a warning at the top of the tool, observers too, since the store is the organisation's. A destination switched off gives none, since someone has seen to it. It names the destination, says since when, and says that the data is waiting and nothing is lost. For administrators and integrators it links to Destinations, where the destination shows its latest error. It isn't printed.
+- **`/health`** is about the collection and ignores the destinations, so that an organisation's broken store sets off no alarm of whoever runs the tool.
 
 ## Printing
 
@@ -206,5 +294,5 @@ Collection must be running by 31 December 2026, so that measurement can start on
 3. **Interface,** in two passes:
    - **3a, reading:** sign-in with two roles, setting up and rescue with a command, users, the Overview with the answers behind each figure, the interface in British English and Swedish, and printing on every page. The measurement gets what the Overview needs: periods, the comparison with the previous period, the exposure rate, every brand's domains and the breakdown by question. Brand and country replace company and location, and an installation holds one organisation.
    - **3b, editing:** the settings edited in Settings, from empty, and saved as one draft through the same rules as the import; tracked brands, groupings and groups that keep their contents when renamed; questions archived rather than deleted, and corrected; providers added in Settings and tested before they are saved; API keys entered in the interface and stored encrypted; change records in the reader's language, with who made them; the Status view, with a run started by hand; the `settings` command, which writes the settings out as a settings file; and every competitor's curve at the same contrast as the own brand's.
-4. **Export and deliveries:** download as CSV and JSON, the Overview's CSV button among them, and deliveries to destinations.
+4. **Export and deliveries:** the Download menu on the Overview, with the answers, the figures and the daily counts, each as CSV, Excel or JSON, and the `export` command; the Destinations view, with the integrator, a third role, who connects the destinations; and deliveries of each complete day, signed by Standard Webhooks, with revisions, retries in order and a warning to every user while a destination fails.
 5. **Hardening:** error handling and documentation.

@@ -24,6 +24,14 @@ export const analysisQueue = 'analysis';
  */
 export const noteQueue = 'note';
 
+/**
+ * The queue of the deliveries, which holds at most one job of each
+ * destination waiting, and one being worked, so that a destination gets one
+ * delivery at a time, and a job that has delivered for its turn can send the
+ * next, behind those of the other destinations waiting.
+ */
+export const deliveryQueue = 'delivery';
+
 /** What the jobs in a call queue carry: the call, and which of its attempts the job makes, from 1. */
 export interface CallJob {
 	callId: string;
@@ -42,6 +50,11 @@ export interface NoteJob {
 	model: string;
 	/** As an ISO 8601 timestamp. */
 	answeredAt: string;
+}
+
+/** What a job of the delivery queue carries: the destination to deliver to. */
+export interface DeliveryJob {
+	destinationId: string;
 }
 
 /**
@@ -73,9 +86,17 @@ const analysisQueueOptions = { policy: 'stately', retryLimit: 0 } satisfies Omit
 const noteQueueOptions = { retryLimit: 2 } satisfies Omit<Queue, 'name'>;
 
 /**
+ * A destination's job is sent with the destination's id as its key. While
+ * one is waiting, another adds nothing, and one waiting is not worked while
+ * another is. A job that fails is not run again, since the planner sends one
+ * every minute while the destination has something to deliver.
+ */
+const deliveryQueueOptions = { policy: 'stately', retryLimit: 0 } satisfies Omit<Queue, 'name'>;
+
+/**
  * Starts pg-boss, the job queue kept in the database, with a queue for the
- * calls to each provider, one for the planner, one for the analysis and one
- * for the notes of the model a provider reported.
+ * calls to each provider, one for the planner, one for the analysis, one
+ * for the notes of the model a provider reported and one for the deliveries.
  * pg-boss installs its own tables, in the schema `pgboss`, if they are not
  * there yet. The worker's instance also looks after the queue; those of the
  * commands and the app only send to it.
@@ -97,5 +118,6 @@ export async function startBoss(
 	await boss.createQueue(plannerQueue);
 	await boss.createQueue(analysisQueue, analysisQueueOptions);
 	await boss.createQueue(noteQueue, noteQueueOptions);
+	await boss.createQueue(deliveryQueue, deliveryQueueOptions);
 	return boss;
 }

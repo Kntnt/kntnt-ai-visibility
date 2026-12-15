@@ -7,6 +7,7 @@ import { attemptTimeout } from '../../src/worker/calls.ts';
 import { importSettings } from '../../src/worker/commands/import.ts';
 import { providers } from '../../src/worker/providers.ts';
 import { addOrganisation, type TestDatabase } from '../database.ts';
+import { fillDestinations } from './destinations.ts';
 import { fillDraft } from './draft.ts';
 import { fillMeasurement } from './measurement.ts';
 import { fillProviders } from './providers.ts';
@@ -39,8 +40,12 @@ const importExample: Fill = (database) =>
 			providers,
 			keys: { env: {}, secret: undefined },
 			attemptTimeout,
+			allowPrivateDestinations: true,
 			log: () => {},
-			print: () => {}
+			print: () => {},
+			// The import writes no file.
+			write: () => Promise.resolve(),
+			toTerminal: false
 		},
 		[fileURLToPath(new URL('../../settings.example.toml', import.meta.url))]
 	);
@@ -198,6 +203,15 @@ export const templates = {
 	 */
 	'no-settings': async (database) => {
 		await setUpAdministrator(database, { name: 'Example Ltd', timeZone: 'Europe/London' });
+	},
+	/**
+	 * As `administrator`, with a few answers and no destination, which
+	 * `destinations.ts` describes, for the tests of Destinations, which add
+	 * destinations.
+	 */
+	destinations: async (database) => {
+		await importExampleWithAdministrator(database);
+		await fillDestinations(database);
 	},
 	/**
 	 * An installation from before 0.3.0 that holds two organisations, with no

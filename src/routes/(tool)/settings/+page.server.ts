@@ -5,7 +5,7 @@ import { auth, database, keySource } from '#lib/server/app.ts';
 import { systemClock } from '#lib/server/clock.ts';
 import { publicAddress } from '#lib/server/env.ts';
 import { field } from '#lib/server/forms.ts';
-import type { Role } from '#lib/server/installation.ts';
+import { isRole, type Role } from '#lib/server/installation.ts';
 import { linkAddress } from '#lib/server/links.ts';
 import { readEdits } from '#lib/server/settings-edits.ts';
 import { addUser, changeRole, givePasswordLink, listUsers, removeUser } from '#lib/server/users.ts';
@@ -21,7 +21,8 @@ import type { Actions, PageServerLoad } from './$types';
 /**
  * Settings, for administrators: the settings, which the page changes as a
  * draft and saves together, after a review, and the users, which it changes
- * at once. An observer gets 403 from the page and from each of its actions.
+ * at once. An observer or an integrator gets 403 from the page and from each
+ * of its actions.
  */
 export const load: PageServerLoad = async ({ locals }) => {
 	const { organisation } = administratorOnly(locals);
@@ -62,8 +63,6 @@ interface NewUserValues {
 	email: string;
 	role: string;
 }
-
-const roles: readonly string[] = ['administrator', 'observer'] satisfies Role[];
 
 export const actions: Actions = {
 	/**
@@ -126,7 +125,7 @@ export const actions: Actions = {
 		const errors: Partial<Record<keyof NewUserValues, string>> = {};
 		if (!values.name) errors.name = m.add_user_error_name();
 		if (!z.email().safeParse(values.email).success) errors.email = m.set_up_error_email();
-		if (!roles.includes(values.role)) errors.role = m.add_user_error_role();
+		if (!isRole(values.role)) errors.role = m.add_user_error_role();
 		if (Object.keys(errors).length > 0) return fail(400, { values, errors });
 
 		const added = await addUser(database(), new Date(systemClock.now()), {
@@ -174,12 +173,12 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const userId = field(form, 'user');
 		const role = field(form, 'role');
-		if (!roles.includes(role)) return fail(400, { roleUnknown: true });
+		if (!isRole(role)) return fail(400, { roleUnknown: true });
 
 		const changed = await changeRole(database(), {
 			organisationId: organisation.id,
 			userId,
-			role: role as Role
+			role
 		});
 		if (changed.status === 'user gone') return fail(404, { userGone: true });
 		if (changed.status === 'last administrator') return fail(409, { lastAdministrator: true });

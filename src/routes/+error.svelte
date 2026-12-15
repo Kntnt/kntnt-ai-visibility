@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import EntryPage from '#lib/components/entry/entry-page.svelte';
+	import DeliveryWarning from '#lib/components/frame/delivery-warning.svelte';
 	import Header from '#lib/components/frame/header.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { errorPage } from '#lib/views.ts';
@@ -11,7 +12,7 @@
 	 * The page for an error, in the user's language: an address that leads
 	 * nowhere (404), access refused (403), or any other error, such as one in
 	 * the tool (500). A user signed in sees it in the frame of the tool, with
-	 * the header and a way back to the Overview; anyone else sees it as sign-in
+	 * the header, the warning of failing deliveries, and a way back to the Overview; anyone else sees it as sign-in
 	 * is shown, with a way to sign in. It never shows the error's message,
 	 * which only the server's log holds, so it says nothing of the tool's
 	 * internals.
@@ -35,6 +36,7 @@
 
 {#if data.user}
 	<Header organisation={data.organisation} user={data.user} />
+	<DeliveryWarning warning={data.deliveryWarning} role={data.user.role} />
 
 	<main class="mx-auto flex max-w-[1320px] flex-col gap-4 px-4 py-6 print:p-0">
 		<h1 class="text-2xl font-semibold">{error.title}</h1>

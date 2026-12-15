@@ -77,7 +77,7 @@ test('an administrator finds every user under the Settings tab, with their role,
 	await expect(page.getByRole('heading', { level: 2, name: 'Users', exact: true })).toBeVisible();
 	await expect(
 		page.getByText(
-			'An administrator changes everything; an observer sees all results and answers, but no settings.'
+			'An administrator changes everything; an observer sees all results and answers, but no settings; an integrator sees what an observer sees, and connects the destinations.'
 		)
 	).toBeVisible();
 	await expect(page.getByRole('columnheader')).toHaveText(['Name', 'Email', 'Role', 'Actions']);
@@ -89,6 +89,11 @@ test('an administrator finds every user under the Settings tab, with their role,
 	await expect(rowOf(page, grace.email)).toContainText('Grace Hopper');
 	await expect(roleOf(rowOf(page, grace.email))).toHaveValue('observer');
 	await expect(roleOf(rowOf(page, grace.email))).toHaveAccessibleName('Role of Grace Hopper');
+	await expect(roleOf(rowOf(page, grace.email)).getByRole('option')).toHaveText([
+		'Administrator',
+		'Integrator',
+		'Observer'
+	]);
 	await expect(rowOf(page, grace.email)).toContainText('awaiting a password');
 	await expect(roleOf(rowOf(page, alan.email))).toHaveValue('administrator');
 	await expect(rowOf(page, alan.email)).not.toContainText('awaiting a password');
@@ -108,6 +113,11 @@ test('adding a user gives a link that works for 7 days, which Copy link copies',
 
 	const form = page.getByRole('region', { name: 'Add a user' });
 	await expect(form.getByLabel('Role')).toHaveValue('observer');
+	await expect(form.getByLabel('Role').getByRole('option')).toHaveText([
+		'Observer',
+		'Integrator',
+		'Administrator'
+	]);
 	await expect(form.getByText('The tool sends no email: you get a link to pass on.')).toBeVisible();
 	const before = Date.now();
 	const dialog = await addOnPage(page, { name: 'Grace Hopper', email });
@@ -158,6 +168,20 @@ test('adding a user as an administrator gives them that role', async ({ page }) 
 	await dialog.getByRole('button', { name: 'Done' }).click();
 
 	await expect(roleOf(rowOf(page, email))).toHaveValue('administrator');
+});
+
+test('adding a user as an integrator gives them that role', async ({ page }) => {
+	const email = uniqueEmail('katherine');
+	await openSettings(page);
+
+	const dialog = await addOnPage(page, { name: 'Katherine Johnson', email, role: 'Integrator' });
+	await dialog.getByRole('button', { name: 'Done' }).click();
+
+	await expect(roleOf(rowOf(page, email))).toHaveValue('integrator');
+	await expect(roleOf(rowOf(page, email)).getByRole('option', { selected: true })).toHaveText(
+		'Integrator'
+	);
+	await expect(page).toBeAccessible();
 });
 
 test('an email that a user has already, in any case, is refused', async ({ page, app }) => {
@@ -313,7 +337,7 @@ test.describe('in Swedish', () => {
 		).toBeVisible();
 		await expect(
 			page.getByText(
-				'En administratör ändrar allt; en observatör ser alla resultat och svar, men inga inställningar.'
+				'En administratör ändrar allt; en observatör ser alla resultat och svar, men inga inställningar; en integratör ser det som en observatör ser och kopplar in destinationerna.'
 			)
 		).toBeVisible();
 		await expect(page.getByRole('columnheader')).toHaveText([
@@ -327,12 +351,18 @@ test.describe('in Swedish', () => {
 		await expect(
 			roleOf(rowOf(page, grace.email)).getByRole('option', { selected: true })
 		).toHaveText('Observatör');
+		await expect(roleOf(rowOf(page, grace.email)).getByRole('option')).toHaveText([
+			'Administratör',
+			'Integratör',
+			'Observatör'
+		]);
 		await expect(rowOf(page, grace.email)).toContainText('väntar på ett lösenord');
 		await expect(page).toBeAccessible();
 
 		const form = page.getByRole('region', { name: 'Lägg till en användare' });
 		await form.getByLabel('Namn').fill('Alan Turing');
 		await form.getByLabel('E-postadress').fill(email);
+		await form.getByLabel('Roll').selectOption({ label: 'Integratör' });
 		await form.getByRole('button', { name: 'Lägg till användare' }).click();
 
 		const dialog = page.getByRole('dialog');
@@ -343,6 +373,11 @@ test.describe('in Swedish', () => {
 		await expect(dialog.getByRole('button', { name: 'Kopiera länken' })).toBeVisible();
 		await expect(page).toBeAccessible();
 		await dialog.getByRole('button', { name: 'Klar' }).click();
+		await expect(roleOf(rowOf(page, email))).toHaveValue('integrator');
+		await expect(roleOf(rowOf(page, email)).getByRole('option', { selected: true })).toHaveText(
+			'Integratör'
+		);
+		await expect(page).toBeAccessible();
 
 		await rowOf(page, grace.email).getByRole('button', { name: 'Ny lösenordslänk' }).click();
 		await expect(

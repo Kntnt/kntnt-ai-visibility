@@ -26,6 +26,8 @@ export interface Collection {
 	providers: Record<string, FakeProvider>;
 	/** The lines the commands have printed. */
 	output: string[];
+	/** What the commands have written to standard output as files, chunk by chunk. */
+	written: Buffer[];
 	/** The lines the worker and the app have logged. */
 	logged: string[];
 	context: Context;
@@ -106,6 +108,7 @@ export async function startCollection({
 	const clock = new TestClock(now);
 	const startWorkerBoss = () => startBoss(database.url, providers, { clock, worker: true });
 	const output: string[] = [];
+	const written: Buffer[] = [];
 	const logged: string[] = [];
 	const context: Context = {
 		db: database.db,
@@ -114,8 +117,17 @@ export async function startCollection({
 		providers,
 		keys: keySourceFrom(env),
 		attemptTimeout,
+		// The tests' workers allow private destinations, so that they reach the fake receiver.
+		allowPrivateDestinations: true,
 		log: (line) => logged.push(line),
 		print: (line) => output.push(line),
+		async write(file) {
+			for await (const chunk of file) {
+				written.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string));
+			}
+		},
+		// What the commands write goes to the test, as to a pipe, unless a test says otherwise.
+		toTerminal: false,
 		publicAddress: 'https://visibility.example.com'
 	};
 	let worker = await startWorker(context);
@@ -132,6 +144,7 @@ export async function startCollection({
 		},
 		providers,
 		output,
+		written,
 		logged,
 		context,
 		command: (command, ...args) => command(context, args),

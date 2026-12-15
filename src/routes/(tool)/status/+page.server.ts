@@ -9,9 +9,9 @@ import type { Actions, PageServerLoad } from './$types';
 
 /**
  * Status, for administrators: how the collection is going, and the change
- * records that the address chooses. An observer gets 403, from the page and
- * from its action. While a run is going, the page loads it again every ten
- * seconds, by invalidating `app:status`.
+ * records that the address chooses. An observer or an integrator gets 403,
+ * from the page and from its action. While a run is going, the page loads it
+ * again every ten seconds, by invalidating `app:status`.
  */
 export const load: PageServerLoad = async ({ locals, depends, url }) => {
 	const { organisation } = administratorOnly(locals);

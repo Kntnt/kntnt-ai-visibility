@@ -4,6 +4,7 @@
 	import Breakdown from '#lib/components/overview/breakdown.svelte';
 	import ChangeRecords from '#lib/components/overview/change-records.svelte';
 	import ComparisonNotice from '#lib/components/overview/comparison-notice.svelte';
+	import DownloadMenu from '#lib/components/overview/download-menu.svelte';
 	import FilterBar from '#lib/components/overview/filter-bar.svelte';
 	import HowToRead from '#lib/components/overview/how-to-read.svelte';
 	import MetricCard from '#lib/components/overview/metric-card.svelte';
@@ -118,7 +119,10 @@
 		{/if}
 	</div>
 	{#if overview.ownBrand !== null}
-		<PrintPreview />
+		<div class="flex flex-wrap items-center gap-2">
+			<DownloadMenu choice={overview.choice} />
+			<PrintPreview />
+		</div>
 	{/if}
 </header>
 

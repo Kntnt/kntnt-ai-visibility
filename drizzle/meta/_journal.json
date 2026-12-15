@@ -134,6 +134,41 @@
       "when": 1797273900903,
       "tag": "0018_domain_order",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797336093412,
+      "tag": "0019_destinations",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797342662995,
+      "tag": "0020_delivery_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797344548490,
+      "tag": "0021_revisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797346626859,
+      "tag": "0022_retries",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797350534005,
+      "tag": "0023_kept_delivery",
+      "breakpoints": true
     }
   ]
 }

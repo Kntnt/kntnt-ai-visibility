@@ -26,6 +26,24 @@ export interface Services {
 	 * given up as a failure worth retrying.
 	 */
 	attemptTimeout: number;
+	/**
+	 * Whether a destination may be at an address in the server's own
+	 * network, or without https, as `AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS`
+	 * in `.env` allows, for testing and for a receiver beside the tool.
+	 */
+	allowPrivateDestinations: boolean;
+	/**
+	 * How long a receiver has to answer a delivery, in milliseconds, before
+	 * it fails; by default 30 seconds. Tests give a shorter one.
+	 */
+	deliveryTimeout?: number;
+	/**
+	 * How long, in milliseconds, a destination's job delivers before it gives
+	 * way to the destinations waiting; by default as long as the worker waits
+	 * between looks for a job, so that it looks again at once. Tests give a
+	 * shorter one.
+	 */
+	deliveryTurn?: number;
 	/** Logs a line for whoever runs the tool, such as a call that failed. */
 	log: (line: string) => void;
 }

@@ -5,14 +5,21 @@ import { and, eq } from 'drizzle-orm';
 import { PgBoss } from 'pg-boss';
 import { inject } from 'vitest';
 import { organisation, question } from '#lib/server/db/schema.ts';
+import { exportFile, type ExportRequest } from '#lib/server/exports.ts';
 import {
 	answersBehind,
+	answersCounted,
+	dailyCounts,
 	workOutMetrics,
 	type AnswersBehind,
+	type AnswersCounted,
 	type AnswersRequest,
+	type CountsRequest,
+	type DailyCounts,
 	type Metrics,
 	type MetricsRequest
 } from '#lib/server/metrics.ts';
+import type { Table } from '#lib/server/writers/table.ts';
 import { attemptTimeout } from '../src/worker/calls.ts';
 import type { Context } from '../src/worker/command.ts';
 import { storeAnswers, storeFailedCalls, type AnswerOptions, type CallOptions } from './answers.ts';
@@ -52,6 +59,17 @@ export interface MetricsTest {
 	answers(
 		request: Omit<AnswersRequest, 'organisationId' | 'perPage'> & { perPage?: number }
 	): Promise<AnswersBehind>;
+	/** Gives the organisation's daily counts. */
+	dailyCounts(request: Omit<CountsRequest, 'organisationId'>): Promise<DailyCounts>;
+	/** Gives every answer of the organisation's counted, page after page. */
+	answersCounted(request: Omit<CountsRequest, 'organisationId'>): Promise<AnswersCounted>;
+	/**
+	 * Gives what one of the organisation's files holds, with its columns and
+	 * rows, made at the time given, or else at 10:15 UTC on 1 February 2027.
+	 */
+	exportFile(
+		request: Omit<ExportRequest, 'organisationId' | 'madeAt'> & { madeAt?: Date }
+	): Promise<Table>;
 	/** The id of the organisation's question with this text, which a request names it by. */
 	questionId(text: string): Promise<string>;
 	/** Drops the database. */
@@ -83,8 +101,12 @@ export async function startMetricsTest(settings: string): Promise<MetricsTest> {
 		},
 		keys: { env: {}, secret: undefined },
 		attemptTimeout,
+		allowPrivateDestinations: true,
 		log: () => {},
-		print: () => {}
+		print: () => {},
+		// The import writes no file.
+		write: () => Promise.resolve(),
+		toTerminal: false
 	};
 
 	async function importFile(toml: string, at = '2027-01-05T09:30:00Z') {
@@ -104,6 +126,10 @@ export async function startMetricsTest(settings: string): Promise<MetricsTest> {
 		storeFailedCalls: (...calls) => storeFailedCalls(db, organisationId, calls),
 		metrics: (request) => workOutMetrics(db, { organisationId, ...request }),
 		answers: (request) => answersBehind(db, { organisationId, perPage: 25, ...request }),
+		dailyCounts: (request) => dailyCounts(db, { organisationId, ...request }),
+		answersCounted: (request) => answersCounted(db, { organisationId, ...request }),
+		exportFile: (request) =>
+			exportFile(db, { organisationId, madeAt: new Date('2027-02-01T10:15:00Z'), ...request }),
 		async questionId(text) {
 			const [asked] = await db
 				.select({ id: question.id })

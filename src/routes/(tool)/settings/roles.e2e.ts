@@ -1,6 +1,6 @@
 import type { Browser, Locator, Page } from '@playwright/test';
 import { eq, sql } from 'drizzle-orm';
-import { user } from '#lib/server/db/schema.ts';
+import { member, organisation, run, user } from '#lib/server/db/schema.ts';
 import { showSection } from '#test/browser/settings.ts';
 import { expect, newClientAddress, test, type App } from '#test/browser/test.ts';
 import { administrator } from '#test/browser/templates.ts';
@@ -44,6 +44,21 @@ function roleOf(page: Page, user: { email: string }): Locator {
 /** The Settings tab of the header. */
 function settingsTab(page: Page): Locator {
 	return page.getByRole('banner').getByRole('link', { name: /^(Settings|Inställningar)$/ });
+}
+
+/** The Status tab of the header. */
+function statusTab(page: Page): Locator {
+	return page.getByRole('banner').getByRole('link', { name: 'Status' });
+}
+
+/** The role that the user menu of the page shows, which it opens and closes again to read. */
+async function roleInMenu(page: Page, user: TestUser): Promise<string> {
+	await page.getByRole('banner').getByRole('button', { name: user.name }).click();
+	const role = page.getByRole('menu').getByText(/^(Administrator|Integrator|Observer)$/);
+	const text = (await role.textContent())!;
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('menu')).toHaveCount(0);
+	return text;
 }
 
 /** The region of the page that holds its toasts. */
@@ -132,20 +147,139 @@ test('a demoted administrator gets 403 from Settings at their next request', asy
 	await theirs.context().close();
 });
 
-test('an administrator who makes themselves an observer goes to the Overview', async ({
+test('a role changed to and from integrator takes effect at the user’s next request', async ({
 	page,
-	app
+	app,
+	browser
+}) => {
+	const grace = await addTestUser(app, { name: 'Grace Hopper', password });
+	const theirs = await signedInElsewhere(browser, app, grace);
+	expect(await roleInMenu(theirs, grace)).toBe('Observer');
+	await openSettings(page);
+
+	await roleOf(page, grace).selectOption({ label: 'Integrator' });
+
+	await expect(toasts(page)).toContainText('Grace Hopper is now an integrator.');
+	await page.reload();
+	await expect(roleOf(page, grace)).toHaveValue('integrator');
+	await theirs.reload();
+	expect(await roleInMenu(theirs, grace)).toBe('Integrator');
+	await expect(settingsTab(theirs)).toHaveCount(0);
+	expect((await theirs.goto('/settings'))?.status()).toBe(403);
+
+	await roleOf(page, grace).selectOption({ label: 'Administrator' });
+
+	await expect(toasts(page)).toContainText('Grace Hopper is now an administrator.');
+	await theirs.goto('/');
+	await expect(settingsTab(theirs)).toBeVisible();
+	expect((await theirs.goto('/settings'))?.status()).toBe(200);
+	await expect(page).toBeAccessible();
+	await theirs.context().close();
+});
+
+test('an administrator made an integrator is refused Settings and Status at their next request, by a link or by the address', async ({
+	page,
+	app,
+	browser
 }) => {
 	const alan = await addTestUser(app, { name: 'Alan Turing', role: 'administrator', password });
-	await openSettings(page, { email: alan.email, password });
+	// Two pages of theirs, drawn while they were an administrator, with the tabs.
+	const theirs = await signedInElsewhere(browser, app, alan);
+	await theirs.waitForLoadState('networkidle');
+	const another = await theirs.context().newPage();
+	await another.goto('/', { waitUntil: 'networkidle' });
+	await expect(settingsTab(theirs)).toBeVisible();
+	await expect(statusTab(another)).toBeVisible();
+	await openSettings(page);
+
+	await roleOf(page, alan).selectOption({ label: 'Integrator' });
+	await expect(toasts(page)).toContainText('Alan Turing is now an integrator.');
+
+	// The tabs that the pages still show lead to a refusal.
+	await settingsTab(theirs).click();
+	await expect(theirs.getByRole('heading', { level: 1 })).toHaveText('Access refused');
+	await expect(theirs.getByRole('main')).toContainText('Error 403');
+	await statusTab(another).click();
+	await expect(another.getByRole('heading', { level: 1 })).toHaveText('Access refused');
+	await expect(another.getByRole('main')).toContainText('Error 403');
+
+	// So does the address, typed.
+	for (const address of ['/settings', '/status']) {
+		expect((await theirs.goto(address))?.status(), address).toBe(403);
+		await expect(theirs.getByRole('heading', { level: 1 })).toHaveText('Access refused');
+	}
+	await theirs.goto('/');
+	await expect(theirs.getByRole('banner').getByRole('navigation').getByRole('link')).toHaveText([
+		'Overview',
+		'Destinations'
+	]);
+	expect(await roleInMenu(theirs, alan)).toBe('Integrator');
 
 	await roleOf(page, alan).selectOption({ label: 'Observer' });
 
-	await expect(page).toHaveURL(`${app.url}/`);
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
 	await expect(toasts(page)).toContainText('Alan Turing is now an observer.');
-	await expect(settingsTab(page)).toHaveCount(0);
+	await theirs.reload();
+	expect(await roleInMenu(theirs, alan)).toBe('Observer');
+	await theirs.context().close();
 });
+
+test('the server refuses an integrator every action of Settings and Status, with 403', async ({
+	page,
+	app
+}) => {
+	const { db } = app.database;
+	const katherine = await addTestUser(app, {
+		name: 'Katherine Johnson',
+		role: 'integrator',
+		password
+	});
+	const grace = await addTestUser(app, { name: 'Grace Hopper' });
+	await signIn(page, katherine.email, password);
+	const ada = await idOf(app, administrator.email);
+	const runsBefore = await db.$count(run);
+	const edits = JSON.stringify([{ edit: 'organisation', set: { name: 'Example Group' } }]);
+
+	for (const [address, form] of [
+		['/settings?/review', { edits, fingerprint: 'any' }],
+		['/settings?/save', { edits, fingerprint: 'any' }],
+		['/settings?/add', { name: 'Mallory', email: 'mallory@example.com', role: 'administrator' }],
+		['/settings?/newLink', { user: ada }],
+		['/settings?/role', { user: ada, role: 'observer' }],
+		['/settings?/remove', { user: await idOf(app, grace.email) }],
+		['/status?/start', {}]
+	] as const) {
+		const response = await page.request.post(address, { form, headers: { origin: app.url } });
+		expect(response.status(), address).toBe(403);
+	}
+
+	const [{ name }] = await db.select({ name: organisation.name }).from(organisation);
+	expect(name).toBe('Example Ltd');
+	expect(await db.$count(user, eq(user.name, 'Mallory'))).toBe(0);
+	expect(await db.$count(user, eq(user.email, grace.email))).toBe(1);
+	const [{ role }] = await db
+		.select({ role: member.role })
+		.from(member)
+		.where(eq(member.userId, ada));
+	expect(role).toBe('administrator');
+	expect(await db.$count(run)).toBe(runsBefore);
+});
+
+for (const role of ['Observer', 'Integrator']) {
+	test(`an administrator who makes themselves an ${role.toLowerCase()} goes to the Overview`, async ({
+		page,
+		app
+	}) => {
+		const alan = await addTestUser(app, { name: 'Alan Turing', role: 'administrator', password });
+		await openSettings(page, { email: alan.email, password });
+
+		await roleOf(page, alan).selectOption({ label: role });
+
+		await expect(page).toHaveURL(`${app.url}/`);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
+		await expect(toasts(page)).toContainText(`Alan Turing is now an ${role.toLowerCase()}.`);
+		await expect(settingsTab(page)).toHaveCount(0);
+	});
+}
 
 test('removing a user asks first, and their next request goes to sign-in', async ({
 	page,
@@ -225,13 +359,15 @@ test('the last administrator can be neither removed nor demoted, and the page sa
 	await remove.click({ force: true });
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 
-	await roleOf(page, administrator).selectOption({ label: 'Observer' });
+	for (const role of ['Observer', 'Integrator']) {
+		await roleOf(page, administrator).selectOption({ label: role });
 
-	await expect(toasts(page)).toContainText('The organisation keeps at least one administrator.');
-	await expect(roleOf(page, administrator)).toHaveValue('administrator');
-	await page.reload();
-	await expect(roleOf(page, administrator)).toHaveValue('administrator');
-	await expect(settingsTab(page)).toBeVisible();
+		await expect(toasts(page)).toContainText('The organisation keeps at least one administrator.');
+		await expect(roleOf(page, administrator)).toHaveValue('administrator');
+		await page.reload();
+		await expect(roleOf(page, administrator)).toHaveValue('administrator');
+		await expect(settingsTab(page)).toBeVisible();
+	}
 });
 
 test('with another administrator, the last one can be removed again', async ({ page, app }) => {
@@ -255,13 +391,14 @@ test('the server refuses to remove or demote the last administrator, also when a
 
 	for (const [action, form] of [
 		['role', { user: id, role: 'observer' }],
+		['role', { user: id, role: 'integrator' }],
 		['remove', { user: id }]
 	] as const) {
 		const response = await page.request.post(`/settings?/${action}`, {
 			form,
 			headers: { origin: app.url }
 		});
-		expect(response.status(), action).toBe(409);
+		expect(response.status(), `${action} ${JSON.stringify(form)}`).toBe(409);
 	}
 
 	await page.goto('/settings');
@@ -294,6 +431,8 @@ test.describe('in Swedish', () => {
 		await expect(roleOf(page, grace)).toHaveAccessibleName('Roll för Grace Hopper');
 		await roleOf(page, grace).selectOption({ label: 'Administratör' });
 		await expect(toasts(page)).toContainText('Grace Hopper är nu administratör.');
+		await roleOf(page, grace).selectOption({ label: 'Integratör' });
+		await expect(toasts(page)).toContainText('Grace Hopper är nu integratör.');
 		await roleOf(page, grace).selectOption({ label: 'Observatör' });
 		await expect(toasts(page)).toContainText('Grace Hopper är nu observatör.');
 

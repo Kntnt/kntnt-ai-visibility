@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { connectsDestinations } from '#lib/destinations.ts';
 	import type { OverviewQuery } from '#lib/overview/address.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Role } from '#lib/server/installation.ts';
@@ -24,7 +25,10 @@
 		overviewQuery?: OverviewQuery;
 	} = $props();
 
-	/** A tab, the current one underlined. Settings and Status are for administrators alone. */
+	/**
+	 * A tab, the current one underlined. Settings and Status are for
+	 * administrators alone, and Destinations for administrators and integrators.
+	 */
 	const tab =
 		'py-2 text-sm font-medium underline-offset-8 aria-[current=page]:underline aria-[current=page]:decoration-2';
 </script>
@@ -63,6 +67,15 @@
 					class={tab}
 				>
 					{m.status()}
+				</a>
+			{/if}
+			{#if connectsDestinations(user?.role)}
+				<a
+					href={resolve('/(tool)/destinations')}
+					aria-current={page.url.pathname.startsWith('/destinations') ? 'page' : undefined}
+					class={tab}
+				>
+					{m.destinations()}
 				</a>
 			{/if}
 		</nav>

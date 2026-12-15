@@ -5,6 +5,7 @@ import { systemClock } from '#lib/server/clock.ts';
 import { connect } from '#lib/server/db/index.ts';
 import { requireEnv } from '#lib/server/env.ts';
 import { attemptTimeout } from './calls.ts';
+import { allowsPrivateDestinations } from './destinations/address.ts';
 import { startWorker } from './jobs.ts';
 import { keySourceFrom } from './keys.ts';
 import { providers } from './providers.ts';
@@ -23,6 +24,7 @@ const worker = await startWorker({
 	providers,
 	keys,
 	attemptTimeout,
+	allowPrivateDestinations: allowsPrivateDestinations(process.env),
 	log
 });
 
