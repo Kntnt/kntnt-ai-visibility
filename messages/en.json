@@ -321,6 +321,10 @@
 	"error_failed": "Something went wrong",
 	"error_failed_text": "The tool could not show this page. Try again in a while, and if it happens again, tell whoever runs the server.",
 	"error_code": "Error {status}",
+	"error_reference": "Reference: {reference}",
+	"outcome_access_refused": "Your role does not allow this. An administrator can change it.",
+	"outcome_unexpected_error": "Something went wrong in the tool. Try again, and if it happens again, tell whoever runs the server.",
+	"outcome_no_answer": "The tool did not answer. Check the connection, and try again.",
 	"go_to_overview": "Go to the Overview",
 	"percentage_points": "pp",
 	"days": [
