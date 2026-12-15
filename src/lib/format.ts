@@ -20,6 +20,8 @@ const numbers = cached((tag) => new Intl.NumberFormat(tag));
 
 const lists = cached((tag) => new Intl.ListFormat(tag, { type: 'conjunction' }));
 
+const alternatives = cached((tag) => new Intl.ListFormat(tag, { type: 'disjunction' }));
+
 const percentages = cached(
 	(tag) =>
 		new Intl.NumberFormat(tag, {
@@ -88,6 +90,11 @@ export function formatNumber(value: number, language: Language = getLocale()): s
 /** Items as a sentence joins them: "a, b and c" in English and "a, b och c" in Swedish. */
 export function formatList(items: string[], language: Language = getLocale()): string {
 	return lists(language).format(items);
+}
+
+/** Items as alternatives, any of which will do: "a, b or c" in English and "a, b eller c" in Swedish. */
+export function formatAlternatives(items: string[], language: Language = getLocale()): string {
+	return alternatives(language).format(items);
 }
 
 /** A share, such as 0.123, as a percentage with one decimal: "12.3%" in English and "12,3 %" in Swedish. */

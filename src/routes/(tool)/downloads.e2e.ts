@@ -1,5 +1,6 @@
 import type { Browser, Page } from '@playwright/test';
-import { downloadFrom, readCsv } from '#test/browser/downloads.ts';
+import type { Detail } from '#lib/server/writers/table.ts';
+import { downloadFrom, readCsv, readExcel, readJson, timeIn } from '#test/browser/downloads.ts';
 import { card } from '#test/browser/overview.ts';
 import {
 	cites,
@@ -9,6 +10,7 @@ import {
 	fromProviders,
 	groupsOf,
 	inGroups,
+	kinds,
 	lastDay,
 	markdown,
 	mentions,
@@ -30,6 +32,16 @@ test.use({ template: 'measurement' });
 
 /** The first quarter of 2026, when Claude, ChatGPT and Gemini all answered, and a run was started by hand. */
 const quarter = { first: '2026-01-01', last: '2026-03-31' };
+
+/** The answers of the first quarter of 2026 from Claude and Gemini to the questions in Area's Accounting. */
+const filtered = () =>
+	storedAnswers
+		.filter(countedIn(quarter))
+		.filter(fromProviders('claude', 'gemini'))
+		.filter(inGroups(['Accounting']));
+
+/** The address of the Overview of the first quarter of 2026, filtered as `filtered` is. */
+const filteredAddress = `/?from=${quarter.first}&to=${quarter.last}&prov=claude,gemini&g=Area:Accounting`;
 
 /** The Overview at the address, once the page has hydrated, so that its controls work. */
 async function open(page: Page, address: string) {
@@ -141,24 +153,74 @@ function expectOrderedWithIds(records: string[][]) {
 test('the Download menu, beside Print, gives the daily counts of the period and filters the Overview shows, as CSV', async ({
 	page
 }) => {
-	await open(
-		page,
-		`/?from=${quarter.first}&to=${quarter.last}&prov=claude,gemini&g=Area:Accounting`
-	);
+	await open(page, filteredAddress);
 	await expect(page.getByRole('button', { name: 'Print' })).toBeVisible();
 
 	const file = await downloadFrom(page, 'Daily counts', 'CSV');
 
 	expect(file.name).toBe('example-daily-counts-2026-01-01-to-2026-03-31.csv');
 	const records = rowsOf(file.bytes);
-	const answers = storedAnswers
-		.filter(countedIn(quarter))
-		.filter(fromProviders('claude', 'gemini'))
-		.filter(inGroups(['Accounting']));
-	expect(sorted(withoutIds(records))).toEqual(sorted(dailyCountsOf(answers)));
+	expect(sorted(withoutIds(records))).toEqual(sorted(dailyCountsOf(filtered())));
 	expectOrderedWithIds(records);
 	// The run by hand is among them, on its day.
 	expect(records.some((r) => r[0] === '2026-03-11')).toBe(true);
+});
+
+/** What an Excel file of the quarter's answers from Claude and Gemini in Area's Accounting says it holds, in English. */
+const aboutTheQuarter = (file: string) => [
+	['Organisation', 'Example Ltd'],
+	['File', file],
+	['Period', '1 Jan\u2009–\u200931 Mar 2026'],
+	['Comparison', 'None'],
+	['Providers', 'claude and gemini'],
+	['Groups', 'Area: Accounting'],
+	['Questions', 'All'],
+	['Time zone', 'Europe/London'],
+	['Made', expect.stringMatching(/^\d{1,2} [A-Z][a-z]{2,3} \d{4}, \d\d:\d\d$/)],
+	['Texts cut', 'None']
+];
+
+/** What a JSON file of the quarter's answers from Claude and Gemini in Area's Accounting says at its top. */
+const headOfTheQuarter = (file: string) => ({
+	version: 1,
+	organisation: { slug: 'example', name: 'Example Ltd', timeZone: 'Europe/London' },
+	file,
+	period: quarter,
+	comparison: null,
+	filters: {
+		providers: ['claude', 'gemini'],
+		groups: [{ grouping: 'Area', group: 'Accounting' }],
+		question: null
+	},
+	madeAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/)
+});
+
+test('the Download menu gives the daily counts as Excel and as JSON too, each with the same rows as CSV, and saying what it holds', async ({
+	page
+}) => {
+	await open(page, filteredAddress);
+
+	const excel = await downloadFrom(page, 'Daily counts', 'Excel');
+	const json = await downloadFrom(page, 'Daily counts', 'JSON');
+
+	expect(excel.name).toBe('example-daily-counts-2026-01-01-to-2026-03-31.xlsx');
+	expect(json.name).toBe('example-daily-counts-2026-01-01-to-2026-03-31.json');
+	const sheets = await readExcel(excel.bytes);
+	const { head, records } = readJson(json.bytes);
+	for (const [first, ...rows] of [sheets.records, records]) {
+		expect(first).toEqual(headings);
+		expect(sorted(withoutIds(rows))).toEqual(sorted(dailyCountsOf(filtered())));
+		expectOrderedWithIds(rows);
+	}
+	expect(sheets.sheets).toEqual(['Daily counts', 'About this file']);
+	expect(sheets.about).toEqual(aboutTheQuarter('Daily counts'));
+	expect(head).toEqual({
+		...headOfTheQuarter('daily-counts'),
+		columns: headings.map((name, i) => ({
+			name,
+			holds: i === 0 ? 'day' : i >= 8 ? 'number' : 'text'
+		}))
+	});
 });
 
 /** The headings of the answers, in English, with the measurement's groupings and tracked brands. */
@@ -244,14 +306,8 @@ function withoutAnswerIds(records: string[][]): string[][] {
 test('the Download menu gives the answers of the period and filters the Overview shows, as CSV, as many as its basis', async ({
 	page
 }) => {
-	await open(
-		page,
-		`/?from=${quarter.first}&to=${quarter.last}&prov=claude,gemini&g=Area:Accounting`
-	);
-	const answers = storedAnswers
-		.filter(countedIn(quarter))
-		.filter(fromProviders('claude', 'gemini'))
-		.filter(inGroups(['Accounting']));
+	await open(page, filteredAddress);
+	const answers = filtered();
 	await expect(card(page, 'Exposure rate')).toContainText(`Basis: ${answers.length} answers`);
 
 	const file = await downloadFrom(page, 'Answers', 'CSV');
@@ -262,6 +318,70 @@ test('the Download menu gives the answers of the period and filters the Overview
 	expect(withoutAnswerIds(records)).toEqual(answerRowsOf(answers));
 	// The run by hand's answer in Markdown is among them, whole, cut off at the length limit.
 	expect(records.find((r) => r[16] === markdown)?.slice(9, 11)).toEqual(['hand', 'length']);
+});
+
+test('the Download menu gives the answers as Excel, with their times in the organisation’s time zone, and as JSON, with each hit in detail', async ({
+	page
+}) => {
+	await open(page, filteredAddress);
+	const answers = filtered();
+
+	const excel = await downloadFrom(page, 'Answers', 'Excel');
+	const json = await downloadFrom(page, 'Answers', 'JSON');
+
+	expect(excel.name).toBe('example-answers-2026-01-01-to-2026-03-31.xlsx');
+	expect(json.name).toBe('example-answers-2026-01-01-to-2026-03-31.json');
+	const sheets = await readExcel(excel.bytes);
+	const [excelHeadings, ...excelRecords] = sheets.records;
+	expect(excelHeadings).toEqual(
+		answerHeadings.map((h) => (h === 'time' ? 'time (Europe/London)' : h))
+	);
+	// From 29 March, London is an hour ahead of UTC.
+	expect(withoutAnswerIds(excelRecords)).toEqual(
+		answerRowsOf(answers).map((row) => row.with(1, timeIn('Europe/London', row[1])))
+	);
+	expect(excelRecords.find((r) => r[1] === '2026-01-05')?.[2]).toMatch(/^2026-01-05 12:\d\d:00$/);
+	expect(excelRecords.find((r) => r[1] === '2026-03-30')?.[2]).toMatch(/^2026-03-30 13:\d\d:00$/);
+	expect(sheets.about).toEqual(aboutTheQuarter('Answers'));
+
+	const { head, rows, records } = readJson(json.bytes);
+	const [jsonHeadings, ...jsonRecords] = records;
+	expect(jsonHeadings).toEqual(answerHeadings);
+	expect(withoutAnswerIds(jsonRecords)).toEqual(answerRowsOf(answers));
+	expect(head).toMatchObject(headOfTheQuarter('answers'));
+	expect(head.columns.at(-1)).toEqual({ name: 'hits', holds: 'detail' });
+	// Each answer's hits, by kind and tracked brand, are those it holds.
+	const inOrder = answers.toSorted(
+		(a, b) => a.day.localeCompare(b.day) || a.askedAt.localeCompare(b.askedAt)
+	);
+	expect(
+		rows.map((row) => new Set((row.hits as Detail).map((h) => `${h.kind} ${h.trackedBrand}`)))
+	).toEqual(
+		inOrder.map(
+			(a) =>
+				new Set([
+					...a.mentions.map((brand) => `mention ${brand}`),
+					...a.citations.map((brand) => `citation ${brand}`)
+				])
+		)
+	);
+	// A mention by the name variant found, and a citation by its domain and address.
+	const both = rows.find((row) => row.text === kinds.mentionsAndCites.text)?.hits as Detail;
+	expect(both).toEqual([
+		{
+			kind: 'mention',
+			trackedBrandId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+			trackedBrand: ownBrand,
+			nameVariant: 'Example Limited'
+		},
+		{
+			kind: 'citation',
+			trackedBrandId: both[0].trackedBrandId,
+			trackedBrand: ownBrand,
+			domain: 'example.com',
+			address: 'https://www.example.com/offices'
+		}
+	]);
 });
 
 test('a download of years of answers starts at once, as a stream, gives each answer from before a correction as it was asked, and leaves out the answers before the measurement start and those awaiting analysis', async ({
@@ -385,7 +505,7 @@ test('the menu and its files are reached by keyboard, and pass the accessibility
 test.describe('in Swedish', () => {
 	test.use({ locale: 'sv-SE' });
 
-	test('the menu is in Swedish, and passes the accessibility check in both themes', async ({
+	test('the menu is in Swedish, with each file in each format, and passes the accessibility check in both themes', async ({
 		page
 	}) => {
 		await open(page, `/?from=${quarter.first}&to=${quarter.last}`);
@@ -395,12 +515,91 @@ test.describe('in Swedish', () => {
 		const menu = page.getByRole('menu');
 		for (const file of ['Svaren', 'Siffrorna', 'Antal per dag']) {
 			const group = menu.getByRole('group', { name: file });
-			await expect(group.getByRole('menuitem', { name: 'CSV' })).toBeVisible();
+			await expect(group.getByRole('menuitem')).toHaveText(['CSV', 'Excel', 'JSON']);
 		}
-		await expect(menu.getByRole('menuitem', { name: 'CSV' })).toHaveCount(3);
+		await expect(menu.getByRole('menuitem')).toHaveCount(9);
 		await expect(page).toBeAccessible();
 	});
+
+	test('an Excel file is in Swedish, its headings and what it says it holds, but a JSON file’s keys are in English', async ({
+		page
+	}) => {
+		await open(page, filteredAddress);
+
+		const excel = await downloadFrom(page, 'Svaren', 'Excel');
+		const json = await downloadFrom(page, 'Svaren', 'JSON');
+
+		const sheets = await readExcel(excel.bytes);
+		expect(sheets.sheets).toEqual(['Svaren', 'Om filen']);
+		expect(sheets.records[0]).toEqual([
+			'svars-id',
+			'dag',
+			'tid (Europe/London)',
+			'leverantör',
+			'modell som efterfrågades',
+			'modell som svarade',
+			'ansträngning',
+			'webbsökning',
+			'land',
+			'körning startad av',
+			'avslutades',
+			'fråge-id',
+			'fråga',
+			'ställd som',
+			'Area',
+			'Place',
+			'text',
+			'källhänvisningar',
+			...trackedBrands.flatMap((brand) => [`omnämnande: ${brand}`, `hänvisning: ${brand}`])
+		]);
+		expect(sheets.about).toEqual([
+			['Organisation', 'Example Ltd'],
+			['Fil', 'Svaren'],
+			['Period', '1 jan.–31 mars 2026'],
+			['Jämförelse', 'Ingen'],
+			['Leverantörer', 'claude och gemini'],
+			['Grupper', 'Area: Accounting'],
+			['Frågor', 'Alla'],
+			['Tidszon', 'Europe/London'],
+			['Gjord', expect.stringMatching(/^\d{1,2} [a-zé]{3,5}\.? \d{4} \d\d:\d\d$/)],
+			['Avkortade texter', 'Inga']
+		]);
+		expect(readJson(json.bytes).records[0]).toEqual(answerHeadings);
+	});
 });
+
+test('an Excel file too long for a sheet is refused, with a toast that says so, once one has said that it is being made', async ({
+	page
+}) => {
+	await open(page, `/?from=${quarter.first}&to=${quarter.last}`);
+	const refusal =
+		'The file has more than 1,048,575 rows, more than an Excel sheet holds. Choose a shorter period, or CSV.';
+	// No measurement here is that long, so the server's refusal is played.
+	let refuse = () => {};
+	const refused = new Promise<void>((resolve) => (refuse = resolve));
+	await page.route(/\/download\?.*format=xlsx/, async (route) => {
+		await refused;
+		await route.fulfill({ status: 422, json: { status: 422, message: refusal } });
+	});
+	let downloads = 0;
+	page.on('download', () => downloads++);
+
+	await page.getByRole('button', { name: 'Download' }).click();
+	await page
+		.getByRole('menu')
+		.getByRole('group', { name: 'Answers' })
+		.getByRole('menuitem', { name: 'Excel' })
+		.click();
+
+	await expect(toasts(page)).toContainText('Making the Excel file…');
+	refuse();
+	await expect(toasts(page)).toContainText(refusal);
+	await expect(toasts(page)).not.toContainText('Making the Excel file…');
+	expect(downloads).toBe(0);
+});
+
+/** The region of the page that holds its toasts. */
+const toasts = (page: Page) => page.getByRole('region', { name: /^(Notifications|Aviseringar)/ });
 
 /** The address of a download of the daily counts as CSV, with more of the Overview's keys. */
 const downloadAddress = (keys: string) => `/download?file=daily-counts&format=csv&${keys}`;

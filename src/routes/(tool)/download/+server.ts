@@ -1,22 +1,27 @@
 import { Readable } from 'node:stream';
 import { error } from '@sveltejs/kit';
 import { exportName, readDownload } from '#lib/exports.ts';
+import { getLocale } from '#lib/paraglide/runtime.js';
 import { database } from '#lib/server/app.ts';
 import { systemClock } from '#lib/server/clock.ts';
 import { exportFile } from '#lib/server/exports.ts';
 import { UnknownGroupError } from '#lib/server/metrics.ts';
 import { overviewRequest } from '#lib/server/overview.ts';
 import { writers } from '#lib/server/writers/formats.ts';
+import { RefusedTable } from '#lib/server/writers/table.ts';
 import type { RequestHandler } from './$types';
 
 /**
  * A file of the exports, in a format, as `file` and `format` in the query
  * string name them, for the period, comparison and filters that the
  * Overview's keys in it choose, falling back from a value as the Overview
- * does. Every user signed in may download one, and the hook sends a visitor
- * to sign-in. The response is an attachment, named for the organisation,
- * the file and the period, and streamed as it is written, so that a file of
- * years starts at once and never times out.
+ * does, in the user's language where the format has words, as Excel does.
+ * Every user signed in may download one, and the hook sends a visitor to
+ * sign-in. The response is an attachment, named for the organisation, the
+ * file and the period, and streamed as it is written, so that a file of
+ * years starts at once and never times out; a file made as a whole, as an
+ * Excel file is, starts once it is made. A file that its format can't hold
+ * is refused with 422 and a message that says what to choose instead.
  */
 export const GET: RequestHandler = async ({ locals, url }) => {
 	const asked = readDownload(url.searchParams);
@@ -38,7 +43,10 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 		}
 	);
 	const writer = writers[asked.format];
-	const written = writer.write(table);
+	const written = await writer.write(table, getLocale()).catch((cause: unknown) => {
+		if (cause instanceof RefusedTable) error(422, cause.message);
+		throw cause;
+	});
 	// The response has begun, so an error ends it short, and goes to the log,
 	// unless the browser has stopped the download.
 	written.on('error', (cause: Error & { code?: string }) => {

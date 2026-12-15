@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test';
 import { dayAfter, daysBefore, daysFrom } from '#lib/days.ts';
 import { newcombe, wilson } from '#lib/server/intervals.ts';
-import { downloadFrom, readCsv } from '#test/browser/downloads.ts';
+import { downloadFrom, readCsv, readExcel, readJson } from '#test/browser/downloads.ts';
+import { numberFormats } from '#test/excel.ts';
 import {
 	cites,
 	competitors,
@@ -253,6 +254,94 @@ test('the Download menu gives the figures of the period, comparison and filters 
 		fromProviders('claude', 'chatgpt')(a) && inGroups(['Accounting'])(a);
 	expect(sorted(withoutIds(records))).toEqual(sorted(figuresOf(quarter, yearEarlier, filter)));
 	expectOrderedWithIds(records);
+});
+
+/** The Overview of the first quarter of 2026, compared with a year earlier, of Claude and ChatGPT in Area's Accounting. */
+const comparedAddress =
+	'/?from=2026-01-01&to=2026-03-31&cmp=year&prov=claude,chatgpt&g=Area:Accounting';
+
+test('the Download menu gives the figures as Excel and as JSON too, with the values of the CSV file, and in Excel the rates as percentages and the days as dates', async ({
+	page
+}) => {
+	await open(page, comparedAddress);
+	const csv = rowsOf((await downloadFrom(page, 'Figures', 'CSV')).bytes);
+
+	const excel = await downloadFrom(page, 'Figures', 'Excel');
+	const json = await downloadFrom(page, 'Figures', 'JSON');
+
+	expect(excel.name).toBe('example-figures-2026-01-01-to-2026-03-31.xlsx');
+	expect(json.name).toBe('example-figures-2026-01-01-to-2026-03-31.json');
+	const sheets = await readExcel(excel.bytes);
+	expect(sheets.records).toEqual([headings, ...csv]);
+	expect(sheets.about[3]).toEqual([
+		'Comparison',
+		'Same dates a year earlier: 1 Jan\u2009–\u200931 Mar 2025'
+	]);
+	// The rates, their bounds and the comparison's rate, and the day of the first daily value.
+	const formats = numberFormats(excel.bytes);
+	const daily = csv.findIndex((r) => r[0] === 'daily') + 2;
+	for (const column of ['M', 'N', 'O', 'S']) expect(formats.get(`${column}2`), column).toBe('0.0%');
+	expect(formats.get('L2')).toBe('General');
+	expect(formats.get(`G${daily}`)).toBe('yyyy-mm-dd');
+	const { head, records } = readJson(json.bytes);
+	expect(records).toEqual([headings, ...csv]);
+	expect(head).toMatchObject({
+		file: 'figures',
+		period: { first: '2026-01-01', last: '2026-03-31' },
+		comparison: { kind: 'year', first: '2025-01-01', last: '2025-03-31' }
+	});
+	expect(head.columns.filter((c) => c.holds === 'rate').map((c) => c.name)).toEqual([
+		'rate',
+		'rate lower bound',
+		'rate upper bound',
+		'comparison rate'
+	]);
+});
+
+test.describe('in Swedish', () => {
+	test.use({ locale: 'sv-SE' });
+
+	test('the figures as Excel have their headings in Swedish, with the rates as percentages, which Excel writes with a decimal comma for a Swedish reader', async ({
+		page
+	}) => {
+		await open(page, comparedAddress);
+
+		const excel = await downloadFrom(page, 'Siffrorna', 'Excel');
+
+		const sheets = await readExcel(excel.bytes);
+		expect(sheets.sheets).toEqual(['Siffrorna', 'Om filen']);
+		expect(sheets.records[0]).toEqual([
+			'uppdelning',
+			'fråge-id',
+			'fråga',
+			'leverantör',
+			'gruppering',
+			'grupp',
+			'dag',
+			'id för bevakat varumärke',
+			'bevakat varumärke',
+			'mätetal',
+			'svar med träff',
+			'underlag',
+			'andel',
+			'andelens nedre gräns',
+			'andelens övre gräns',
+			'jämförelse',
+			'jämförelsens svar med träff',
+			'jämförelsens underlag',
+			'jämförelsens andel',
+			'förändring',
+			'förändringens nedre gräns',
+			'förändringens övre gräns',
+			'tydlig'
+		]);
+		// A number format has no decimal mark of its own: Excel writes the reader's.
+		expect(numberFormats(excel.bytes).get('M2')).toBe('0.0%');
+		expect(sheets.about[3]).toEqual([
+			'Jämförelse',
+			'Samma datum ett år tidigare: 1 jan.–31 mars 2025'
+		]);
+	});
 });
 
 /** The address of a download of the figures as CSV, with more of the Overview's keys. */
