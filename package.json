@@ -49,6 +49,7 @@
 		"postgres": "4.3.0",
 		"sanitize-html": "2.18.2",
 		"smol-toml": "1.9.1",
+		"standardwebhooks": "1.4.2",
 		"tldts": "7.6.6",
 		"zod": "4.6.7"
 	},

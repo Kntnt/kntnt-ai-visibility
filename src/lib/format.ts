@@ -56,6 +56,27 @@ const months = cached(
 	(tag) => new Intl.DateTimeFormat(tag, { month: 'long', year: 'numeric', timeZone: 'UTC' })
 );
 
+const milliseconds = cached(
+	(tag) =>
+		new Intl.NumberFormat(tag, {
+			style: 'unit',
+			unit: 'millisecond',
+			unitDisplay: 'short',
+			maximumFractionDigits: 0
+		})
+);
+
+const seconds = cached(
+	(tag) =>
+		new Intl.NumberFormat(tag, {
+			style: 'unit',
+			unit: 'second',
+			unitDisplay: 'long',
+			minimumFractionDigits: 1,
+			maximumFractionDigits: 1
+		})
+);
+
 /** The start of a day, such as `2026-12-12`, in UTC. */
 const instantOf = (day: string) => new Date(`${day}T00:00:00Z`);
 
@@ -77,6 +98,17 @@ export function formatPercentage(share: number, language: Language = getLocale()
 /** A share, such as 0.2, as a whole percentage, as an axis marks it: "20%" in English and "20 %" in Swedish. */
 export function formatWholePercentage(share: number, language: Language = getLocale()): string {
 	return wholePercentages(language).format(share);
+}
+
+/**
+ * How long something took, from milliseconds: under a second in whole
+ * milliseconds, such as "84 ms", and else in seconds with one decimal, such
+ * as "1.5 seconds" in English and "1,5 sekunder" in Swedish.
+ */
+export function formatDuration(took: number, language: Language = getLocale()): string {
+	return took < 999.5
+		? milliseconds(language).format(Math.max(took, 1))
+		: seconds(language).format(took / 1000);
 }
 
 /** A day, such as `2026-12-12`, as "12 Dec 2026" in English and "12 dec. 2026" in Swedish. */

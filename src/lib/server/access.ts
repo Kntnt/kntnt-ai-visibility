@@ -20,3 +20,20 @@ export function administratorOnly(locals: App.Locals): {
 	}
 	return { organisation, user };
 }
+
+/**
+ * Lets an administrator or an integrator through, and refuses an observer
+ * with 403: what the page and the actions of Destinations call first, as
+ * `administratorOnly` is for Settings and Status. Gives the organisation and
+ * the user.
+ */
+export function administratorOrIntegrator(locals: App.Locals): {
+	organisation: Organisation;
+	user: NonNullable<App.Locals['user']>;
+} {
+	const { organisation, user } = locals;
+	if (!organisation || (user?.role !== 'administrator' && user?.role !== 'integrator')) {
+		error(403, m.destinations_only());
+	}
+	return { organisation, user };
+}

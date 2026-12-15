@@ -31,6 +31,7 @@ Without these there would be no Kntnt AI Visibility.
 | [tldts](https://github.com/remusao/tldts) (`tldts`) | Tells a domain name in an answer from other words with a full stop in them, by the top-level domains in the [Public Suffix List](https://publicsuffix.org) | MIT, with the Public Suffix List under MPL-2.0 |
 | [csv-stringify](https://csv.js.org/stringify/) (`csv-stringify`) | Writes the files of the exports as CSV, by RFC 4180, as a stream | MIT |
 | [damerau-levenshtein](https://github.com/tad-lispy/node-damerau-levenshtein) (`damerau-levenshtein`), with its types (`@types/damerau-levenshtein`) | Counts the letters added, removed, replaced or swapped between a word of a question's text and the word that replaces it, for the rule that guards a correction | BSD-2-Clause, with its types under MIT |
+| [Standard Webhooks](https://www.standardwebhooks.com) (`standardwebhooks`) | Signs each delivery to a destination with its secret, so that the receiver can check the signature with a library of Standard Webhooks in its own language; the tests check the signatures with it too | MIT, with the parts it bundles under MIT |
 | [Node.js](https://nodejs.org) | Runs the tool | MIT, with parts under licences of their own |
 
 ## What runs beside it

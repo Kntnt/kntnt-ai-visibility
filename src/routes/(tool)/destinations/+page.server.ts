@@ -1,0 +1,245 @@
+import { fail } from '@sveltejs/kit';
+import { administratorOrIntegrator } from '#lib/server/access.ts';
+import { database, keySource } from '#lib/server/app.ts';
+import { systemClock } from '#lib/server/clock.ts';
+import {
+	addDestination,
+	changeDestination,
+	firstDaysOf,
+	listDestinations,
+	makeNewSecret,
+	removeDestination,
+	secretOf,
+	sendTestDelivery,
+	switchDestination,
+	type DestinationValues,
+	type FirstDays
+} from '#lib/server/destinations.ts';
+import { field } from '#lib/server/forms.ts';
+import {
+	addressProblemText,
+	type DestinationErrors,
+	type DestinationForm,
+	type ShownSecret
+} from '#lib/destinations.ts';
+import { isDay } from '#lib/days.ts';
+import { formatDate } from '#lib/format.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { allowsPrivateDestinations, checkAddress } from '../../../worker/destinations/address.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+/**
+ * Destinations, for administrators and integrators: the destinations, which
+ * the page adds, changes, switches off and on, tests and removes, each at
+ * once, outside Settings' draft, and makes no change record of; and each
+ * destination's secret, which it shows only when asked for. An observer gets
+ * 403 from the page and from each of its actions.
+ */
+export const load: PageServerLoad = async ({ locals }) => {
+	const { organisation } = administratorOrIntegrator(locals);
+	const db = database();
+	const { secret } = keySource();
+	return {
+		destinations: await listDestinations(db, organisation.id, secret),
+		firstDays: await firstDaysOf(db, organisation.id, now()),
+		/** Whether a key secret is set, without which no destination can be added. */
+		keySecret: secret !== undefined
+	};
+};
+
+export const actions: Actions = {
+	/**
+	 * Adds a destination, switched on, with a secret that the tool makes,
+	 * which the page then shows. Its address is checked, and its first day
+	 * chosen. Refused where no key secret is set, which would seal the secret.
+	 */
+	add: async ({ locals, request }) => {
+		const { organisation, user } = administratorOrIntegrator(locals);
+		const { secret: keySecret } = keySource();
+		if (keySecret === undefined) return fail(409, { noKeySecret: true });
+		const form = readForm(await request.formData());
+		const firstDays = await firstDaysOf(database(), organisation.id, now());
+		const errors = await check(form);
+		const firstDay = chosenFirstDay(form, firstDays);
+		if ('error' in firstDay) errors.day = firstDay.error;
+		if (Object.keys(errors).length > 0 || 'error' in firstDay) {
+			return fail(400, { adding: { values: form, errors } });
+		}
+
+		const added = await addDestination(database(), {
+			organisationId: organisation.id,
+			by: { id: user.id, name: user.name },
+			at: now(),
+			values: valuesOf(form),
+			firstDay: firstDay.day,
+			keySecret
+		});
+		if (added.status === 'name in use') {
+			const errors: DestinationErrors = { name: m.destination_error_name_in_use() };
+			return fail(400, { adding: { values: form, errors } });
+		}
+		const shown: ShownSecret = { kind: 'added', name: form.name, secret: added.secret };
+		return { shown };
+	},
+
+	/** Changes a destination's name, address and choices, which keeps its progress. */
+	change: async ({ locals, request }) => {
+		const { organisation, user } = administratorOrIntegrator(locals);
+		const data = await request.formData();
+		const id = field(data, 'destination');
+		const form = readForm(data);
+		const errors = await check(form);
+		if (Object.keys(errors).length > 0)
+			return fail(400, { changing: { id, values: form, errors } });
+
+		const changed = await changeDestination(database(), {
+			organisationId: organisation.id,
+			by: { id: user.id, name: user.name },
+			at: now(),
+			id,
+			values: valuesOf(form)
+		});
+		if (changed === 'gone') return fail(404, { gone: true });
+		if (changed === 'name in use') {
+			const errors: DestinationErrors = { name: m.destination_error_name_in_use() };
+			return fail(400, { changing: { id, values: form, errors } });
+		}
+		return { saved: form.name };
+	},
+
+	/** Switches a destination on, so that it goes on where it stopped, or off, so that it waits. */
+	switch: async ({ locals, request }) => {
+		const { organisation, user } = administratorOrIntegrator(locals);
+		const data = await request.formData();
+		const on = field(data, 'on') === 'true';
+		const switched = await switchDestination(database(), {
+			organisationId: organisation.id,
+			by: { id: user.id, name: user.name },
+			at: now(),
+			id: field(data, 'destination'),
+			on
+		});
+		if (switched === 'gone') return fail(404, { gone: true });
+		return { switched: on };
+	},
+
+	/** Removes a destination, after the page has asked. */
+	remove: async ({ locals, request }) => {
+		const { organisation } = administratorOrIntegrator(locals);
+		const removed = await removeDestination(database(), {
+			organisationId: organisation.id,
+			id: field(await request.formData(), 'destination')
+		});
+		if (removed === 'gone') return fail(404, { gone: true });
+		return { removed: true };
+	},
+
+	/** Shows a destination's secret, where it can be read. */
+	secret: async ({ locals, request }) => {
+		const { organisation } = administratorOrIntegrator(locals);
+		const data = await request.formData();
+		const found = await secretOf(database(), {
+			organisationId: organisation.id,
+			id: field(data, 'destination'),
+			keySecret: keySource().secret
+		});
+		if (found.status === 'gone') return fail(404, { gone: true });
+		if (found.status === 'unreadable') return fail(409, { unreadable: true });
+		const shown: ShownSecret = { kind: 'shown', name: field(data, 'name'), secret: found.secret };
+		return { shown };
+	},
+
+	/** Makes a destination a new secret, which replaces the old one at once, and shows it. */
+	newSecret: async ({ locals, request }) => {
+		const { organisation, user } = administratorOrIntegrator(locals);
+		const { secret: keySecret } = keySource();
+		if (keySecret === undefined) return fail(409, { noKeySecret: true });
+		const data = await request.formData();
+		const made = await makeNewSecret(database(), {
+			organisationId: organisation.id,
+			by: { id: user.id, name: user.name },
+			at: now(),
+			id: field(data, 'destination'),
+			keySecret
+		});
+		if (made.status === 'gone') return fail(404, { gone: true });
+		const shown: ShownSecret = { kind: 'new', name: field(data, 'name'), secret: made.secret };
+		return { shown };
+	},
+
+	/**
+	 * Sends a destination a test delivery, to its address as saved, or to the
+	 * address entered, where one is sent, and with its secret as saved, and
+	 * gives what it came to. Saving needs no test that succeeds.
+	 */
+	test: async ({ locals, request }) => {
+		const { organisation } = administratorOrIntegrator(locals);
+		const data = await request.formData();
+		const id = field(data, 'destination');
+		const address = data.has('address') ? field(data, 'address') : undefined;
+		const sent = await sendTestDelivery(database(), {
+			organisationId: organisation.id,
+			id,
+			address,
+			keySecret: keySource().secret,
+			allowPrivate: allowsPrivateDestinations(process.env)
+		});
+		if (sent === 'gone') return fail(404, { gone: true });
+		return { tested: { id, sent } };
+	}
+};
+
+const now = () => new Date(systemClock.now());
+
+/** The form that adds or changes a destination, as sent. */
+function readForm(data: FormData): DestinationForm {
+	const firstDay = field(data, 'firstDay');
+	return {
+		name: field(data, 'name').trim(),
+		address: field(data, 'address').trim(),
+		firstDay: firstDay === 'chosen' || firstDay === 'first-answer' ? firstDay : 'today',
+		day: field(data, 'day').trim(),
+		answers: field(data, 'answers') === 'on',
+		revisions: field(data, 'revisions') === 'keep' ? 'keep' : 'send'
+	};
+}
+
+/** The errors at the fields of the name and the address, whose host is resolved to check it. */
+async function check(form: DestinationForm): Promise<DestinationErrors> {
+	const errors: DestinationErrors = {};
+	if (!form.name) errors.name = m.destination_error_name();
+	const checked = await checkAddress(form.address, {
+		allowPrivate: allowsPrivateDestinations(process.env)
+	});
+	if (!checked.passes) errors.address = addressProblemText(checked.problem);
+	return errors;
+}
+
+/**
+ * The first day chosen: today, the first day with an answer, or a day of
+ * one's choice, no earlier than the first day with an answer, or than today
+ * where there is none yet.
+ */
+function chosenFirstDay(
+	form: DestinationForm,
+	{ today, firstAnswer }: FirstDays
+): { day: string } | { error: string } {
+	if (form.firstDay === 'today') return { day: today };
+	if (form.firstDay === 'first-answer') return { day: firstAnswer ?? today };
+	if (!isDay(form.day)) return { error: m.destination_error_first_day() };
+	if (firstAnswer !== null && form.day < firstAnswer) {
+		return { error: m.destination_error_first_day_early({ day: formatDate(firstAnswer) }) };
+	}
+	if (firstAnswer === null && form.day < today)
+		return { error: m.destination_error_first_day_past() };
+	return { day: form.day };
+}
+
+function valuesOf(form: DestinationForm): DestinationValues {
+	return {
+		name: form.name,
+		address: form.address,
+		getsAnswers: form.answers,
+		getsRevisions: form.revisions === 'send'
+	};
+}

@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect as playwrightExpect, test as playwrightTest, type Page } from '@playwright/test';
 import { themeAttribute } from '#lib/theme.ts';
 import { createTestDatabase, type TestDatabase } from '../database.ts';
+import { startReceiver, type Receiver } from '../receiver.ts';
 import { startApp } from './app.ts';
 import { handedOver } from './run.ts';
 import type { Template } from './templates.ts';
@@ -51,14 +52,22 @@ export interface App {
  * accept, and gives the client's address itself, whatever a test sends:
  *
  *     test.use({ behindCaddy: true, ignoreHTTPSErrors: true });
+ *
+ * The app allows private destinations, as `.env` would, so that it delivers
+ * to the fake receiver, which a test that asks for `receiver` gets, started
+ * for it alone on the machine's own loopback address (see `../receiver.ts`).
+ * A test file whose app is to refuse them says so at its top:
+ *
+ *     test.use({ allowPrivateDestinations: false });
  */
 export const test = playwrightTest.extend<
-	object,
+	{ receiver: Receiver },
 	{
 		template: Template;
 		behindCaddy: boolean;
 		apiKeys: Record<string, string>;
 		keySecret: string | undefined;
+		allowPrivateDestinations: boolean;
 		app: App;
 	}
 >({
@@ -66,18 +75,28 @@ export const test = playwrightTest.extend<
 	behindCaddy: [false, { scope: 'worker', option: true }],
 	apiKeys: [{}, { scope: 'worker', option: true }],
 	keySecret: [undefined, { scope: 'worker', option: true }],
+	allowPrivateDestinations: [true, { scope: 'worker', option: true }],
 	app: [
-		async ({ template, behindCaddy, apiKeys, keySecret }, use) => {
+		async ({ template, behindCaddy, apiKeys, keySecret, allowPrivateDestinations }, use) => {
 			const run = handedOver();
 			const database = await createTestDatabase(run.serverUrl, template);
 			const reaching = { playback: run.playback, apiKeys, keySecret };
-			const app = await startApp(run.app, database.url, reaching, { behindCaddy });
+			const app = await startApp(run.app, database.url, reaching, {
+				behindCaddy,
+				allowPrivateDestinations
+			});
 			await use({ url: app.url, database });
 			await app.stop();
 			await database.drop();
 		},
 		{ scope: 'worker' }
 	],
+	// eslint-disable-next-line no-empty-pattern -- Playwright reads a fixture's dependencies from its pattern.
+	receiver: async ({}, use) => {
+		const receiver = await startReceiver();
+		await use(receiver);
+		await receiver.stop();
+	},
 	baseURL: async ({ app }, use) => use(app.url),
 	context: async ({ context, extraHTTPHeaders }, use) => {
 		await context.setExtraHTTPHeaders({

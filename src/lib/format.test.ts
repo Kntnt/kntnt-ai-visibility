@@ -4,6 +4,7 @@ import {
 	formatDate,
 	formatDateRange,
 	formatDateTime,
+	formatDuration,
 	formatList,
 	formatMargin,
 	formatMonth,
@@ -86,6 +87,21 @@ describe('a time', () => {
 		['en', 'Asia/Tokyo', '2026-12-31T15:30:00Z', '1 Jan 2027, 00:30']
 	] as const)('in %s and %s, %s is written %s', ([language, timeZone, instant, text]) => {
 		expect(formatDateTime(new Date(instant), timeZone, language)).toBe(text);
+	});
+});
+
+describe('how long something took', () => {
+	test.for([
+		['en', 0.3, '1 ms'],
+		['en', 84.4, '84 ms'],
+		['sv', 84.4, '84 ms'],
+		['en', 999.4, '999 ms'],
+		['en', 999.6, '1.0 seconds'],
+		['en', 1520, '1.5 seconds'],
+		['sv', 1520, '1,5 sekunder'],
+		['en', 30_012, '30.0 seconds']
+	] as const)('in %s, %d milliseconds is written %s', ([language, took, text]) => {
+		expect(formatDuration(took, language)).toBe(text);
 	});
 });
 
