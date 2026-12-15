@@ -8,13 +8,14 @@
 # Caddy and opens the link, sets the tool up with it, and checks that the app
 # signs the administrator in. It runs `link` with the administrator's email,
 # and checks the page of that password link the same way. It checks that every
-# service is hardened and keeps its log to a bounded size. It checks that the
-# app and the worker run without a key secret, with Settings saying how to set
-# one; that they start again with one, with Settings taking API keys; and that
-# they refuse to start with one shorter than 32 characters. Then it backs the
-# database up with bin/backup, restores the dump with bin/restore into a fresh
-# database, and checks that it holds the same data. It sets no API key, so no
-# provider is asked.
+# service is hardened and keeps its log to a bounded size, and that the app and
+# the worker run with an init process. It checks that the app and the worker
+# run without a key secret, with Settings saying how to set one; that they
+# start again with one, with Settings taking API keys; and that they refuse to
+# start with one shorter than 32 characters, in one line of their log, with no
+# stack trace. Then it backs the database up with bin/backup, restores the dump
+# with bin/restore into a fresh database, and checks that it holds the same
+# data. It sets no API key, so no provider is asked.
 #
 # Run it locally with `test/smoke-test.sh`. The stack gets a Compose project of
 # its own, published on 127.0.0.1 at the ports in SMOKE_TEST_HTTP_PORT and
@@ -90,15 +91,22 @@ worker_started() {
 	return 1
 }
 
-# Whether a service has refused to start, saying why: its log holds the reason,
-# and its process has ended, so that its container has stopped or restarted.
+# Whether a service has refused to start, saying why in the one line given: its
+# log holds that line, as a line of its own, and no stack trace, and its process
+# has ended, so that its container has stopped or restarted.
 refused_to_start() {
-	local service="$1" reason="$2" logs container state
+	local service="$1" line="$2" logs container state
 	for _ in $(seq 60); do
 		logs="$(docker compose logs --no-log-prefix "$service" 2>&1)"
 		container="$(docker compose ps --all --quiet "$service")"
 		state="$(docker inspect --format '{{.State.Status}} {{.RestartCount}}' "$container" 2>/dev/null)"
-		if [[ $logs == *"$reason"* && $state != 'running 0' ]]; then return 0; fi
+		if [[ $'\n'$logs$'\n' == *$'\n'"$line"$'\n'* && $state != 'running 0' ]]; then
+			if [[ $logs == *$'\n    at '* ]]; then
+				echo "$service wrote a stack trace: $logs" >&2
+				return 1
+			fi
+			return 0
+		fi
 		sleep 1
 	done
 	return 1
@@ -153,10 +161,10 @@ step 'migrate applied the migrations and exited'
 [[ $(docker compose logs --no-log-prefix migrate) == *'info migrate: The database is migrated.'* ]] ||
 	fail 'migrate did not say that it migrated the database'
 
-step 'Every service is hardened, keeps its log to a bounded size, and only Caddy publishes ports'
+step 'Every service is hardened, keeps its log to a bounded size, and only Caddy publishes ports; app and worker run with an init process'
 for container in $(docker compose ps --all --quiet); do
-	read -r name read_only cap_drop security_opt tmpfs ports log_driver log_size log_files < <(
-		docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}} {{.HostConfig.ReadonlyRootfs}} {{json .HostConfig.CapDrop}} {{json .HostConfig.SecurityOpt}} {{json .HostConfig.Tmpfs}} {{len .HostConfig.PortBindings}} {{.HostConfig.LogConfig.Type}} {{index .HostConfig.LogConfig.Config "max-size"}} {{index .HostConfig.LogConfig.Config "max-file"}}' "$container"
+	read -r name read_only cap_drop security_opt tmpfs ports log_driver log_size log_files init < <(
+		docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}} {{.HostConfig.ReadonlyRootfs}} {{json .HostConfig.CapDrop}} {{json .HostConfig.SecurityOpt}} {{json .HostConfig.Tmpfs}} {{len .HostConfig.PortBindings}} {{.HostConfig.LogConfig.Type}} {{index .HostConfig.LogConfig.Config "max-size"}} {{index .HostConfig.LogConfig.Config "max-file"}} {{json .HostConfig.Init}}' "$container"
 	)
 	[[ $read_only == true ]] || fail "$name has a file system that is not read-only"
 	[[ $cap_drop == '["ALL"]' ]] || fail "$name does not drop every capability"
@@ -168,6 +176,9 @@ for container in $(docker compose ps --all --quiet); do
 		[[ $ports != 0 ]] || fail 'caddy publishes no ports'
 	else
 		[[ $ports == 0 ]] || fail "$name publishes ports"
+	fi
+	if [[ $name == app || $name == worker ]]; then
+		[[ $init == true ]] || fail "$name runs without an init process, which would keep signals from Node"
 	fi
 done
 
@@ -256,8 +267,8 @@ step 'With a key secret shorter than 32 characters, app and worker refuse to sta
 AI_VISIBILITY_KEY_SECRET=too-short docker compose up --detach --no-deps app worker >/dev/null 2>&1 ||
 	fail 'app and worker could not be given a short key secret'
 for service in app worker; do
-	refused_to_start "$service" 'The key secret, AI_VISIBILITY_KEY_SECRET, has 9 characters, and needs at least 32' ||
-		fail "$service did not refuse to start with a short key secret"
+	refused_to_start "$service" "error $service: AI_VISIBILITY_KEY_SECRET has 9 characters; it needs at least 32. Make one with openssl rand -base64 32." ||
+		fail "$service did not refuse to start with a short key secret, in one line"
 done
 docker compose up --detach --wait --wait-timeout 300 || fail 'the stack did not start again with the key secret'
 worker_started || fail 'the worker did not start again with the key secret'
