@@ -121,6 +121,13 @@ export async function startCollection({
 		attemptTimeout,
 		// The tests' workers allow private destinations, so that they reach the fake receiver.
 		allowPrivateDestinations: true,
+		// The tests' workers look for a job every 15 seconds of the clock, not
+		// every 2. The looks fire only while a test ticks the clock, one after
+		// another, each waiting for the database, so a test that ticks for
+		// minutes, as the schedule's do, would take longer the slower the
+		// database is. The planner's job, which pg-boss sends within 30 seconds
+		// of its minute, is still taken within that minute.
+		pollingInterval: 15_000,
 		log,
 		print: (line) => output.push(line),
 		async write(file) {

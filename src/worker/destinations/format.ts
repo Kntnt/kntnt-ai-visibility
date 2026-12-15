@@ -1,6 +1,6 @@
-// The delivery format, which a receiver reads and the README documents. Each
-// delivery is one JSON document, which begins with the format's version, why
-// it is sent and the organisation it is of.
+// The delivery format, which a receiver reads and docs/receivers.md
+// documents. Each delivery is one JSON document, which begins with the
+// format's version, why it is sent and the organisation it is of.
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, gt, sql, type SQL } from 'drizzle-orm';
 import type { SourceReference } from '#lib/analysis/index.ts';
@@ -243,7 +243,7 @@ async function answersOf(
 	counts: boolean
 ): Promise<DeliveredAnswer[]> {
 	const answers = await answersOfDay(tx, organisationId, day);
-	// Each answer's keys in the order of the README's example.
+	// Each answer's keys in the order of the example in docs/receivers.md.
 	return answers.map((a): DeliveredAnswer => ({
 		id: a.id,
 		callId: a.callId,

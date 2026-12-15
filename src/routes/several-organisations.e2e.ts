@@ -13,11 +13,11 @@ test('every page says that the installation holds several organisations and must
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
 			'This installation holds several organisations'
 		);
-		const readme = page.getByRole('link', { name: 'The README says how.' });
-		await expect(readme).toBeVisible();
-		await expect(readme).toHaveAttribute(
+		const guide = page.getByRole('link', { name: 'The guide to running the tool says how.' });
+		await expect(guide).toBeVisible();
+		await expect(guide).toHaveAttribute(
 			'href',
-			'https://github.com/Kntnt/kntnt-ai-visibility#splitting-an-installation'
+			'https://github.com/Kntnt/kntnt-ai-visibility/blob/main/docs/running.md#splitting-an-installation'
 		);
 	}
 	await expect(page).toBeAccessible();

@@ -38,7 +38,7 @@ export COMPOSE_PROJECT_NAME="ai-visibility-smoke-test-$$"
 export COMPOSE_FILE=compose.yaml
 export COMPOSE_ENV_FILES="$work/.env"
 
-# Runs one of the tool's commands in the worker's container, as the README shows.
+# Runs one of the tool's commands in the worker's container, as docs/running.md shows.
 cli() {
 	docker compose exec -T worker node src/worker/cli.ts "$@"
 }
