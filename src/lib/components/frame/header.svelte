@@ -24,7 +24,10 @@
 		overviewQuery?: OverviewQuery;
 	} = $props();
 
-	/** A tab, the current one underlined. Settings and Status are for administrators alone. */
+	/**
+	 * A tab, the current one underlined. Settings and Status are for
+	 * administrators alone, and Destinations for administrators and integrators.
+	 */
 	const tab =
 		'py-2 text-sm font-medium underline-offset-8 aria-[current=page]:underline aria-[current=page]:decoration-2';
 </script>
@@ -63,6 +66,15 @@
 					class={tab}
 				>
 					{m.status()}
+				</a>
+			{/if}
+			{#if user?.role === 'administrator' || user?.role === 'integrator'}
+				<a
+					href={resolve('/(tool)/destinations')}
+					aria-current={page.url.pathname.startsWith('/destinations') ? 'page' : undefined}
+					class={tab}
+				>
+					{m.destinations()}
 				</a>
 			{/if}
 		</nav>

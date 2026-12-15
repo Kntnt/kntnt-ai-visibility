@@ -210,7 +210,8 @@ test('an administrator made an integrator is refused Settings and Status at thei
 	}
 	await theirs.goto('/');
 	await expect(theirs.getByRole('banner').getByRole('navigation').getByRole('link')).toHaveText([
-		'Overview'
+		'Overview',
+		'Destinations'
 	]);
 	expect(await roleInMenu(theirs, alan)).toBe('Integrator');
 

@@ -1,0 +1,306 @@
+import { randomUUID } from 'node:crypto';
+import { and, asc, eq, ne, sql } from 'drizzle-orm';
+import { dayIn } from './clock.ts';
+import type { Executor } from './db/index.ts';
+import { answer, call, destination, organisation, run, type ChangedBy } from './db/schema.ts';
+import { deliveredOrganisation, testDelivery } from '../../worker/destinations/format.ts';
+import { makeSecret, openSecret, sealSecret } from '../../worker/destinations/secret.ts';
+import {
+	send,
+	type DeliveryFailure,
+	type SendOptions,
+	type Sent
+} from '../../worker/destinations/send.ts';
+
+// The organisation's destinations, as administrators and integrators connect
+// them in Destinations. They are no part of the settings: each change takes
+// effect at once and makes no change record. Each destination's secret is
+// made here, stored sealed with the key secret, and opened only to be shown
+// when asked for, or to sign a delivery.
+
+/** A destination, as Destinations lists it, which says nothing of its secret but whether it can be read. */
+export interface ListedDestination {
+	id: string;
+	name: string;
+	address: string;
+	firstDay: string;
+	getsAnswers: boolean;
+	getsRevisions: boolean;
+	switchedOn: boolean;
+	/** Whether its secret can be read with the key secret, without which nothing can be delivered. */
+	secretReadable: boolean;
+	/** Its progress: the next day to deliver, when it last took a delivery, and since when and why it fails, if it does. */
+	nextDay: string;
+	lastDeliveredAt: Date | null;
+	failingSince: Date | null;
+	latestError: DeliveryFailure | null;
+	changedAt: Date;
+	/** The name of the user who changed it last, as it was then. */
+	changedBy: string;
+}
+
+/** The organisation's destinations, by name. */
+export async function listDestinations(
+	db: Executor,
+	organisationId: string,
+	keySecret: string | undefined
+): Promise<ListedDestination[]> {
+	const rows = await db
+		.select()
+		.from(destination)
+		.where(eq(destination.organisationId, organisationId))
+		.orderBy(asc(sql`lower(${destination.name})`), asc(destination.name));
+	return rows.map((row) => ({
+		id: row.id,
+		name: row.name,
+		address: row.address,
+		firstDay: row.firstDay,
+		getsAnswers: row.getsAnswers,
+		getsRevisions: row.getsRevisions,
+		switchedOn: row.switchedOn,
+		secretReadable: openSecret(keySecret, row.id, row.sealedSecret) !== undefined,
+		nextDay: row.nextDay,
+		lastDeliveredAt: row.lastDeliveredAt,
+		failingSince: row.failingSince,
+		latestError: row.latestError,
+		changedAt: row.changedAt,
+		changedBy: row.changedBy.name
+	}));
+}
+
+/**
+ * The days that a new destination's first day can be: today, in the
+ * organisation's time zone, and the first day with an answer, if there is one.
+ * A day of one's own choice can be no earlier than the first day with an
+ * answer, or than today where there is none.
+ */
+export interface FirstDays {
+	today: string;
+	firstAnswer: string | null;
+	timeZone: string;
+}
+
+/** The days that a new destination's first day can be, now. */
+export async function firstDaysOf(
+	db: Executor,
+	organisationId: string,
+	now: Date
+): Promise<FirstDays> {
+	const [{ timeZone }] = await db
+		.select({ timeZone: organisation.timeZone })
+		.from(organisation)
+		.where(eq(organisation.id, organisationId));
+	const [{ first }] = await db
+		.select({ first: sql<string | null>`min(${run.day})` })
+		.from(answer)
+		.innerJoin(call, eq(call.id, answer.callId))
+		.innerJoin(run, eq(run.id, call.runId))
+		.where(eq(run.organisationId, organisationId));
+	return { today: dayIn(timeZone, now), firstAnswer: first, timeZone };
+}
+
+/** What a destination is saved with, beside its first day, which only adding it sets. */
+export interface DestinationValues {
+	name: string;
+	/** Its address, checked already. */
+	address: string;
+	getsAnswers: boolean;
+	getsRevisions: boolean;
+}
+
+/** Who changes a destination, and when. */
+export interface Change {
+	organisationId: string;
+	by: ChangedBy;
+	at: Date;
+}
+
+/**
+ * Adds a destination, switched on, with a new secret, sealed with the key
+ * secret, and its progress at its first day, unless another destination of
+ * the organisation has its name, in any case. Gives the secret, to show.
+ */
+export async function addDestination(
+	db: Executor,
+	{
+		organisationId,
+		by,
+		at,
+		values,
+		firstDay,
+		keySecret
+	}: Change & { values: DestinationValues; firstDay: string; keySecret: string }
+): Promise<{ status: 'added'; id: string; secret: string } | { status: 'name in use' }> {
+	if (await nameInUse(db, organisationId, values.name)) return { status: 'name in use' };
+	const id = randomUUID();
+	const secret = makeSecret();
+	const added = await db
+		.insert(destination)
+		.values({
+			id,
+			organisationId,
+			...values,
+			sealedSecret: sealSecret(keySecret, id, secret),
+			firstDay,
+			nextDay: firstDay,
+			switchedOn: true,
+			changedAt: at,
+			changedBy: by
+		})
+		.onConflictDoNothing()
+		.returning({ id: destination.id });
+	return added.length === 0 ? { status: 'name in use' } : { status: 'added', id, secret };
+}
+
+/**
+ * Changes a destination's name, address and choices, which keeps its
+ * progress, unless another destination of the organisation has the name, in
+ * any case.
+ */
+export async function changeDestination(
+	db: Executor,
+	{ organisationId, by, at, id, values }: Change & { id: string; values: DestinationValues }
+): Promise<'changed' | 'gone' | 'name in use'> {
+	if (await nameInUse(db, organisationId, values.name, id)) return 'name in use';
+	try {
+		const changed = await db
+			.update(destination)
+			.set({ ...values, changedAt: at, changedBy: by })
+			.where(ofOrganisation(organisationId, id))
+			.returning({ id: destination.id });
+		return changed.length === 0 ? 'gone' : 'changed';
+	} catch (error) {
+		if (isUniqueViolation(error)) return 'name in use';
+		throw error;
+	}
+}
+
+/** Switches a destination on, so that it goes on where it stopped, or off, so that it waits. */
+export async function switchDestination(
+	db: Executor,
+	{ organisationId, by, at, id, on }: Change & { id: string; on: boolean }
+): Promise<'switched' | 'gone'> {
+	const switched = await db
+		.update(destination)
+		.set({ switchedOn: on, changedAt: at, changedBy: by })
+		.where(ofOrganisation(organisationId, id))
+		.returning({ id: destination.id });
+	return switched.length === 0 ? 'gone' : 'switched';
+}
+
+/** Removes a destination, which is sent nothing more. */
+export async function removeDestination(
+	db: Executor,
+	{ organisationId, id }: { organisationId: string; id: string }
+): Promise<'removed' | 'gone'> {
+	const removed = await db
+		.delete(destination)
+		.where(ofOrganisation(organisationId, id))
+		.returning({ id: destination.id });
+	return removed.length === 0 ? 'gone' : 'removed';
+}
+
+/** A destination's secret, opened to be shown, unless it can't be read, or the destination is gone. */
+export async function secretOf(
+	db: Executor,
+	{
+		organisationId,
+		id,
+		keySecret
+	}: { organisationId: string; id: string; keySecret: string | undefined }
+): Promise<{ status: 'secret'; secret: string } | { status: 'unreadable' } | { status: 'gone' }> {
+	const [found] = await db
+		.select({ sealed: destination.sealedSecret })
+		.from(destination)
+		.where(ofOrganisation(organisationId, id));
+	if (!found) return { status: 'gone' };
+	const secret = openSecret(keySecret, id, found.sealed);
+	return secret === undefined ? { status: 'unreadable' } : { status: 'secret', secret };
+}
+
+/**
+ * Makes a destination a new secret, which replaces its old one at once, so
+ * that a delivery signed with the old one is no longer sent. Gives it, to show.
+ */
+export async function makeNewSecret(
+	db: Executor,
+	{ organisationId, by, at, id, keySecret }: Change & { id: string; keySecret: string }
+): Promise<{ status: 'made'; secret: string } | { status: 'gone' }> {
+	const secret = makeSecret();
+	const made = await db
+		.update(destination)
+		.set({ sealedSecret: sealSecret(keySecret, id, secret), changedAt: at, changedBy: by })
+		.where(ofOrganisation(organisationId, id))
+		.returning({ id: destination.id });
+	return made.length === 0 ? { status: 'gone' } : { status: 'made', secret };
+}
+
+/**
+ * Sends a destination a test delivery, of the kind `test`, through the same
+ * sender as every delivery: to its address as saved, or to the one given,
+ * as entered before saving, and with its secret as saved. Gives what it came
+ * to, or that the destination is gone.
+ */
+export async function sendTestDelivery(
+	db: Executor,
+	{
+		organisationId,
+		id,
+		address,
+		keySecret,
+		...sending
+	}: {
+		organisationId: string;
+		id: string;
+		address?: string;
+		keySecret: string | undefined;
+	} & SendOptions
+): Promise<Sent | 'gone'> {
+	const [found] = await db
+		.select({ address: destination.address, sealed: destination.sealedSecret })
+		.from(destination)
+		.where(ofOrganisation(organisationId, id));
+	if (!found) return 'gone';
+	const target = {
+		address: address ?? found.address,
+		secret: openSecret(keySecret, id, found.sealed)
+	};
+	return send(target, testDelivery(await deliveredOrganisation(db, organisationId)), sending);
+}
+
+/** Whether another destination of the organisation than the one given has the name, in any case. */
+async function nameInUse(
+	db: Executor,
+	organisationId: string,
+	name: string,
+	except?: string
+): Promise<boolean> {
+	const [found] = await db
+		.select({ id: destination.id })
+		.from(destination)
+		.where(
+			and(
+				eq(destination.organisationId, organisationId),
+				sql`lower(${destination.name}) = lower(${name})`,
+				except === undefined ? undefined : ne(destination.id, except)
+			)
+		);
+	return found !== undefined;
+}
+
+/** The destination of the id, among the organisation's, where the id is one. */
+function ofOrganisation(organisationId: string, id: string) {
+	return and(
+		eq(destination.organisationId, organisationId),
+		isUuid(id) ? eq(destination.id, id) : sql`false`
+	);
+}
+
+const isUuid = (text: string) =>
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text);
+
+/** Whether the database refused a row for a value that must be unique. */
+function isUniqueViolation(error: unknown): boolean {
+	const cause = error instanceof Error ? error.cause : undefined;
+	return (cause as { code?: string } | undefined)?.code === '23505';
+}

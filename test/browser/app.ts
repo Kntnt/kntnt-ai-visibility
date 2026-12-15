@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, type AddressInfo } from 'node:net';
+import { allowPrivateVariable } from '../../src/worker/destinations/address.ts';
 import { keySecretVariable } from '../../src/worker/keys.ts';
 import { addressVariable, keyVariable, providers } from '../../src/worker/providers.ts';
 import { startCaddy, type RunningCaddy } from './caddy.ts';
@@ -27,6 +28,13 @@ export interface ProvidersOfApp {
 	keySecret?: string;
 }
 
+/** How the app is run: behind Caddy or not, and whether it allows private destinations, which the tests' fake receiver needs. */
+export interface AppOptions {
+	behindCaddy?: boolean;
+	/** By default it does, as `.env` allows them with `AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS`. */
+	allowPrivateDestinations?: boolean;
+}
+
 /**
  * Runs the app built at this path with Node, as the image does, against the
  * database at this URL, on a free port of the machine's own loopback address.
@@ -34,19 +42,20 @@ export interface ProvidersOfApp {
  * the key secret given, and with none of the API keys, nor the key secret,
  * of the environment the tests run in.
  * Behind Caddy, it is reached through Caddy, as in an installation, rather
- * than directly.
+ * than directly. It allows private destinations, such as the fake receiver
+ * on the machine's own loopback address, unless told not to.
  */
 export async function startApp(
 	build: string,
 	databaseUrl: string,
 	reaching: ProvidersOfApp,
-	{ behindCaddy = false } = {}
+	{ behindCaddy = false, allowPrivateDestinations = true }: AppOptions = {}
 ): Promise<RunningApp> {
 	for (let attempt = 1; ; attempt++) {
 		const port = await freePort();
 		const caddy = behindCaddy ? await startCaddy(port) : undefined;
 		try {
-			return await startAppOn(port, build, databaseUrl, reaching, caddy);
+			return await startAppOn(port, build, databaseUrl, reaching, allowPrivateDestinations, caddy);
 		} catch (error) {
 			await caddy?.stop();
 			if (!(error instanceof PortTaken) || attempt === attempts) throw error;
@@ -66,6 +75,7 @@ async function startAppOn(
 	build: string,
 	databaseUrl: string,
 	reaching: ProvidersOfApp,
+	allowPrivateDestinations: boolean,
 	caddy: RunningCaddy | undefined
 ): Promise<RunningApp> {
 	const url = caddy?.url ?? `http://127.0.0.1:${port}`;
@@ -73,6 +83,7 @@ async function startAppOn(
 		env: {
 			...withoutApiKeys(process.env),
 			...providersEnvironment(reaching),
+			...(allowPrivateDestinations ? { [allowPrivateVariable]: 'true' } : {}),
 			DATABASE_URL: databaseUrl,
 			HOST: '127.0.0.1',
 			PORT: String(port),
@@ -118,11 +129,17 @@ async function startAppOn(
 	};
 }
 
-/** The environment, with no API key of any provider in it, and no key secret. */
+/**
+ * The environment, with no API key of any provider in it, no key secret, and
+ * nothing that allows private destinations.
+ */
 function withoutApiKeys(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 	return Object.fromEntries(
 		Object.entries(env).filter(
-			([name]) => !/^AI_VISIBILITY_\w+_API_KEY$/.test(name) && name !== keySecretVariable
+			([name]) =>
+				!/^AI_VISIBILITY_\w+_API_KEY$/.test(name) &&
+				name !== keySecretVariable &&
+				name !== allowPrivateVariable
 		)
 	);
 }

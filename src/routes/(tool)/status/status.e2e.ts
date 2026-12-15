@@ -346,7 +346,7 @@ test('an administrator finds Status after Settings, with the runs, the failed ca
 	page
 }) => {
 	await page.goto('/');
-	await expect(tabs(page)).toHaveText(['Overview', 'Settings', 'Status']);
+	await expect(tabs(page)).toHaveText(['Overview', 'Settings', 'Status', 'Destinations']);
 
 	await tabs(page).filter({ hasText: 'Status' }).click();
 
@@ -485,7 +485,7 @@ test.describe('in Swedish', () => {
 	test('Status, its parts, their columns and figures are in Swedish', async ({ page }) => {
 		await page.goto('/status');
 
-		await expect(tabs(page)).toHaveText(['Översikt', 'Inställningar', 'Status']);
+		await expect(tabs(page)).toHaveText(['Översikt', 'Inställningar', 'Status', 'Destinationer']);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Status');
 		await expect(page).toHaveTitle('Status · Kntnt AI Visibility');
 		await expect(
