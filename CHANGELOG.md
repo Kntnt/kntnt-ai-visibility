@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] – 2026-12-15
+
 ### Upgrading
 
 Back up the database first, as the README's [Upgrading](README.md#upgrading) says. No other step is needed for the collection to go on: the upgrade carries the settings, the questions and the change records over, and changes no answer. Four things are new to whoever runs the tool:
