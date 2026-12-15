@@ -1,25 +1,12 @@
 import { buffer } from 'node:stream/consumers';
 import { describe, expect, it } from 'vitest';
+import { tableOf } from '#test/tables.ts';
 import { writeCsv } from './csv.ts';
 import type { Cell, Column, Table } from './table.ts';
 
 // The CSV writer, by RFC 4180: comma-separated, CRLF line endings, UTF-8, a
 // header row, and a field in quotation marks where it holds a comma, a
 // quotation mark or a line break.
-
-/** A table of these columns, with these pages of rows. */
-function tableOf(columns: Column[], ...pages: Cell[][][]): Table {
-	return { columns, pages: inPages(pages) };
-}
-
-/** The pages, each read as from a database, one at a time. */
-async function* inPages(pages: (Cell[][] | Error)[]): AsyncGenerator<Cell[][]> {
-	for (const page of pages) {
-		await Promise.resolve();
-		if (page instanceof Error) throw page;
-		yield page;
-	}
-}
 
 /** What the writer writes of the table, as bytes. */
 const written = (table: Table) => buffer(writeCsv(table));
@@ -97,6 +84,14 @@ describe('the CSV writer', () => {
 		expect(bytes.toString('utf8')).toBe('time\r\n2027-01-10T06:05:00.000Z\r\n');
 	});
 
+	it('writes a rate as the share it is, with a point for decimals', async () => {
+		const bytes = await written(
+			tableOf([{ heading: 'rate', holds: 'rate' }], [[0.125], [1], [null]])
+		);
+
+		expect(bytes.toString('utf8')).toBe('rate\r\n0.125\r\n1\r\n\r\n');
+	});
+
 	it('leaves out the columns of detail, headings and all', async () => {
 		const hits = { heading: 'hits', holds: 'detail' } as const;
 		const table = tableOf(
@@ -124,10 +119,7 @@ describe('the CSV writer', () => {
 	});
 
 	it('ends with the error of rows that can’t be read, rather than as a whole file', async () => {
-		const table: Table = {
-			columns: [text],
-			pages: inPages([[['first']], new Error('The database went away.')])
-		};
+		const table: Table = tableOf([text], [['first']], new Error('The database went away.'));
 
 		await expect(written(table)).rejects.toThrow('The database went away.');
 	});
