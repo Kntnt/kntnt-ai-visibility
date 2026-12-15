@@ -1,4 +1,4 @@
-import { systemClock } from '#lib/server/clock.ts';
+import { systemClock, type Clock } from '#lib/server/clock.ts';
 import { attemptTimeout } from '../../src/worker/calls.ts';
 import { planDeliveries } from '../../src/worker/destinations/deliveries.ts';
 import { startWorker } from '../../src/worker/jobs.ts';
@@ -27,22 +27,29 @@ export async function work(app: App): Promise<void> {
  * Lets the worker deliver every complete day that waits, to each destination
  * switched on, as it does when it plans every minute, and returns once it
  * has delivered them, or a delivery has failed. It runs as `work` does, by
- * the real clock, with the key secret given, as the app's, which opens the
- * destinations' secrets, and allows private destinations, so that it reaches
- * the fake receiver.
+ * the real clock, or at the time given, with the key secret given, as the
+ * app's, which opens the destinations' secrets, and allows private
+ * destinations, so that it reaches the fake receiver.
  */
-export async function deliver(app: App, keySecret: string): Promise<void> {
-	await withWorker(app, keySecret, async (services) => {
-		await planDeliveries(services);
-		await services.boss.drain();
-	});
+export async function deliver(app: App, keySecret: string, at?: Date): Promise<void> {
+	const clock = at ? { now: () => at.getTime() } : systemClock;
+	await withWorker(
+		app,
+		keySecret,
+		async (services) => {
+			await planDeliveries(services);
+			await services.boss.drain();
+		},
+		clock
+	);
 }
 
 /** Runs the worker's jobs in the test's process, against the app's database, while the function runs. */
 async function withWorker(
 	app: App,
 	keySecret: string | undefined,
-	run: (services: Services) => Promise<void>
+	run: (services: Services) => Promise<void>,
+	clock: Clock = systemClock
 ): Promise<void> {
 	const providers = {
 		claude: new FakeProvider(),
@@ -53,7 +60,7 @@ async function withWorker(
 	const services: Services = {
 		db: app.database.db,
 		boss,
-		clock: systemClock,
+		clock,
 		providers,
 		keys: { env: {}, secret: keySecret },
 		attemptTimeout,

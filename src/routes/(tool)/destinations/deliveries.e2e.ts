@@ -1,10 +1,16 @@
-import type { Page } from '@playwright/test';
 import { daysBefore } from '#lib/days.ts';
-import { dayIn } from '#lib/server/clock.ts';
-import { addDestination, card, keySecret, putBack, shownOf } from '#test/browser/destinations.ts';
+import {
+	card,
+	connected,
+	daysAgo,
+	firstAnswerDay,
+	keySecret,
+	putBack,
+	shownOf,
+	written
+} from '#test/browser/destinations.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 import { deliver } from '#test/browser/worker.ts';
-import type { Receiver } from '#test/receiver.ts';
 
 // The deliveries, as Destinations shows them, with the administrator of
 // Example Ltd, in London, signed in and a key secret set, as
@@ -15,37 +21,6 @@ import type { Receiver } from '#test/receiver.ts';
 test.use({ template: 'destinations', keySecret });
 
 test.beforeEach(async ({ app }) => putBack(app.database.db));
-
-/** The day that many days before today in London, as `YYYY-MM-DD`. */
-const daysAgo = (days: number) => daysBefore(dayIn('Europe/London', new Date()), days);
-
-/** A day, as `YYYY-MM-DD`, written as the page writes a date in the language. */
-const written = (day: string, tag = 'en-GB') =>
-	new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeZone: 'UTC' }).format(
-		new Date(`${day}T00:00:00Z`)
-	);
-
-/**
- * Adds a destination at the receiver, in English, from the day of its choice,
- * closes the dialog that shows its secret, and gives the secret.
- */
-async function connected(
-	page: Page,
-	receiver: Receiver,
-	{ name, firstDay }: { name: string; firstDay: string }
-): Promise<string> {
-	await page.goto('/destinations', { waitUntil: 'networkidle' });
-	await addDestination(page, {
-		name,
-		address: `${receiver.url}/deliveries`,
-		firstDay: 'A day of my choice',
-		day: firstDay
-	});
-	const shown = page.getByRole('dialog', { name: `${name} is added` });
-	const secret = (await shown.getByTestId('secret').textContent())!.trim();
-	await shown.getByRole('button', { name: 'Done' }).click();
-	return secret;
-}
 
 test('a destination gets each complete day from its first day, and shows how far it has got', async ({
 	page,
@@ -100,6 +75,99 @@ test('a destination whose first day is today has nothing delivered and nothing w
 	});
 });
 
+test('a destination switched off gets nothing, and switched on goes on where it stopped', async ({
+	page,
+	app,
+	receiver
+}) => {
+	const secret = await connected(page, receiver, { name: 'Warehouse', firstDay: daysAgo(2) });
+	const toggle = card(page, 'Warehouse').getByRole('switch', { name: 'Switched on: Warehouse' });
+
+	await toggle.click();
+	await expect(toggle).not.toBeChecked();
+	await deliver(app, keySecret);
+	expect(receiver.received).toEqual([]);
+
+	await toggle.click();
+	await expect(toggle).toBeChecked();
+	await deliver(app, keySecret);
+	await page.reload({ waitUntil: 'networkidle' });
+
+	const delivered = receiver.deliveries(secret).map(({ body }) => body);
+	expect(delivered).toMatchObject([daysAgo(2), daysAgo(1)].map((day) => ({ kind: 'day', day })));
+	expect(await shownOf(card(page, 'Warehouse'))).toMatchObject({
+		'Last day delivered': written(daysAgo(1)),
+		'Days waiting': '0'
+	});
+});
+
+test('everything is sent again from a day chosen in a dialog, as again where it was delivered before and as day where not', async ({
+	page,
+	app,
+	receiver
+}) => {
+	const secret = await connected(page, receiver, { name: 'Warehouse', firstDay: daysAgo(2) });
+	await deliver(app, keySecret);
+	await page.reload({ waitUntil: 'networkidle' });
+
+	await card(page, 'Warehouse')
+		.getByRole('button', { name: 'Send everything again from a day to Warehouse' })
+		.click();
+	const dialog = page.getByRole('dialog', { name: 'Send everything again to Warehouse' });
+	const day = dialog.getByLabel('From the day');
+	await expect(day).toHaveValue(daysAgo(2));
+	await expect(day).toHaveAccessibleDescription(
+		`No earlier than ${written(firstAnswerDay)}, the first day with an answer, and no later than ${written(daysAgo(0))}, the next day to deliver.`
+	);
+	await expect(page).toBeAccessible();
+
+	await day.fill('2026-03-01');
+	await dialog.getByRole('button', { name: 'Send again' }).click();
+	await expect(day).toHaveAccessibleDescription(
+		/Choose a day no earlier than 2 Mar 2026, the first day with an answer\.$/
+	);
+	await day.fill(daysBefore(daysAgo(0), -1));
+	await dialog.getByRole('button', { name: 'Send again' }).click();
+	await expect(day).toHaveAccessibleDescription(
+		new RegExp(`Choose a day no later than ${written(daysAgo(0))}, the next day to deliver\\.$`)
+	);
+	await expect(page).toBeAccessible();
+
+	await day.fill(daysAgo(4));
+	await dialog.getByRole('button', { name: 'Send again' }).click();
+	await expect(dialog).toBeHidden();
+	await expect(page.getByRole('region', { name: /^Notifications/ })).toContainText(
+		`Warehouse gets everything again from ${written(daysAgo(4))}.`
+	);
+	expect(await shownOf(card(page, 'Warehouse'))).toMatchObject({
+		'Last day delivered': 'None yet',
+		'Days waiting': '4'
+	});
+	await expect(card(page, 'Warehouse')).toContainText(/Changed .+ by Ada Lovelace/);
+
+	await deliver(app, keySecret);
+	await page.reload({ waitUntil: 'networkidle' });
+
+	const delivered = receiver.deliveries(secret).map(({ id, body }) => {
+		const { kind, day } = body as { kind: string; day: string };
+		return { id, delivered: `${kind} ${day}` };
+	});
+	expect(delivered.map(({ delivered }) => delivered)).toEqual([
+		`day ${daysAgo(2)}`,
+		`day ${daysAgo(1)}`,
+		`day ${daysAgo(4)}`,
+		`day ${daysAgo(3)}`,
+		`again ${daysAgo(2)}`,
+		`again ${daysAgo(1)}`
+	]);
+	expect(new Set(delivered.map(({ id }) => id)).size).toBe(6);
+	expect(await shownOf(card(page, 'Warehouse'))).toMatchObject({
+		'First day': written(daysAgo(2)),
+		'Last day delivered': written(daysAgo(1)),
+		'Days waiting': '0'
+	});
+});
+
 test.describe('in Swedish', () => {
 	test.use({ locale: 'sv-SE' });
 
@@ -131,5 +199,17 @@ test.describe('in Swedish', () => {
 			'Dagar som väntar': '0',
 			'Senaste leverans': expect.stringContaining(written(daysAgo(0), 'sv-SE'))
 		});
+
+		await card(page, 'Lager')
+			.getByRole('button', { name: 'Skicka allt igen från en dag till Lager' })
+			.click();
+		const dialog = page.getByRole('dialog', { name: 'Skicka allt igen till Lager' });
+		await expect(dialog).toContainText('Varje fullständig dag från dagen som du väljer');
+		await dialog.getByLabel('Från dagen').fill(daysAgo(1));
+		await dialog.getByRole('button', { name: 'Skicka igen' }).click();
+		await expect(page.getByRole('region', { name: /^(Notifications|Aviseringar)/ })).toContainText(
+			`Lager får allt igen från ${written(daysAgo(1), 'sv-SE')}.`
+		);
+		expect((await shownOf(card(page, 'Lager')))['Dagar som väntar']).toBe('1');
 	});
 });

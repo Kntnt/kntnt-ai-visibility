@@ -1,10 +1,10 @@
 import { formatDuration } from '#lib/format.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { AddressProblem } from '../worker/destinations/address.ts';
-import type { Sent } from '../worker/destinations/send.ts';
+import type { DeliveryFailure, Sent } from '../worker/destinations/send.ts';
 
 // What Destinations' page and its actions share: the form that adds or
-// changes a destination, and the words of its verdicts.
+// changes a destination, and the words of its verdicts and its failures.
 
 /** A new destination's first day, as chosen: today, a day of one's choice, or the first day with an answer. */
 export type FirstDayChoice = 'today' | 'chosen' | 'first-answer';
@@ -75,5 +75,25 @@ export function testDeliveryText(sent: Sent): string {
 			return m.test_delivery_secret();
 		case 'address':
 			return m.test_delivery_address({ problem: addressProblemText(failure.problem) });
+	}
+}
+
+/**
+ * Why a destination's latest delivery failed: the receiver's status, or the
+ * network's error, never what the receiver answered; or that its secret can't
+ * be read, or its address no longer passes the check.
+ */
+export function deliveryErrorText(failure: DeliveryFailure): string {
+	switch (failure.failure) {
+		case 'status':
+			return m.delivery_error_status({ status: failure.status });
+		case 'timeout':
+			return m.delivery_error_timeout();
+		case 'network':
+			return m.delivery_error_network({ error: failure.error });
+		case 'secret':
+			return m.delivery_error_secret();
+		case 'address':
+			return m.delivery_error_address({ problem: addressProblemText(failure.problem) });
 	}
 }

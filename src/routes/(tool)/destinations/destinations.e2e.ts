@@ -498,7 +498,7 @@ test('Destinations prints its destinations without their controls, and never a s
 	await openDestinations(page);
 	const secret = await added(page, 'Warehouse', receiver.url);
 	const controls = card(page, 'Warehouse').getByRole('button');
-	await expect(controls).toHaveCount(5);
+	await expect(controls).toHaveCount(6);
 	await expect(card(page, 'Warehouse').locator('[data-slot="badge"]')).toBeHidden();
 
 	await page.emulateMedia({ media: 'print' });

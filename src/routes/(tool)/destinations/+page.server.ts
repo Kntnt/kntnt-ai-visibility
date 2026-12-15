@@ -10,6 +10,7 @@ import {
 	makeNewSecret,
 	removeDestination,
 	secretOf,
+	sendEverythingAgain,
 	sendTestDelivery,
 	switchDestination,
 	type DestinationValues,
@@ -30,8 +31,8 @@ import type { Actions, PageServerLoad } from './$types';
 
 /**
  * Destinations, for administrators and integrators: the destinations, which
- * the page adds, changes, switches off and on, tests and removes, each at
- * once, outside Settings' draft, and makes no change record of; and each
+ * the page adds, changes, switches off and on, tests, sends everything again
+ * from a day and removes, each at once, outside Settings' draft, and makes no change record of; and each
  * destination's secret, which it shows only when asked for. An observer gets
  * 403 from the page and from each of its actions.
  */
@@ -121,6 +122,36 @@ export const actions: Actions = {
 		});
 		if (switched === 'gone') return fail(404, { gone: true });
 		return { switched: on };
+	},
+
+	/**
+	 * Sends everything to a destination again from a day, which sets its
+	 * progress back to the day, no earlier than the first day with an answer
+	 * and no later than its next day, so that nothing is skipped.
+	 */
+	sendAgain: async ({ locals, request }) => {
+		const { organisation, user } = administratorOrIntegrator(locals);
+		const data = await request.formData();
+		const from = field(data, 'day').trim();
+		const refused = (error: string) => fail(400, { sendingAgain: { error } });
+		if (!isDay(from)) return refused(m.destination_error_first_day());
+		const sent = await sendEverythingAgain(database(), {
+			organisationId: organisation.id,
+			by: { id: user.id, name: user.name },
+			at: now(),
+			id: field(data, 'destination'),
+			from
+		});
+		switch (sent.status) {
+			case 'gone':
+				return fail(404, { gone: true });
+			case 'too early':
+				return refused(m.destination_error_first_day_early({ day: formatDate(sent.earliest) }));
+			case 'too late':
+				return refused(m.send_again_error_late({ day: formatDate(sent.latest) }));
+			case 'set back':
+				return { sentAgain: from };
+		}
 	},
 
 	/** Removes a destination, after the page has asked. */

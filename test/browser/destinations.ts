@@ -1,9 +1,12 @@
 import type { Locator, Page } from '@playwright/test';
 import { eq } from 'drizzle-orm';
+import { daysBefore } from '#lib/days.ts';
+import { dayIn } from '#lib/server/clock.ts';
 import type { Database } from '#lib/server/db/index.ts';
 import { destination, organisation } from '#lib/server/db/schema.ts';
 import { storeAnswers } from '../answers.ts';
 import type { TestDatabase } from '../database.ts';
+import type { Receiver } from '../receiver.ts';
 
 // What the browser tests of Destinations start from, in the template
 // `destinations`: the example organisation, Example Ltd in London, imported
@@ -93,4 +96,36 @@ export async function shownOf(card: Locator): Promise<Record<string, string>> {
 /** The destinations, as the database holds them. */
 export function storedDestinations(db: Database) {
 	return db.select().from(destination).orderBy(destination.name);
+}
+
+/** The day that many days before today in London, as `YYYY-MM-DD`. */
+export const daysAgo = (days: number) => daysBefore(dayIn('Europe/London', new Date()), days);
+
+/** A day, as `YYYY-MM-DD`, written as the page writes a date in the language. */
+export const written = (day: string, tag = 'en-GB') =>
+	new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeZone: 'UTC' }).format(
+		new Date(`${day}T00:00:00Z`)
+	);
+
+/**
+ * Adds a destination at the receiver on Destinations, in English, from the
+ * day of its choice, closes the dialog that shows its secret, and gives the
+ * secret.
+ */
+export async function connected(
+	page: Page,
+	receiver: Receiver,
+	{ name, firstDay }: { name: string; firstDay: string }
+): Promise<string> {
+	await page.goto('/destinations', { waitUntil: 'networkidle' });
+	await addDestination(page, {
+		name,
+		address: `${receiver.url}/deliveries`,
+		firstDay: 'A day of my choice',
+		day: firstDay
+	});
+	const shown = page.getByRole('dialog', { name: `${name} is added` });
+	const secret = (await shown.getByTestId('secret').textContent())!.trim();
+	await shown.getByRole('button', { name: 'Done' }).click();
+	return secret;
 }

@@ -7,7 +7,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
-	import { testDeliveryText, type ShownSecret } from '#lib/destinations.ts';
+	import { deliveryErrorText, testDeliveryText, type ShownSecret } from '#lib/destinations.ts';
 	import { formatDate, formatDateTime, formatNumber } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ListedDestination } from '#lib/server/destinations.ts';
@@ -20,18 +20,22 @@
 
 	/**
 	 * A destination's card in Destinations: its name, address and choices,
-	 * whether it is switched on, how far it has got, whether its secret can
-	 * be read, and who changed it last. Its controls, which never print, switch it off and on,
-	 * send it a test delivery, show its secret, make it a new one, change it
-	 * and remove it; the last three through the page's dialogs.
+	 * whether it is switched on, how far it has got, whether it is failing,
+	 * since when and why, whether its secret can be read, and who changed it
+	 * last. Its controls, which never print, switch it off and on, send it a
+	 * test delivery, show its secret, make it a new one, send everything
+	 * again from a day, change it and remove it; the last four through the
+	 * page's dialogs.
 	 */
 	let {
 		destination,
 		keySecret,
 		timeZone,
+		canSendAgain,
 		onshown,
 		onchange,
 		onnewsecret,
+		onsendagain,
 		onremove
 	}: {
 		destination: ListedDestination;
@@ -39,9 +43,12 @@
 		keySecret: boolean;
 		/** The organisation's time zone, which times are given in. */
 		timeZone: string;
+		/** Whether there is anything to send again, which there isn't before the first answer. */
+		canSendAgain: boolean;
 		onshown: (shown: ShownSecret) => void;
 		onchange: () => void;
 		onnewsecret: () => void;
+		onsendagain: () => void;
 		onremove: () => void;
 	} = $props();
 
@@ -116,6 +123,11 @@
 				{:else}
 					<Badge variant="outline" class="font-normal">{m.destination_switched_off()}</Badge>
 				{/if}
+				{#if destination.failingSince !== null}
+					<Badge variant="outline" class="border-destructive font-normal text-destructive">
+						{m.destination_failing()}
+					</Badge>
+				{/if}
 			</div>
 			<form
 				bind:this={switching}
@@ -163,6 +175,14 @@
 					? m.destination_last_delivered_never()
 					: formatDateTime(destination.lastDeliveredAt, timeZone)}
 			</dd>
+			{#if destination.failingSince !== null}
+				<dt class="text-secondary-foreground">{m.destination_failing_since()}</dt>
+				<dd class="text-destructive">{formatDateTime(destination.failingSince, timeZone)}</dd>
+				{#if destination.latestError !== null}
+					<dt class="text-secondary-foreground">{m.destination_latest_error()}</dt>
+					<dd class="break-words">{deliveryErrorText(destination.latestError)}</dd>
+				{/if}
+			{/if}
 			<dt class="text-secondary-foreground">{m.destination_secret()}</dt>
 			<dd class={[!destination.secretReadable && 'text-destructive']}>{secretText}</dd>
 		</dl>
@@ -208,6 +228,15 @@
 				onclick={onnewsecret}
 			>
 				{m.new_secret()}
+			</Button>
+			<Button
+				variant="outline"
+				size="sm"
+				disabled={!canSendAgain}
+				aria-label={m.send_again_to({ name: destination.name })}
+				onclick={onsendagain}
+			>
+				{m.send_again()}
 			</Button>
 			<Button
 				variant="outline"

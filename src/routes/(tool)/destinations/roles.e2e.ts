@@ -84,16 +84,31 @@ test('an observer finds no Destinations in the header, and is refused the page a
 	const refused = await page.goto('/destinations');
 	expect(refused?.status()).toBe(403);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Access refused');
-	for (const action of ['add', 'change', 'switch', 'remove', 'secret', 'newSecret', 'test']) {
+	for (const action of [
+		'add',
+		'change',
+		'switch',
+		'remove',
+		'secret',
+		'newSecret',
+		'test',
+		'sendAgain'
+	]) {
 		const response = await page.request.post(`/destinations?/${action}`, {
-			form: { destination: id, name: 'Taken', address: 'https://93.184.215.14/', on: 'false' },
+			form: {
+				destination: id,
+				name: 'Taken',
+				address: 'https://93.184.215.14/',
+				on: 'false',
+				day: '2026-03-02'
+			},
 			headers: { origin: app.url }
 		});
 		expect(response.status(), action).toBe(403);
 		expect(await response.text(), action).not.toContain('whsec_');
 	}
 	expect(await storedDestinations(app.database.db)).toMatchObject([
-		{ name: 'Warehouse', switchedOn: true }
+		{ name: 'Warehouse', switchedOn: true, nextDay: '2026-03-02', changedBy: { id: 'someone' } }
 	]);
 });
 
