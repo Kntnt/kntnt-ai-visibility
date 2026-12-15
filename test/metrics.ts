@@ -5,6 +5,7 @@ import { and, eq } from 'drizzle-orm';
 import { PgBoss } from 'pg-boss';
 import { inject } from 'vitest';
 import { organisation, question } from '#lib/server/db/schema.ts';
+import { exportFile, type ExportRequest } from '#lib/server/exports.ts';
 import {
 	answersBehind,
 	dailyCounts,
@@ -16,6 +17,7 @@ import {
 	type Metrics,
 	type MetricsRequest
 } from '#lib/server/metrics.ts';
+import type { Table } from '#lib/server/writers/table.ts';
 import { attemptTimeout } from '../src/worker/calls.ts';
 import type { Context } from '../src/worker/command.ts';
 import { storeAnswers, storeFailedCalls, type AnswerOptions, type CallOptions } from './answers.ts';
@@ -57,6 +59,8 @@ export interface MetricsTest {
 	): Promise<AnswersBehind>;
 	/** Gives the organisation's daily counts. */
 	dailyCounts(request: Omit<CountsRequest, 'organisationId'>): Promise<DailyCounts>;
+	/** Gives the columns and the rows of one of the organisation's files. */
+	exportFile(request: Omit<ExportRequest, 'organisationId'>): Promise<Table>;
 	/** The id of the organisation's question with this text, which a request names it by. */
 	questionId(text: string): Promise<string>;
 	/** Drops the database. */
@@ -110,6 +114,7 @@ export async function startMetricsTest(settings: string): Promise<MetricsTest> {
 		metrics: (request) => workOutMetrics(db, { organisationId, ...request }),
 		answers: (request) => answersBehind(db, { organisationId, perPage: 25, ...request }),
 		dailyCounts: (request) => dailyCounts(db, { organisationId, ...request }),
+		exportFile: (request) => exportFile(db, { organisationId, ...request }),
 		async questionId(text) {
 			const [asked] = await db
 				.select({ id: question.id })
