@@ -168,7 +168,8 @@ describe('the command line', () => {
 	it('writes a file of the exports to standard output', () => {
 		run('import', exampleSettings);
 
-		const written = run('export', 'daily-counts', '--from', '2027-01-01', '--to', '2027-01-31');
+		// A period before the real clock's today, which the command runs on.
+		const written = run('export', 'daily-counts', '--from', '2026-01-01', '--to', '2026-01-31');
 
 		expect(written.stderr).toBe('');
 		expect(written.stdout).toBe(

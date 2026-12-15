@@ -1,4 +1,4 @@
-import { isDay } from '#lib/days.ts';
+import { dayBefore, isDay } from '#lib/days.ts';
 import { exportFiles, exportFormats, type ExportFormat } from '#lib/exports.ts';
 import { defaultPreset, presetPeriod } from '#lib/overview/address.ts';
 import { dayIn } from '#lib/server/clock.ts';
@@ -22,10 +22,12 @@ const usage =
  * given, and with headings in English, in Excel too. The period is the
  * Overview's default, the last 90 days up to yesterday, from the first day
  * with answers where that is later, and `--from` and `--to` replace its
- * ends with the days they give, as they are. It refuses to write Excel to a
- * terminal, a provider, group or question that the organisation doesn't
- * have, and a file that its format can't hold, each with a message that
- * says why.
+ * ends with the days they give, as they are, but the period ends yesterday
+ * at the latest, so that no file holds a day still being collected. It
+ * refuses to write Excel to a terminal, a provider, group or question that
+ * the organisation doesn't have, a question and groups together, which the
+ * Overview never filters by at once, a period that ends today or later,
+ * and a file that its format can't hold, each with a message that says why.
  */
 export const exportCommand: Command = async (
 	{ db, clock, providers: known, write, toTerminal },
@@ -47,8 +49,16 @@ export const exportCommand: Command = async (
 		);
 	}
 	const now = new Date(clock.now());
+	const today = dayIn(organisation.timeZone, now);
+	const yesterday = dayBefore(today);
+	if (options.to !== undefined && options.to > yesterday) {
+		throw new CommandError(
+			`The period ends yesterday, ${yesterday}, at the latest, ` +
+				`so that no file holds a day still being collected, not on ${options.to}.`
+		);
+	}
 	const byDefault = presetPeriod(defaultPreset, {
-		today: dayIn(organisation.timeZone, now),
+		today,
 		firstDayWithAnswers: await firstDayWithAnswers(db, organisation.id)
 	});
 	// Unlike the Overview's, the days given are not moved inside those with
@@ -129,6 +139,12 @@ function parseOptions(args: string[]) {
 	const { compare } = values;
 	if (compare !== undefined && !isComparison(compare)) {
 		throw new CommandError(`The comparison must be year, previous or none, not "${compare}".`);
+	}
+	if (values.question !== undefined && values.group !== undefined) {
+		throw new CommandError(
+			'Give either --question or --group, not both: ' +
+				'as on the Overview, a question is chosen in place of groups.'
+		);
 	}
 	const format = values.format ?? 'csv';
 	if (!isFormat(format)) {

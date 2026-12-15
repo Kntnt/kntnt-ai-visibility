@@ -142,9 +142,9 @@ describe('export', () => {
 			first: '2027-03-03',
 			last: '2027-04-30'
 		});
-		expect(await periodWritten('--from', '2026-11-01', '--to', '2027-06-10')).toEqual({
+		expect(await periodWritten('--from', '2026-11-01', '--to', '2027-05-31')).toEqual({
 			first: '2026-11-01',
-			last: '2027-06-10'
+			last: '2027-05-31'
 		});
 	});
 
@@ -252,6 +252,18 @@ describe('export', () => {
 		[
 			['answers', '--to', '2026-09-30'],
 			'The period would end on 2026-09-30, before it begins on 2026-10-07.'
+		],
+		[
+			['answers', '--to', '2027-01-05'],
+			'The period ends yesterday, 2027-01-04, at the latest, so that no file holds a day still being collected, not on 2027-01-05.'
+		],
+		[
+			['daily-counts', '--from', '2027-01-01', '--to', '2027-02-01'],
+			'The period ends yesterday, 2027-01-04, at the latest, so that no file holds a day still being collected, not on 2027-02-01.'
+		],
+		[
+			['figures', '--question', '0b6f3c1e-2d4a-4f5b-9c8d-7e6f5a4b3c2d', '--group', 'Accounting'],
+			'Give either --question or --group, not both: as on the Overview, a question is chosen in place of groups.'
 		]
 	])('refuses what it can’t take: %j', async (args, message) => {
 		expect(await refusal(...args)).toBe(message);
