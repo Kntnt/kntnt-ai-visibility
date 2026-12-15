@@ -260,7 +260,7 @@ test('the Download menu gives the figures of the period, comparison and filters 
 const comparedAddress =
 	'/?from=2026-01-01&to=2026-03-31&cmp=year&prov=claude,chatgpt&g=Area:Accounting';
 
-test('the Download menu gives the figures as Excel and as JSON too, with the values of the CSV file, and in Excel the rates as percentages and the days as dates', async ({
+test('the Download menu gives the figures as Excel and as JSON too, with the values of the CSV file, and in Excel the rates and the change as percentages and the days as dates', async ({
 	page
 }) => {
 	await open(page, comparedAddress);
@@ -277,11 +277,13 @@ test('the Download menu gives the figures as Excel and as JSON too, with the val
 		'Comparison',
 		'Same dates a year earlier: 1 Jan\u2009–\u200931 Mar 2025'
 	]);
-	// The rates, their bounds and the comparison's rate, and the day of the first daily value.
+	// The rates, their bounds, the comparison's rate, the change and its bounds, and the day of the first daily value.
 	const formats = numberFormats(excel.bytes);
 	const daily = csv.findIndex((r) => r[0] === 'daily') + 2;
-	for (const column of ['M', 'N', 'O', 'S']) expect(formats.get(`${column}2`), column).toBe('0.0%');
-	expect(formats.get('L2')).toBe('General');
+	for (const column of ['M', 'N', 'O', 'S', 'T', 'U', 'V']) {
+		expect(formats.get(`${column}2`), column).toBe('0.0%');
+	}
+	for (const column of ['L', 'W']) expect(formats.get(`${column}2`), column).toBe('General');
 	expect(formats.get(`G${daily}`)).toBe('yyyy-mm-dd');
 	const { head, records } = readJson(json.bytes);
 	expect(records).toEqual([headings, ...csv]);
@@ -294,7 +296,10 @@ test('the Download menu gives the figures as Excel and as JSON too, with the val
 		'rate',
 		'rate lower bound',
 		'rate upper bound',
-		'comparison rate'
+		'comparison rate',
+		'change',
+		'change lower bound',
+		'change upper bound'
 	]);
 });
 
