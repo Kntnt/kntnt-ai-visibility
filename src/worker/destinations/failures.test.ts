@@ -1,7 +1,14 @@
 import { eq } from 'drizzle-orm';
+import { Webhook } from 'standardwebhooks';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import * as tables from '#lib/server/db/schema.ts';
-import { deliveryWarning, listDestinations, switchDestination } from '#lib/server/destinations.ts';
+import {
+	changeDestination,
+	deliveryWarning,
+	listDestinations,
+	makeNewSecret,
+	switchDestination
+} from '#lib/server/destinations.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { connectDestination, type Connecting } from '#test/deliveries.ts';
 import { startReceiver, type Receiver, type ReceiverAnswer } from '#test/receiver.ts';
@@ -250,6 +257,94 @@ describe('a destination that fails', () => {
 			{ delivered: 'day 2027-01-04', id: expect.any(String) as string },
 			{ delivered: 'day 2027-01-05', id: expect.any(String) as string }
 		]);
+	});
+
+	describe('once mended', () => {
+		/** What mends the destination: a new address, at another receiver, a new secret, or switching it off and on. */
+		type Mend = (id: string, receiver: Receiver) => Promise<{ secret?: string }>;
+
+		/** Changes the destination's name and address, as Destinations does. */
+		const changed = async (id: string, name: string, address: string) => {
+			await changeDestination(collection.database.db, {
+				organisationId: await organisationId(),
+				by: { id: 'user', name: 'Ada Lovelace' },
+				at: new Date(collection.clock.now()),
+				id,
+				values: { name, address, getsAnswers: true, getsRevisions: true }
+			});
+		};
+
+		it.each<[string, Mend]>([
+			[
+				'by a new address',
+				async (id, other) => {
+					await changed(id, 'Warehouse', `${other.url}/deliveries`);
+					return {};
+				}
+			],
+			[
+				'by a new secret',
+				async (id) => {
+					const made = await makeNewSecret(collection.database.db, {
+						organisationId: await organisationId(),
+						by: { id: 'user', name: 'Ada Lovelace' },
+						at: new Date(collection.clock.now()),
+						id,
+						keySecret
+					});
+					if (made.status !== 'made') throw new Error('No new secret was made.');
+					return { secret: made.secret };
+				}
+			],
+			[
+				'by switching it off and on',
+				async (id) => {
+					await switched(id, false);
+					await switched(id, true);
+					return {};
+				}
+			]
+		])('%s is tried again at the next minute, and fails until it succeeds', async (_, mend) => {
+			const { id, secret } = await connect({ firstDay: '2027-01-05' });
+			receiver.answerWith({ status: 500 });
+			for (const time of ['10:00', '10:01', '10:03']) await at(`2027-01-06T${time}:00Z`);
+			const [failed] = deliveries(secret);
+			const other = await startReceiver();
+			onTestFinished(() => other.stop());
+
+			// The next attempt would wait until 10:07.
+			await collection.clock.setTime('2027-01-06T10:04:00Z');
+			const mended = await mend(id, other);
+			receiver.answerWith({ status: 204 });
+			expect((await shown()).Warehouse).toMatchObject({
+				failingSince: new Date('2027-01-06T10:00:00Z'),
+				latestError: { failure: 'status', status: 500 }
+			});
+			await at('2027-01-06T10:04:00Z');
+
+			// Signed with the new secret where one was made, and at the new address where it moved.
+			const [taken] = [...receiver.received.slice(3), ...other.received];
+			expect(taken.headers['webhook-id']).toBe(failed.id);
+			const webhook = new Webhook(mended.secret ?? secret);
+			const headers = taken.headers as Record<string, string>;
+			expect(webhook.verify(taken.body, headers)).toMatchObject({ day: '2027-01-05' });
+			expect((await shown()).Warehouse).toMatchObject({ failingSince: null, latestError: null });
+		});
+
+		it('by a new name alone waits for its pause', async () => {
+			const { id, secret } = await connect({ firstDay: '2027-01-05' });
+			receiver.answerWith({ status: 500 });
+			for (const time of ['10:00', '10:01', '10:03']) await at(`2027-01-06T${time}:00Z`);
+
+			await collection.clock.setTime('2027-01-06T10:04:00Z');
+			await changed(id, 'Archive', `${receiver.url}/deliveries`);
+			receiver.answerWith({ status: 204 });
+			await at('2027-01-06T10:04:00Z');
+			expect(deliveries(secret)).toHaveLength(3);
+
+			await at('2027-01-06T10:07:00Z');
+			expect(deliveries(secret)).toHaveLength(4);
+		});
 	});
 
 	it('leaves /health as it is, which is about the collection alone', async () => {

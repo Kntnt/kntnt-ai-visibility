@@ -9,6 +9,7 @@ import {
 	dayDelivered,
 	destination,
 	noDeliveryBeingMade,
+	noPause,
 	organisation,
 	run,
 	type ChangedBy
@@ -238,7 +239,9 @@ export async function addDestination(
 /**
  * Changes a destination's name, address and choices, which keeps its
  * progress, unless another destination of the organisation has the name, in
- * any case.
+ * any case. A new address may mend a destination that fails, so it ends the
+ * pause before the delivery being made is tried again, which the next
+ * minute's planning then tries.
  */
 export async function changeDestination(
 	db: Executor,
@@ -246,9 +249,16 @@ export async function changeDestination(
 ): Promise<'changed' | 'gone' | 'name in use'> {
 	if (await nameInUse(db, organisationId, values.name, id)) return 'name in use';
 	try {
+		const sameAddress = sql`${destination.address} = ${values.address}`;
 		const changed = await db
 			.update(destination)
-			.set({ ...values, changedAt: at, changedBy: by })
+			.set({
+				...values,
+				attempts: sql`case when ${sameAddress} then ${destination.attempts} else ${noPause.attempts} end`,
+				retryAt: sql`case when ${sameAddress} then ${destination.retryAt} end`,
+				changedAt: at,
+				changedBy: by
+			})
 			.where(ofOrganisation(organisationId, id))
 			.returning({ id: destination.id });
 		return changed.length === 0 ? 'gone' : 'changed';
@@ -258,14 +268,17 @@ export async function changeDestination(
 	}
 }
 
-/** Switches a destination on, so that it goes on where it stopped, or off, so that it waits. */
+/**
+ * Switches a destination on, so that it goes on where it stopped, at once,
+ * since whoever switches it on has mended it, or off, so that it waits.
+ */
 export async function switchDestination(
 	db: Executor,
 	{ organisationId, by, at, id, on }: Change & { id: string; on: boolean }
 ): Promise<'switched' | 'gone'> {
 	const switched = await db
 		.update(destination)
-		.set({ switchedOn: on, changedAt: at, changedBy: by })
+		.set({ switchedOn: on, ...(on && noPause), changedAt: at, changedBy: by })
 		.where(ofOrganisation(organisationId, id))
 		.returning({ id: destination.id });
 	return switched.length === 0 ? 'gone' : 'switched';
@@ -348,7 +361,8 @@ export async function secretOf(
 
 /**
  * Makes a destination a new secret, which replaces its old one at once, so
- * that a delivery signed with the old one is no longer sent. Gives it, to show.
+ * that a delivery signed with the old one is no longer sent, and the delivery
+ * being made is tried with it at the next minute. Gives it, to show.
  */
 export async function makeNewSecret(
 	db: Executor,
@@ -357,7 +371,12 @@ export async function makeNewSecret(
 	const secret = makeSecret();
 	const made = await db
 		.update(destination)
-		.set({ sealedSecret: sealSecret(keySecret, id, secret), changedAt: at, changedBy: by })
+		.set({
+			sealedSecret: sealSecret(keySecret, id, secret),
+			...noPause,
+			changedAt: at,
+			changedBy: by
+		})
 		.where(ofOrganisation(organisationId, id))
 		.returning({ id: destination.id });
 	return made.length === 0 ? { status: 'gone' } : { status: 'made', secret };
