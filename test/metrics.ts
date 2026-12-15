@@ -101,6 +101,7 @@ export async function startMetricsTest(settings: string): Promise<MetricsTest> {
 		},
 		keys: { env: {}, secret: undefined },
 		attemptTimeout,
+		allowPrivateDestinations: true,
 		log: () => {},
 		print: () => {}
 	};

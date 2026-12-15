@@ -54,6 +54,13 @@ export const destination = pgTable(
 		switchedOn: boolean().notNull(),
 		/** The next day to deliver: its progress, which starts at its first day. */
 		nextDay: date({ mode: 'string' }).notNull(),
+		/**
+		 * The id of the delivery being made, which it keeps each time it is
+		 * tried again, so that a receiver can discard a duplicate; none once it
+		 * is taken. Whatever sets the progress back must clear it, so that the
+		 * next delivery gets an id of its own.
+		 */
+		deliveryId: uuid(),
 		/** The attempts at the delivery being made, which start again at 0 once it succeeds. */
 		attempts: integer().notNull().default(0),
 		/** Since when its deliveries have been failing, or none while they succeed. */

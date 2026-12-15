@@ -26,6 +26,12 @@ export interface Services {
 	 * given up as a failure worth retrying.
 	 */
 	attemptTimeout: number;
+	/**
+	 * Whether a destination may be at an address in the server's own
+	 * network, or without https, as `AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS`
+	 * in `.env` allows, for testing and for a receiver beside the tool.
+	 */
+	allowPrivateDestinations: boolean;
 	/** Logs a line for whoever runs the tool, such as a call that failed. */
 	log: (line: string) => void;
 }

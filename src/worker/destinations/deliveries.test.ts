@@ -1,0 +1,636 @@
+import { and, eq } from 'drizzle-orm';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import * as tables from '#lib/server/db/schema.ts';
+import { addDestination } from '#lib/server/destinations.ts';
+import { exportFile } from '#lib/server/exports.ts';
+import { startCollection, type Collection } from '#test/collection.ts';
+import { answer, failure } from '#test/fake-provider.ts';
+import { startReceiver, type Receiver } from '#test/receiver.ts';
+import { brand, domain, grouping, provider, question, settingsFile } from '#test/settings-file.ts';
+import { run } from '../commands/run.ts';
+
+// The deliveries, as a receiver at a destination gets them: each complete day
+// from the destination's first day, in order, signed with its secret. The
+// worker runs in the test's process on the test's clock, with fake providers,
+// and the fake receiver stands in for the receiver, on the machine's own
+// loopback address, which the tests' workers allow.
+
+const keySecret = 'a key secret of at least 32 characters, for the deliveries';
+
+let collection: Collection;
+let receiver: Receiver;
+
+beforeEach(async () => {
+	// A Monday, before the day's run in London, which is on UTC in winter.
+	collection = await startCollection({
+		now: '2027-01-04T05:00:00Z',
+		env: { AI_VISIBILITY_KEY_SECRET: keySecret }
+	});
+	receiver = await startReceiver();
+});
+afterEach(async () => {
+	await receiver.stop();
+	await collection.stop();
+});
+
+/** What a destination is connected with: its name and first day, and whether it gets the answers. */
+interface Connecting {
+	name?: string;
+	firstDay: string;
+	getsAnswers?: boolean;
+	/** The receiver it is at; the test's own unless given. */
+	at?: Receiver;
+}
+
+/** Connects a destination at a fake receiver, as Destinations adds one, and gives its id and secret. */
+async function connect({
+	name = 'Warehouse',
+	firstDay,
+	getsAnswers = true,
+	at = receiver
+}: Connecting): Promise<{ id: string; secret: string }> {
+	const { db } = collection.database;
+	const [{ id: organisationId }] = await db
+		.select({ id: tables.organisation.id })
+		.from(tables.organisation)
+		.where(eq(tables.organisation.slug, 'example'));
+	const added = await addDestination(db, {
+		organisationId,
+		by: { id: 'user', name: 'Ada Lovelace' },
+		at: new Date(collection.clock.now()),
+		values: { name, address: `${at.url}/deliveries`, getsAnswers, getsRevisions: true },
+		firstDay,
+		keySecret
+	});
+	if (added.status !== 'added') throw new Error(`${name} was not added.`);
+	return added;
+}
+
+/** Lets the worker plan, as it does every minute, and work every job that is due. */
+async function aMinutePasses(): Promise<void> {
+	await collection.plan();
+	await collection.work();
+}
+
+/** Sets the clock to the time, given in UTC, and lets a minute pass. */
+async function at(time: string): Promise<void> {
+	await collection.clock.setTime(time);
+	await aMinutePasses();
+}
+
+/** The bodies of the deliveries a receiver has taken, the test's own unless given, each checked against the secret. */
+function bodies(secret: string, at = receiver): Record<string, unknown>[] {
+	return at.deliveries(secret).map(({ body }) => body as Record<string, unknown>);
+}
+
+/** The days of the deliveries a receiver has taken, the test's own unless given, each checked against the secret, with why each was sent. */
+function deliveredDays(secret: string, at = receiver): string[] {
+	return at.deliveries(secret).map(({ body }) => {
+		const { kind, day } = body as { kind: string; day: string };
+		return `${kind} ${day}`;
+	});
+}
+
+describe('a destination switched on', () => {
+	beforeEach(() =>
+		collection.importSettings(settingsFile({}, provider('claude'), question('Which firm is best?')))
+	);
+
+	it('gets each complete day from its first day, in order, also those with no answers, and not today', async () => {
+		const { secret } = await connect({ firstDay: '2027-01-01' });
+
+		// Wednesday, after the day's run has started.
+		await at('2027-01-06T10:00:00Z');
+
+		expect(deliveredDays(secret)).toEqual([
+			'day 2027-01-01',
+			'day 2027-01-02',
+			'day 2027-01-03',
+			'day 2027-01-04',
+			'day 2027-01-05'
+		]);
+	});
+
+	it('gets a day once it has passed in the organisation’s time zone', async () => {
+		const { secret } = await connect({ firstDay: '2027-01-04' });
+		await at('2027-01-04T06:00:00Z');
+		await collection.work();
+
+		await at('2027-01-04T23:59:00Z');
+		expect(deliveredDays(secret)).toEqual([]);
+
+		await at('2027-01-05T00:00:00Z');
+		expect(deliveredDays(secret)).toEqual(['day 2027-01-04']);
+	});
+
+	it('gets a day only once all its runs have ended', async () => {
+		const { secret } = await connect({ firstDay: '2027-01-04' });
+		collection.providers.claude.gives('Which firm is best?', failure('busy', { retryable: true }));
+		await at('2027-01-04T06:00:00Z');
+
+		// The call is tried again once the worker plans, after midnight, and
+		// its run ends; the day goes when it next plans.
+		await at('2027-01-05T00:30:00Z');
+		expect(deliveredDays(secret)).toEqual([]);
+
+		await aMinutePasses();
+		expect(deliveredDays(secret)).toEqual(['day 2027-01-04']);
+		expect(bodies(secret)[0].answers).toHaveLength(1);
+	});
+
+	it('gets a day only once all its answers are analysed', async () => {
+		const { secret } = await connect({ firstDay: '2027-01-04' });
+		await collection.breakAnalysis();
+		await at('2027-01-04T06:00:00Z');
+
+		await at('2027-01-05T00:30:00Z');
+		expect(deliveredDays(secret)).toEqual([]);
+
+		// The planner starts the analysis, and the day goes when it next plans.
+		await collection.mendAnalysis();
+		await aMinutePasses();
+		expect(deliveredDays(secret)).toEqual([]);
+		await aMinutePasses();
+		expect(deliveredDays(secret)).toEqual(['day 2027-01-04']);
+	});
+
+	it('gets nothing while it is switched off, and goes on where it stopped when switched on', async () => {
+		const { id, secret } = await connect({ firstDay: '2027-01-01' });
+		await at('2027-01-03T10:00:00Z');
+		const switched = (on: boolean) =>
+			collection.database.db
+				.update(tables.destination)
+				.set({ switchedOn: on })
+				.where(eq(tables.destination.id, id));
+
+		await switched(false);
+		await at('2027-01-06T10:00:00Z');
+		expect(deliveredDays(secret)).toEqual(['day 2027-01-01', 'day 2027-01-02']);
+
+		await switched(true);
+		await aMinutePasses();
+		expect(deliveredDays(secret)).toEqual([
+			'day 2027-01-01',
+			'day 2027-01-02',
+			'day 2027-01-03',
+			'day 2027-01-04',
+			'day 2027-01-05'
+		]);
+	});
+
+	it('gets the same delivery, with the same id, again after its receiver refused it, while another destination waits for none', async () => {
+		const { secret } = await connect({ firstDay: '2027-01-03' });
+		const another = await startReceiver();
+		onTestFinished(() => another.stop());
+		const working = await connect({ name: 'Archive', firstDay: '2027-01-03', at: another });
+		receiver.answerWith({ status: 500 });
+
+		await at('2027-01-06T10:00:00Z');
+		expect(deliveredDays(secret)).toEqual(['day 2027-01-03']);
+		expect(deliveredDays(working.secret, another)).toEqual([
+			'day 2027-01-03',
+			'day 2027-01-04',
+			'day 2027-01-05'
+		]);
+
+		receiver.answerWith({ status: 204 });
+		await aMinutePasses();
+		const deliveries = receiver.deliveries(secret);
+		expect(deliveredDays(secret)).toEqual([
+			'day 2027-01-03',
+			'day 2027-01-03',
+			'day 2027-01-04',
+			'day 2027-01-05'
+		]);
+		const ids = deliveries.map(({ id }) => id);
+		expect(ids[1]).toBe(ids[0]);
+		expect(new Set(ids).size).toBe(3);
+		// Each destination's deliveries have ids of their own.
+		const others = another.deliveries(working.secret).map(({ id }) => id);
+		expect(others.filter((id) => ids.includes(id))).toEqual([]);
+	});
+});
+
+describe('a day’s delivery', () => {
+	const examplePattern = '^https://(www\\.)?example\\.com/';
+	const samplePattern = '^https://sample\\.example/';
+
+	/** The settings, with the competitor of the name given, by the id given, which renames it. */
+	const held = (sample: { name: string; id?: string } = { name: 'Sample Group' }) =>
+		settingsFile(
+			{},
+			domain('example.com', examplePattern),
+			provider('claude'),
+			provider('chatgpt'),
+			grouping('Area', ['Law', 'Tax']),
+			brand(sample.name, ['Sample Group', 'Sample'], { id: sample.id }),
+			domain('sample.example', samplePattern),
+			question('Which firm is best?', 'groups = ["Law"]'),
+			question('Who is cheapest?', 'paused = true\ngroups = ["Tax"]')
+		);
+
+	/** The ids that the tool gave the settings' items, each by its name or text. */
+	async function storedIds() {
+		const { db } = collection.database;
+		const byName = (rows: { id: string; name: string }[]) =>
+			Object.fromEntries(rows.map(({ name, id }) => [name, id]));
+		const questions = await db
+			.select({ id: tables.question.id, name: tables.question.text })
+			.from(tables.question);
+		return {
+			trackedBrand: byName(
+				await db
+					.select({ id: tables.trackedBrand.id, name: tables.trackedBrand.name })
+					.from(tables.trackedBrand)
+			),
+			domain: byName(
+				await db.select({ id: tables.domain.id, name: tables.domain.name }).from(tables.domain)
+			),
+			grouping: byName(
+				await db
+					.select({ id: tables.grouping.id, name: tables.grouping.name })
+					.from(tables.grouping)
+			),
+			group: byName(
+				await db.select({ id: tables.group.id, name: tables.group.name }).from(tables.group)
+			),
+			question: byName(questions)
+		};
+	}
+
+	let secret: string;
+
+	// Monday 4 January: the scheduled run at 06:00, where ChatGPT's call fails,
+	// and a run by hand at 07:00.
+	beforeEach(async () => {
+		await collection.importSettings(held());
+		({ secret } = await connect({ firstDay: '2027-01-04' }));
+		collection.providers.claude.gives(
+			'Which firm is best?',
+			answer({
+				text: 'Example Ltd is best, and then Sample.',
+				sourceReferences: [
+					{
+						title: 'Advice',
+						url: 'https://search.example/redirect/1',
+						redirect: { followed: true, finalUrl: 'https://sample.example/advice' }
+					}
+				],
+				rawResponses: [{ said: 'a raw response' }]
+			})
+		);
+		collection.providers.chatgpt.gives(
+			'Which firm is best?',
+			failure('refused'),
+			answer({
+				text: 'Example Ltd.',
+				sourceReferences: [{ title: null, url: 'https://www.example.com/' }]
+			})
+		);
+		await at('2027-01-04T06:00:00Z');
+		await collection.work();
+		await collection.clock.setTime('2027-01-04T07:00:00Z');
+		await collection.command(run);
+		await collection.work();
+	});
+
+	it('gives the organisation, the day, and the settings as they are when it is sent', async () => {
+		// Renamed the day after, before the day is delivered.
+		const stored = await storedIds();
+		await collection.clock.setTime('2027-01-05T00:10:00Z');
+		await collection.importSettings(
+			held({ name: 'Sample & Co', id: stored.trackedBrand['Sample Group'] })
+		);
+
+		await at('2027-01-05T00:30:00Z');
+
+		const [delivered] = bodies(secret);
+		expect(delivered).toMatchObject({
+			version: 1,
+			kind: 'day',
+			organisation: {
+				slug: 'example',
+				name: 'Example Ltd',
+				timeZone: 'Europe/London',
+				measurementStart: null
+			},
+			day: '2027-01-04'
+		});
+		expect(delivered.settings).toEqual({
+			trackedBrands: [
+				{
+					id: stored.trackedBrand['Example Ltd'],
+					name: 'Example Ltd',
+					own: true,
+					nameVariants: ['Example Ltd'],
+					domains: [
+						{
+							id: stored.domain['example.com'],
+							name: 'example.com',
+							pattern: examplePattern
+						}
+					]
+				},
+				{
+					id: stored.trackedBrand['Sample Group'],
+					name: 'Sample & Co',
+					own: false,
+					nameVariants: ['Sample', 'Sample Group'],
+					domains: [
+						{
+							id: stored.domain['sample.example'],
+							name: 'sample.example',
+							pattern: samplePattern
+						}
+					]
+				}
+			],
+			groupings: [
+				{
+					id: stored.grouping.Area,
+					name: 'Area',
+					groups: [
+						{ id: stored.group.Law, name: 'Law' },
+						{ id: stored.group.Tax, name: 'Tax' }
+					]
+				}
+			],
+			questions: [
+				{
+					id: stored.question['Which firm is best?'],
+					text: 'Which firm is best?',
+					status: 'active',
+					groups: [stored.group.Law]
+				},
+				{
+					id: stored.question['Who is cheapest?'],
+					text: 'Who is cheapest?',
+					status: 'paused',
+					groups: [stored.group.Tax]
+				}
+			]
+		});
+	});
+
+	it('gives the day’s daily counts, which equal those of the daily counts file for the day', async () => {
+		await at('2027-01-05T00:30:00Z');
+
+		const stored = await storedIds();
+		const question = stored.question['Which firm is best?'];
+		const [example, sample] = [
+			stored.trackedBrand['Example Ltd'],
+			stored.trackedBrand['Sample Group']
+		];
+		const [delivered] = bodies(secret);
+		expect(delivered.dailyCounts).toEqual([
+			{
+				provider: 'claude',
+				questionId: question,
+				trackedBrandId: example,
+				answers: 2,
+				mentions: 1,
+				citations: 0,
+				exposures: 1
+			},
+			{
+				provider: 'claude',
+				questionId: question,
+				trackedBrandId: sample,
+				answers: 2,
+				mentions: 1,
+				citations: 1,
+				exposures: 1
+			},
+			{
+				provider: 'chatgpt',
+				questionId: question,
+				trackedBrandId: example,
+				answers: 1,
+				mentions: 1,
+				citations: 1,
+				exposures: 1
+			},
+			{
+				provider: 'chatgpt',
+				questionId: question,
+				trackedBrandId: sample,
+				answers: 1,
+				mentions: 0,
+				citations: 0,
+				exposures: 0
+			}
+		]);
+
+		const [{ id: organisationId }] = await collection.database.db
+			.select({ id: tables.organisation.id })
+			.from(tables.organisation);
+		const file = await exportFile(collection.database.db, {
+			organisationId,
+			period: { first: '2027-01-04', last: '2027-01-04' },
+			file: 'daily-counts',
+			madeAt: new Date(collection.clock.now())
+		});
+		const headings = file.columns.map(({ heading }) => heading);
+		const rows: Record<string, unknown>[] = [];
+		for await (const page of file.pages) {
+			for (const cells of page) {
+				const row = Object.fromEntries(headings.map((heading, i) => [heading, cells[i]]));
+				rows.push({
+					provider: row.provider,
+					questionId: row['question id'],
+					trackedBrandId: row['tracked brand id'],
+					answers: row.answers,
+					mentions: row.mentions,
+					citations: row.citations,
+					exposures: row.exposures
+				});
+			}
+		}
+		expect(delivered.dailyCounts).toEqual(rows);
+	});
+
+	it('gives the day’s change records, with who made them and when, their data and their words in English', async () => {
+		await collection.clock.setTime('2027-01-05T09:00:00Z');
+		await collection.importSettings(
+			held().replace(
+				'name_variants = ["Example Ltd"]',
+				'name_variants = ["Example Ltd", "Example"]'
+			)
+		);
+
+		await at('2027-01-06T00:30:00Z');
+
+		const [monday, tuesday] = bodies(secret);
+		expect(tuesday).toMatchObject({ day: '2027-01-05' });
+		expect(tuesday.changeRecords).toEqual([
+			{
+				recordedAt: '2027-01-05T09:00:00.000Z',
+				madeBy: { by: 'import' },
+				kind: 'tracked-brand',
+				change: 'name-variant-added',
+				item: { trackedBrand: 'Example Ltd' },
+				before: null,
+				after: 'Example',
+				words: 'Name variant added to Example Ltd: "Example".'
+			}
+		]);
+		// The first import's, made on the Monday.
+		const records = monday.changeRecords as Record<string, unknown>[];
+		expect(records.length).toBeGreaterThan(1);
+		expect(new Set(records.map(({ recordedAt }) => recordedAt))).toEqual(
+			new Set(['2027-01-04T05:00:00.000Z'])
+		);
+		expect(records).toContainEqual({
+			recordedAt: '2027-01-04T05:00:00.000Z',
+			madeBy: { by: 'import' },
+			kind: 'question',
+			change: 'added',
+			item: { question: 'Which firm is best?' },
+			before: null,
+			after: { status: 'active', groups: ['Law'] },
+			words: expect.stringContaining('Which firm is best?') as string
+		});
+	});
+
+	/** The ids of the answer of the provider in the run started so, and of its call. */
+	async function answerOf(provider: string, trigger: 'schedule' | 'hand') {
+		const [found] = await collection.database.db
+			.select({ id: tables.answer.id, callId: tables.call.id })
+			.from(tables.answer)
+			.innerJoin(tables.call, eq(tables.call.id, tables.answer.callId))
+			.innerJoin(tables.run, eq(tables.run.id, tables.call.runId))
+			.where(and(eq(tables.call.provider, provider), eq(tables.run.trigger, trigger)));
+		return found;
+	}
+
+	it('gives every answer of the day, with its hits, and never a raw response or a failed call', async () => {
+		await at('2027-01-05T00:30:00Z');
+
+		const stored = await storedIds();
+		const [example, sample] = [
+			stored.trackedBrand['Example Ltd'],
+			stored.trackedBrand['Sample Group']
+		];
+		const asked = {
+			questionId: stored.question['Which firm is best?'],
+			finishReason: 'stop',
+			askedAs: 'Which firm is best?',
+			counts: true
+		};
+		const settings = { effort: 'medium', webSearch: true, country: 'GB', longestAnswer: 16000 };
+		const [delivered] = bodies(secret);
+		const answers = delivered.answers as { askedAt: string }[];
+		expect(answers).toHaveLength(3);
+		expect(answers.map(({ askedAt }) => askedAt)).toEqual([
+			'2027-01-04T06:00:00.000Z',
+			'2027-01-04T07:00:00.000Z',
+			'2027-01-04T07:00:00.000Z'
+		]);
+		expect(answers).toEqual(
+			expect.arrayContaining([
+				{
+					...(await answerOf('claude', 'schedule')),
+					...asked,
+					trigger: 'schedule',
+					askedAt: '2027-01-04T06:00:00.000Z',
+					provider: 'claude',
+					modelAskedFor: 'claude-model',
+					modelThatAnswered: 'claude-model',
+					settings,
+					text: 'Example Ltd is best, and then Sample.',
+					sourceReferences: [
+						{
+							title: 'Advice',
+							url: 'https://search.example/redirect/1',
+							redirect: { followed: true, finalUrl: 'https://sample.example/advice' }
+						}
+					],
+					hits: [
+						{ kind: 'mention', trackedBrandId: example, nameVariant: 'Example Ltd' },
+						{ kind: 'mention', trackedBrandId: sample, nameVariant: 'Sample' },
+						{
+							kind: 'citation',
+							trackedBrandId: sample,
+							domainId: stored.domain['sample.example'],
+							address: 'https://sample.example/advice'
+						}
+					]
+				},
+				{
+					...(await answerOf('claude', 'hand')),
+					...asked,
+					trigger: 'hand',
+					askedAt: '2027-01-04T07:00:00.000Z',
+					provider: 'claude',
+					modelAskedFor: 'claude-model',
+					modelThatAnswered: 'claude-model',
+					settings,
+					text: 'An answer to "Which firm is best?".',
+					sourceReferences: [],
+					hits: []
+				},
+				{
+					...(await answerOf('chatgpt', 'hand')),
+					...asked,
+					trigger: 'hand',
+					askedAt: '2027-01-04T07:00:00.000Z',
+					provider: 'chatgpt',
+					modelAskedFor: 'chatgpt-model',
+					modelThatAnswered: 'chatgpt-model',
+					settings,
+					text: 'Example Ltd.',
+					sourceReferences: [{ title: null, url: 'https://www.example.com/' }],
+					hits: [
+						{ kind: 'mention', trackedBrandId: example, nameVariant: 'Example Ltd' },
+						{
+							kind: 'citation',
+							trackedBrandId: example,
+							domainId: stored.domain['example.com'],
+							address: 'https://www.example.com/'
+						}
+					]
+				}
+			])
+		);
+		expect(receiver.received[0].body).not.toContain('a raw response');
+		expect(receiver.received[0].body).not.toContain('refused');
+	});
+
+	it('leaves the answers out where the destination doesn’t get them', async () => {
+		const another = await startReceiver();
+		onTestFinished(() => another.stop());
+		const countsOnly = await connect({
+			name: 'Counts only',
+			firstDay: '2027-01-04',
+			getsAnswers: false,
+			at: another
+		});
+
+		await at('2027-01-05T00:30:00Z');
+
+		const [delivered] = bodies(countsOnly.secret, another);
+		expect(delivered).toMatchObject({ day: '2027-01-04' });
+		expect(delivered.dailyCounts).toHaveLength(4);
+		expect(delivered).not.toHaveProperty('answers');
+		expect(another.received[0].body).not.toContain('Example Ltd is best');
+		expect(bodies(secret)[0].answers).toHaveLength(3);
+	});
+
+	it('says that an answer before the measurement start doesn’t count, and counts none of them', async () => {
+		await collection.clock.setTime('2027-01-04T12:00:00Z');
+		await collection.importSettings(
+			held().replace(
+				'time_zone = "Europe/London"',
+				'time_zone = "Europe/London"\nmeasurement_start = "2027-01-05"'
+			)
+		);
+
+		await at('2027-01-05T00:30:00Z');
+
+		const [delivered] = bodies(secret);
+		expect(delivered.organisation).toMatchObject({ measurementStart: '2027-01-05' });
+		expect(delivered.dailyCounts).toEqual([]);
+		const answers = delivered.answers as { counts: boolean }[];
+		expect(answers.map(({ counts }) => counts)).toEqual([false, false, false]);
+	});
+});

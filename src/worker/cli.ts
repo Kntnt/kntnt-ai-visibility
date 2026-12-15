@@ -4,6 +4,7 @@ import { systemClock } from '#lib/server/clock.ts';
 import { connect } from '#lib/server/db/index.ts';
 import { publicAddress, requireEnv } from '#lib/server/env.ts';
 import { attemptTimeout } from './calls.ts';
+import { allowsPrivateDestinations } from './destinations/address.ts';
 import { CommandError, type Command } from './command.ts';
 import { check } from './commands/check.ts';
 import { importSettings } from './commands/import.ts';
@@ -52,6 +53,7 @@ if (!command) {
 				providers,
 				keys,
 				attemptTimeout,
+				allowPrivateDestinations: allowsPrivateDestinations(process.env),
 				publicAddress: publicAddress()
 			},
 			args
