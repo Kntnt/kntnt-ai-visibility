@@ -180,7 +180,7 @@ async function signedInElsewhere(
 
 const password = 'a password long enough';
 
-test('the CSV file is the same, byte for byte, whoever downloads it, in whatever language', async ({
+test('the CSV file is the same, byte for byte, whoever downloads it, an observer or an integrator too, in whatever language', async ({
 	page,
 	app,
 	browser
@@ -189,17 +189,24 @@ test('the CSV file is the same, byte for byte, whoever downloads it, in whatever
 	await open(page, address);
 	const administrators = await downloadFrom(page, 'Daily counts', 'CSV');
 	const grace = await addTestUser(app, { name: 'Grace Hopper', password });
-	const theirs = await signedInElsewhere(browser, app, grace, 'sv-SE');
-	await open(theirs, address);
-	await expect(theirs.getByRole('heading', { level: 1 })).toHaveText('Översikt');
+	const observer = await signedInElsewhere(browser, app, grace, 'sv-SE');
+	const linus = await addTestUser(app, { name: 'Linus Torvalds', role: 'integrator', password });
+	const integrator = await signedInElsewhere(browser, app, linus, 'en-GB');
+	await open(observer, address);
+	await open(integrator, address);
+	await expect(observer.getByRole('heading', { level: 1 })).toHaveText('Översikt');
 
-	const observers = await downloadFrom(theirs, 'Antal per dag', 'CSV');
+	const observers = await downloadFrom(observer, 'Antal per dag', 'CSV');
+	const integrators = await downloadFrom(integrator, 'Daily counts', 'CSV');
 
-	expect(observers.name).toBe(administrators.name);
-	expect(observers.bytes.equals(administrators.bytes)).toBe(true);
+	for (const theirs of [observers, integrators]) {
+		expect(theirs.name).toBe(administrators.name);
+		expect(theirs.bytes.equals(administrators.bytes)).toBe(true);
+	}
 	const answers = storedAnswers.filter(countedIn({ first: '2025-09-01', last: '2025-10-31' }));
 	expect(sorted(withoutIds(rowsOf(observers.bytes)))).toEqual(sorted(dailyCountsOf(answers)));
-	await theirs.context().close();
+	await observer.context().close();
+	await integrator.context().close();
 });
 
 test('the menu and its file are reached by keyboard, and pass the accessibility check in both themes', async ({
