@@ -9,9 +9,9 @@
 	<p>
 		<a
 			class="underline"
-			href="https://github.com/Kntnt/kntnt-ai-visibility#splitting-an-installation"
+			href="https://github.com/Kntnt/kntnt-ai-visibility/blob/main/docs/running.md#splitting-an-installation"
 		>
-			{m.readme_says_how()}
+			{m.running_guide_says_how()}
 		</a>
 	</p>
 </EntryPage>
