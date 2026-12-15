@@ -1,6 +1,8 @@
 // The delivery format, which a receiver reads and docs/receivers.md
 // documents. Each delivery is one JSON document, which begins with the
-// format's version, why it is sent and the organisation it is of.
+// format's version, why it is sent and the organisation it is of. The JSON
+// Schema of a delivery, docs/delivery.schema.json, gives every part of it,
+// and the fake receiver of the tests checks every delivery against it.
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, gt, sql, type SQL } from 'drizzle-orm';
 import type { SourceReference } from '#lib/analysis/index.ts';

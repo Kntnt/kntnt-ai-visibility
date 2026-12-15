@@ -19,7 +19,12 @@ const delivery: Delivery = {
 	body: JSON.stringify({
 		version: 1,
 		kind: 'test',
-		organisation: { slug: 'example', name: 'Example Ltd' }
+		organisation: {
+			slug: 'example',
+			name: 'Example Ltd',
+			timeZone: 'Europe/London',
+			measurementStart: null
+		}
 	})
 };
 const allowed = { allowPrivate: true };
