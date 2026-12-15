@@ -23,7 +23,8 @@ export async function migrate(url: string): Promise<void> {
  * in one line for whoever runs the tool, or nothing where it can:
  *
  * - the database can't be reached, by the driver's reason and the host,
- *   never the password;
+ *   never the password, such as where it doesn't run or refuses the
+ *   password;
  * - it lacks migrations that this release carries, which `migrate` applies;
  * - it has a migration that this release doesn't carry, from a later one,
  *   whose tables this release doesn't know.
@@ -43,7 +44,8 @@ export async function databaseProblem(url: string): Promise<string | undefined> 
 				).map((row) => Number(row.at))
 			: [];
 	} catch (error) {
-		return `The database at ${databaseHost(url)} can't be reached: ${withoutPassword(reasonOf(error), url).replace(/\.$/, '')}.`;
+		// The driver's reason names no password, nor does the host.
+		return `The database at ${databaseHost(url)} can't be reached: ${reasonOf(error).replace(/\.$/, '')}.`;
 	} finally {
 		await sql.end();
 	}
@@ -64,16 +66,4 @@ async function carriedMigrations(): Promise<number[]> {
 		await readFile(join(migrationsFolder, 'meta', '_journal.json'), 'utf8')
 	) as { entries: { when: number }[] };
 	return journal.entries.map((entry) => entry.when);
-}
-
-/** The text, without the password of the database's address, should the driver ever give it. */
-function withoutPassword(text: string, url: string): string {
-	const { password } = new URL(url);
-	let decoded = password;
-	try {
-		decoded = decodeURIComponent(password);
-	} catch {
-		// As it stands in the address.
-	}
-	return [password, decoded].reduce((t, p) => (p ? t.replaceAll(p, '…') : t), text);
 }
