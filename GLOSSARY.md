@@ -7,7 +7,7 @@ Kntnt AI Visibility puts questions to AI services on a schedule and measures how
 ### Asking
 
 **Settings**:
-Everything an administrator sets up: the providers with their keys, models, web search and countries, the questions and groupings, the tracked brands with their name variants and domains, the endings, the measurement start, the schedule, the destinations and the users.
+Everything an administrator sets up: the providers with their keys, models, web search and countries, the questions and groupings, the tracked brands with their name variants and domains, the endings, the measurement start, the schedule and the users.
 _Avoid_: configuration, config, setup
 _Swedish_: inställningar
 
@@ -222,23 +222,33 @@ The Overview as printed: it stands on its own, with the filters it was printed w
 _Avoid_: dashboard, PDF, printout
 _Swedish_: rapport
 
+**Daily counts**:
+For each day, provider, question and tracked brand, the number of answers counted and how many of them mention, cite or expose the brand. Unlike metric values, they add up over any period or group.
+_Avoid_: daily values, daily metrics
+_Swedish_: antal per dag
+
 **Export**:
-A download of raw or processed data as a file.
+A file of a period's answers, figures or daily counts, under the Overview's filters, as CSV, Excel or JSON, that a user downloads.
 _Avoid_: dump, report
 _Swedish_: export
 
 **Delivery**:
-A batch of new answers and hits, with what they refer to, that the tool sends to a destination.
+What the tool sends to a destination for a day once the day is complete: its daily counts, with the questions, groups, tracked brands and change records they refer to, and, unless the destination leaves them out, its answers with their hits.
 _Avoid_: push, sync, export, event
 _Swedish_: leverans
 
+**Revision**:
+A delivery of a day already delivered, sent again since its hits or daily counts have changed, such as after a new name variant. A destination gets revisions unless it keeps what was delivered.
+_Avoid_: correction, update, redelivery
+_Swedish_: revidering
+
 **Destination**:
-An address outside the tool that the tool sends deliveries to, each with its own progress.
+An address on the internet, outside the tool, that the tool sends deliveries to, from a first day of its own.
 _Avoid_: target, sink, integration, endpoint
 _Swedish_: destination
 
 **Receiver**:
-A program outside the tool that takes the deliveries at a destination and writes them to a store of its own, such as a data warehouse.
+A program outside the tool that takes the deliveries at a destination and writes them to a store of its own, such as a data warehouse. The store itself is not the receiver.
 _Avoid_: add-on, plugin, consumer, connector, extension
 _Swedish_: mottagare
 
@@ -255,7 +265,7 @@ _Avoid_: account, customer, tenant, workspace, client
 _Swedish_: organisation
 
 **User**:
-A person who signs in to an organisation, as an administrator or an observer.
+A person who signs in to an organisation, as an administrator, an integrator or an observer.
 _Avoid_: member, account
 _Swedish_: användare
 
@@ -264,7 +274,12 @@ A user who may change everything in the organisation.
 _Avoid_: admin, owner, editor
 _Swedish_: administratör
 
+**Integrator**:
+A user who sees all results, as an observer does, and also connects, changes and removes the destinations, but changes nothing else.
+_Avoid_: exporter, technician, developer
+_Swedish_: integratör
+
 **Observer**:
-A user who sees all results but changes nothing, and sees neither settings, API keys nor secrets.
+A user who sees all results but changes nothing, and sees neither the settings, the API keys nor the destinations' secrets.
 _Avoid_: viewer, guest, read-only user
 _Swedish_: observatör
