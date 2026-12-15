@@ -1,5 +1,5 @@
 import { dayBefore, isDay } from '#lib/days.ts';
-import { exportFiles, exportFormats, type ExportFormat } from '#lib/exports.ts';
+import { exportFiles, isExportFile, isExportFormat } from '#lib/exports.ts';
 import { defaultPreset, presetPeriod } from '#lib/overview/address.ts';
 import { dayIn } from '#lib/server/clock.ts';
 import { exportFile } from '#lib/server/exports.ts';
@@ -106,15 +106,12 @@ export const exportCommand: Command = async (
 
 /** What the command is asked for: the file and the options, checked. */
 function parseOptions(args: string[]) {
-	const [named, ...rest] = args;
-	if (named === undefined || named.startsWith('-')) {
+	const [file, ...rest] = args;
+	if (file === undefined || file.startsWith('-')) {
 		throw new CommandError(`Write the command as ${usage}`);
 	}
-	const file = exportFiles.find((f) => f === named);
-	if (file === undefined) {
-		throw new CommandError(
-			`There is no file "${named}". The files are: ${exportFiles.join(', ')}.`
-		);
+	if (!isExportFile(file)) {
+		throw new CommandError(`There is no file "${file}". The files are: ${exportFiles.join(', ')}.`);
 	}
 	const values = readOptions(rest, usage, {
 		from: { type: 'string' },
@@ -147,7 +144,7 @@ function parseOptions(args: string[]) {
 		);
 	}
 	const format = values.format ?? 'csv';
-	if (!isFormat(format)) {
+	if (!isExportFormat(format)) {
 		throw new CommandError(`The format must be csv, xlsx or json, not "${format}".`);
 	}
 	return {
@@ -163,7 +160,3 @@ function parseOptions(args: string[]) {
 	};
 }
 
-/** Whether the text is a format of the exports. */
-function isFormat(text: string): text is ExportFormat {
-	return exportFormats.some((f) => f === text);
-}

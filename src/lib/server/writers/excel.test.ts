@@ -2,7 +2,7 @@ import { buffer } from 'node:stream/consumers';
 import { describe, expect, it } from 'vitest';
 import type { Language } from '#lib/language.ts';
 import { numberFormats, readWorkbook } from '#test/excel.ts';
-import { about, inPages, tableOf } from '#test/tables.ts';
+import { about, inPages, tableOf, title } from '#test/tables.ts';
 import { writeExcel } from './excel.ts';
 import { RefusedTable, type About, type Cell, type Column, type Table } from './table.ts';
 
@@ -238,9 +238,11 @@ describe('the Excel writer', () => {
 			},
 			madeAt: new Date('2027-07-15T09:30:00Z')
 		};
+		/** The title of a file of the figures, in each language. */
+		const figures = { en: 'Figures', sv: 'Siffrorna' };
 
 		it('says what a file with a comparison and filters holds, the made time in the organisation’s time zone', async () => {
-			const table = { ...tableOf([text]), about: filtered };
+			const table = { ...tableOf([text]), about: filtered, title: figures };
 
 			const sheets = await readWorkbook(await written(table));
 
@@ -263,7 +265,8 @@ describe('the Excel writer', () => {
 				about: {
 					...filtered,
 					comparison: { kind: 'previous', first: '2026-11-26', last: '2026-12-20' }
-				} satisfies About
+				} satisfies About,
+				title: figures
 			};
 
 			const sheets = await readWorkbook(await written(table, 'sv'));
@@ -309,6 +312,7 @@ describe('the Excel writer', () => {
 			}
 			const table: Table = {
 				about,
+				title,
 				columns: [{ heading: 'answers', holds: 'number' }],
 				pages: pages()
 			};
@@ -344,6 +348,7 @@ describe('the Excel writer', () => {
 	it('ends with the error of rows that can’t be read', async () => {
 		const table: Table = {
 			about,
+			title,
 			columns: [text],
 			pages: inPages([[['first']], new Error('The database went away.')])
 		};

@@ -3,6 +3,7 @@
 import type { Days } from '#lib/days.ts';
 import { overviewQuery, type OverviewChoice } from '#lib/overview/address.ts';
 import { defaultTab } from '#lib/overview/breakdown.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 /** The files: the answers, the figures and the daily counts. */
 export const exportFiles = ['answers', 'figures', 'daily-counts'] as const;
@@ -10,11 +11,28 @@ export const exportFiles = ['answers', 'figures', 'daily-counts'] as const;
 /** A file of the exports. */
 export type ExportFile = (typeof exportFiles)[number];
 
+/** Whether the text names a file of the exports. */
+export function isExportFile(text: string | null | undefined): text is ExportFile {
+	return exportFiles.some((file) => file === text);
+}
+
+/** The name of each file as a person reads it, in the page's language or the one given, as the Download menu and an Excel sheet give it. */
+export const exportFileNames: Record<ExportFile, typeof m.download_answers> = {
+	answers: m.download_answers,
+	figures: m.download_figures,
+	'daily-counts': m.download_daily_counts
+};
+
 /** The formats a file comes in, each by its file name's extension: CSV, Excel and JSON. */
 export const exportFormats = ['csv', 'xlsx', 'json'] as const;
 
 /** A format of the exports. */
 export type ExportFormat = (typeof exportFormats)[number];
+
+/** Whether the text names a format of the exports. */
+export function isExportFormat(text: string | null | undefined): text is ExportFormat {
+	return exportFormats.some((format) => format === text);
+}
 
 /**
  * The name of a file of an organisation's, by its slug, for the period, such
@@ -56,7 +74,7 @@ export function downloadQuery(
 export function readDownload(
 	query: URLSearchParams
 ): { file: ExportFile; format: ExportFormat } | undefined {
-	const file = exportFiles.find((f) => f === query.get('file'));
-	const format = exportFormats.find((f) => f === query.get('format'));
-	return file === undefined || format === undefined ? undefined : { file, format };
+	const file = query.get('file');
+	const format = query.get('format');
+	return isExportFile(file) && isExportFormat(format) ? { file, format } : undefined;
 }

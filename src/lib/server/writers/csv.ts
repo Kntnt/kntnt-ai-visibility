@@ -1,6 +1,6 @@
 import { Readable, pipeline } from 'node:stream';
 import { stringify } from 'csv-stringify';
-import type { Cell, Table } from './table.ts';
+import { columnsOfATable, type Cell, type Table } from './table.ts';
 
 /**
  * Writes the table as CSV by RFC 4180, as a stream: a header row and then
@@ -19,7 +19,7 @@ export function writeCsv(table: Table): Readable {
 		// A lone line feed or carriage return breaks a line too.
 		quoted_match: /[\r\n]/
 	});
-	const written = table.columns.flatMap(({ holds }, i) => (holds === 'detail' ? [] : [i]));
+	const written = columnsOfATable(table.columns);
 	async function* records(): AsyncGenerator<Cell[]> {
 		yield written.map((i) => table.columns[i].heading);
 		for await (const page of table.pages) yield* page.map((row) => written.map((i) => row[i]));

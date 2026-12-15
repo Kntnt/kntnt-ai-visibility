@@ -14,9 +14,12 @@ export const about: About = {
 	madeAt: new Date('2027-01-15T09:30:00Z')
 };
 
-/** A table of these columns, with these pages of rows, holding what `about` says, or what is given. */
+/** The title of a file of the answers, in each language. */
+export const title = { en: 'Answers', sv: 'Svaren' };
+
+/** A table of these columns, with these pages of rows, holding what `about` says, with its title. */
 export function tableOf(columns: Column[], ...pages: (Cell[][] | Error)[]): Table {
-	return { about, columns, pages: inPages(pages) };
+	return { about, title, columns, pages: inPages(pages) };
 }
 
 /** The pages, each read as from a database, one at a time; an error is thrown where it stands. */

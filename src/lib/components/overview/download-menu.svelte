@@ -6,9 +6,9 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import {
 		downloadQuery,
+		exportFileNames,
 		exportFiles,
 		exportFormats,
-		type ExportFile,
 		type ExportFormat
 	} from '#lib/exports.ts';
 	import type { OverviewChoice } from '#lib/overview/address.ts';
@@ -25,11 +25,6 @@
 	 */
 	let { choice }: { choice: OverviewChoice } = $props();
 
-	const fileNames: Record<ExportFile, () => string> = {
-		answers: m.download_answers,
-		figures: m.download_figures,
-		'daily-counts': m.download_daily_counts
-	};
 	const formatNames: Record<ExportFormat, () => string> = {
 		csv: m.download_csv,
 		xlsx: m.download_excel,
@@ -89,7 +84,7 @@
 	<DropdownMenu.Content align="end" class="w-48">
 		{#each exportFiles as file (file)}
 			<DropdownMenu.Group>
-				<DropdownMenu.GroupHeading>{fileNames[file]()}</DropdownMenu.GroupHeading>
+				<DropdownMenu.GroupHeading>{exportFileNames[file]()}</DropdownMenu.GroupHeading>
 				{#each exportFormats as format (format)}
 					{#if format === 'xlsx'}
 						<DropdownMenu.Item
