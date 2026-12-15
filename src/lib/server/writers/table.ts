@@ -50,8 +50,9 @@ export interface Column {
 	headings?: Record<Language, string>;
 	/**
 	 * Text; a day, as `YYYY-MM-DD`; a time, in UTC as ISO 8601, such as
-	 * `2027-01-10T06:05:00.000Z`; a number; a rate, a share from 0 to 1, which
-	 * a spreadsheet shows as a percentage; or detail, which a format of
+	 * `2027-01-10T06:05:00.000Z`; a number; a rate, a share from 0 to 1, or a
+	 * difference of two, from −1 to 1, which a spreadsheet shows as a
+	 * percentage; or detail, which a format of
 	 * records, such as JSON, writes, and a format of a table, such as CSV,
 	 * leaves out.
 	 */

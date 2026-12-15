@@ -232,7 +232,8 @@ function detailOf(hits: HitBehind[]): Detail {
  * error as the rate's lower and upper bounds; the comparison's value, with
  * its kind; and the change, with its margin of error, and whether it is
  * clear, as 1 or 0. The rates and their bounds are shares from 0 to 1, and
- * the change and its bounds are in percentage points.
+ * the change and its bounds are differences of them, from −1 to 1, in the
+ * same unit, so that a spreadsheet shows them alike, as percentages.
  */
 const figureColumns: Column[] = [
 	column('breakdown', 'text', m.export_breakdown),
@@ -254,9 +255,9 @@ const figureColumns: Column[] = [
 	column('comparison answers with a hit', 'number', m.export_comparison_answers_with_a_hit),
 	column('comparison basis', 'number', m.export_comparison_basis),
 	column('comparison rate', 'rate', m.export_comparison_rate),
-	column('change', 'number', m.export_change),
-	column('change lower bound', 'number', m.export_change_lower_bound),
-	column('change upper bound', 'number', m.export_change_upper_bound),
+	column('change', 'rate', m.export_change),
+	column('change lower bound', 'rate', m.export_change_lower_bound),
+	column('change upper bound', 'rate', m.export_change_upper_bound),
 	column('clear', 'number', m.export_clear)
 ];
 
@@ -382,9 +383,9 @@ function figureRow(
 		compared?.answersWithHit ?? null,
 		compared?.basis ?? null,
 		compared?.rate ?? null,
-		change?.points ?? null,
-		change?.marginOfError.low ?? null,
-		change?.marginOfError.high ?? null,
+		change?.difference ?? null,
+		change?.interval.low ?? null,
+		change?.interval.high ?? null,
 		change === null ? null : change.clear ? 1 : 0
 	];
 }

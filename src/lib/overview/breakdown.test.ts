@@ -23,7 +23,16 @@ function row(
 			compared === null
 				? null
 				: { answersWithHit: 0, basis: 10, rate: compared, marginOfError: null },
-		change: points === null ? null : { points, marginOfError: { low: -1, high: 1 }, clear: false }
+		change:
+			points === null
+				? null
+				: {
+						difference: points / 100,
+						interval: { low: -0.01, high: 0.01 },
+						points,
+						marginOfError: { low: -1, high: 1 },
+						clear: false
+					}
 	};
 	return { key, name: key === 'none' ? null : key, value };
 }

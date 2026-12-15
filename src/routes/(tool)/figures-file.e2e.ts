@@ -85,8 +85,8 @@ interface Compared {
  * The cells of a value, as the file writes them: the answers with a hit and
  * the basis, the rate and its margin of error; the comparison's kind,
  * answers with a hit, basis and rate, where it has answers; and, where the
- * value has one, the change, in points, with its margin of error and
- * whether it is clear.
+ * value has one, the change, as a difference of the rates, with its margin
+ * of error and whether it is clear.
  */
 function valueCells(
 	now: StoredAnswer[],
@@ -107,9 +107,9 @@ function valueCells(
 	if (!withChange || basis === 0) return [...value, ...compared, ...none].map(String);
 	const { low, high } = newcombe(withHit, basis, thenWithHit, thenBasis);
 	const change = [
-		100 * (withHit / basis - thenWithHit / thenBasis),
-		100 * low,
-		100 * high,
+		withHit / basis - thenWithHit / thenBasis,
+		low,
+		high,
 		low > 0 || high < 0 ? 1 : 0
 	];
 	return [...value, ...compared, ...change].map(String);

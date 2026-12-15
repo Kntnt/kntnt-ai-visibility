@@ -257,9 +257,13 @@ export interface Value extends Share {
 
 /** The difference between a value and the comparison's. */
 export interface Change {
-	/** The difference in percentage points, such as 2 for a rate that rose from 2% to 4%. */
+	/** The difference of the rates, as a share from −1 to 1, such as 0.02 for a rate that rose from 2% to 4%. */
+	difference: number;
+	/** The 95% interval of the difference by Newcombe's hybrid score method, as shares. */
+	interval: Interval;
+	/** The difference in percentage points, as the Overview shows it, such as 2 for a rate that rose from 2% to 4%. */
 	points: number;
-	/** The 95% interval of the difference by Newcombe's hybrid score method, in percentage points. */
+	/** The 95% interval of the difference, in percentage points. */
 	marginOfError: Interval;
 	/** Whether the change is clear, which it is when its interval leaves out zero. */
 	clear: boolean;
@@ -998,8 +1002,11 @@ function changeBetween(comparison: Share, value: Share): Change | null {
 		comparison.answersWithHit,
 		comparison.basis
 	);
+	const difference = value.rate - comparison.rate;
 	return {
-		points: 100 * (value.rate - comparison.rate),
+		difference,
+		interval: { low, high },
+		points: 100 * difference,
 		marginOfError: { low: 100 * low, high: 100 * high },
 		clear: low > 0 || high < 0
 	};

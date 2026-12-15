@@ -387,9 +387,9 @@ describe('the figures file', () => {
 			{ heading: 'comparison answers with a hit', holds: 'number' },
 			{ heading: 'comparison basis', holds: 'number' },
 			{ heading: 'comparison rate', holds: 'rate' },
-			{ heading: 'change', holds: 'number' },
-			{ heading: 'change lower bound', holds: 'number' },
-			{ heading: 'change upper bound', holds: 'number' },
+			{ heading: 'change', holds: 'rate' },
+			{ heading: 'change lower bound', holds: 'rate' },
+			{ heading: 'change upper bound', holds: 'rate' },
 			{ heading: 'clear', holds: 'number' }
 		]);
 	});
@@ -814,14 +814,13 @@ function compared(kind: 'year' | 'previous', withHit: number, basis: number): Ce
 
 /**
  * The cells of the change from the comparison's value to the value: the
- * difference in percentage points, and its margin of error by Newcombe's
- * method, in points too, and whether it is clear, which it is when that
- * leaves out zero.
+ * difference of the rates, as a share, as the rates are, and its margin of
+ * error by Newcombe's method, as shares too, and whether it is clear, which
+ * it is when that leaves out zero.
  */
 function change(withHit: number, basis: number, thenWithHit: number, thenBasis: number): Cell[] {
 	const { low, high } = newcombe(withHit, basis, thenWithHit, thenBasis);
-	const points = 100 * (withHit / basis - thenWithHit / thenBasis);
-	return [points, 100 * low, 100 * high, low > 0 || high < 0 ? 1 : 0];
+	return [withHit / basis - thenWithHit / thenBasis, low, high, low > 0 || high < 0 ? 1 : 0];
 }
 
 describe('what a file holds', () => {
