@@ -7,9 +7,12 @@ import { inject } from 'vitest';
 import { organisation, question } from '#lib/server/db/schema.ts';
 import {
 	answersBehind,
+	dailyCounts,
 	workOutMetrics,
 	type AnswersBehind,
 	type AnswersRequest,
+	type CountsRequest,
+	type DailyCounts,
 	type Metrics,
 	type MetricsRequest
 } from '#lib/server/metrics.ts';
@@ -52,6 +55,8 @@ export interface MetricsTest {
 	answers(
 		request: Omit<AnswersRequest, 'organisationId' | 'perPage'> & { perPage?: number }
 	): Promise<AnswersBehind>;
+	/** Gives the organisation's daily counts. */
+	dailyCounts(request: Omit<CountsRequest, 'organisationId'>): Promise<DailyCounts>;
 	/** The id of the organisation's question with this text, which a request names it by. */
 	questionId(text: string): Promise<string>;
 	/** Drops the database. */
@@ -104,6 +109,7 @@ export async function startMetricsTest(settings: string): Promise<MetricsTest> {
 		storeFailedCalls: (...calls) => storeFailedCalls(db, organisationId, calls),
 		metrics: (request) => workOutMetrics(db, { organisationId, ...request }),
 		answers: (request) => answersBehind(db, { organisationId, perPage: 25, ...request }),
+		dailyCounts: (request) => dailyCounts(db, { organisationId, ...request }),
 		async questionId(text) {
 			const [asked] = await db
 				.select({ id: question.id })

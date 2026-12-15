@@ -1,7 +1,8 @@
 // The metrics: the share of the answers in a period that hold a hit, worked out
 // in the database from the hits, calls and runs whenever they are asked for.
-// The `metrics` command and the interface, and later the exports, all take
-// them from here, so that they never disagree.
+// The `metrics` command, the interface and the exports all take them, the
+// answers behind them and the daily counts from here, so that they never
+// disagree.
 import {
 	and,
 	asc,
@@ -158,15 +159,18 @@ export interface Values extends Record<Metric, Value> {
 	basis: number;
 }
 
-/** A tracked brand's values for all the answers counted in the period. */
-export interface BrandValues extends Values {
+/** A tracked brand, by its id, with its name and whether it is the own brand. */
+export interface TrackedBrand {
 	trackedBrandId: string;
 	name: string;
 	own: boolean;
 }
 
-/** The own brand's values for the answers to one question. */
-export interface QuestionValues extends Values {
+/** A tracked brand's values for all the answers counted in the period. */
+export interface BrandValues extends Values, TrackedBrand {}
+
+/** A question, by its id, as the settings hold it now. */
+export interface QuestionNow {
 	questionId: string;
 	text: string;
 	/** Whether it is asked, paused or archived, as the settings say now. */
@@ -174,6 +178,9 @@ export interface QuestionValues extends Values {
 	/** The groups it is in now, at most one of each grouping, in the order of the groupings in the settings. */
 	groups: Group[];
 }
+
+/** The own brand's values for the answers to one question. */
+export interface QuestionValues extends Values, QuestionNow {}
 
 /** A group, by its grouping's name and its own. */
 export interface Group {
@@ -596,7 +603,7 @@ async function measurementStartOf(tx: Executor, organisationId: string): Promise
 }
 
 /** The organisation's tracked brands, in the order of the settings with the own brand first. */
-function trackedBrandsOf(tx: Executor, organisationId: string) {
+function trackedBrandsOf(tx: Executor, organisationId: string): Promise<TrackedBrand[]> {
 	return tx
 		.select({
 			trackedBrandId: trackedBrand.id,
@@ -670,7 +677,7 @@ async function questionsOf(
 	tx: Executor,
 	organisationId: string,
 	groupings: Grouping[]
-): Promise<Omit<QuestionValues, keyof Values>[]> {
+): Promise<QuestionNow[]> {
 	const questions = await tx
 		.select({ questionId: question.id, text: question.text, status: question.status })
 		.from(question)
@@ -1343,4 +1350,163 @@ async function hitsOf(tx: Executor, answerIds: string[]): Promise<Map<string, Hi
 		);
 	}
 	return byAnswer;
+}
+
+// The daily counts.
+
+/** What the daily counts are asked for: what the metrics are, but the comparison and the daily values, which they have no use for. */
+export type CountsRequest = Omit<MetricsRequest, 'comparison' | 'daily'>;
+
+/**
+ * The daily counts of the answers counted in a period, with what their rows
+ * refer to. Unlike the values, they add up to any days, providers, questions
+ * or groups among them.
+ */
+export interface DailyCounts {
+	/** Every tracked brand, in the order of the settings with the own brand first, each of which has a row of every day, provider and question. */
+	trackedBrands: TrackedBrand[];
+	/** The organisation's groupings, by name, in the order of the settings. */
+	groupings: string[];
+	/** The organisation's questions, whatever their status, in the order of the settings. */
+	questions: QuestionNow[];
+	/**
+	 * The rows, oldest first by day, those of a day provider by provider and
+	 * question by question, each with a row of every tracked brand, all in
+	 * the order of the settings. They come in pages, each of the rows of up to
+	 * `daysInAPage` days with answers, read in a snapshot of its own as it is
+	 * asked for, so that they are never all held at once. They can be read once.
+	 */
+	pages: AsyncIterable<DailyCount[]>;
+}
+
+/**
+ * The answers counted on a day from a provider to a question, and how many
+ * of them hold each metric's hit of a tracked brand.
+ */
+export interface DailyCount {
+	/** As `YYYY-MM-DD`. */
+	day: string;
+	/** The provider's name in the settings, such as `claude`. */
+	provider: string;
+	questionId: string;
+	trackedBrandId: string;
+	/** The number of answers counted. */
+	answers: number;
+	/** How many of them mention the brand. */
+	mentions: number;
+	/** How many of them cite the brand. */
+	citations: number;
+	/** How many of them mention or cite the brand, or both, each counted once. */
+	exposures: number;
+}
+
+/** The most days with answers whose daily counts a page holds. */
+export const daysInAPage = 31;
+
+/**
+ * Gives the organisation's daily counts in the period: for each day,
+ * provider and question with answers counted, a row of each tracked brand,
+ * also one with no hit, with the number of the answers and how many of them
+ * mention, cite and expose the brand. They count the answers that
+ * `workOutMetrics` counts for the same request, so that their sums equal its
+ * values. What the rows refer to is read at once, and the rows page by page.
+ */
+export async function dailyCounts(db: Database, request: CountsRequest): Promise<DailyCounts> {
+	const held = await db.transaction(
+		async (tx) => {
+			const groupings = await groupingsOf(tx, request.organisationId);
+			return {
+				groupings,
+				scope: await scopeOf(tx, request, groupings),
+				trackedBrands: await trackedBrandsOf(tx, request.organisationId),
+				questions: await questionsOf(tx, request.organisationId, groupings),
+				inProviderOrder: await providerOrderOf(tx, request.organisationId)
+			};
+		},
+		{ isolationLevel: 'repeatable read', accessMode: 'read only' }
+	);
+	return {
+		trackedBrands: held.trackedBrands,
+		groupings: held.groupings.map(({ name }) => name),
+		questions: held.questions,
+		pages: dailyCountPages(db, held)
+	};
+}
+
+/**
+ * The daily counts' rows in the scope's window, a page at a time: the rows of
+ * the next `daysInAPage` days with answers counted, each page counted in a
+ * snapshot of its own.
+ */
+async function* dailyCountPages(
+	db: Database,
+	{
+		scope,
+		trackedBrands,
+		questions,
+		inProviderOrder
+	}: {
+		scope: Scope;
+		trackedBrands: TrackedBrand[];
+		questions: QuestionNow[];
+		inProviderOrder: ProviderOrder;
+	}
+): AsyncGenerator<DailyCount[]> {
+	const places = new Map(questions.map(({ questionId }, place) => [questionId, place]));
+	const questionPlace = (id: string) => places.get(id) ?? Infinity;
+	let from = scope.window.first;
+	while (from <= scope.window.last) {
+		const page = await db.transaction(
+			async (tx) => {
+				const days = await tx
+					.selectDistinct({ day: run.day })
+					.from(answer)
+					.innerJoin(call, eq(call.id, answer.callId))
+					.innerJoin(run, eq(run.id, call.runId))
+					.where(
+						and(
+							inScope({ ...scope, window: { first: from, last: scope.window.last } }),
+							analysisIsCurrent()
+						)
+					)
+					.orderBy(asc(run.day))
+					.limit(daysInAPage);
+				if (days.length === 0) return null;
+				const last = days.at(-1)!.day;
+				// Each day, provider and question with answers counted, as one key.
+				const counts = await countIn<string>(
+					tx,
+					{ ...scope, window: { first: from, last } },
+					sql`select answer_id, json_build_array(to_char(day, 'YYYY-MM-DD'), provider, question_id)::text as key from counted`
+				);
+				return { last, full: days.length === daysInAPage, counts };
+			},
+			{ isolationLevel: 'repeatable read', accessMode: 'read only' }
+		);
+		if (page === null) return;
+		const keys = [...page.counts.keys()].map((key) => {
+			const [day, provider, questionId] = JSON.parse(key) as string[];
+			return { key, day, provider, questionId };
+		});
+		// By question, then by provider and then by day, each sort keeping the order of the one before.
+		const ordered = inProviderOrder(
+			keys.sort((a, b) => questionPlace(a.questionId) - questionPlace(b.questionId)),
+			({ provider }) => provider
+		).sort((a, b) => a.day.localeCompare(b.day));
+		yield ordered.flatMap(({ key, day, provider, questionId }) => {
+			const counts = page.counts.get(key)!;
+			return trackedBrands.map(({ trackedBrandId }) => ({
+				day,
+				provider,
+				questionId,
+				trackedBrandId,
+				answers: counts.basis,
+				mentions: counts.withHit('mention', trackedBrandId),
+				citations: counts.withHit('citation', trackedBrandId),
+				exposures: counts.withHit('exposure', trackedBrandId)
+			}));
+		});
+		if (!page.full) return;
+		from = dayAfter(page.last);
+	}
 }
