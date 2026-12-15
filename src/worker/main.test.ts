@@ -37,19 +37,62 @@ describe('the worker', () => {
 		expect(code).toBe(0);
 	});
 
-	it('refuses to start with a key secret shorter than 32 characters', async () => {
-		const worker = spawn(process.execPath, [main], {
-			env: { ...process.env, DATABASE_URL: database.url, AI_VISIBILITY_KEY_SECRET: 'too short' }
+	it('refuses to start with a key secret shorter than 32 characters, in one line', async () => {
+		const { output, code } = await runWorker({
+			DATABASE_URL: database.url,
+			AI_VISIBILITY_KEY_SECRET: 'too short'
 		});
-		let output = '';
-		worker.stdout.on('data', (chunk) => (output += chunk));
-		worker.stderr.on('data', (chunk) => (output += chunk));
-		const code = await new Promise<number | null>((resolve) => worker.once('close', resolve));
 
-		expect(output).toContain(
-			'The key secret, AI_VISIBILITY_KEY_SECRET, has 9 characters, and needs at least 32'
+		expect(output).toBe(
+			'error worker: AI_VISIBILITY_KEY_SECRET has 9 characters; it needs at least 32. Make one with openssl rand -base64 32.\n'
 		);
-		expect(output).not.toContain('started');
-		expect(code).not.toBe(0);
+		expect(code).toBe(1);
+	});
+
+	it('names every mistake in the environment at once, a line each, and refuses to start', async () => {
+		const { output, code } = await runWorker({
+			AI_VISIBILITY_ADDRESS: 'https://visibility.example.com',
+			AI_VISIBILITY_HTTPS_PORT: '127.0.0.1:https',
+			AI_VISIBILITY_KEY_SECRET: 'too short',
+			AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS: 'maybe'
+		});
+
+		expect(output).toBe(
+			"error worker: DATABASE_URL is not set. Set it to the database's address, such as postgres://postgres:password@localhost:5432/postgres.\n" +
+				'error worker: AI_VISIBILITY_ADDRESS is "https://visibility.example.com"; it needs the host name alone, such as visibility.example.com.\n' +
+				'error worker: AI_VISIBILITY_HTTPS_PORT is "127.0.0.1:https"; it needs a port, such as 443, or 127.0.0.1:8443 to keep it to the machine.\n' +
+				'error worker: AI_VISIBILITY_KEY_SECRET has 9 characters; it needs at least 32. Make one with openssl rand -base64 32.\n' +
+				'error worker: AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS is "maybe", which it doesn\'t take. Set it to true, 1 or yes to allow private destinations, or leave it out.\n'
+		);
+		expect(code).toBe(1);
 	});
 });
+
+/**
+ * Runs the worker with the tool's variables given, and none of those of the
+ * environment that the tests run in, and gives what it wrote to standard
+ * output and standard error, and its exit code, once it has ended by itself.
+ */
+async function runWorker(
+	variables: Record<string, string>
+): Promise<{ output: string; code: number | null }> {
+	const worker = spawn(process.execPath, [main], {
+		env: { ...othersThanTheTools(), ...variables }
+	});
+	let output = '';
+	worker.stdout.on('data', (chunk) => (output += chunk));
+	worker.stderr.on('data', (chunk) => (output += chunk));
+	const code = await new Promise<number | null>((resolve) => worker.once('close', resolve));
+	return { output, code };
+}
+
+/** The environment that the tests run in, without the variables that the tool reads. */
+function othersThanTheTools(): NodeJS.ProcessEnv {
+	return Object.fromEntries(
+		Object.entries(process.env).filter(
+			([name]) =>
+				!name.startsWith('AI_VISIBILITY_') &&
+				!['DATABASE_URL', 'ORIGIN', 'BETTER_AUTH_SECRET'].includes(name)
+		)
+	);
+}
