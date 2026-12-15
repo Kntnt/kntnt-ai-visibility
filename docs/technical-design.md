@@ -169,7 +169,7 @@ A user downloads the answers, the figures or the daily counts from the Overview,
   - how the run was started and how the answer ended;
   - the question's id, the question's text now, and the text it was asked as;
   - a column per grouping, with the question's group in it, or empty;
-  - the text, and the source references, one per line, each an address followed by the address a redirect led to, where one was followed;
+  - the text, and the source references, one per line, each an address followed, after a space, by the address a redirect led to, where one was followed;
   - for each tracked brand, in the order of the settings, `mention: <name>` and `citation: <name>`, each 1 or 0.
 
   In JSON, each answer also holds its hits in detail: for a mention, the tracked brand and the name variant; for a citation, the tracked brand, the domain and the address.
@@ -183,7 +183,7 @@ A user downloads the answers, the figures or the daily counts from the Overview,
 
   Rates are shares between 0 and 1, and the change and its bounds are in percentage points, as the Overview gives them. The rows come in the order of the breakdowns above, and a breakdown's rows are those that the Overview's tables can show: of what has answers in the period or in the comparison. A value with no comparison, or whose comparison has no answers, leaves the comparison's columns empty, and one with no change, such as a daily value, leaves the change's.
 - **The columns of the daily counts:** the day; the provider; the question's id and text; a column per grouping; the tracked brand's id and name; whether it is the own brand, as 1 or 0; and the answers, mentions, citations and exposures.
-- **The writers** know nothing of the files' content, so that every file comes in every format alike. Each takes the columns and the rows.
+- **The writers** know nothing of the files' content, so that every file comes in every format alike. Each takes the columns and the rows. A column may hold detail rather than a value, as the answers' hits are, which JSON writes and CSV and Excel leave out.
   - **CSV** follows RFC 4180: comma-separated, a point for decimals, CRLF line endings, UTF-8, and a header row in English. Days are written `YYYY-MM-DD`, times in UTC, and numbers without thousands separators. csv-stringify writes it, as a stream.
   - **Excel** is an .xlsx file with one sheet for the table, written by write-excel-file. Its headings are in the reader's language, numbers are stored as numbers, rates are formatted as percentages and days are dates. A second sheet says what the file holds. A text longer than Excel allows, 32,767 characters, is cut with a mark, and the second sheet notes it. A table longer than a sheet allows is refused, with a message that says to choose a shorter period or CSV.
   - **JSON** is one document, written as a stream, with keys in English. At its top it says what it holds: the organisation, the file, the period, the comparison, the filters, when it was made and the format's version. The rows follow.

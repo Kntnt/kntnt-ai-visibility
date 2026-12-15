@@ -1,8 +1,8 @@
 // The metrics: the share of the answers in a period that hold a hit, worked out
 // in the database from the hits, calls and runs whenever they are asked for.
 // The `metrics` command, the interface and the exports all take them, the
-// answers behind them and the daily counts from here, so that they never
-// disagree.
+// answers behind them, the daily counts and the answers counted from here,
+// so that they never disagree.
 import {
 	and,
 	asc,
@@ -18,6 +18,7 @@ import {
 	sql,
 	type SQL
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import {
 	analyse,
 	type AnalysedAnswer,
@@ -1042,8 +1043,14 @@ export interface AnswersBehind {
 	answers: AnswerBehind[];
 }
 
-/** An answer behind a figure, with what it was asked with and the hits found in it. */
-export interface AnswerBehind {
+/** An answer behind a figure: an answer counted, with where its hits are in its text. */
+export interface AnswerBehind extends AnswerCounted {
+	/** Where its hits, its other web addresses and its email addresses are in its text, for marking. */
+	positions: PositionsBehind;
+}
+
+/** An answer counted, with what it was asked with and the hits found in it. */
+export interface AnswerCounted {
 	id: string;
 	/** Its run's day, in the organisation's time zone, as `YYYY-MM-DD`. */
 	day: string;
@@ -1065,7 +1072,9 @@ export interface AnswerBehind {
 	finishReason: FinishReason;
 	/** How its run was started. */
 	trigger: 'schedule' | 'hand';
-	/** Its question's text. */
+	/** Its question's id. */
+	questionId: string;
+	/** Its question's text now. */
 	question: string;
 	/**
 	 * The text its call asked, where that is another than its question's text
@@ -1081,8 +1090,6 @@ export interface AnswerBehind {
 	 * by domain and address.
 	 */
 	hits: HitBehind[];
-	/** Where its hits, its other web addresses and its email addresses are in its text, for marking. */
-	positions: PositionsBehind;
 }
 
 /**
@@ -1152,47 +1159,17 @@ export async function answersBehind(db: Database, request: AnswersRequest): Prom
 				.innerJoin(call, eq(call.id, answer.callId))
 				.innerJoin(run, eq(run.id, call.runId))
 				.where(behind);
-			const page = await tx
-				.select({
-					id: answer.id,
-					day: run.day,
-					askedAt: answer.askedAt,
-					provider: call.provider,
-					modelAskedFor: answer.modelAskedFor,
-					modelThatAnswered: answer.modelThatAnswered,
-					effort: answer.effort,
-					webSearch: answer.webSearch,
-					country: answer.country,
-					longestAnswer: answer.longestAnswer,
-					finishReason: answer.finishReason,
-					trigger: run.trigger,
-					question: question.text,
-					askedAs: call.questionText,
-					text: answer.text,
-					sourceReferences: answer.sourceReferences
-				})
-				.from(answer)
-				.innerJoin(call, eq(call.id, answer.callId))
-				.innerJoin(run, eq(run.id, call.runId))
-				.innerJoin(question, eq(question.id, call.questionId))
-				.where(behind)
+			const page = await answersWhere(tx, behind)
 				// The answers of one moment in the order of their ids, so that the pages never overlap.
 				.orderBy(desc(run.day), desc(answer.askedAt), desc(answer.id))
 				.limit(request.perPage)
 				.offset(Math.max(0, request.page - 1) * request.perPage);
-			const hits = await hitsOf(
-				tx,
-				page.map((a) => a.id)
-			);
 			const positionsOf = await positionFinder(tx, request.organisationId);
 			return {
 				count: answers,
-				answers: page.map(({ effort, webSearch, country, longestAnswer, askedAs, ...a }) => ({
+				answers: (await withHits(tx, page)).map((a) => ({
 					...a,
-					askedAs: askedAs === a.question ? null : askedAs,
-					settings: { effort, webSearch, country, longestAnswer },
-					hits: hits.get(a.id) ?? [],
-					positions: positionsOf(a, hits.get(a.id) ?? [])
+					positions: positionsOf(a, a.hits)
 				}))
 			};
 		},
@@ -1318,6 +1295,55 @@ async function positionFinder(
 			emailAddresses: found.emailAddresses
 		};
 	};
+}
+
+/**
+ * The answers where the condition on `answer`, `call` and `run` holds, each
+ * with what an answer counted gives but its hits, which `withHits` adds.
+ */
+function answersWhere(tx: Executor, where: SQL | undefined) {
+	return tx
+		.select({
+			id: answer.id,
+			day: run.day,
+			askedAt: answer.askedAt,
+			provider: call.provider,
+			modelAskedFor: answer.modelAskedFor,
+			modelThatAnswered: answer.modelThatAnswered,
+			effort: answer.effort,
+			webSearch: answer.webSearch,
+			country: answer.country,
+			longestAnswer: answer.longestAnswer,
+			finishReason: answer.finishReason,
+			trigger: run.trigger,
+			questionId: call.questionId,
+			question: question.text,
+			askedAs: call.questionText,
+			text: answer.text,
+			sourceReferences: answer.sourceReferences
+		})
+		.from(answer)
+		.innerJoin(call, eq(call.id, answer.callId))
+		.innerJoin(run, eq(run.id, call.runId))
+		.innerJoin(question, eq(question.id, call.questionId))
+		.where(where);
+}
+
+/** The answers that `answersWhere` gives, as answers counted, each with the hits stored for it. */
+async function withHits(
+	tx: Executor,
+	answers: Awaited<ReturnType<typeof answersWhere>>
+): Promise<AnswerCounted[]> {
+	const hits = await hitsOf(
+		tx,
+		answers.map((a) => a.id)
+	);
+	return answers.map(({ effort, webSearch, country, longestAnswer, askedAs, ...a }) => ({
+		...a,
+		askedAs: askedAs === a.question ? null : askedAs,
+		settings: { effort, webSearch, country, longestAnswer },
+		hits: hits.get(a.id) ?? []
+	}));
 }
 
 /** The hits stored for the answers, by answer, each brand's in the order of the settings with the own brand first. */
@@ -1518,4 +1544,106 @@ async function* dailyCountPages(
 		if (!page.full) return;
 		from = dayAfter(page.last);
 	}
+}
+
+// The answers counted.
+
+/** Every answer counted in a period, with what its rows refer to. */
+export interface AnswersCounted {
+	/** Every tracked brand, in the order of the settings with the own brand first. */
+	trackedBrands: TrackedBrand[];
+	/** The organisation's groupings, by name, in the order of the settings. */
+	groupings: string[];
+	/** The organisation's questions, whatever their status, in the order of the settings. */
+	questions: QuestionNow[];
+	/**
+	 * The answers, oldest first by day and time, those of one moment in the
+	 * order of their ids. They come in pages of up to `answersInAPage`, each
+	 * read in a snapshot of its own as it is asked for, so that they are never
+	 * all held at once. They can be read once.
+	 */
+	pages: AsyncIterable<AnswerCounted[]>;
+}
+
+/** The most answers a page of the answers counted holds. */
+export const answersInAPage = 200;
+
+/**
+ * Gives every answer of the organisation's counted in the period, with the
+ * hits stored for it: the answers that `workOutMetrics` counts for the same
+ * request, so that there are as many as its basis. What they refer to is read
+ * at once, and the answers page by page.
+ */
+export async function answersCounted(
+	db: Database,
+	request: CountsRequest
+): Promise<AnswersCounted> {
+	const held = await db.transaction(
+		async (tx) => {
+			const groupings = await groupingsOf(tx, request.organisationId);
+			return {
+				groupings,
+				scope: await scopeOf(tx, request, groupings),
+				trackedBrands: await trackedBrandsOf(tx, request.organisationId),
+				questions: await questionsOf(tx, request.organisationId, groupings)
+			};
+		},
+		{ isolationLevel: 'repeatable read', accessMode: 'read only' }
+	);
+	return {
+		trackedBrands: held.trackedBrands,
+		groupings: held.groupings.map(({ name }) => name),
+		questions: held.questions,
+		pages: answerPages(db, held.scope)
+	};
+}
+
+/**
+ * The answers counted in the scope's window, a page at a time: the next
+ * `answersInAPage` answers after the last one given, each page read in a
+ * snapshot of its own.
+ */
+async function* answerPages(db: Database, scope: Scope): AsyncGenerator<AnswerCounted[]> {
+	let last: string | null = null;
+	for (;;) {
+		const after = last;
+		const page: AnswerCounted[] = await db.transaction(
+			async (tx) => {
+				const answers = await answersWhere(
+					tx,
+					and(
+						inScope(scope),
+						analysisIsCurrent(),
+						after === null ? undefined : comesAfter(tx, after)
+					)
+				)
+					.orderBy(asc(run.day), asc(answer.askedAt), asc(answer.id))
+					.limit(answersInAPage);
+				return withHits(tx, answers);
+			},
+			{ isolationLevel: 'repeatable read', accessMode: 'read only' }
+		);
+		if (page.length > 0) yield page;
+		if (page.length < answersInAPage) return;
+		last = page.at(-1)!.id;
+	}
+}
+
+/**
+ * The condition on `answer` and `run` that the answer comes after the one
+ * with the id, by day, time and id, as the answers counted are ordered.
+ */
+function comesAfter(tx: Executor, id: string): SQL {
+	const [lastAnswer, lastCall, lastRun] = [
+		alias(answer, 'last_answer'),
+		alias(call, 'last_call'),
+		alias(run, 'last_run')
+	];
+	const last = tx
+		.select({ day: lastRun.day, askedAt: lastAnswer.askedAt, id: lastAnswer.id })
+		.from(lastAnswer)
+		.innerJoin(lastCall, eq(lastCall.id, lastAnswer.callId))
+		.innerJoin(lastRun, eq(lastRun.id, lastCall.runId))
+		.where(eq(lastAnswer.id, id));
+	return sql`(${run.day}, ${answer.askedAt}, ${answer.id}) > (${last})`;
 }

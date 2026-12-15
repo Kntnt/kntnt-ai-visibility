@@ -21,6 +21,7 @@
 	let { choice }: { choice: OverviewChoice } = $props();
 
 	const fileNames: Record<ExportFile, () => string> = {
+		answers: m.download_answers,
 		figures: m.download_figures,
 		'daily-counts': m.download_daily_counts
 	};

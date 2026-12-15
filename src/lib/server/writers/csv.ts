@@ -7,10 +7,11 @@ import type { Cell, Table } from './table.ts';
  * the rows, page after page, comma-separated, each line ended with CRLF, in
  * UTF-8 without a byte order mark. A field that holds a comma, a quotation
  * mark or a line break is put in quotation marks, each of its quotation
- * marks doubled. Text, and days as `YYYY-MM-DD`, are written as they are,
- * numbers with a point for decimals and without thousands separators, and
- * nothing as an empty field. The rows are read as the stream is, so that
- * they are never all held at once.
+ * marks doubled. Text, days as `YYYY-MM-DD` and times in UTC are written as
+ * they are, numbers with a point for decimals and without thousands
+ * separators, and nothing as an empty field. A column of detail, which a
+ * table can't hold, is left out. The rows are read as the stream is, so
+ * that they are never all held at once.
  */
 export function writeCsv(table: Table): Readable {
 	const csv = stringify({
@@ -18,9 +19,10 @@ export function writeCsv(table: Table): Readable {
 		// A lone line feed or carriage return breaks a line too.
 		quoted_match: /[\r\n]/
 	});
+	const written = table.columns.flatMap(({ holds }, i) => (holds === 'detail' ? [] : [i]));
 	async function* records(): AsyncGenerator<Cell[]> {
-		yield table.columns.map(({ heading }) => heading);
-		for await (const page of table.pages) yield* page;
+		yield written.map((i) => table.columns[i].heading);
+		for await (const page of table.pages) yield* page.map((row) => written.map((i) => row[i]));
 	}
 	// An error in the rows ends the stream with it, and a stream ended early stops reading them.
 	pipeline(Readable.from(records()), csv, () => {});
