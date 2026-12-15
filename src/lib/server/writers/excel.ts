@@ -27,6 +27,23 @@ export const charactersInACell = 32_767;
 /** What ends a text cut short to fit a cell. */
 const cutMark = '[…]';
 
+/**
+ * The most of the server's memory, in bytes, that making a file may take
+ * by the writer's estimate: about 500 MB, so that a server with 2 GB keeps
+ * running while a file is made.
+ */
+export const memoryForAFile = 500 * 2 ** 20;
+
+/**
+ * What the writer estimates, in bytes, that each part of a table takes of
+ * the server's memory while write-excel-file makes its file, as a whole:
+ * each row, each empty cell, each cell with a value, and each character of
+ * a text, once the text is cut to fit its cell. They are set by measurement,
+ * in `excel-memory.test.ts`, so that a file at the limit, whatever it holds,
+ * makes the memory grow by at most about 500 MB.
+ */
+export const memoryTaken = { row: 700, emptyCell: 50, cell: 700, character: 10 } as const;
+
 /** How each kind of cell is formatted: a rate as a percentage, a day as a date and a time with its seconds. */
 const formats: Partial<Record<Column['holds'], string>> = {
 	rate: '0.0%',
@@ -59,11 +76,19 @@ const widths: Record<Column['holds'], number> = {
  *   file, the period, the comparison, the filters, the time zone, when it
  *   was made, and how many texts were cut.
  *
- * A table with more rows than a sheet holds is refused with a
- * {@link RefusedTable}, as soon as a page takes it past them, and the rest
- * of its rows are not read.
+ * A table is refused with a {@link RefusedTable}, and the rest of its rows
+ * are not read, as soon as a row takes it past what the writer allows: past
+ * the memory that its file may take by the writer's estimate, by default
+ * {@link memoryForAFile}, which only a test changes, or past the rows that a
+ * sheet holds, which a page takes it past. Today a table with more rows than
+ * a sheet holds would take more of the memory than a file may, so it is the
+ * memory that refuses it.
  */
-export async function writeExcel(table: Table, language: Language): Promise<Readable> {
+export async function writeExcel(
+	table: Table,
+	language: Language,
+	{ memory = memoryForAFile }: { memory?: number } = {}
+): Promise<Readable> {
 	const { about, title, columns } = table;
 	const locale = { locale: language };
 	const written = columnsOfATable(columns);
@@ -98,12 +123,18 @@ export async function writeExcel(table: Table, language: Language): Promise<Read
 		return column.holds === 'time' ? `${heading} (${about.organisation.timeZone})` : heading;
 	});
 	const rows: Row[] = [headings.map((heading) => bold(heading))];
+	let estimate = 0;
 	for await (const page of table.pages) {
 		if (rows.length + page.length > rowsInASheet) {
 			const most = formatNumber(rowsInASheet - 1, language);
 			throw new RefusedTable(m.excel_too_many_rows({ rows: most }, locale));
 		}
-		for (const row of page) rows.push(written.map((i) => cellOf(columns[i].holds, row[i])));
+		for (const row of page) {
+			const cells = written.map((i) => cellOf(columns[i].holds, row[i]));
+			estimate += memoryOfARow(cells);
+			if (estimate > memory) throw new RefusedTable(m.excel_too_large({}, locale));
+			rows.push(cells);
+		}
 	}
 
 	const bytes = await writeExcelFile([
@@ -125,6 +156,22 @@ export async function writeExcel(table: Table, language: Language): Promise<Read
 		}
 	]).toBuffer();
 	return Readable.from([bytes]);
+}
+
+/** What a row of the cells takes of the server's memory while the file is made, by the writer's estimate, in bytes. */
+function memoryOfARow(cells: ExcelCell[]): number {
+	let memory = memoryTaken.row;
+	for (const cell of cells) {
+		if (cell === null) {
+			memory += memoryTaken.emptyCell;
+			continue;
+		}
+		memory += memoryTaken.cell;
+		if (typeof cell === 'object' && 'value' in cell && typeof cell.value === 'string') {
+			memory += cell.value.length * memoryTaken.character;
+		}
+	}
+	return memory;
 }
 
 /** A cell of the text in bold, as a heading or a label is. */
