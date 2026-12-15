@@ -126,30 +126,35 @@ test('the note lists what the settings lack, less and less as Settings fills the
 	await expect(note(page)).toHaveCount(0);
 });
 
-test.describe('signed in as an observer', () => {
-	test.use({ storageState: { cookies: [], origins: [] } });
+for (const { role, name } of [
+	{ role: 'observer', name: 'Olive Observer' },
+	{ role: 'integrator', name: 'Ivy Integrator' }
+] as const) {
+	test.describe(`signed in as an ${role}`, () => {
+		test.use({ storageState: { cookies: [], origins: [] } });
 
-	test('the note lists what the settings lack, and says that an administrator must finish them, with no link', async ({
-		app,
-		page
-	}) => {
-		const password = 'a password of their own';
-		const observer = await addTestUser(app, { name: 'Olive Observer', password });
-		await signIn(page, observer.email, password);
+		test('the note lists what the settings lack, and says that an administrator must finish them, with no link', async ({
+			app,
+			page
+		}) => {
+			const password = 'a password of their own';
+			const user = await addTestUser(app, { name, role, password });
+			await signIn(page, user.email, password);
 
-		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
-		await expect(note(page).getByRole('listitem')).toHaveText([
-			'the schedule',
-			'a provider switched on, with an API key',
-			'the own brand',
-			'an active question'
-		]);
-		await expect(note(page)).toContainText('An administrator must finish the settings.');
-		await expect(note(page).getByRole('link')).toHaveCount(0);
-		await expect(page.getByText(/docker compose/)).toHaveCount(0);
-		await expect(page).toBeAccessible();
+			await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
+			await expect(note(page).getByRole('listitem')).toHaveText([
+				'the schedule',
+				'a provider switched on, with an API key',
+				'the own brand',
+				'an active question'
+			]);
+			await expect(note(page)).toContainText('An administrator must finish the settings.');
+			await expect(note(page).getByRole('link')).toHaveCount(0);
+			await expect(page.getByText(/docker compose/)).toHaveCount(0);
+			await expect(page).toBeAccessible();
+		});
 	});
-});
+}
 
 test.describe('in Swedish', () => {
 	test.use({ locale: 'sv-SE' });
