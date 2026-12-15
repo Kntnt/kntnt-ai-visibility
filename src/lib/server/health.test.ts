@@ -233,17 +233,18 @@ describe('/health', () => {
 		it('where a call waiting for a retry has not failed', async () => {
 			collection.providers.claude.gives(
 				'Question 1?',
-				...[1, 2, 3, 4, 5].map((n) => failure(`Overloaded ${n}.`, { retryable: true }))
+				...[1, 2, 3, 4].map((n) => failure(`Overloaded ${n}.`, { retryable: true })),
+				failure('The model claude-model is unknown.')
 			);
 			await at('2027-01-04T06:00:00Z');
 			expect((await collection.health()).status).toBe(200);
 
-			// The retries come 8, 16, 32 and 64 minutes after each attempt.
+			// The retries come 8, 16, 32 and 60 minutes after each attempt.
 			for (const time of ['06:08', '06:24', '06:56']) {
 				await at(`2027-01-04T${time}:00Z`);
 				expect((await collection.health()).status).toBe(200);
 			}
-			await at('2027-01-04T08:00:00Z');
+			await at('2027-01-04T07:56:00Z');
 			expect((await collection.health()).status).toBe(503);
 		});
 	});
