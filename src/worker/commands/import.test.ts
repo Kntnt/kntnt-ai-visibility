@@ -55,6 +55,7 @@ describe('import', () => {
 			},
 			keys: { env: {}, secret: undefined },
 			attemptTimeout,
+			allowPrivateDestinations: true,
 			log: () => {}
 		};
 	});

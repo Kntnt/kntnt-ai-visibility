@@ -562,6 +562,7 @@ export async function fillMeasurement({ url, db }: Pick<TestDatabase, 'url' | 'd
 			providers,
 			keys: { env: {}, secret: undefined },
 			attemptTimeout,
+			allowPrivateDestinations: true,
 			log: () => {},
 			print: () => {}
 		};

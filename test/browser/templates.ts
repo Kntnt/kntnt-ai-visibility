@@ -40,6 +40,7 @@ const importExample: Fill = (database) =>
 			providers,
 			keys: { env: {}, secret: undefined },
 			attemptTimeout,
+			allowPrivateDestinations: true,
 			log: () => {},
 			print: () => {}
 		},
