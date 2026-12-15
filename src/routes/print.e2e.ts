@@ -151,7 +151,7 @@ test('an error page of a user signed in prints with the tool’s own header and 
 	await expect(page.getByRole('banner')).toBeHidden();
 });
 
-test('the Overview prints with the tool’s own header and footer, without the page’s header, the filter bar, the page’s footer, the side sheet or any control', async ({
+test('the Overview prints with the tool’s own header and footer, without the page’s header, the filter bar, the Download menu, the page’s footer, the side sheet or any control', async ({
 	page
 }) => {
 	await open(page, '/?from=2026-01-01&to=2026-03-31');
@@ -162,6 +162,7 @@ test('the Overview prints with the tool’s own header and footer, without the p
 		page.getByRole('banner'),
 		page.getByRole('navigation', { name: 'Views' }),
 		page.getByRole('region', { name: 'Filters' }),
+		page.getByRole('button', { name: 'Download' }),
 		page.getByRole('contentinfo'),
 		exposure.getByRole('button', { name: 'What the exposure rate means' }),
 		breakdown.getByRole('group', { name: 'Metric' }),
