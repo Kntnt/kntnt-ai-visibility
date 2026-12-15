@@ -755,6 +755,7 @@
 	"excel_cut_none": "None",
 	"excel_cut_count": "{count}, longer than the {limit} characters that a cell holds: each ends with {mark} where it is cut. The CSV and JSON files hold them whole.",
 	"excel_too_many_rows": "The file has more than {rows} rows, more than an Excel sheet holds. Choose a shorter period, or CSV.",
+	"excel_too_large": "The file is too large for Excel: making it would need more of the server’s memory than the tool allows. Choose a shorter period, or CSV or JSON.",
 	"export_answer_id": "answer id",
 	"export_day": "day",
 	"export_time": "time",
