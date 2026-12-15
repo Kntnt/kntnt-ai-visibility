@@ -1,5 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import type { ChangeData, ChangeKind, Changes } from '#lib/change-records.ts';
+import { recordChanges } from '#lib/server/change-records.ts';
 import * as tables from '#lib/server/db/schema.ts';
 import { listDestinations, sendEverythingAgain } from '#lib/server/destinations.ts';
 import { exportFile } from '#lib/server/exports.ts';
@@ -9,6 +11,7 @@ import { answer, failure } from '#test/fake-provider.ts';
 import { startReceiver, type Receiver } from '#test/receiver.ts';
 import { brand, domain, grouping, provider, question, settingsFile } from '#test/settings-file.ts';
 import { run } from '../commands/run.ts';
+import { send } from './send.ts';
 
 // The deliveries, as a receiver at a destination gets them: each complete day
 // from the destination's first day, in order, signed with its secret. The
@@ -29,9 +32,12 @@ beforeEach(async () => {
 	});
 	receiver = await startReceiver();
 });
+// The worker first, so that it sends nothing more, and then the receiver,
+// which fails the test where a body it took doesn't match the JSON Schema of
+// a delivery.
 afterEach(async () => {
-	await receiver.stop();
 	await collection.stop();
+	await receiver.stop();
 });
 
 /** Connects a destination at a fake receiver, the test's own unless given, as Destinations adds one, and gives its id and secret. */
@@ -755,5 +761,174 @@ describe('a day’s delivery', () => {
 		expect(delivered.dailyCounts).toEqual([]);
 		const answers = delivered.answers as { counts: boolean }[];
 		expect(answers.map(({ counts }) => counts)).toEqual([false, false, false]);
+	});
+});
+
+// The JSON Schema of a delivery, docs/delivery.schema.json, against which the
+// fake receiver checks every body it takes, so that every test of the
+// deliveries fails where a body and the schema disagree.
+describe('the JSON Schema of a delivery', () => {
+	beforeEach(() =>
+		collection.importSettings(settingsFile({}, provider('claude'), question('Which firm is best?')))
+	);
+
+	const item = {
+		provider: { provider: 'claude' },
+		grouping: { grouping: 'Area' },
+		group: { grouping: 'Area', group: 'Law' },
+		trackedBrand: { trackedBrand: 'Sample Group' },
+		domain: { trackedBrand: 'Sample Group', domain: 'sample.example' },
+		question: { question: 'Which firm is best?' },
+		questionInGrouping: { question: 'Which firm is best?', grouping: 'Area' }
+	};
+
+	/**
+	 * A change of every kind, as the code stores it, by what changed. The
+	 * table is typed so that a kind of change missing here fails the type
+	 * check, and a kind of change that the schema lacks fails the test.
+	 */
+	const everyChange: { [K in ChangeKind]: { [C in keyof Changes[K]]: Changes[K][C] } } = {
+		schedule: {
+			set: { after: { timesAWeek: 2, timeOfDay: '06:00', timeZone: 'Europe/London' } },
+			'times-a-week': { before: 2, after: 3 },
+			'time-of-day': { before: '06:00', after: '07:30' },
+			'time-zone': { before: 'Europe/London', after: 'Europe/Dublin' }
+		},
+		endings: {
+			set: { after: [] },
+			changed: { before: ['s'], after: ['es', 's'] }
+		},
+		'measurement-start': {
+			set: { after: '2027-01-01' },
+			moved: { before: '2027-01-01', after: '2027-01-04' },
+			removed: { before: '2027-01-04' }
+		},
+		provider: {
+			added: {
+				item: { provider: 'chatgpt' },
+				after: {
+					switchedOn: true,
+					model: 'chatgpt-model',
+					effort: 'medium',
+					webSearch: true,
+					country: null,
+					longestAnswer: 16000
+				}
+			},
+			'switched-on': { item: item.provider, before: true, after: false },
+			model: { item: item.provider, before: 'claude-model', after: 'claude-model-2' },
+			effort: { item: item.provider, before: 'medium', after: 'high' },
+			'web-search': { item: item.provider, before: true, after: false },
+			country: { item: item.provider, before: null, after: 'GB' },
+			'longest-answer': { item: item.provider, before: 16000, after: 8000 }
+		},
+		model: {
+			reported: { item: item.provider, before: 'claude-model', after: 'claude-model-0105' }
+		},
+		grouping: {
+			added: { item: item.grouping, after: ['Law', 'Tax'] },
+			'group-added': { item: item.group },
+			'group-removed': { item: item.group },
+			removed: { item: { grouping: 'Place' } },
+			renamed: { item: item.grouping, before: 'Area', after: 'Field' },
+			'group-renamed': { item: item.group, before: 'Law', after: 'Legal' }
+		},
+		'tracked-brand': {
+			added: { item: item.trackedBrand, after: { own: false, nameVariants: ['Sample Group'] } },
+			own: { item: item.trackedBrand, before: false, after: true },
+			'name-variant-added': { item: item.trackedBrand, after: 'Sample' },
+			'name-variant-removed': { item: item.trackedBrand, before: 'Sample' },
+			removed: { item: item.trackedBrand },
+			renamed: { item: item.trackedBrand, before: 'Sample Group', after: 'Sample plc' },
+			'own-swapped': { before: 'Example Ltd', after: 'Sample Group' }
+		},
+		domain: {
+			added: { item: item.domain, after: '^https://sample\\.example/' },
+			pattern: { item: item.domain, before: '^https://sample\\.example/', after: '^https?://' },
+			removed: { item: item.domain }
+		},
+		question: {
+			added: { item: item.question, after: { status: 'active', groups: ['Law'] } },
+			'brought-back': { item: item.question, after: { status: 'paused', groups: [] } },
+			corrected: {
+				item: { question: 'Which firm is bset?' },
+				before: 'Which firm is bset?',
+				after: 'Which firm is best?'
+			},
+			paused: { item: item.question },
+			resumed: { item: item.question },
+			moved: { item: item.questionInGrouping, before: 'Law', after: 'Tax' },
+			'put-in': { item: item.questionInGrouping, after: 'Law' },
+			'taken-out': { item: item.questionInGrouping, before: 'Law' },
+			archived: { item: item.question }
+		}
+	};
+
+	it('takes a day with a change record of every kind that the code makes, and one from before 0.4.0', async () => {
+		const { db } = collection.database;
+		const [{ id: organisationId }] = await db
+			.select({ id: tables.organisation.id })
+			.from(tables.organisation)
+			.where(eq(tables.organisation.slug, 'example'));
+		const changes = Object.entries(everyChange).flatMap(([kind, changes]) =>
+			Object.entries(changes).map(([change, data]) => ({ kind, change, ...data }) as ChangeData)
+		);
+		await collection.clock.setTime('2027-01-05T09:00:00Z');
+		await db.insert(tables.changeRecord).values({
+			organisationId,
+			recordedAt: new Date('2027-01-05T08:00:00Z'),
+			kind: 'question',
+			description: 'Question deleted: "Are there others?"'
+		});
+		await recordChanges(
+			db,
+			{
+				organisationId,
+				recordedAt: new Date(collection.clock.now()),
+				madeBy: { by: 'user', id: 'user', name: 'Ada Lovelace' }
+			},
+			changes
+		);
+		const { secret } = await connect({ firstDay: '2027-01-05' });
+
+		await at('2027-01-06T00:30:00Z');
+
+		const [delivered] = bodies(secret);
+		const records = delivered.changeRecords as { kind: string; change?: string }[];
+		expect(records.map(({ kind, change }) => `${kind} ${change ?? '(described)'}`)).toEqual([
+			'question (described)',
+			...changes.map(({ kind, change }) => `${kind} ${change}`)
+		]);
+		await expect(receiver.stop()).resolves.toBeUndefined();
+	});
+
+	it.for([
+		['a kind it lacks', { kind: 'destination', change: 'added', item: { destination: 'Archive' } }],
+		[
+			'a change of a kind that it lacks',
+			{ kind: 'question', change: 'deleted', item: { question: 'Which firm is best?' } }
+		]
+	] as const)('fails a body with a change record of %s', async ([, made]) => {
+		const { secret } = await connect({ firstDay: '2027-01-04' });
+		await at('2027-01-05T00:30:00Z');
+		const [{ id, body }] = receiver.deliveries(secret);
+		const day = body as { changeRecords: unknown[] };
+		const record = {
+			recordedAt: '2027-01-04T09:00:00.000Z',
+			madeBy: { by: 'import' },
+			...made,
+			before: null,
+			after: null,
+			words: 'Something changed.'
+		};
+
+		const another = await startReceiver();
+		await send(
+			{ address: another.url, secret },
+			{ id, body: JSON.stringify({ ...day, changeRecords: [...day.changeRecords, record] }) },
+			{ allowPrivate: true }
+		);
+
+		await expect(another.stop()).rejects.toThrow(`/changeRecords/${day.changeRecords.length}`);
 	});
 });
