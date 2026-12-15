@@ -159,4 +159,3 @@ function parseOptions(args: string[]) {
 		format
 	};
 }
-

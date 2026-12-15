@@ -253,35 +253,32 @@ async function answersOf(
 	counts: boolean
 ): Promise<DeliveredAnswer[]> {
 	const answers = await answersOfDay(tx, organisationId, day);
-	return answers.map(
-		(a): DeliveredAnswer => ({
-			id: a.id,
-			callId: a.callId,
-			questionId: a.questionId,
-			trigger: a.trigger,
-			askedAt: a.askedAt.toISOString(),
-			provider: a.provider,
-			modelAskedFor: a.modelAskedFor,
-			modelThatAnswered: a.modelThatAnswered,
-			settings: a.settings,
-			askedAs: a.askedAs ?? a.question,
-			text: a.text,
-			sourceReferences: a.sourceReferences,
-			finishReason: a.finishReason,
-			counts,
-			hits: a.hits.map(
-				(hit): DeliveredHit =>
-					hit.kind === 'mention'
-						? { kind: hit.kind, trackedBrandId: hit.trackedBrandId, nameVariant: hit.nameVariant }
-						: {
-								kind: hit.kind,
-								trackedBrandId: hit.trackedBrandId,
-								domainId: hit.domainId,
-								address: hit.address
-							}
-			)
-		})
-	);
+	return answers.map((a): DeliveredAnswer => ({
+		id: a.id,
+		callId: a.callId,
+		questionId: a.questionId,
+		trigger: a.trigger,
+		askedAt: a.askedAt.toISOString(),
+		provider: a.provider,
+		modelAskedFor: a.modelAskedFor,
+		modelThatAnswered: a.modelThatAnswered,
+		settings: a.settings,
+		askedAs: a.askedAs ?? a.question,
+		text: a.text,
+		sourceReferences: a.sourceReferences,
+		finishReason: a.finishReason,
+		counts,
+		hits: a.hits.map((hit): DeliveredHit =>
+			hit.kind === 'mention'
+				? { kind: hit.kind, trackedBrandId: hit.trackedBrandId, nameVariant: hit.nameVariant }
+				: {
+						kind: hit.kind,
+						trackedBrandId: hit.trackedBrandId,
+						domainId: hit.domainId,
+						address: hit.address
+					}
+		)
+	}));
 }
 
 /** The change records the organisation made on the day, in its time zone, in the order they were made. */

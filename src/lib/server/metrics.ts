@@ -1535,7 +1535,7 @@ export async function dailyCounts(db: Database, request: CountsRequest): Promise
 export async function allDailyCounts(tx: Executor, request: CountsRequest): Promise<DailyCount[]> {
 	const counting = await countingOf(tx, request);
 	const rows: DailyCount[] = [];
-	for (let from: string | null = counting.scope.window.first; from !== null; ) {
+	for (let from: string | null = counting.scope.window.first; from !== null;) {
 		const page: DailyCountPage = await dailyCountPage(tx, counting, from);
 		rows.push(...page.rows);
 		from = page.next;
@@ -1548,7 +1548,7 @@ export async function allDailyCounts(tx: Executor, request: CountsRequest): Prom
  * counted in a snapshot of its own.
  */
 async function* dailyCountPages(db: Database, counting: Counting): AsyncGenerator<DailyCount[]> {
-	for (let from: string | null = counting.scope.window.first; from !== null; ) {
+	for (let from: string | null = counting.scope.window.first; from !== null;) {
 		const start: string = from;
 		const page: DailyCountPage = await db.transaction(
 			(tx) => dailyCountPage(tx, counting, start),

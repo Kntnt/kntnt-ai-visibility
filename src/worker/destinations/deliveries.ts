@@ -139,7 +139,10 @@ export async function deliverDays(
 		// The destination changed meanwhile, as when everything is sent again, and is read anew.
 		if (making === 'changed') continue;
 		const sent = await send(
-			{ address: found.address, secret: openSecret(keys.secret, destinationId, found.sealedSecret) },
+			{
+				address: found.address,
+				secret: openSecret(keys.secret, destinationId, found.sealedSecret)
+			},
 			{ id: making.id, body: making.body },
 			{ allowPrivate: allowPrivateDestinations, timeout: deliveryTimeout }
 		);
@@ -258,7 +261,12 @@ async function deliveryBeingMade(
 		.where(and(eq(destination.id, found.id), eq(destination.deliveryId, id)));
 	// The database holds a delivery being made with its body and what it was made after.
 	if (!kept?.body || !kept.madeAfter) return 'changed';
-	return { id, body: kept.body, delivery: JSON.parse(kept.body) as DayDelivery, madeAfter: kept.madeAfter };
+	return {
+		id,
+		body: kept.body,
+		delivery: JSON.parse(kept.body) as DayDelivery,
+		madeAfter: kept.madeAfter
+	};
 }
 
 /**
