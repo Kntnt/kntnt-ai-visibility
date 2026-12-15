@@ -2,7 +2,7 @@
 // delivery is one JSON document, which begins with the format's version, why
 // it is sent and the organisation it is of.
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, sql, type SQL } from 'drizzle-orm';
 import type { SourceReference } from '#lib/analysis/index.ts';
 import { changeForCommands, type MadeBy, type RecordedChange } from '#lib/change-records.ts';
 import { recordedChange, recordedChangeColumns } from '#lib/server/change-records.ts';
@@ -99,8 +99,11 @@ export interface DeliveredSettings {
 
 /** A day's delivery, which gives the day's data. */
 export interface DayDelivery extends Envelope {
+	kind: Exclude<DeliveryKind, 'test'>;
 	/** As `YYYY-MM-DD`, in the organisation's time zone. */
 	day: string;
+	/** What caused it, in a revision only. */
+	causes?: RevisionCauses;
 	settings: DeliveredSettings;
 	/**
 	 * The day's daily counts, as the daily counts file gives them, from the
@@ -116,6 +119,24 @@ export interface DayDelivery extends Envelope {
 	 */
 	answers?: DeliveredAnswer[];
 }
+
+/**
+ * What caused a revision: the change records made since the day was last
+ * sent, of the kinds that can change its hits or daily counts, and whether
+ * the version of the rules for a hit has changed since. A receiver can tell
+ * from them why its data changed.
+ */
+export interface RevisionCauses {
+	/** In the order they were made. */
+	changeRecords: DeliveredChangeRecord[];
+	rulesChanged: boolean;
+}
+
+/**
+ * Why a day is delivered: `day` for the first time, `again` on request, or
+ * `revision`, with its causes, since its hits or daily counts changed.
+ */
+export type DayKind = { kind: 'day' | 'again' } | { kind: 'revision'; causes: RevisionCauses };
 
 /**
  * An answer, as a delivery gives it, with what it was asked with and the
@@ -177,12 +198,17 @@ export type DeliveredChangeRecord = RecordedChange & {
 };
 
 /**
- * The delivery of a day of the organisation, of the kind `day`, as it is to
+ * The delivery of a day of the organisation, of the kind given, as it is to
  * be sent now, with the day's answers, or without them.
  */
 export async function dayDelivery(
 	db: Database,
-	{ organisationId, day, answers }: { organisationId: string; day: string; answers: boolean }
+	{
+		organisationId,
+		day,
+		answers,
+		...why
+	}: { organisationId: string; day: string; answers: boolean } & DayKind
 ): Promise<DayDelivery> {
 	const read = await db.transaction(
 		async (tx) => {
@@ -206,9 +232,10 @@ export async function dayDelivery(
 	);
 	return {
 		version: formatVersion,
-		kind: 'day',
+		kind: why.kind,
 		organisation: read.organisation,
 		day,
+		...(why.kind === 'revision' && { causes: why.causes }),
 		settings: read.settings,
 		dailyCounts: await dailyCountsOf(db, organisationId, day),
 		changeRecords: read.changeRecords,
@@ -301,10 +328,39 @@ async function hitsOf(tx: Executor, answerIds: string[]): Promise<Map<string, De
 }
 
 /** The change records the organisation made on the day, in its time zone, in the order they were made. */
-async function changeRecordsOf(
+function changeRecordsOf(
 	db: Executor,
 	organisationId: string,
 	day: string
+): Promise<DeliveredChangeRecord[]> {
+	return deliveredChangeRecords(
+		db,
+		organisationId,
+		sql`(${changeRecord.recordedAt} at time zone ${organisation.timeZone})::date = ${day}`
+	);
+}
+
+/**
+ * The change records the organisation made after the one of the number, or
+ * all where none is given, in the order they were made.
+ */
+export function changeRecordsAfter(
+	db: Executor,
+	organisationId: string,
+	number: number | null
+): Promise<DeliveredChangeRecord[]> {
+	return deliveredChangeRecords(
+		db,
+		organisationId,
+		number === null ? undefined : gt(changeRecord.number, number)
+	);
+}
+
+/** The organisation's change records that meet the condition, as a delivery gives them, in the order they were made. */
+async function deliveredChangeRecords(
+	db: Executor,
+	organisationId: string,
+	condition: SQL | undefined
 ): Promise<DeliveredChangeRecord[]> {
 	const records = await db
 		.select({
@@ -314,12 +370,7 @@ async function changeRecordsOf(
 		})
 		.from(changeRecord)
 		.innerJoin(organisation, eq(organisation.id, changeRecord.organisationId))
-		.where(
-			and(
-				eq(changeRecord.organisationId, organisationId),
-				sql`(${changeRecord.recordedAt} at time zone ${organisation.timeZone})::date = ${day}`
-			)
-		)
+		.where(and(eq(changeRecord.organisationId, organisationId), condition))
 		.orderBy(asc(changeRecord.recordedAt), asc(changeRecord.number));
 	return records.map(({ recordedAt, madeBy, ...stored }) => {
 		const record = recordedChange(stored);

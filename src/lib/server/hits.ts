@@ -19,6 +19,7 @@ import {
 	run,
 	trackedBrand
 } from './db/schema.ts';
+import { noteDaysOf } from './noted-days.ts';
 
 /**
  * How many answers are analysed together: loaded, analysed and written at
@@ -99,9 +100,10 @@ export async function readAnalysisSettings(
 /**
  * Works out the hits of the answers, all of one organisation, by its settings,
  * and writes them: each answer's hits replace those it had, with a record of
- * the current version of the rules. Call it in a transaction that holds the
- * organisation's lock, the one the import takes, so that the settings cannot
- * change meanwhile. The answers themselves are never touched.
+ * the current version of the rules, and the answers' days are noted, for the
+ * revisions. Call it in a transaction that holds the organisation's lock, the
+ * one the import takes, so that the settings cannot change meanwhile. The
+ * answers themselves are never touched.
  */
 export async function analyseAnswers(
 	tx: Executor,
@@ -135,6 +137,7 @@ export async function analyseAnswers(
 		.insert(analysisRecord)
 		.values(answerIds.map((answerId) => ({ answerId, rulesVersion })))
 		.onConflictDoUpdate({ target: analysisRecord.answerId, set: { rulesVersion } });
+	await noteDaysOf(tx, answerIds);
 }
 
 /**
