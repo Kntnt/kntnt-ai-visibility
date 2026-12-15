@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import * as tables from '#lib/server/db/schema.ts';
 import { listDestinations, sendEverythingAgain } from '#lib/server/destinations.ts';
@@ -82,6 +82,43 @@ describe('a destination switched on', () => {
 			'day 2027-01-04',
 			'day 2027-01-05'
 		]);
+	});
+
+	it('takes turns with the other destinations catching up, so that none waits for another to catch up', async () => {
+		// More destinations than the worker delivers to at once, each three days behind.
+		const receivers = await Promise.all(Array.from({ length: 5 }, () => startReceiver()));
+		onTestFinished(async () => {
+			await Promise.all(receivers.map((r) => r.stop()));
+		});
+		for (const [i, at] of receivers.entries()) {
+			await connect({ name: `Warehouse ${i + 1}`, firstDay: '2027-01-01', at });
+		}
+		// Each destination's job delivers a day, and then gives way to those waiting.
+		collection.context.deliveryTurn = 0;
+
+		await at('2027-01-04T10:00:00Z');
+
+		const places = receivers.map((r) => r.received.map(({ place }) => place));
+		expect(places.map((p) => p.length)).toEqual([3, 3, 3, 3, 3]);
+		const firsts = places.map(([first]) => first);
+		const thirds = places.map(([, , third]) => third);
+		expect(Math.max(...firsts)).toBeLessThan(Math.min(...thirds));
+	});
+
+	it('gets its day even when the runs cannot be planned', async () => {
+		const { secret } = await connect({ firstDay: '2027-01-04' });
+		await at('2027-01-04T06:00:00Z');
+		await collection.database.db.execute(sql`
+			create function refuse_run() returns trigger language plpgsql as $$
+				begin raise exception 'refused by the test'; end
+			$$;
+			create trigger refuse_run before insert on run execute function refuse_run();
+		`);
+
+		// The day's run is due, and fails to start.
+		await at('2027-01-05T10:00:00Z');
+
+		expect(deliveredDays(secret)).toEqual(['day 2027-01-04']);
 	});
 
 	it('gets a day once it has passed in the organisation’s time zone', async () => {

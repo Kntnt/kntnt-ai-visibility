@@ -74,8 +74,8 @@ export async function isComplete(
  * being made, a complete next day, or a day delivered that has been noted
  * since, where it gets revisions. A destination whose delivery failed gets
  * none until the pause before its next attempt has passed. A destination
- * whose job is waiting or being worked gets no other. A failure is logged,
- * so that the planner's other work is done all the same.
+ * whose job is waiting gets no other. A failure is logged, so that the
+ * planner's other work is done all the same.
  */
 export async function planDeliveries({
 	db,
@@ -97,14 +97,17 @@ export async function planDeliveries({
 				found.deliveryId !== null ||
 				(await isComplete(db, found.organisationId, found.nextDay, today)) ||
 				(found.getsRevisions && (await revisionsNoted(db, found)));
-			if (due) {
-				const job: DeliveryJob = { destinationId: found.id };
-				await boss.send(deliveryQueue, job, { singletonKey: found.id });
-			}
+			if (due) await sendDeliveryJob(boss, found.id);
 		}
 	} catch (error) {
 		log(`The deliveries could not be planned: ${reasonOf(error)}`);
 	}
+}
+
+/** How a destination's job delivers: until the signal is aborted, and for how long, in milliseconds, before it gives way. */
+export interface Delivering {
+	signal: AbortSignal;
+	turn: number;
 }
 
 /**
@@ -114,13 +117,16 @@ export async function planDeliveries({
  * switched on. It stops at a delivery that fails, and records the failure:
  * the delivery is tried again, as it was first made and with the same id,
  * before anything else, once the pause after its attempts has passed and the
- * planner sends a job. It stops between deliveries when the signal is aborted.
+ * planner sends a job. It stops between deliveries when the signal is
+ * aborted, and once a delivery taken ends its turn, when it sends the
+ * destination's next job, behind those of the other destinations waiting.
  */
 export async function deliverDays(
-	{ db, clock, keys, allowPrivateDestinations, deliveryTimeout }: Services,
+	{ db, boss, clock, keys, allowPrivateDestinations, deliveryTimeout }: Services,
 	{ destinationId }: DeliveryJob,
-	signal: AbortSignal
+	{ signal, turn }: Delivering
 ): Promise<void> {
+	const started = performance.now();
 	while (!signal.aborted) {
 		const found = await destinationOf(db, destinationId);
 		if (!found?.switchedOn || pausing(found, new Date(clock.now()))) return;
@@ -143,7 +149,17 @@ export async function deliverDays(
 			return;
 		}
 		await recordTaken(db, destinationId, making, now);
+		if (performance.now() - started >= turn) {
+			await sendDeliveryJob(boss, destinationId);
+			return;
+		}
 	}
+}
+
+/** Sends the destination's job, unless one is waiting already. */
+async function sendDeliveryJob(boss: Services['boss'], destinationId: string): Promise<void> {
+	const job: DeliveryJob = { destinationId };
+	await boss.send(deliveryQueue, job, { singletonKey: destinationId });
 }
 
 /** Whether the destination's delivery failed, and the pause before it is tried again has not passed by the time given. */

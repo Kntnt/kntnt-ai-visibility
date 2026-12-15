@@ -11,6 +11,8 @@ export interface Received {
 	headers: IncomingHttpHeaders;
 	/** The body, as sent. */
 	body: string;
+	/** Its place among the requests that every fake receiver of the test's process has taken, from 1, which orders them across receivers. */
+	place: number;
 }
 
 /**
@@ -47,6 +49,9 @@ export interface Receiver {
  * since they allow private destinations. It takes every request, and answers
  * as the test asks with `answerWith()`.
  */
+/** How many requests the fake receivers of the test's process have taken. */
+let taken = 0;
+
 export async function startReceiver(): Promise<Receiver> {
 	const received: Received[] = [];
 	let answer: ReceiverAnswer = { status: 204 };
@@ -58,7 +63,8 @@ export async function startReceiver(): Promise<Receiver> {
 				path: request.url ?? '/',
 				method: request.method ?? '',
 				headers: request.headers,
-				body: Buffer.concat(chunks).toString('utf8')
+				body: Buffer.concat(chunks).toString('utf8'),
+				place: ++taken
 			});
 			if (answer === 'no answer') return;
 			if (answer === 'hang up') return request.socket.destroy();
