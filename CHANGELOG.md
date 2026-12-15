@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.0] – 2026-12-15
+
 ### Added
 
 - A logo of the tool's own, a speech bubble, an AI's answer, with a ring of the share of answers in the own brand's colour. It stands beside the product's name in the header and on the pages to sign in and set up, and follows the theme. It is the favicon too, in place of Svelte's, light in a dark browser, with an ICO for browsers that take no SVG and an icon for a phone's home screen. For developers: the logo is `src/lib/components/frame/logo.svelte`, the favicon `src/lib/assets/favicon.svg`, and `static/` holds the ICO and the PNG, drawn from it.
