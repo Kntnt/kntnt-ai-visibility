@@ -12,6 +12,7 @@ import {
 } from '#test/browser/measurement.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 import { card } from '#test/browser/overview.ts';
+import { addTestUser, signIn } from '#test/browser/users.ts';
 import { providerName } from '../../worker/providers.ts';
 
 // The side sheet of the answers behind a figure, opened from the Overview's
@@ -366,6 +367,37 @@ test('the sheet is up to 780 pixels wide on a wide screen, and passes the access
 	expect(box.width).toBe(780);
 	expect(box.x + box.width).toBe(1280);
 	await expect(page).toBeAccessible();
+});
+
+test.describe('an integrator', () => {
+	test.use({ storageState: { cookies: [], origins: [] } });
+
+	test('sees the Overview, and reads the answers behind its figures, as an observer does', async ({
+		page,
+		app
+	}) => {
+		const password = 'a password long enough';
+		const katherine = await addTestUser(app, {
+			name: 'Katherine Johnson',
+			role: 'integrator',
+			password
+		});
+		await signIn(page, katherine.email, password);
+		await openOverview(page, quarter);
+		const expected = answersBehind(quarter, mentions);
+
+		await card(page, 'Mention rate')
+			.getByRole('button', { name: `${expected.length} mention` })
+			.click();
+
+		await expect(sheet(page)).toHaveAccessibleName('Answers that mention Example Ltd');
+		await expect(items(page)).toHaveText(expected.slice(0, 25).map(itemOf));
+		await items(page).first().locator('summary').click();
+		await expect(items(page).first().getByRole('region', { name: 'Answer' })).toContainText(
+			expected[0].text
+		);
+		await expect(page).toBeAccessible();
+	});
 });
 
 test.describe('without a session', () => {

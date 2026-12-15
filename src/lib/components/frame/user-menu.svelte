@@ -23,6 +23,7 @@
 	});
 	const roles: Record<Role, () => string> = {
 		administrator: m.role_administrator,
+		integrator: m.role_integrator,
 		observer: m.role_observer
 	};
 

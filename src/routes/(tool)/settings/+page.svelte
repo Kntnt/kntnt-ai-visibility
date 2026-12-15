@@ -264,6 +264,9 @@
 										aria-describedby={errors.role ? 'role-error' : undefined}
 									>
 										<NativeSelect.Option value="observer">{m.role_observer()}</NativeSelect.Option>
+										<NativeSelect.Option value="integrator">
+											{m.role_integrator()}
+										</NativeSelect.Option>
 										<NativeSelect.Option value="administrator">
 											{m.role_administrator()}
 										</NativeSelect.Option>
