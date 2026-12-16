@@ -16,7 +16,9 @@ import type { DestinationsPage } from '#lib/server/destinations.ts';
 // happened, where the user is, and "gone" only where the server says that
 // the destination is. A card's action says it in a toast; a dialog that keeps
 // what was typed, below its title. Where an action got no answer, the page
-// loads itself again, through `reload`, and says what it now shows.
+// loads itself again, through `reload`, and says what it now shows. Where the
+// sign-in has ended, an action is sent again once the user has signed in
+// again, from its card or its dialog, which keeps what was typed.
 
 /** How long a test delivery may take, as the receiver has 30 seconds to answer it, in milliseconds. */
 export const testDeliveryLimit = 45_000;
@@ -55,16 +57,21 @@ export function failureText(failure: Failure | Refused): string {
 /**
  * Treats an outcome of an action of Destinations' in a toast, under the
  * title that says what failed, such as "Warehouse could not be removed.":
- * takes a detour, as where the sign-in has ended; says that the destination
- * is gone, or why the key secret refused the action, once the page is loaded
- * again; or says why it failed, as every page does.
+ * takes a detour, as where the sign-in has ended, after which the action is
+ * sent again, by `repeat`; says that the destination is gone, or why the key
+ * secret refused the action, once the page is loaded again; or says why it
+ * failed, as every page does.
  */
 export async function treatFailure(
 	outcome: Common | Refused,
 	failed: string,
-	reload: Reload
+	reload: Reload,
+	repeat?: () => unknown
 ): Promise<void> {
-	if (isDetour(outcome)) return takeDetour(outcome);
+	if (isDetour(outcome)) {
+		await takeDetour(outcome, repeat);
+		return;
+	}
 	if (outcome.kind === 'refusal') await reload();
 	if (outcome.kind === 'refusal' && outcome.data.gone) toast(m.destination_gone());
 	else toast(failed, { description: failureText(outcome) });

@@ -49,22 +49,25 @@ export async function responsesOfEachKind(page: Page, app: App): Promise<Record<
 }
 
 /**
- * The redirects to sign-in of a visitor without a session who asks for
- * Settings: for its page, for its data, as a page's script does, and for an
- * action, as an enhanced form does.
+ * What a visitor without a session gets who asks for Settings: for its
+ * page, and for its data, as SvelteKit does where a link is followed, a
+ * redirect to sign-in; for an action, as an enhanced form does, the refusal
+ * that tells the page that the sign-in has ended.
  */
 export async function redirectsToSignIn(page: Page, app: App): Promise<Record<string, Answered>> {
 	return {
-		'the redirect to sign-in': await page.request.get('/settings', { maxRedirects: 0 }),
+		'the redirect to sign-in': await page.request.get('/settings', {
+			headers: { accept: 'text/html' },
+			maxRedirects: 0
+		}),
 		'the redirect of a page’s data to sign-in': await page.request.get(
 			'/settings/__data.json?x-sveltekit-invalidated=01',
 			{ maxRedirects: 0 }
 		),
-		'the redirect of an enhanced form to sign-in': await page.request.post('/settings?/save', {
-			headers: enhanced(app),
-			form: {},
-			maxRedirects: 0
-		})
+		'the refusal of an enhanced form without a session': await page.request.post(
+			'/settings?/save',
+			{ headers: enhanced(app), form: {}, maxRedirects: 0 }
+		)
 	};
 }
 

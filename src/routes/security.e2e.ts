@@ -20,7 +20,7 @@ test('every kind of response carries the policy and the other security headers, 
 	}
 });
 
-test('a visitor without a session is sent to sign-in as SvelteKit sends them, from a page, its data and an enhanced form', async ({
+test('a visitor without a session is sent to sign-in from a page and its data, as SvelteKit sends them, and a page’s own script is told 401', async ({
 	page,
 	app
 }) => {
@@ -29,18 +29,25 @@ test('a visitor without a session is sent to sign-in as SvelteKit sends them, fr
 	const toPage = responses['the redirect to sign-in'];
 	expect(toPage.status()).toBe(303);
 	expect(toPage.headers()['location']).toBe('/sign-in?to=%2Fsettings');
-	for (const kind of [
-		'the redirect of a page’s data to sign-in',
-		'the redirect of an enhanced form to sign-in'
-	]) {
-		const response = responses[kind];
-		expect(response.status(), kind).toBe(200);
-		expect(await response.json(), kind).toEqual({
-			type: 'redirect',
-			status: 303,
-			location: expect.stringMatching(/^\/sign-in\?to=%2Fsettings/)
-		});
-	}
+	const ofData = responses['the redirect of a page’s data to sign-in'];
+	expect(ofData.status()).toBe(200);
+	expect(await ofData.json()).toEqual({
+		type: 'redirect',
+		status: 303,
+		location: expect.stringMatching(/^\/sign-in\?to=%2Fsettings/)
+	});
+	const ofForm = responses['the refusal of an enhanced form without a session'];
+	expect(ofForm.status()).toBe(401);
+	expect(await ofForm.json()).toEqual({ type: 'error', error: { message: 'Unauthorized' } });
+
+	// A fetch of a page's script, which asks for no page, such as of a file.
+	const fetched = await page.request.get('/download?file=everything&format=xlsx', {
+		headers: { accept: '*/*' },
+		maxRedirects: 0
+	});
+	expect(fetched.status()).toBe(401);
+	expect(await fetched.json()).toEqual({ message: 'Unauthorized' });
+	expect(fetched.headers()['cache-control']).toBe('private, no-store');
 });
 
 test('a script put into a page, as one in an answer that got past the sanitiser would be, does not run, and the page reports it', async ({

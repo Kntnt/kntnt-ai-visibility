@@ -32,7 +32,11 @@
 		keySecret: data.keySecret
 	});
 
-	/** Loads the page again, from its action, which keeps what it shows where that fails too. */
+	/**
+	 * Loads the page again, from its action, which keeps what it shows where
+	 * that fails too, and, where the sign-in has ended, loads it once the user
+	 * has signed in again.
+	 */
 	async function reload(): Promise<DestinationsPage | undefined> {
 		const outcome = await sendToAction<DestinationsPage, never>(
 			`${resolve('/(tool)/destinations')}?/update`,
@@ -40,7 +44,7 @@
 			requestLimit
 		);
 		if (outcome.kind === 'success') return (shown = outcome.data);
-		if (isDetour(outcome)) await takeDetour(outcome);
+		if (isDetour(outcome)) return takeDetour(outcome, reload);
 	}
 
 	/** The dialog that adds or changes a destination, with the one it changes, if any. */

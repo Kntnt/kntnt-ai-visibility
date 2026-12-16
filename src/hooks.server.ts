@@ -14,6 +14,7 @@ import { readInstallation, type Organisation, type Role } from '#lib/server/inst
 import { log } from '#lib/server/log.ts';
 import { release } from '#lib/server/release.ts';
 import { secured } from '#lib/server/security.ts';
+import { fromScript, refusedForSignIn } from '#lib/server/sign-in-ended.ts';
 import { logUnexpectedError } from '#lib/server/unexpected-errors.ts';
 import { membershipOf } from '#lib/server/users.ts';
 import { languages } from '#lib/language.ts';
@@ -130,7 +131,9 @@ const open = new Set(['/sign-in', '/set-up', '/set-password']);
  *   that holds several organisations shows on every page that it must be
  *   split. A form sent there leads to that page.
  * - A visitor without a session is sent to sign-in from every page but the
- *   open ones and the error pages, with the page asked for, to return to.
+ *   open ones and the error pages, with the page asked for, to return to. A
+ *   page's own script, such as an enhanced form's, is told so with 401
+ *   instead, so that the page lets the user sign in again where they are.
  */
 const guard: Handle = async ({ event, resolve }) => {
 	const route = event.route.id;
@@ -150,6 +153,7 @@ const guard: Handle = async ({ event, resolve }) => {
 	event.locals.user = await signedIn(event.request.headers, installation.organisation);
 	// An address that leads nowhere has no route, and gets the error page.
 	if (!event.locals.user && route !== null && !open.has(route)) {
+		if (fromScript(event)) return refusedForSignIn(event);
 		const asked = event.url.pathname + event.url.search;
 		redirect(303, asked === '/' ? '/sign-in' : `/sign-in?to=${encodeURIComponent(asked)}`);
 	}

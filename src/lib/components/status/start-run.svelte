@@ -4,7 +4,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
-	import { isDetour, outcomeOfAction, treat } from '#lib/outcome.ts';
+	import { isDetour, outcomeOfAction, takeDetour, treat } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Status } from '#lib/server/status.ts';
 
@@ -16,7 +16,9 @@
 	 * then shows it, and updates itself while it goes. With no active question
 	 * or no provider switched on, the button is disabled, and says why. A run
 	 * that fails to start says so in a toast, with the reference of an
-	 * unexpected error, and the page stays as it is.
+	 * unexpected error, and the page stays as it is. Where the sign-in has
+	 * ended, the dialog stays, and starts the run once the administrator has
+	 * signed in again.
 	 */
 	let {
 		toAsk,
@@ -43,10 +45,13 @@
 
 	const starting: SubmitFunction = () => {
 		sending = true;
-		return async ({ result }) => {
+		return async ({ result, formElement }) => {
 			sending = false;
-			confirming = false;
 			const outcome = outcomeOfAction<{ calls: number }, { toAsk: Status['runByHand'] }>(result);
+			if (outcome.kind === 'sign-in ended') {
+				return takeDetour(outcome, () => formElement.requestSubmit());
+			}
+			confirming = false;
 			switch (outcome.kind) {
 				case 'success':
 					toast(m.run_started({ calls: m.start_run_calls({ count: outcome.data.calls }) }));

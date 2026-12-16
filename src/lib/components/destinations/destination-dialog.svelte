@@ -53,6 +53,9 @@
 	 * succeeds. Where saving fails, the dialog stays open with what was typed,
 	 * and says why below its title; where it got no answer, the page is
 	 * loaded again, and the dialog closes if it shows the destination saved.
+	 * Where the sign-in has ended, it stays open with what was typed, and the
+	 * form, or its test delivery, is sent again once the user has signed in
+	 * again.
 	 */
 	let {
 		open = $bindable(false),
@@ -107,7 +110,7 @@
 		const sent = sentOf(formData);
 		const known = new Set(destinations.map(({ id }) => id));
 		const lift = limitTime(controller, requestLimit);
-		return async ({ result }) => {
+		return async ({ result, formElement }) => {
 			lift();
 			sending = false;
 			const outcome = outcomeOfAction<Saved, Refused>(result);
@@ -133,7 +136,9 @@
 				case 'no answer':
 					return unanswered(sent, known, failed);
 				default:
-					if (isDetour(outcome)) return takeDetour(outcome);
+					if (isDetour(outcome)) {
+						return takeDetour(outcome, () => formElement.requestSubmit());
+					}
 					failure = { title: failed, text: messageOf(outcome) };
 			}
 		};
@@ -220,7 +225,11 @@
 	 */
 	async function sendTest(event: MouseEvent) {
 		const form = (event.currentTarget as HTMLButtonElement).form;
-		if (!form) return;
+		if (form) await sendTestWith(form);
+	}
+
+	/** Sends the test delivery, with the form as it is entered now. */
+	async function sendTestWith(form: HTMLFormElement) {
 		testDelivery.start();
 		const outcome = await sendToAction<Tested, DestinationRefusal>(
 			'?/test',
@@ -229,7 +238,7 @@
 		);
 		testDelivery.end(outcome);
 		if (outcome.kind === 'refusal' && outcome.data.gone) await gone();
-		else if (isDetour(outcome)) await takeDetour(outcome);
+		else if (isDetour(outcome)) await takeDetour(outcome, () => sendTestWith(form));
 	}
 </script>
 

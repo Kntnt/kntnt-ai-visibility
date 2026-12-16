@@ -4,6 +4,7 @@
 	import NotSetUp from '#lib/components/entry/not-set-up.svelte';
 	import SeveralOrganisations from '#lib/components/entry/several-organisations.svelte';
 	import PrintFrame from '#lib/components/frame/print-frame.svelte';
+	import SignInDialog from '#lib/components/frame/sign-in-dialog.svelte';
 	import { ThemeChoice, setThemeChoice } from '#lib/components/frame/theme.svelte.ts';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
@@ -51,6 +52,11 @@
 		{/if}
 	</PrintFrame>
 </Tooltip.Provider>
+
+<!-- Where a request finds that the sign-in has ended, the user signs in again here, on the page. -->
+{#if data.user}
+	<SignInDialog user={data.user} />
+{/if}
 
 <!-- The toasts of every page, in a region that announces them as they come. -->
 <Toaster containerAriaLabel={m.notifications()} />

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { goto } from '$app/navigation';
@@ -15,7 +16,9 @@
 	 * gives. An administrator who demotes themselves goes to the Overview,
 	 * since Settings is no longer theirs. Where the server refuses the change,
 	 * as for the organisation's last administrator, or it fails, the select
-	 * goes back to the role the user has, and the toast says why.
+	 * goes back to the role the user has, and the toast says why. Where the
+	 * sign-in has ended, the role chosen is asked for again once the
+	 * administrator has signed in again.
 	 */
 	let { user }: { user: { id: string; name: string; role: Role } } = $props();
 
@@ -40,7 +43,7 @@
 	const changing: SubmitFunction = () => {
 		const { name } = user;
 		const role = chosen;
-		return async ({ result, update }) => {
+		return async ({ result, update, formElement }) => {
 			const outcome = outcomeOfAction<
 				{ changed: true; demotedThemselves: boolean },
 				{ lastAdministrator?: true }
@@ -63,7 +66,11 @@
 				default:
 					// Never a change made, such as where the sign-in has ended.
 					chosen = user.role;
-					await treat(outcome, m.role_change_failed({ name }));
+					await treat(outcome, m.role_change_failed({ name }), async () => {
+						chosen = role;
+						await tick();
+						formElement.requestSubmit();
+					});
 			}
 		};
 	};

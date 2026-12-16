@@ -15,7 +15,8 @@
 	 * password in the user menu opens: the current password, and the new one.
 	 * Changing it signs them out everywhere else, but not here, and says so in
 	 * a toast. A failure says so in the dialog, which keeps what was typed,
-	 * and the page stays as it is.
+	 * and the page stays as it is. Where the sign-in has ended, it is changed
+	 * once the user has signed in again.
 	 */
 	let { open = $bindable(false), email }: { open?: boolean; email: string } = $props();
 
@@ -31,12 +32,12 @@
 	}
 
 	const changing: SubmitFunction = () => {
-		return async ({ result }) => {
+		return async ({ result, formElement }) => {
 			const outcome = outcomeOfAction<
 				{ changed: true },
 				{ errors?: typeof errors; tooMany?: true }
 			>(result);
-			if (isDetour(outcome)) return takeDetour(outcome);
+			if (isDetour(outcome)) return takeDetour(outcome, () => formElement.requestSubmit());
 			clear();
 			switch (outcome.kind) {
 				case 'success':

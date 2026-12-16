@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { applyAction, deserialize } from '$app/forms';
 	import { tick, untrack } from 'svelte';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { formatNumber } from '#lib/format.ts';
+	import { isDetour, sendToAction, takeDetour } from '#lib/outcome.ts';
 	import type { OverviewQuery } from '#lib/overview/address.ts';
 	import {
 		answersAction,
@@ -63,40 +63,38 @@
 		citation: m.sheet_title_citation
 	};
 
-	/** Loads a page of the answers, and adds them to those shown, leaving out any shown already. */
+	/** How long a page of the answers may take before it has no answer, in milliseconds. */
+	const answersLimit = 30_000;
+
+	/**
+	 * Loads a page of the answers, and adds them to those shown, leaving out
+	 * any shown already. Where the sign-in has ended, it loads it once the
+	 * user has signed in again. Gives whether it added them.
+	 */
 	async function load(page: number): Promise<boolean> {
 		const request = ++latest;
 		const { figure } = shown!;
 		loading = true;
 		failed = false;
-		try {
-			const response = await fetch(answersAction(query), {
-				method: 'POST',
-				body: answersForm(figure, page),
-				headers: { accept: 'application/json', 'x-sveltekit-action': 'true' }
-			});
-			// As an object type, which an action's data must be, rather than an interface.
-			const result = deserialize<Pick<AnswersShown, keyof AnswersShown>, undefined>(
-				await response.text()
-			);
-			if (request !== latest) return false;
-			if (result.type === 'success' && result.data) {
-				const known = new Set(shown!.answers.map((a) => a.id));
-				shown = {
-					figure,
-					count: result.data.count,
-					answers: [...shown!.answers, ...result.data.answers.filter((a) => !known.has(a.id))]
-				};
-				return true;
-			}
-			// A session that has ended sends the page to sign-in.
-			if (result.type === 'redirect') await applyAction(result);
-			else failed = true;
-		} catch {
-			if (request === latest) failed = true;
-		} finally {
-			if (request === latest) loading = false;
+		// As an object type, which an action's data must be, rather than an interface.
+		const outcome = await sendToAction<Pick<AnswersShown, keyof AnswersShown>, undefined>(
+			answersAction(query),
+			answersForm(figure, page),
+			answersLimit
+		);
+		if (request !== latest) return false;
+		loading = false;
+		if (outcome.kind === 'success') {
+			const known = new Set(shown!.answers.map((a) => a.id));
+			shown = {
+				figure,
+				count: outcome.data.count,
+				answers: [...shown!.answers, ...outcome.data.answers.filter((a) => !known.has(a.id))]
+			};
+			return true;
 		}
+		if (isDetour(outcome)) return (await takeDetour(outcome, () => load(page))) ?? false;
+		failed = true;
 		return false;
 	}
 

@@ -625,9 +625,23 @@ test.describe('signed out', () => {
 	test('a visitor is sent to sign in, and downloads nothing', async ({ page }) => {
 		const address = downloadAddress(`from=${quarter.first}&to=${quarter.last}`);
 
-		const response = await page.request.get(address, { maxRedirects: 0 });
+		const response = await page.request.get(address, {
+			headers: { accept: 'text/html' },
+			maxRedirects: 0
+		});
 
 		expect(response.status()).toBe(303);
 		expect(response.headers().location).toBe(`/sign-in?to=${encodeURIComponent(address)}`);
+	});
+
+	test('a page’s fetch of a file is told that the sign-in has ended, and gets nothing', async ({
+		page
+	}) => {
+		const address = downloadAddress(`from=${quarter.first}&to=${quarter.last}`);
+
+		const response = await page.request.get(address, { maxRedirects: 0 });
+
+		expect(response.status()).toBe(401);
+		expect(await response.json()).toEqual({ message: 'Unauthorized' });
 	});
 });

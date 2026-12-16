@@ -4,12 +4,16 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Draft } from '#lib/settings/draft.svelte.ts';
+	import { signingInAgain } from '#lib/sign-in-again.svelte.ts';
 
 	/**
 	 * Asks before Settings is left while the draft holds changes, which are
 	 * lost with it: a dialog of its own when a link or the browser's back
 	 * button leaves it, and the browser's own question when the tab is
-	 * reloaded or closed, or another site opened.
+	 * reloaded or closed, or another site opened. It asks only when the
+	 * administrator leaves themselves: a request that finds the sign-in ended
+	 * leaves nothing, and the page that another user's sign-in reloads has
+	 * asked already.
 	 */
 	let { draft }: { draft: Draft } = $props();
 
@@ -20,7 +24,7 @@
 	let leave = false;
 
 	beforeNavigate((navigation) => {
-		if (leave || draft.count === 0) return;
+		if (leave || signingInAgain.reloading || draft.count === 0) return;
 		// The browser asks for itself when the tab is reloaded or closed.
 		if (navigation.type === 'leave' || !navigation.to) {
 			navigation.cancel();
