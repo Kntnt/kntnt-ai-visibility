@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Upgrading
+
+This release asks for steps of your own, below.
+
+- **Upgrade to this release by hand,** as [Upgrading by hand](docs/running.md#upgrading-by-hand) says, since the release you run has no `bin/upgrade`. From this release on, `bin/upgrade <version>` upgrades to a later one, as [Upgrading](docs/running.md#upgrading) describes.
+
+### Added
+
+- `bin/upgrade <version>`, which upgrades the installation to a newer release, on the server: it runs the new release's own checks, and changes nothing where one fails, such as a value in `.env` that the new release refuses, or an image not yet published; asks whether the steps that the releases between ask for are taken; backs the database up to `backups/`, readable by its owner alone; switches; and, where the switch fails, prints the new release's warnings and errors and offers to go back, restoring the backup. Its exit codes say whether anything changed, and `--roll-back`, `--no-roll-back` and `--steps-taken` answer its questions, for a script without a terminal. Git ignores `backups/`, where it keeps its latest backup alone. Each release's *Upgrading* section now begins with one of two fixed lines, which say whether the release asks for steps of your own, and which `bin/upgrade` reads. For developers: `src/worker/check-environment.ts` runs the check of the environment alone, for the app or the worker, with no database; a test fails where a release lacks the fixed line; and the smoke test upgrades a stack, and goes back from an upgrade that fails, between releases that it builds.
+
+### Changed
+
+- `status` names the release on its first line even where it then finds no organisation to show, so that `bin/upgrade` can read it in any installation.
+
 ### Fixed
 
 - For developers: a release builds the app once, on the runner's own platform, not again for arm64 under emulation, where the build of 0.7.0's image hung until it was run again. CI builds the image for amd64 and arm64 for every push, but publishes nothing, so that a change that breaks the build shows before a release is tagged, and a build that hangs fails after 30 minutes.
