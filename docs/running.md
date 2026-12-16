@@ -516,7 +516,7 @@ It answers 200, with `The collection is running.`, when the worker is alive and 
 - **Failed calls:** under 10% of the calls in its latest scheduled run failed. A call that is still being tried two hours after its run started counts as failed, though it may be tried until midnight, so that a provider's outage sets off the alarm while it lasts; one that waits for its first attempt doesn't. `AI_VISIBILITY_HEALTH_THRESHOLD` in the environment sets another share, in per cent, such as `5`.
 - **The analysis:** the analysis of its answers has not been failing for an hour or more, which would leave the new answers uncounted and the deliveries standing still.
 
-Otherwise it answers 503, with a line for each reason, which the app's log gives again in more detail, such as which organisation, all but the threshold's:
+Otherwise it answers 503, with a line for each reason, which the app's log gives again in more detail, such as which organisation, or the threshold's value:
 
 | `/health` answers | Since |
 | --- | --- |
@@ -721,7 +721,7 @@ The log says `error health: The database cannot be reached:` and the reason, and
 
 #### The threshold is no share
 
-`/health` says `AI_VISIBILITY_HEALTH_THRESHOLD must be a number of per cent over 0 and at most 100, such as 10.` Set it to such a number in `.env`, or leave it out for 10, and run `docker compose up -d`.
+`/health` says `AI_VISIBILITY_HEALTH_THRESHOLD must be a number of per cent over 0 and at most 100, such as 10.`, and the log `warn health: AI_VISIBILITY_HEALTH_THRESHOLD is "10%"; it needs a number of per cent over 0 and at most 100, such as 10.`, with the value it was given. Set it to such a number in `.env`, or leave it out for 10, and run `docker compose up -d`.
 
 ### In Status and Settings
 

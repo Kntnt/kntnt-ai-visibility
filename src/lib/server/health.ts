@@ -61,6 +61,10 @@ export async function health({ db, clock, env, log }: HealthServices): Promise<R
 	// A threshold that is not a share would silence the alarm, so it sounds it.
 	const threshold = Number(env.AI_VISIBILITY_HEALTH_THRESHOLD || defaultThreshold);
 	if (!(threshold > 0 && threshold <= 100)) {
+		log.warn(
+			'health',
+			`AI_VISIBILITY_HEALTH_THRESHOLD is "${env.AI_VISIBILITY_HEALTH_THRESHOLD}"; it needs a number of per cent over 0 and at most 100, such as 10.`
+		);
 		return unhealthy([
 			'AI_VISIBILITY_HEALTH_THRESHOLD must be a number of per cent over 0 and at most 100, such as 10.'
 		]);
