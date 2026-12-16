@@ -89,7 +89,7 @@ export const templates = {
 	/**
 	 * An installation with one organisation and no users: the example
 	 * organisation, imported on 5 January 2026, with no runs since, so that
-	 * `/health` finds its scheduled run missing.
+	 * `/health` finds its scheduled run missing, and the worker idle.
 	 */
 	example: importExample,
 	/** An installation with nothing in it, as `migrated`, for the tests that set it up. */

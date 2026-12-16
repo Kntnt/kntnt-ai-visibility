@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { addOrganisation } from '#test/database.ts';
-import { failure } from '#test/fake-provider.ts';
+import { failure, stuck } from '#test/fake-provider.ts';
 import { provider, question, settingsFile } from '#test/settings-file.ts';
 import { run } from '../../worker/commands/run.ts';
 import { noteWorkerHeartbeat } from '../../worker/planner.ts';
@@ -294,22 +294,74 @@ describe('/health', () => {
 			expect((await collection.health()).status).toBe(200);
 		});
 
-		it('where a call waiting for a retry has not failed', async () => {
-			collection.providers.claude.gives(
-				'Question 1?',
-				...[1, 2, 3, 4].map((n) => failure(`Overloaded ${n}.`, { retryable: true })),
-				failure('The model claude-model is unknown.')
-			);
-			await at('2027-01-04T06:00:00Z');
-			expect((await collection.health()).status).toBe(200);
+		describe('where a call still being tried two hours after its run started has failed', () => {
+			/** The attempts of the question that Claude has been asked. */
+			const attemptsOf = (text: string) =>
+				collection.providers.claude.asked.filter(({ question }) => question === text).length;
 
-			// The retries come 8, 16, 32 and 60 minutes after each attempt.
-			for (const time of ['06:08', '06:24', '06:56']) {
-				await at(`2027-01-04T${time}:00Z`);
+			it('as one waiting for another attempt then, until it answers', async () => {
+				collection.providers.claude.gives(
+					'Question 1?',
+					...[1, 2, 3, 4, 5].map((n) => failure(`Overloaded ${n}.`, { retryable: true }))
+				);
+				await at('2027-01-04T06:00:00Z');
 				expect((await collection.health()).status).toBe(200);
-			}
-			await at('2027-01-04T07:56:00Z');
-			expect((await collection.health()).status).toBe(503);
+
+				// The attempts come 8, 16, 32 and 60 minutes after each one before.
+				for (const time of ['06:08:00', '06:24:00', '06:56:00', '07:56:00', '07:59:59']) {
+					await at(`2027-01-04T${time}Z`);
+					expect((await collection.health()).status).toBe(200);
+				}
+				await at('2027-01-04T08:00:00Z');
+				expect(await collection.health()).toEqual({
+					status: 503,
+					text: '10% or more of the calls failed in the latest scheduled run of 1 organisation.'
+				});
+				expect(collection.logged).toContain(
+					'warn health: 1 of 10 calls (10%) failed in the latest scheduled run of example, for 2027-01-04, counting 1 still being tried 2 hours after the run started.'
+				);
+
+				// The sixth attempt answers.
+				await at('2027-01-04T08:56:00Z');
+				expect(attemptsOf('Question 1?')).toBe(6);
+				expect((await collection.health()).status).toBe(200);
+			});
+
+			it('as one whose attempt is being made again then', async () => {
+				collection.providers.claude.gives(
+					'Question 1?',
+					...[1, 2, 3, 4].map((n) => failure(`Overloaded ${n}.`, { retryable: true })),
+					stuck()
+				);
+				for (const time of ['06:00', '06:08', '06:24', '06:56']) {
+					await at(`2027-01-04T${time}:00Z`);
+				}
+
+				// The fifth attempt, at 07:56, takes a while.
+				await collection.clock.setTime('2027-01-04T07:56:00Z');
+				const working = collection.work();
+				await vi.waitFor(() => expect(attemptsOf('Question 1?')).toBe(5));
+				await aliveAt('2027-01-04T08:00:00Z');
+				expect((await collection.health()).status).toBe(503);
+
+				collection.providers.claude.release();
+				await working;
+				expect((await collection.health()).status).toBe(200);
+			});
+
+			it('but not one still waiting for its first attempt then', async () => {
+				// The calls wait in their provider's queue, which the worker has not got to.
+				await collection.clock.setTime('2027-01-04T06:00:00Z');
+				await collection.plan();
+				await collection.clock.setTime('2027-01-04T08:00:00Z');
+				await collection.plan();
+
+				expect(attemptsOf('Question 1?')).toBe(0);
+				expect(await collection.health()).toEqual({
+					status: 200,
+					text: 'The collection is running.'
+				});
+			});
 		});
 	});
 
