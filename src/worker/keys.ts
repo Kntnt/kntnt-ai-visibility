@@ -7,14 +7,11 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:cr
 import { and, eq } from 'drizzle-orm';
 import type { Executor } from '#lib/server/db/index.ts';
 import { providerSetting } from '#lib/server/db/schema.ts';
+import { keySecretMistake, keySecretVariable } from '#lib/server/env.ts';
 import { keyVariable, ownFailure, type Failure } from './providers.ts';
 import { lastFour } from '#lib/api-keys.ts';
 
-/** The environment variable that holds the key secret. */
-export const keySecretVariable = 'AI_VISIBILITY_KEY_SECRET';
-
-/** The fewest characters a key secret may have. */
-const shortestSecret = 32;
+export { keySecretVariable };
 
 /**
  * Where the API keys come from beside the database: the environment, with
@@ -29,16 +26,14 @@ export interface KeySource {
 
 /**
  * The keys' source in the environment. A key secret shorter than 32
- * characters is refused, so that the app and the worker refuse to start with
- * one. An empty one, as Compose gives a variable not set, is none.
+ * characters is refused, as the check of the environment refuses it before
+ * the app, the worker or a command starts. An empty one, as Compose gives a
+ * variable not set, is none.
  */
 export function keySourceFrom(env: Record<string, string | undefined>): KeySource {
 	const secret = env[keySecretVariable] || undefined;
-	if (secret !== undefined && secret.length < shortestSecret) {
-		throw new Error(
-			`The key secret, ${keySecretVariable}, has ${secret.length} characters, and needs at least ${shortestSecret}, such as from \`openssl rand -base64 32\`.`
-		);
-	}
+	const mistake = keySecretMistake(secret);
+	if (mistake) throw new Error(mistake);
 	return { env, secret };
 }
 
