@@ -1,7 +1,8 @@
+import type { Page } from '@playwright/test';
 import { sql } from 'drizzle-orm';
 import { linkAddress, makeLink, setUpLinkLifetime } from '#lib/server/links.ts';
 import { setUpLink } from '#test/browser/commands.ts';
-import { expect, test } from '#test/browser/test.ts';
+import { expect, test, type App } from '#test/browser/test.ts';
 
 // An installation with nothing in it, which each test sets up anew.
 test.use({ template: 'set-up', timezoneId: 'Europe/Stockholm' });
@@ -155,4 +156,106 @@ test('a set-up link that a newer one replaces while its page is open says so whe
 	await page.getByRole('button', { name: 'Set up' }).click();
 
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('This link no longer works');
+});
+
+/**
+ * Makes the links unreadable, as a fault inside the tool, or a database that
+ * the tool can't reach, would. Gives what puts it right again.
+ */
+async function hideLinks(app: App): Promise<() => Promise<void>> {
+	await app.database.db.execute(sql`alter table link rename to link_elsewhere`);
+	return async () => {
+		await app.database.db.execute(sql`alter table link_elsewhere rename to link`);
+	};
+}
+
+/** The reference that the page shows, as "Reference: 7F3A9C2D". */
+async function referenceOn(page: Page): Promise<string> {
+	const shown = /Reference: ([0-9A-F]{8})/;
+	const line = page.getByText(shown);
+	await expect(line).toBeVisible();
+	return shown.exec((await line.textContent())!)![1];
+}
+
+/** The address of the request with which the page opens its link. */
+const opening = /\/set-up\?\/open$/;
+
+test('a set-up link that the tool fails to open says so, with a reference that stands in the log, and not that the link no longer works', async ({
+	page,
+	app
+}) => {
+	const link = await setUpLink(app);
+	const putRight = await hideLinks(app);
+	try {
+		await page.goto(link);
+
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+			'The link could not be opened'
+		);
+		await expect(
+			page.getByText(
+				'Something went wrong in the tool. Try again, and if it happens again, tell whoever runs the server.'
+			)
+		).toBeVisible();
+		const reference = await referenceOn(page);
+		await expect
+			.poll(() => app.logged())
+			.toContain(
+				`error app [${reference}]: POST /set-up?/open, role none: relation "link" does not exist`
+			);
+		await expect(page).toBeAccessible();
+	} finally {
+		await putRight();
+	}
+
+	await page.getByRole('button', { name: 'Try again' }).click();
+
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Set up the tool');
+	await expect(page.getByLabel('Your name')).toBeVisible();
+});
+
+test('a set-up link that gets no answer says so, rather than that it is opening, and opens once tried again', async ({
+	page,
+	app
+}) => {
+	await page.route(opening, (route) => route.abort('internetdisconnected'));
+
+	await page.goto(await setUpLink(app));
+
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('The link could not be opened');
+	await expect(
+		page.getByText('The tool did not answer. Check the connection, and try again.')
+	).toBeVisible();
+	await expect(page.getByText('Opening the link…')).toHaveCount(0);
+	await expect(page).toBeAccessible();
+
+	await page.unroute(opening);
+	await page.getByRole('button', { name: 'Try again' }).click();
+
+	await expect(page.getByLabel('Your name')).toBeVisible();
+});
+
+test('a set-up that fails in the tool says so, with a reference, and keeps what was typed', async ({
+	page,
+	app
+}) => {
+	await page.goto(await setUpLink(app));
+	await expect(page.getByLabel('Your name')).toBeVisible();
+	const putRight = await hideLinks(app);
+	try {
+		await page.getByLabel('Your name').fill('Ada Lovelace');
+		await page.getByLabel('Your email').fill('ada@example.com');
+		await page.getByLabel('Password').fill('a password long enough');
+		await page.getByLabel('Organisation').fill('Example Ltd');
+		await page.getByRole('button', { name: 'Set up' }).click();
+
+		const toasts = page.getByRole('region', { name: /^Notifications/ });
+		await expect(toasts).toContainText('The tool could not be set up.');
+		await expect(toasts).toContainText(/Reference: [0-9A-F]{8}/);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Set up the tool');
+		await expect(page.getByLabel('Your name')).toHaveValue('Ada Lovelace');
+		await expect(page.getByLabel('Organisation')).toHaveValue('Example Ltd');
+	} finally {
+		await putRight();
+	}
 });
