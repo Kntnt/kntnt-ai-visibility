@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Upgrading
+
+This release asks for steps of your own, below.
+
+- **Upgrade to this release by hand,** as [Upgrading by hand](docs/running.md#upgrading-by-hand) says, since the release you run has no `bin/upgrade`. From this release on, `bin/upgrade <version>` upgrades to a later one, as [Upgrading](docs/running.md#upgrading) describes.
+
+### Added
+
+- `bin/upgrade <version>`, which upgrades the installation to a newer release, on the server: it runs the new release's own checks, and changes nothing where one fails, such as a value in `.env` that the new release refuses, or an image not yet published; asks whether the steps that the releases between ask for are taken; backs the database up to `backups/`, readable by its owner alone; switches; and, where the switch fails, prints the new release's warnings and errors and offers to go back, restoring the backup. Its exit codes say whether anything changed, and `--roll-back`, `--no-roll-back` and `--steps-taken` answer its questions, for a script without a terminal. Git ignores `backups/`, where it keeps its latest backup alone. Each release's *Upgrading* section now begins with one of two fixed lines, which say whether the release asks for steps of your own, and which `bin/upgrade` reads. For developers: `src/worker/check-environment.ts` runs the check of the environment alone, for the app or the worker, with no database; a test fails where a release lacks the fixed line; and the smoke test upgrades a stack, and goes back from an upgrade that fails, between releases that it builds.
+- A notice of a newer release. The worker asks GitHub once a day for the tool's latest release, and where it is newer than the one that runs, Status tells the administrators, beside the release that runs, "Release 0.9.0 is out. Ask whoever runs the server to upgrade the tool.", with a link to the changelog at its tag, and `status` says so on its last line, after the lines it printed before, as [Newer releases](docs/running.md#newer-releases) describes. Observers and integrators never see it, and neither `/health` nor the printed report names it. The worker sends GitHub no token and not the release that runs, and logs the first time it learns of a given newer release, and a failure to learn it, at `info` under `releases`. It needs to reach `api.github.com`; set `AI_VISIBILITY_CHECK_FOR_RELEASES="false"` in `.env` to switch it off. The tool refuses to start with a value of it other than `true`, `1` or `yes`, or `false`, `0` or `no`, in any case. The tool still never upgrades itself, as [ADR 0006](docs/adr/0006-upgrade-on-the-server-never-from-inside-the-tool.md) records.
+
+### Changed
+
+- `status` names the release on its first line even where it then finds no organisation to show, so that `bin/upgrade` can read it in any installation.
+
 ### Fixed
 
 - For developers: a release builds the app once, on the runner's own platform, not again for arm64 under emulation, where the build of 0.7.0's image hung until it was run again. CI builds the image for amd64 and arm64 for every push, but publishes nothing, so that a change that breaks the build shows before a release is tagged, and a build that hangs fails after 30 minutes.

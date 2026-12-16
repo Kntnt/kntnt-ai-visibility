@@ -84,6 +84,18 @@ export interface CollectionOptions {
 	 * providers' keys and the key secret; by default none of them.
 	 */
 	env?: Record<string, string | undefined>;
+	/**
+	 * Whether the worker asks GitHub for the latest release, and `status`
+	 * tells of a newer one; by default not.
+	 */
+	checkForReleases?: boolean;
+	/**
+	 * The GitHub that the worker asks, as a fetch; by default one that fails
+	 * the test, since no test reaches GitHub.
+	 */
+	gitHubFetch?: typeof fetch;
+	/** How long GitHub has to answer, in real milliseconds; by default as long as in the worker. */
+	releaseTimeout?: number;
 }
 
 /**
@@ -98,7 +110,12 @@ export async function startCollection({
 	providers,
 	attemptTimeout = defaultAttemptTimeout,
 	database: given,
-	env = {}
+	env = {},
+	checkForReleases = false,
+	gitHubFetch = () => {
+		throw new Error('No test reaches GitHub: give the collection a gitHubFetch of its own.');
+	},
+	releaseTimeout
 }: CollectionOptions): Promise<Collection> {
 	providers ??= {
 		claude: new FakeProvider(),
@@ -128,6 +145,9 @@ export async function startCollection({
 		// database is. The planner's job, which pg-boss sends within 30 seconds
 		// of its minute, is still taken within that minute.
 		pollingInterval: 15_000,
+		checkForReleases,
+		gitHubFetch,
+		releaseTimeout,
 		log,
 		print: (line) => output.push(line),
 		async write(file) {

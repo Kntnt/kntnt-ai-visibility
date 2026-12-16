@@ -176,6 +176,13 @@
       "when": 1797379141535,
       "tag": "0024_health",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797427183122,
+      "tag": "0025_latest_release",
+      "breakpoints": true
     }
   ]
 }

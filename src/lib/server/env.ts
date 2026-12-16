@@ -40,8 +40,9 @@ const exampleDatabase = 'postgres://postgres:password@localhost:5432/postgres';
  * which signs the sessions, and the public address, which the worker and
  * the commands need only for `link`, which says so itself. Where they are
  * set, the public address and the HTTPS port must be right, the key secret
- * long enough, and whether private destinations are allowed must be said
- * in a value that the tool takes.
+ * long enough, and whether private destinations are allowed, and whether
+ * the worker asks GitHub for newer releases, must be said in a value that
+ * the tool takes.
  */
 export function mistakesIn(env: Environment, starter: Starter): string[] {
 	const others =
@@ -51,7 +52,8 @@ export function mistakesIn(env: Environment, starter: Starter): string[] {
 					starter === 'app' ? authSecretMistake(env.BETTER_AUTH_SECRET) : undefined,
 					...publicAddressMistakes(env, starter),
 					keySecretMistake(env[keySecretVariable]),
-					allowPrivateMistake(env[allowPrivateVariable])
+					allowPrivateMistake(env[allowPrivateVariable]),
+					checkForReleasesMistake(env[checkForReleasesVariable])
 				];
 	return [databaseMistake(env.DATABASE_URL), ...others].filter((mistake) => mistake !== undefined);
 }
@@ -161,9 +163,36 @@ function shortSecretMistake(variable: string, secret: string): string | undefine
 	return `${variable} has ${secret.length} characters; it needs at least ${shortestSecret}. Make one with openssl rand -base64 32.`;
 }
 
-/** The values that allow private destinations, and those that don't, in any case. */
-const allowing = ['true', '1', 'yes'];
-const refusing = ['false', '0', 'no'];
+/** The values of a yes-or-no variable that say yes, and those that say no, in any case. */
+const yesValues = ['true', '1', 'yes'];
+const noValues = ['false', '0', 'no'];
+
+/**
+ * What a yes-or-no variable says, with the spaces around it left out:
+ * `yes` for `true`, `1` or `yes`, and `no` for `false`, `0` or `no`, in any
+ * case; `unset` where it is not set or empty, as Compose gives one not set;
+ * and `other` for any other value, which the check of the environment refuses.
+ */
+function yesOrNo(value: string | undefined): 'yes' | 'no' | 'unset' | 'other' {
+	const given = value?.trim().toLowerCase();
+	if (!given) return 'unset';
+	if (yesValues.includes(given)) return 'yes';
+	if (noValues.includes(given)) return 'no';
+	return 'other';
+}
+
+/**
+ * The mistake in a yes-or-no variable, where its value is none that it
+ * takes, with what to set it to, such as `Set it to true, 1 or yes to …`.
+ */
+function yesOrNoMistake(
+	variable: string,
+	value: string | undefined,
+	setTo: string
+): string | undefined {
+	if (yesOrNo(value) !== 'other') return undefined;
+	return `${variable} is "${value}", which it doesn't take. ${setTo}, or leave it out.`;
+}
 
 /**
  * Whether the environment allows http and private addresses for the
@@ -172,13 +201,40 @@ const refusing = ['false', '0', 'no'];
  * refuses a value that is none of them.
  */
 export function allowsPrivateDestinations(env: Environment): boolean {
-	return allowing.includes(env[allowPrivateVariable]?.trim().toLowerCase() ?? '');
+	return yesOrNo(env[allowPrivateVariable]) === 'yes';
 }
 
 function allowPrivateMistake(value: string | undefined): string | undefined {
-	const given = value?.trim().toLowerCase();
-	if (!given || allowing.includes(given) || refusing.includes(given)) return undefined;
-	return `${allowPrivateVariable} is "${value}", which it doesn't take. Set it to true, 1 or yes to allow private destinations, or leave it out.`;
+	return yesOrNoMistake(
+		allowPrivateVariable,
+		value,
+		'Set it to true, 1 or yes to allow private destinations'
+	);
+}
+
+/**
+ * The environment variable that switches off the worker's daily question to
+ * GitHub about the latest release, and the notice of a newer one in Status
+ * and `status`.
+ */
+export const checkForReleasesVariable = 'AI_VISIBILITY_CHECK_FOR_RELEASES';
+
+/**
+ * Whether the worker asks GitHub for the latest release, and Status and
+ * `status` tell of a newer one: unless `false`, `0` or `no`, in any case,
+ * switches it off. Not set, it is on; the check of the environment refuses
+ * a value that is none of those it takes.
+ */
+export function checksForReleases(env: Environment): boolean {
+	return yesOrNo(env[checkForReleasesVariable]) !== 'no';
+}
+
+function checkForReleasesMistake(value: string | undefined): string | undefined {
+	return yesOrNoMistake(
+		checkForReleasesVariable,
+		value,
+		'Set it to false, 0 or no to stop the worker asking GitHub for newer releases'
+	);
 }
 
 /**

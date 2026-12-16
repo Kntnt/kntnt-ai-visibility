@@ -26,7 +26,8 @@ export type Part =
 	| 'notes'
 	| 'analysis'
 	| 'deliveries'
-	| 'health';
+	| 'health'
+	| 'releases';
 
 /** What a line carries beside its message. */
 export interface LineOptions {

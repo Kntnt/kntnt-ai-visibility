@@ -181,7 +181,7 @@ The views:
 | Overview | The own brand's exposure rate, mention rate and citation rate for a chosen period, compared with a year earlier or with the previous period: as cards, as curves of the daily values with any competitor's a click away, and in tables by question, brand, provider and group, the brand table with every tracked brand. Its Download menu gives the exports |
 | Settings | Providers and keys, questions and groupings, with the archived questions apart, tracked brands with their name variants and domains, the endings, the measurement start, the schedule and users, one section at a time, every section but Users edited as one draft. For administrators only |
 | Destinations | The destinations, each with its address and choices, how far it has got, and whether it is failing, with its latest error. They are added, changed, switched off and on, tested, sent again from a day and removed here, each at once, outside Settings' draft, and their secrets are shown and made anew. For administrators and integrators |
-| Status | The runs and the failed calls of the last 14 days, the answers that await analysis with the analysis's latest error, this month's use of calls, tokens and searches per provider, every change record with who made it, and a button that starts a run by hand. It names the release that runs, so that a fault can be reported with it, and updates itself while a run is going. For administrators only |
+| Status | The runs and the failed calls of the last 14 days, the answers that await analysis with the analysis's latest error, this month's use of calls, tokens and searches per provider, every change record with who made it, and a button that starts a run by hand. It names the release that runs, so that a fault can be reported with it, and beside it a newer release, where one is out, as [Newer releases](#newer-releases) says, and updates itself while a run is going. For administrators only |
 
 - **The answers behind a figure:** every count of answers on the Overview, a basis among them, opens exactly the answers it counts, newest first. An answer shows as formatted Markdown, as the provider's app would show it, or as raw text, with its hits marked: the own brand's mentions and citations apart from the competitors', and other web addresses and email addresses as neither. It also shows the model asked for and the model that answered, the settings it was asked with, how it ended, how its run was started, and its source references as links that can be clicked. An answer from before a correction of its question shows how the question was asked. HTML in an answer is shown as text and never run.
 - **Filters:** the Overview can be narrowed to a period, to some providers, and to some groups or a single question. Its filters are kept in the page's address, so that a view can be bookmarked or sent to someone with access.
@@ -300,6 +300,17 @@ Whoever runs the tool can have a monitor outside the server watch `/health`, whi
 - the analysis has failed for an hour, which leaves new answers uncounted and the deliveries standing still.
 
 Anyone can reach `/health`, so it names neither an organisation nor the release, and the log says which organisation a reason is for. It ignores the destinations, as [When a receiver fails](#when-a-receiver-fails) says.
+
+## Newer releases
+
+The tool tells administrators when a newer release is out, so that nobody has to watch the releases page, but it never upgrades itself and has no button that does: whoever runs the server upgrades it there, as [ADR 0006](adr/0006-upgrade-on-the-server-never-from-inside-the-tool.md) says, with `bin/upgrade <version>`, which runs the new release's checks and changes nothing where one fails, asks whether the steps that the releases between ask for are taken, backs up, switches, and offers to go back where the switch fails, as [Upgrading](running.md#upgrading) in the guide to running the tool describes.
+
+- **The worker asks GitHub** for the latest release of the tool's repository at most once a day, also across restarts, and stores what it learns, where the app reads it. It sends GitHub no token and not the release that runs, and the question holds up no other work. The browser never asks GitHub.
+- **Only a newer release counts:** its tag is `v` and three numbers, such as `v0.9.0`, higher than the release that runs, number by number, so that 0.10.0 is newer than 0.9.0. GitHub's latest release leaves out drafts and pre-releases.
+- **Status,** for administrators alone, says beside the release that runs: "Release 0.9.0 is out. Ask whoever runs the server to upgrade the tool.", with one link, to the changelog at the new release's tag, which holds the notes of every release between. `status` prints the same last, with the changelog's address, so that its other lines stay where they were.
+- **A failure** to reach GitHub, or an answer that can't be read, changes nothing shown, and the log says why, as does the first answer that names a given newer release.
+- **The switch:** `AI_VISIBILITY_CHECK_FOR_RELEASES` in `.env` switches it off, so that the worker asks no one, and nothing tells of a newer release.
+- **Nowhere else:** not in `/health`, not in the printed report, and not to observers or integrators.
 
 ## Stages
 
