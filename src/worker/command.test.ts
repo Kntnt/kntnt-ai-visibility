@@ -88,11 +88,12 @@ describe.each(commands)('%s', (_, command, firstLines, usage) => {
 		expect(collection.output).toEqual([]);
 	});
 
-	it('says when the installation holds no organisation yet, and how to import one', async () => {
+	it('says when the installation holds no organisation yet, and how to import one or set the installation up', async () => {
 		await expect(collection.command(command)).rejects.toThrow(
 			new CommandError(
 				'This installation holds no organisation yet. ' +
-					'Import its settings file first, with import <file>.'
+					'Import its settings file first, with import <file>, ' +
+					'or set the installation up with link, which can create the organisation too.'
 			)
 		);
 	});

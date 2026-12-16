@@ -5,7 +5,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, inject, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '#test/database.ts';
+import {
+	createTestDatabase,
+	createTestDatabaseAt,
+	lastMigrationBut,
+	type TestDatabase
+} from '#test/database.ts';
 import { readWorkbook } from '#test/excel.ts';
 import packageJson from '../../package.json' with { type: 'json' };
 
@@ -61,6 +66,70 @@ describe('the command line', () => {
 		expect(result.stderr).toBe(
 			'There is no organisation with the slug "unknown". This installation holds Example Ltd (example).\n'
 		);
+		expect(result.status).toBe(1);
+	});
+
+	it("prints an unexpected error in one line, by the database's own message, and exits with 1", async () => {
+		await database.db.execute(sql`drop table run cascade`);
+
+		const result = run('status');
+
+		expect(result.stderr).toBe('Error: relation "run" does not exist\n');
+		expect(result.status).toBe(1);
+	});
+
+	it("refuses to start, in one line without its password, where the database can't be reached", () => {
+		const result = runWith(
+			{ DATABASE_URL: 'postgres://postgres:never-shown@127.0.0.1:1/postgres' },
+			'status'
+		);
+
+		expect(result.stderr).toBe(
+			"The database at 127.0.0.1:1 can't be reached: connect ECONNREFUSED 127.0.0.1:1.\n"
+		);
+		expect(result.stdout).toBe('');
+		expect(result.status).toBe(1);
+	});
+
+	it('refuses to start on a database that lacks the latest migration, or has one of a later release', async () => {
+		const behind = await createTestDatabaseAt(inject('postgresUrl'), await lastMigrationBut(1));
+		try {
+			const result = runWith({ DATABASE_URL: behind.url }, 'status');
+
+			expect(result.stderr).toBe(
+				'The database lacks migrations of this release. Run docker compose up, which runs migrate first.\n'
+			);
+			expect(result.status).toBe(1);
+		} finally {
+			await behind.drop();
+		}
+
+		await database.db.$client`
+			insert into drizzle.__drizzle_migrations (hash, created_at)
+			values ('of a later release', ${Date.parse('2099-01-01')})`;
+
+		const result = run('status');
+
+		expect(result.stderr).toBe(
+			'The database is migrated by a later release than this one. Run that release, or restore the backup made before it.\n'
+		);
+		expect(result.status).toBe(1);
+	});
+
+	it('names every mistake in the environment at once, a line each, and does nothing', () => {
+		const result = runWith(
+			{
+				DATABASE_URL: 'postgres://postgres:never/shown@postgres:5432/postgres',
+				ORIGIN: 'visibility.example.com'
+			},
+			'status'
+		);
+
+		expect(result.stderr).toBe(
+			'DATABASE_URL is no address of a PostgreSQL database, such as postgres://postgres:password@localhost:5432/postgres. Where Compose makes it, give POSTGRES_PASSWORD letters and digits only.\n' +
+				'ORIGIN is "visibility.example.com"; it needs an address with http:// or https:// and no path, such as http://localhost:5173.\n'
+		);
+		expect(result.stdout).toBe('');
 		expect(result.status).toBe(1);
 	});
 

@@ -6,8 +6,9 @@ import {
 	type ServerInit
 } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
-import { auth, database, keySource } from '#lib/server/app.ts';
+import { auth, database } from '#lib/server/app.ts';
 import { member } from '#lib/server/db/schema.ts';
+import { refuseMistakes } from '#lib/server/env.ts';
 import { failurePage } from '#lib/server/failure-page.ts';
 import { readInstallation, type Organisation, type Role } from '#lib/server/installation.ts';
 import { log } from '#lib/server/log.ts';
@@ -20,14 +21,16 @@ import { extractLocaleFromRequest, getTextDirection } from '#lib/paraglide/runti
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 
 /**
- * Refuses to start the app with a key secret shorter than 32 characters, as
- * the worker does, and logs that it has started, naming the release, so that
- * after an upgrade whoever runs the tool sees that the new one runs. Building
- * the app needs no secret, and logs nothing.
+ * Refuses to start the app with a mistake in its environment, as the worker
+ * does: it logs each, and exits with an error. In the image, the preload
+ * that gives SvelteKit its origin has refused it already. Otherwise it logs
+ * that it has started, naming the release, so that after an upgrade whoever
+ * runs the tool sees that the new one runs. Building the app needs no
+ * environment, and logs nothing.
  */
-export const init: ServerInit = () => {
+export const init: ServerInit = async () => {
 	if (building) return;
-	keySource();
+	await refuseMistakes('app');
 	log.info('app', `${release()} started`);
 };
 

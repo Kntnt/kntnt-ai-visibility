@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { addOrganisation } from '#test/database.ts';
-import { failure } from '#test/fake-provider.ts';
+import { failure, stuck } from '#test/fake-provider.ts';
 import { provider, question, settingsFile } from '#test/settings-file.ts';
 import { run } from '../../worker/commands/run.ts';
+import { noteWorkerHeartbeat } from '../../worker/planner.ts';
 import { connect } from './db/index.ts';
 import { health } from './health.ts';
 import { createLog } from './log.ts';
@@ -23,6 +24,15 @@ describe('/health', () => {
 		await collection.work();
 	}
 
+	/**
+	 * Sets the clock and lets the worker note its heartbeat, as it does each
+	 * minute before it plans, but make no run, as when its planning fails.
+	 */
+	async function aliveAt(time: string) {
+		await collection.clock.setTime(time);
+		await noteWorkerHeartbeat(collection.context);
+	}
+
 	it('responds with 200 when the organisation’s run for the day has been made and its calls succeeded', async () => {
 		await collection.importSettings(
 			settingsFile({}, provider('claude'), question('Which firm is best?'))
@@ -36,8 +46,7 @@ describe('/health', () => {
 		await collection.importSettings(
 			settingsFile({}, provider('claude'), question('Which firm is best?'))
 		);
-		// The worker is down, so nothing plans the run.
-		await collection.clock.setTime('2027-01-04T07:00:00Z');
+		await aliveAt('2027-01-04T07:00:00Z');
 
 		expect(await collection.health()).toEqual({
 			status: 503,
@@ -48,13 +57,68 @@ describe('/health', () => {
 		]);
 	});
 
+	describe('looks at the worker’s heartbeat, which the planner notes each minute before it plans', () => {
+		it('and responds with 503 when it is older than 5 minutes, and 200 once the worker plans again', async () => {
+			await collection.importSettings(
+				settingsFile({}, provider('claude'), question('Which firm is best?'))
+			);
+			await at('2027-01-04T06:00:00Z');
+
+			// The worker stops after it has made the day's run.
+			await collection.clock.setTime('2027-01-04T06:05:00Z');
+			expect((await collection.health()).status).toBe(200);
+			await collection.clock.setTime('2027-01-04T06:05:01Z');
+			expect(await collection.health()).toEqual({
+				status: 503,
+				text: 'The worker has done nothing for 5 minutes.'
+			});
+			expect(collection.logged).toContain(
+				'warn health: The worker last began to plan at 2027-01-04 06:00 UTC, more than 5 minutes ago.'
+			);
+
+			await at('2027-01-04T07:00:00Z');
+			expect(await collection.health()).toEqual({
+				status: 200,
+				text: 'The collection is running.'
+			});
+		});
+
+		it('and responds with 503 when the worker has never planned while the installation has a schedule, and 200 while it has none', async () => {
+			// A fresh installation, whose worker has never run.
+			expect(await collection.health()).toEqual({
+				status: 200,
+				text: 'The collection is running.'
+			});
+
+			await collection.importSettings(
+				settingsFile({}, provider('claude'), question('Which firm is best?'))
+			);
+			expect(await collection.health()).toEqual({
+				status: 503,
+				text: 'The worker has done nothing for 5 minutes.'
+			});
+			expect(collection.logged).toEqual([
+				'warn health: The worker has never begun to plan, while the installation has a schedule.'
+			]);
+		});
+
+		it('and responds with 503 when it is older than 5 minutes while the installation has no schedule', async () => {
+			await collection.plan();
+
+			await collection.clock.setTime('2027-01-04T00:05:01Z');
+			expect(await collection.health()).toEqual({
+				status: 503,
+				text: 'The worker has done nothing for 5 minutes.'
+			});
+		});
+	});
+
 	it('names no release, in its body or its headers, whether it responds with 200 or 503', async () => {
 		await collection.importSettings(
 			settingsFile({}, provider('claude'), question('Which firm is best?'))
 		);
-		/** The response at this time: its status, and its headers and body as text. */
-		async function responseAt(time: string) {
-			await collection.clock.setTime(time);
+		/** The response at the clock's time: its status, and its headers and body as text. */
+		async function response() {
 			const response = await health({
 				db: collection.database.db,
 				clock: collection.clock,
@@ -65,11 +129,12 @@ describe('/health', () => {
 			return { status: response.status, text };
 		}
 
-		// Before the day's run is due, and after it, which the worker never made.
-		const responses = [
-			await responseAt('2027-01-04T05:00:00Z'),
-			await responseAt('2027-01-04T07:00:00Z')
-		];
+		// Before the day's run is due, and after it, which the worker, down
+		// since, never made.
+		await aliveAt('2027-01-04T05:00:00Z');
+		const responses = [await response()];
+		await collection.clock.setTime('2027-01-04T07:00:00Z');
+		responses.push(await response());
 
 		expect(responses.map(({ status }) => status)).toEqual([200, 503]);
 		for (const { text } of responses) {
@@ -85,10 +150,10 @@ describe('/health', () => {
 
 		// Ten minutes after midnight, the day's time of day has not come yet.
 		for (const time of ['00:09', '05:59', '06:00', '06:09']) {
-			await collection.clock.setTime(`2027-01-04T${time}:59Z`);
+			await aliveAt(`2027-01-04T${time}:59Z`);
 			expect((await collection.health()).status).toBe(200);
 		}
-		await collection.clock.setTime('2027-01-04T06:10:00Z');
+		await aliveAt('2027-01-04T06:10:00Z');
 		expect((await collection.health()).status).toBe(503);
 	});
 
@@ -97,12 +162,11 @@ describe('/health', () => {
 			await collection.importSettings(
 				settingsFile({ timeOfDay: '23:55' }, provider('claude'), question('Who is up late?'))
 			);
-			// The worker is down, so nothing plans the run.
-			await collection.clock.setTime('2027-01-05T00:04:59Z');
+			await aliveAt('2027-01-05T00:04:59Z');
 			expect((await collection.health()).status).toBe(200);
 
 			for (const time of ['2027-01-05T00:05:00Z', '2027-01-05T23:59:00Z']) {
-				await collection.clock.setTime(time);
+				await aliveAt(time);
 				collection.logged.length = 0;
 				expect(await collection.health()).toEqual({
 					status: 503,
@@ -120,10 +184,10 @@ describe('/health', () => {
 			);
 			await at('2027-01-04T06:00:00Z');
 
-			// The worker is down from then on.
-			await collection.clock.setTime('2027-01-05T06:09:59Z');
+			// The worker makes no run from then on.
+			await aliveAt('2027-01-05T06:09:59Z');
 			expect((await collection.health()).status).toBe(200);
-			await collection.clock.setTime('2027-01-06T06:09:59Z');
+			await aliveAt('2027-01-06T06:09:59Z');
 			expect((await collection.health()).status).toBe(503);
 			expect(collection.logged).toEqual([
 				'warn health: The scheduled run of example for 2027-01-05, due at 06:00 in Europe/London, is missing.'
@@ -136,7 +200,7 @@ describe('/health', () => {
 				settingsFile({ timeOfDay: '06:00' }, provider('claude'), question('Which firm is best?'))
 			);
 
-			await collection.clock.setTime('2027-01-04T05:59:00Z');
+			await aliveAt('2027-01-04T05:59:00Z');
 			expect((await collection.health()).status).toBe(200);
 		});
 	});
@@ -230,22 +294,116 @@ describe('/health', () => {
 			expect((await collection.health()).status).toBe(200);
 		});
 
-		it('where a call waiting for a retry has not failed', async () => {
-			collection.providers.claude.gives(
-				'Question 1?',
-				...[1, 2, 3, 4].map((n) => failure(`Overloaded ${n}.`, { retryable: true })),
-				failure('The model claude-model is unknown.')
-			);
-			await at('2027-01-04T06:00:00Z');
-			expect((await collection.health()).status).toBe(200);
+		describe('where a call still being tried two hours after its run started has failed', () => {
+			/** The attempts of the question that Claude has been asked. */
+			const attemptsOf = (text: string) =>
+				collection.providers.claude.asked.filter(({ question }) => question === text).length;
 
-			// The retries come 8, 16, 32 and 60 minutes after each attempt.
-			for (const time of ['06:08', '06:24', '06:56']) {
-				await at(`2027-01-04T${time}:00Z`);
+			it('as one waiting for another attempt then, until it answers', async () => {
+				collection.providers.claude.gives(
+					'Question 1?',
+					...[1, 2, 3, 4, 5].map((n) => failure(`Overloaded ${n}.`, { retryable: true }))
+				);
+				await at('2027-01-04T06:00:00Z');
 				expect((await collection.health()).status).toBe(200);
-			}
-			await at('2027-01-04T07:56:00Z');
-			expect((await collection.health()).status).toBe(503);
+
+				// The attempts come 8, 16, 32 and 60 minutes after each one before.
+				for (const time of ['06:08:00', '06:24:00', '06:56:00', '07:56:00', '07:59:59']) {
+					await at(`2027-01-04T${time}Z`);
+					expect((await collection.health()).status).toBe(200);
+				}
+				await at('2027-01-04T08:00:00Z');
+				expect(await collection.health()).toEqual({
+					status: 503,
+					text: '10% or more of the calls failed in the latest scheduled run of 1 organisation.'
+				});
+				expect(collection.logged).toContain(
+					'warn health: 1 of 10 calls (10%) failed in the latest scheduled run of example, for 2027-01-04, counting 1 still being tried 2 hours after the run started.'
+				);
+
+				// The sixth attempt answers.
+				await at('2027-01-04T08:56:00Z');
+				expect(attemptsOf('Question 1?')).toBe(6);
+				expect((await collection.health()).status).toBe(200);
+			});
+
+			it('as one whose attempt is being made again then', async () => {
+				collection.providers.claude.gives(
+					'Question 1?',
+					...[1, 2, 3, 4].map((n) => failure(`Overloaded ${n}.`, { retryable: true })),
+					stuck()
+				);
+				for (const time of ['06:00', '06:08', '06:24', '06:56']) {
+					await at(`2027-01-04T${time}:00Z`);
+				}
+
+				// The fifth attempt, at 07:56, takes a while.
+				await collection.clock.setTime('2027-01-04T07:56:00Z');
+				const working = collection.work();
+				await vi.waitFor(() => expect(attemptsOf('Question 1?')).toBe(5));
+				await aliveAt('2027-01-04T08:00:00Z');
+				expect((await collection.health()).status).toBe(503);
+
+				collection.providers.claude.release();
+				await working;
+				expect((await collection.health()).status).toBe(200);
+			});
+
+			it('but not one still waiting for its first attempt then', async () => {
+				// The calls wait in their provider's queue, which the worker has not got to.
+				await collection.clock.setTime('2027-01-04T06:00:00Z');
+				await collection.plan();
+				await collection.clock.setTime('2027-01-04T08:00:00Z');
+				await collection.plan();
+
+				expect(attemptsOf('Question 1?')).toBe(0);
+				expect(await collection.health()).toEqual({
+					status: 200,
+					text: 'The collection is running.'
+				});
+			});
+		});
+	});
+
+	describe('looks at the analysis of each organisation’s answers', () => {
+		beforeEach(async () => {
+			await collection.importSettings(
+				settingsFile({}, provider('claude'), question('Which firm is best?'))
+			);
+			await collection.breakAnalysis();
+		});
+
+		it('and responds with 503 when it has failed for an hour, naming the organisation only in the log', async () => {
+			await at('2027-01-04T06:00:00Z');
+
+			// The planner starts the analysis each minute, and it fails each time.
+			await at('2027-01-04T06:59:59Z');
+			expect((await collection.health()).status).toBe(200);
+			await at('2027-01-04T07:00:00Z');
+			expect(await collection.health()).toEqual({
+				status: 503,
+				text: 'The analysis has failed for an hour.'
+			});
+			expect(collection.logged).toContain(
+				'warn health: The analysis of the answers for example has failed since 2027-01-04 06:00 (Europe/London): refused by the test'
+			);
+		});
+
+		it('from when it began to fail since a batch of the answers last succeeded', async () => {
+			await at('2027-01-04T06:00:00Z');
+			await collection.mendAnalysis();
+			await at('2027-01-04T06:30:00Z');
+
+			// It fails again from the answers of a run by hand.
+			await collection.breakAnalysis();
+			await collection.clock.setTime('2027-01-04T06:45:00Z');
+			await collection.command(run);
+			await collection.work();
+
+			await at('2027-01-04T07:44:59Z');
+			expect((await collection.health()).status).toBe(200);
+			await at('2027-01-04T07:45:00Z');
+			expect((await collection.health()).text).toBe('The analysis has failed for an hour.');
 		});
 	});
 
@@ -276,20 +434,23 @@ describe('/health', () => {
 		// The worker is down from then on.
 		await collection.clock.setTime('2027-01-04T11:10:00Z');
 		expect((await collection.health()).text).toBe(
-			'The day’s scheduled run is missing for 1 organisation.\n' +
+			'The worker has done nothing for 5 minutes.\n' +
+				'The day’s scheduled run is missing for 1 organisation.\n' +
 				'10% or more of the calls failed in the latest scheduled run of 1 organisation.'
 		);
 
 		await collection.clock.setTime('2027-01-05T11:10:00Z');
 		collection.logged.length = 0;
 		expect((await collection.health()).text).toBe(
-			'The day’s scheduled run is missing for 2 organisations.\n' +
+			'The worker has done nothing for 5 minutes.\n' +
+				'The day’s scheduled run is missing for 2 organisations.\n' +
 				'10% or more of the calls failed in the latest scheduled run of 1 organisation.'
 		);
 		expect(collection.logged.sort()).toEqual([
 			'warn health: 1 of 1 calls (100%) failed in the latest scheduled run of london, for 2027-01-04.',
 			'warn health: The scheduled run of london for 2027-01-05, due at 06:00 in Europe/London, is missing.',
-			'warn health: The scheduled run of new-york for 2027-01-05, due at 06:00 in America/New_York, is missing.'
+			'warn health: The scheduled run of new-york for 2027-01-05, due at 06:00 in America/New_York, is missing.',
+			'warn health: The worker last began to plan at 2027-01-04 06:00 UTC, more than 5 minutes ago.'
 		]);
 	});
 
@@ -320,7 +481,7 @@ describe('/health', () => {
 		async function statusAt(...times: string[]) {
 			const statuses = [];
 			for (const time of times) {
-				await collection.clock.setTime(`2027-01-04T${time}Z`);
+				await aliveAt(`2027-01-04T${time}Z`);
 				statuses.push((await collection.health()).status);
 			}
 			return statuses;
