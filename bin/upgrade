@@ -46,8 +46,10 @@ set -euo pipefail
 
 usage='bin/upgrade [--roll-back | --no-roll-back] [--steps-taken] <version>'
 
-# The image of each release, which compose.yaml runs.
+# The image of each release, which compose.yaml runs, and the repository
+# on GitHub, where the releases and their changelogs are.
 image=ghcr.io/kntnt/kntnt-ai-visibility
+repository=https://github.com/Kntnt/kntnt-ai-visibility
 
 # Reads the options into version, roll_back and steps_taken, and exits with 2
 # on wrong use.
@@ -354,7 +356,7 @@ check() {
 	if git rev-parse --verify --quiet "refs/tags/v$version" >/dev/null; then
 		tagged=true
 	else
-		problem "There is no tag v$version, even after fetching the tags. The releases are at https://github.com/Kntnt/kntnt-ai-visibility/releases."
+		problem "There is no tag v$version, even after fetching the tags. The releases are at $repository/releases."
 	fi
 	if docker image inspect "$image:$version" >/dev/null 2>&1; then
 		pulled=true
@@ -407,7 +409,7 @@ ask_about_steps() {
 	asking="$(releases_asking_for_steps)"
 	[[ -n $asking ]] || return 0
 	echo "These releases ask for steps of your own, which their Upgrading sections in the changelog give: ${asking//$'\n'/, }."
-	echo "https://github.com/Kntnt/kntnt-ai-visibility/blob/v$version/CHANGELOG.md"
+	echo "$repository/blob/v$version/CHANGELOG.md"
 	if $steps_taken; then
 		echo '--steps-taken says that you have taken them.'
 		return
