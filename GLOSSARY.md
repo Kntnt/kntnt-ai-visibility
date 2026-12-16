@@ -286,6 +286,16 @@ _Swedish_: observatör
 
 ### Running
 
+**Release**:
+A numbered version of the tool, such as 0.7.0, published with its tag, its image and its notes in the changelog. An installation runs one release at a time.
+_Avoid_: build, edition, update
+_Swedish_: version
+
+**Upgrade**:
+Switching an installation to a newer release, on the server, by whoever runs it. Going back to the release before is a restore of the backup made before the upgrade.
+_Avoid_: update, deploy
+_Swedish_: uppgradering
+
 **Error ID**:
 The eight letters and digits, such as 7F3A9C2D, that the tool gives an unexpected error. The page shows it and the log carries it, so that a user can quote it to whoever runs the server.
 _Avoid_: reference, error code
