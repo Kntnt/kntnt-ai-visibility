@@ -67,6 +67,12 @@ export interface App {
  *
  *     test.use({ allowPrivateDestinations: false });
  *
+ * The app tells administrators of a newer release, as `.env` has it when it
+ * leaves out `AI_VISIBILITY_CHECK_FOR_RELEASES`. A test file, or a group of
+ * its tests, whose app is not to says so:
+ *
+ *     test.use({ checkForReleases: false });
+ *
  * A test fails where a page that it visits, in its own browser context or
  * one it makes with `browser.newContext()`, reports a violation of the
  * Content Security Policy, so that the policy is proven against every page
@@ -82,6 +88,7 @@ export const test = playwrightTest.extend<
 		apiKeys: Record<string, string>;
 		keySecret: string | undefined;
 		allowPrivateDestinations: boolean;
+		checkForReleases: boolean;
 		app: App;
 	}
 >({
@@ -90,14 +97,19 @@ export const test = playwrightTest.extend<
 	apiKeys: [{}, { scope: 'worker', option: true }],
 	keySecret: [undefined, { scope: 'worker', option: true }],
 	allowPrivateDestinations: [true, { scope: 'worker', option: true }],
+	checkForReleases: [true, { scope: 'worker', option: true }],
 	app: [
-		async ({ template, behindCaddy, apiKeys, keySecret, allowPrivateDestinations }, use) => {
+		async (
+			{ template, behindCaddy, apiKeys, keySecret, allowPrivateDestinations, checkForReleases },
+			use
+		) => {
 			const run = handedOver();
 			const database = await createTestDatabase(run.serverUrl, template);
 			const reaching = { playback: run.playback, apiKeys, keySecret };
 			const app = await startApp(run.app, database.url, reaching, {
 				behindCaddy,
-				allowPrivateDestinations
+				allowPrivateDestinations,
+				checkForReleases
 			});
 			await use({ url: app.url, database, logged: () => app.logged() });
 			await app.stop();
