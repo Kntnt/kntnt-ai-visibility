@@ -150,6 +150,15 @@ test('an error in the tool gives a page that says so, and nothing of the error',
 		await expect(page.getByRole('main')).toContainText('Error 500');
 		await expect(page.locator('body')).not.toContainText(fault);
 		await expect(page).toBeAccessible();
+		// Logged once, by the database's own reason, never by the query, which
+		// would give away the session's token.
+		const reference = await referenceOn(page);
+		await expect
+			.poll(() => loggedWith(app, reference)[0])
+			.toBe(`POST /sign-in?/signIn, role none: ${fault}`);
+		expect(app.logged()).not.toContain('Failed query');
+		expect(app.logged()).not.toContain('Better Auth');
+		expect(app.logged()).not.toContain('SERVER_ERROR');
 	} finally {
 		await putRight();
 	}

@@ -657,7 +657,8 @@ The project supplies a Docker image with everything the tool needs and a Compose
   - a failure to plan the runs or the deliveries;
   - every job that fails in a queue;
   - pg-boss's warnings;
-  - every unexpected error in the app, with its reference;
+  - Better Auth's warnings and errors, through its `logger` option, as the app's lines;
+  - every unexpected error in the app, with its reference. An error that Better Auth's handler meets, such as the database's, it throws to the app's code that called it, which logs it so, by the database's own reason; Better Auth would otherwise write the failed query to standard error, with its values, a session's token among them;
   - every reason that `/health` gives, with the organisation it is for.
 - **Never logged:**
   - an API key;
