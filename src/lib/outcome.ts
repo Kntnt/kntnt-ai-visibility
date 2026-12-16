@@ -175,7 +175,8 @@ function outcomeOfError(
 	if (error === undefined) return { kind: 'no answer' };
 	if (status === 401) return { kind: 'sign-in ended' };
 	if (status === 403) return { kind: 'access refused' };
-	if (error.reference !== undefined) return { kind: 'unexpected error', reference: error.reference };
+	if (error.reference !== undefined)
+		return { kind: 'unexpected error', reference: error.reference };
 	if (status < 500) return { kind: 'refusal', status, data: { message: error.message } };
 	return { kind: 'unexpected error' };
 }
