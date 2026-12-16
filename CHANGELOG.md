@@ -13,6 +13,8 @@ This release asks for steps of your own, below.
 - **Upgrade to this release by hand,** as [Upgrading by hand](docs/running.md#upgrading-by-hand) says, since the release you run has no `bin/upgrade`. From this release on, `bin/upgrade <version>` upgrades to a later one, as [Upgrading](docs/running.md#upgrading) describes.
 - **Point the checkout at the new address,** with `git remote set-url origin https://github.com/konzilo/konzilo-ai-visibility.git`, before `git fetch`, since the repository has moved, as [Upgrading by hand](docs/running.md#upgrading-by-hand) shows. The old address keeps working, since GitHub leads it to the new one.
 - **Keep the installation's folder under its current name.** Compose names the database's volume after the folder, so a renamed folder starts with an empty database.
+- **Change a script or a log collector that looks for the product's name** on `status`'s first line or the start lines of the app and the worker, so that it looks for `Konzilo AI Visibility` in place of `Kntnt AI Visibility`, as in `info worker: Konzilo AI Visibility 0.8.0 started`.
+- **Change a receiver that filters on the user agent** to accept `Konzilo-AI-Visibility`, which the deliveries send in place of `Kntnt-AI-Visibility`, as [A delivery](docs/receivers.md#a-delivery) says.
 
 ### Added
 
