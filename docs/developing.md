@@ -19,7 +19,7 @@ pnpm worker                  # start the worker, which starts the scheduled runs
 pnpm cli import <file>       # import the organisation's settings file, such as settings.example.toml
 pnpm cli link                # print a set-up link to the app that pnpm dev starts
 pnpm cli run                 # start a run by hand, whose calls the worker makes
-pnpm cli status              # show the latest runs, the failed calls and the month's use
+pnpm cli status              # show the release, the latest runs, the failed calls and the month's use
 pnpm cli metrics             # print the metrics for the 28 days up to yesterday
 pnpm cli check               # make one short call to each provider switched on
 pnpm cli settings            # print the settings as a settings file
