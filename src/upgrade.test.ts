@@ -1,6 +1,6 @@
 // The tests of bin/upgrade, in an installation of the test's own, with a
 // fake Docker (see test/upgrade.ts). The smoke test upgrades a real stack.
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { envFile, makeInstallation, type Installation } from '#test/upgrade.ts';
@@ -251,6 +251,183 @@ describe('bin/upgrade', () => {
 
 		expect(output).not.toContain('steps');
 		expect(code).toBe(0);
+	});
+
+	it('keeps only the latest backup it made after an upgrade that succeeded', async () => {
+		await installation.release('0.9.0');
+		await installation.release('0.10.0');
+		await installation.upgrade('--roll-back', '0.9.0');
+		await writeFile(
+			join(installation.folder, 'backups/notes.txt'),
+			'Kept by whoever runs the server.'
+		);
+		await installation.setDocker({ database: 'the answers of 0.9.0' });
+
+		expect((await installation.upgrade('--roll-back', '0.10.0')).code).toBe(0);
+
+		expect(await installation.backups()).toEqual([
+			{ name: backupBefore('0.10.0'), holds: 'PGDMP the answers of 0.9.0', mode: 0o600 },
+			{
+				name: 'notes.txt',
+				holds: 'Kept by whoever runs the server.',
+				mode: expect.any(Number) as number
+			}
+		]);
+	});
+
+	it('stops, changing nothing, with exit code 3, where the backup fails, and leaves no backup', async () => {
+		await installation.release('0.9.0');
+		await installation.setDocker({ dumpFails: true });
+
+		const { output, code } = await installation.upgrade('--roll-back', '0.9.0');
+
+		expect(output).toContain('pg_dump: error: connection to server failed\n');
+		expect(output).toContain('The backup failed, so nothing is changed.\n');
+		expect(code).toBe(3);
+		await expectNothingChanged();
+	});
+
+	describe('where the switch fails', () => {
+		const failed = (backup: string) => [
+			`Stopped halfway, keeping every backup. To go back to 0.8.0 by hand, in ${installation.folder}:`,
+			'  git checkout v0.8.0',
+			'  # Set AI_VISIBILITY_VERSION to 0.8.0 in .env, then:',
+			`  bin/restore < ${backup}`,
+			''
+		];
+
+		beforeEach(async () => {
+			await installation.release('0.9.0');
+			await mkdir(join(installation.folder, 'backups'));
+			await writeFile(
+				join(installation.folder, 'backups/before-0.8.0-2027-01-01-1030.dump'),
+				'PGDMP 0.7.0’s answers'
+			);
+			await installation.setDocker({
+				failing: ['0.9.0'],
+				logged: {
+					'0.8.0': { app: ['warn app: A line of the release that ran.'] },
+					'0.9.0': {
+						migrate: [
+							'info migrate: Not to be shown.',
+							'error migrate: A migration failed: relation "worker_heartbeat" already exists'
+						]
+					}
+				}
+			});
+		});
+
+		it('prints the warn and error lines that the new release logged, and goes back with --roll-back, with the data as before, keeping the latest backup alone, with exit code 4', async () => {
+			const { output, code } = await installation.upgrade('--roll-back', '0.9.0');
+
+			expect(output).toContain(
+				[
+					'The switch to 0.9.0 failed: Compose could not start it.',
+					'What 0.9.0’s migrate, app and worker logged as warn or error:',
+					'  error migrate: A migration failed: relation "worker_heartbeat" already exists',
+					'Going back to 0.8.0, with the backup made before the upgrade, as --roll-back says.',
+					''
+				].join('\n')
+			);
+			expect(output).not.toContain('Not to be shown');
+			expect(output).not.toContain('A line of the release that ran');
+			const [{ name: backup }] = await installation.backups();
+			expect(output).toContain(
+				`Went back to 0.8.0, which runs with the data as before the upgrade, from backups/${backup}.\n`
+			);
+			expect(code).toBe(4);
+			const docker = await installation.docker();
+			expect(docker.running).toBe('0.8.0');
+			expect(docker.database).toBe('the answers');
+			expect(await installation.checkout()).toBe('v0.8.0');
+			expect(await installation.env()).toBe(envFile('0.8.0'));
+			expect(await installation.backups()).toEqual([
+				{ name: backupBefore('0.9.0'), holds: 'PGDMP the answers', mode: 0o600 }
+			]);
+		});
+
+		it('stops halfway with --no-roll-back, keeping every backup and printing the steps to go back by hand, with exit code 5', async () => {
+			const { output, code } = await installation.upgrade('--no-roll-back', '0.9.0');
+
+			const backups = await installation.backups();
+			expect(backups).toEqual([
+				{
+					name: 'before-0.8.0-2027-01-01-1030.dump',
+					holds: 'PGDMP 0.7.0’s answers',
+					mode: expect.any(Number) as number
+				},
+				{ name: backupBefore('0.9.0'), holds: 'PGDMP the answers', mode: 0o600 }
+			]);
+			expect(output).toContain(
+				'  error migrate: A migration failed: relation "worker_heartbeat" already exists\n'
+			);
+			expect(output).toContain(failed(`backups/${backups[1].name}`).join('\n'));
+			expect(code).toBe(5);
+			expect(await installation.checkout()).toBe('v0.9.0');
+			expect(await installation.env()).toBe(envFile('0.9.0'));
+		});
+
+		it('stops halfway, keeping every backup, where going back fails, with exit code 5', async () => {
+			await installation.setDocker({ failing: ['0.9.0', '0.8.0'] });
+
+			const { output, code } = await installation.upgrade('--roll-back', '0.9.0');
+
+			const backups = await installation.backups();
+			expect(backups).toHaveLength(2);
+			expect(output).toContain('Going back to 0.8.0 failed.\n');
+			expect(output).toContain(failed(`backups/${backups[1].name}`).join('\n'));
+			expect(code).toBe(5);
+		});
+
+		it('where status names another release than the new one', async () => {
+			await installation.setDocker({
+				failing: [],
+				names: { '0.9.0': '0.8.5' },
+				logged: { '0.9.0': { worker: ['warn planner: The day’s run is late.'] } }
+			});
+
+			const { output, code } = await installation.upgrade('--roll-back', '0.9.0');
+
+			expect(output).toContain(
+				'The switch to 0.9.0 failed: status names Kntnt AI Visibility 0.8.5, not 0.9.0.\n' +
+					'What 0.9.0’s migrate, app and worker logged as warn or error:\n' +
+					'  warn planner: The day’s run is late.\n'
+			);
+			expect(code).toBe(4);
+			expect((await installation.docker()).running).toBe('0.8.0');
+		});
+	});
+
+	describe('where it fails unexpectedly, as when it is stopped', () => {
+		beforeEach(() => installation.release('0.9.0'));
+
+		it('exits with 3 before the switch begins, with nothing changed', async () => {
+			const { output, code } = await installation.upgradeKilledAt(
+				'image inspect',
+				'--roll-back',
+				'0.9.0'
+			);
+
+			expect(output).toContain(
+				'An unexpected failure stopped the upgrade, with nothing changed.\n'
+			);
+			expect(code).toBe(3);
+			await expectNothingChanged();
+		});
+
+		it('exits with 5 after the switch begins, keeping the backup and printing the steps to go back by hand', async () => {
+			const { output, code } = await installation.upgradeKilledAt('up', '--roll-back', '0.9.0');
+
+			const [{ name: backup }] = await installation.backups();
+			expect(output).toContain(
+				'An unexpected failure stopped the upgrade halfway.\n' +
+					`Stopped halfway, keeping every backup. To go back to 0.8.0 by hand, in ${installation.folder}:\n` +
+					'  git checkout v0.8.0\n' +
+					'  # Set AI_VISIBILITY_VERSION to 0.8.0 in .env, then:\n' +
+					`  bin/restore < backups/${backup}\n`
+			);
+			expect(code).toBe(5);
+		});
 	});
 
 	it('refuses wrong use, changing nothing, with exit code 2', async () => {

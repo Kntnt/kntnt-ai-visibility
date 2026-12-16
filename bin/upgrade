@@ -16,6 +16,10 @@
 #
 #   --roll-back      where the switch fails, go back without asking
 #   --no-roll-back   where the switch fails, don't go back, and don't ask
+#   --steps-taken    the steps that the releases between ask for are taken
+#
+# Without a terminal, --roll-back or --no-roll-back is needed, and
+# --steps-taken where a release between asks for steps.
 #
 # The exit codes:
 #
@@ -63,6 +67,7 @@ read_options() {
 }
 
 wrong_use() {
+	outcome=2
 	echo "$1 Run it as $usage" >&2
 	exit 2
 }
@@ -114,7 +119,7 @@ hand_over() {
 # that sets it, without its quotes. Nothing where no line sets it.
 env_value() {
 	local line value
-	line="$(grep -E "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=" .env | tail -n 1)" || return 0
+	line="$(grep -E "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=" .env 2>/dev/null | tail -n 1)" || return 0
 	value="${line#*=}"
 	value="${value#"${value%%[![:space:]]*}"}"
 	value="${value%"${value##*[![:space:]]}"}"
@@ -137,7 +142,11 @@ set_version() {
 			}
 			{ print }
 		' .env >.env.upgrading &&
-		mv -f .env.upgrading .env
+		mv -f .env.upgrading .env ||
+		{
+			rm -f .env.upgrading
+			return 1
+		}
 }
 
 # Whether the first line that status prints names the release, which it
@@ -148,12 +157,80 @@ runs() {
 }
 
 # Switches to the release: checks it out, sets its version in .env, starts
-# it and checks that it runs.
+# it and checks that it runs, and says why where it doesn't.
 switch_to() {
-	git checkout --quiet "v$1" &&
-		set_version "$1" &&
+	if ! { git checkout --quiet "v$1" && set_version "$1"; }; then
+		failure='its files could not be checked out, or its version set in .env.'
+	elif ! docker compose up --detach --wait; then
+		failure='Compose could not start it.'
+	elif ! runs "$1"; then
+		failure="status names ${named:-nothing}, not $1."
+	else
+		return 0
+	fi
+	return 1
+}
+
+# Prints the warn and error lines that the new release's migrate, app and
+# worker logged, from their containers, before the old release's replace them.
+print_new_lines() {
+	local service ran lines=''
+	while read -r service ran; do
+		if [[ $service =~ ^(migrate|app|worker)$ && $ran == "$image:$version" ]]; then
+			lines+="$(docker compose logs --no-color --no-log-prefix "$service" 2>/dev/null |
+				sed -nE 's/^(warn|error) /  &/p' || true)"$'\n'
+		fi
+	done < <(docker compose ps --all --format '{{.Service}} {{.Image}}' 2>/dev/null)
+	lines="$(grep -v '^$' <<<"$lines" || true)"
+	if [[ -n $lines ]]; then
+		echo "What $version’s migrate, app and worker logged as warn or error:"
+		echo "$lines"
+	else
+		echo "$version’s migrate, app and worker logged no line of warn or error."
+	fi
+}
+
+# Goes back to the release that ran: checks it out, sets its version in .env,
+# restores the backup, which starts it, and checks that it runs.
+go_back() {
+	git checkout --quiet "v$old" &&
+		set_version "$old" &&
+		bin/restore <"$backup" &&
 		docker compose up --detach --wait &&
-		runs "$1"
+		runs "$old"
+}
+
+# Prints the steps to go back by hand.
+print_steps_back() {
+	echo "Stopped halfway, keeping every backup. To go back to $old by hand, in $PWD:"
+	echo "  git checkout v$old"
+	echo "  # Set AI_VISIBILITY_VERSION to $old in .env, then:"
+	echo "  bin/restore < $backup"
+}
+
+# Where the switch failed: says why, with the new release's lines, and goes
+# back where whoever runs it agrees, or --roll-back says so.
+after_failed_switch() {
+	local answer=''
+	echo "The switch to $version failed: $failure"
+	print_new_lines
+	case $roll_back in
+	--roll-back) answer=y ;;
+	--no-roll-back) answer=n ;;
+	*) read -r -p "Go back to $old? [Y/n] " answer || true ;;
+	esac
+	if [[ -n $answer && $answer != [yY]* ]]; then
+		print_steps_back
+		finish 5
+	fi
+	echo "Going back to $old, with the backup made before the upgrade${roll_back:+, as $roll_back says}."
+	if ! go_back; then
+		echo "Going back to $old failed."
+		print_steps_back
+		finish 5
+	fi
+	keep_latest_backup
+	finish 4 "Went back to $old, which runs with the data as before the upgrade, from $backup."
 }
 
 # Backs the database up to backups/, readable by its owner alone, into the
@@ -336,6 +413,7 @@ on_exit() {
 	if [[ -z $outcome ]]; then
 		if $switching; then
 			echo 'An unexpected failure stopped the upgrade halfway.'
+			print_steps_back
 			code=5
 		else
 			echo 'An unexpected failure stopped the upgrade, with nothing changed.'
@@ -347,7 +425,7 @@ on_exit() {
 }
 
 upgrade() {
-	outcome='' switching=false backup='' named='' scratch=''
+	outcome='' switching=false backup='' named='' scratch='' failure=''
 	exec >&2
 	trap on_exit EXIT
 	trap 'exit 130' INT TERM HUP
@@ -366,7 +444,7 @@ upgrade() {
 		keep_latest_backup
 		finish 0 "$named runs. The backup made before the upgrade is $backup."
 	fi
-	finish 5 "The switch to $version failed."
+	after_failed_switch
 }
 
 # On one line, so that bash has read the whole script before it runs any of it.
