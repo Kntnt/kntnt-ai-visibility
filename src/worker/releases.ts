@@ -35,10 +35,7 @@ export async function planReleaseCheck(
 			await services.boss.send(releaseQueue);
 		}
 	} catch (error) {
-		services.log.error(
-			'planner',
-			`The question about the latest release could not be planned: ${reasonOf(error)}`
-		);
+		services.log.error('planner', `The release check could not be planned: ${reasonOf(error)}`);
 	}
 }
 
