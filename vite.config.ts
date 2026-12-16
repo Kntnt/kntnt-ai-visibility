@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { policy } from './src/lib/server/security.ts';
 
 // Server code shared with the worker reads its configuration from process.env
 // (ADR 0001), so `pnpm dev` and `pnpm preview` load .env into it, as the worker's
@@ -21,7 +22,9 @@ export default defineConfig({
 			},
 			// The browser tests build the app into a folder of each run's own
 			// (test/browser/global-setup.ts).
-			adapter: adapter({ out: process.env.AI_VISIBILITY_BUILD_DIR || 'build' })
+			adapter: adapter({ out: process.env.AI_VISIBILITY_BUILD_DIR || 'build' }),
+			// Nonces on the pages drawn at each request, hashes on any built ahead.
+			csp: { mode: 'auto', directives: policy }
 		}),
 
 		paraglideVitePlugin({
