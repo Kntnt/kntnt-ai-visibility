@@ -33,7 +33,8 @@ export function upgradingMistakes(changelog: string, after: string): string[] {
  * The releases in the changelog, by their headings, such as `## [0.8.0] –
  * 2027-01-01`, each with the first line of its Upgrading section, which is
  * empty where the section has none before the next heading, or nothing where
- * the release has no such section.
+ * the release has no such section. It reads them as bin/upgrade's awk does:
+ * the first line with more than spaces and tabs, word for word.
  */
 function releasesIn(changelog: string): { version: string; upgrading?: string }[] {
 	const releases: { version: string; upgrading?: string }[] = [];
@@ -46,8 +47,8 @@ function releasesIn(changelog: string): { version: string; upgrading?: string }[
 		} else if (line.startsWith('#')) {
 			inUpgrading = line === '### Upgrading' && releases.length > 0;
 			if (inUpgrading) releases.at(-1)!.upgrading = '';
-		} else if (inUpgrading && line.trim() !== '') {
-			releases.at(-1)!.upgrading = line.trim();
+		} else if (inUpgrading && /[^ \t]/.test(line)) {
+			releases.at(-1)!.upgrading = line;
 			inUpgrading = false;
 		}
 	}
