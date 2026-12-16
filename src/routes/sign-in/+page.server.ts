@@ -1,7 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { auth, throughHandler } from '#lib/server/app.ts';
-import { field } from '#lib/server/forms.ts';
+import { field } from '#lib/forms.ts';
 import { returnPath } from '#lib/server/return-path.ts';
+import { signInEnded } from '#lib/server/sign-in-ended.ts';
 import { passwordProblem } from '#lib/passwords.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -47,10 +48,12 @@ export const actions: Actions = {
 	 * too, from the user menu on any page. It signs them out everywhere else,
 	 * but not here. It goes through Better Auth's handler, whose rate limiting
 	 * refuses a fourth attempt from one address within ten seconds, as for
-	 * sign-in.
+	 * sign-in. Where the sign-in has ended, the dialog's script is told so,
+	 * and lets the user sign in again.
 	 */
-	changePassword: async ({ locals, request }) => {
-		if (!locals.user) redirect(303, '/sign-in');
+	changePassword: async (event) => {
+		const { locals, request } = event;
+		if (!locals.user) signInEnded(event);
 		const form = await request.formData();
 		const current = field(form, 'current');
 		const chosen = field(form, 'new');
@@ -66,7 +69,7 @@ export const actions: Actions = {
 		// without a session, such as one whose session has just ended, with 401.
 		if (response.status === 400)
 			return fail(400, { errors: { current: m.current_password_wrong() } });
-		if (response.status === 401) redirect(303, '/sign-in');
+		if (response.status === 401) signInEnded(event);
 		if (response.status === 429) return fail(429, { tooMany: true });
 		if (!response.ok)
 			throw new Error(`Better Auth responded to a change of password with ${response.status}.`);

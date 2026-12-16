@@ -1,9 +1,10 @@
-import type { BetterAuthPlugin } from 'better-auth';
+import type { BetterAuthPlugin, Logger } from 'better-auth';
 import { betterAuth } from 'better-auth/minimal';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { organization } from 'better-auth/plugins/organization';
-import type { Database } from '#lib/server/db/index.ts';
+import { reasonOf, type Database } from '#lib/server/db/index.ts';
 import { publicAddress } from '#lib/server/env.ts';
+import { log as appLog, type Log } from '#lib/server/log.ts';
 import { longestPassword, shortestPassword } from '#lib/passwords.ts';
 
 /** How long a session lasts from when it is made or renewed, in seconds: 30 days. */
@@ -53,6 +54,12 @@ export function createAuth(db: Database, plugins: BetterAuthPlugin[] = []) {
 		// HTTP handler, not calls to its API made on the server, so the app
 		// signs users in through the handler (`throughHandler` in app.ts).
 		rateLimit: { enabled: true },
+		// An error of its own, such as the database's, Better Auth throws to the
+		// app's code that called it, which logs it once, with a reference, by
+		// the database's own reason; otherwise it would write the failed query
+		// to standard error, with its values, a session's token among them.
+		onAPIError: { throw: true },
+		logger: authLogger(appLog),
 		advanced: {
 			ipAddress: {
 				// The client's address, as Caddy forwards it. Caddy drops any
@@ -85,3 +92,21 @@ export function createAuth(db: Database, plugins: BetterAuthPlugin[] = []) {
 }
 
 export type Auth = ReturnType<typeof createAuth>;
+
+/**
+ * Better Auth's logger, through the log module: each of Better Auth's
+ * warnings and errors as a line of the app's, at its level, such as
+ * `error app: Better Auth: Failed to delete session from database: <reason>`,
+ * with the reason of an error that it gives, by `reasonOf`, never the query
+ * that Drizzle wraps a database error in.
+ */
+export function authLogger(log: Log): Logger {
+	return {
+		level: 'warn',
+		log(level, message, ...details: unknown[]) {
+			if (level !== 'warn' && level !== 'error') return;
+			const error = details.find((detail) => detail instanceof Error);
+			log[level]('app', `Better Auth: ${message}${error ? `: ${reasonOf(error)}` : ''}`);
+		}
+	};
+}

@@ -1,6 +1,8 @@
 import type { Browser, Locator, Page } from '@playwright/test';
+import { sql } from 'drizzle-orm';
 import { expect, newClientAddress, test, type App } from '#test/browser/test.ts';
 import { addTestUser, signIn, type TestUser } from '#test/browser/users.ts';
+import { toasts } from '#test/browser/toasts.ts';
 
 // The example organisation, with its administrator, to which tests add users with emails of their own.
 test.use({ template: 'users' });
@@ -25,11 +27,6 @@ async function change(dialog: Locator, current: string, chosen: string): Promise
 		.waitForResponse((response) => response.request().method() === 'POST');
 	await dialog.getByRole('button', { name: /^(Change password|Byt lösenord)$/ }).click();
 	await responded;
-}
-
-/** The region of the page that holds its toasts. */
-function toasts(page: Page): Locator {
-	return page.getByRole('region', { name: /^(Notifications|Aviseringar)/ });
 }
 
 /**
@@ -86,6 +83,82 @@ test('changing one’s own password needs the current one, and signs out one’s
 	await expect(elsewhere.getByText('Wrong email or password.')).toBeVisible();
 	await signIn(elsewhere, grace.email, newPassword);
 	await elsewhere.context().close();
+});
+
+test('a change of password that fails says so in the dialog, which keeps what was typed, and the page stays', async ({
+	page,
+	app,
+	context
+}) => {
+	const grace = await addTestUser(app, { name: 'Grace Hopper', password });
+	await signIn(page, grace.email, password);
+	const dialog = await openChangePassword(page, grace);
+	await dialog.getByLabel('Current password').fill(password);
+	await dialog.getByLabel('New password').fill(newPassword);
+
+	await context.setOffline(true);
+	try {
+		await dialog.getByRole('button', { name: 'Change password' }).click();
+		await expect(dialog).toContainText(
+			'The tool did not answer, so it can’t tell whether the password was changed. If the current password is refused when you try again, the new one is in force.'
+		);
+	} finally {
+		await context.setOffline(false);
+	}
+	await expect(dialog.getByLabel('Current password')).toHaveValue(password);
+	await expect(dialog.getByLabel('New password')).toHaveValue(newPassword);
+	await expect(page).toBeAccessible();
+
+	// A fault inside the tool, as the database refusing the new password.
+	const { db } = app.database;
+	await db.execute(
+		sql.raw(`create function refuse_password() returns trigger language plpgsql
+			as $$ begin raise exception 'a fault inside the tool'; end $$;
+			create trigger refuse_password before update on account
+			for each row execute function refuse_password()`)
+	);
+	try {
+		await change(dialog, password, newPassword);
+		await expect(dialog).toContainText(
+			'The password could not be changed. Something went wrong in the tool. Try again, and if it happens again, tell whoever runs the server. Reference: '
+		);
+		const reference = /Reference: ([0-9A-Z]{8})/.exec((await dialog.textContent())!)![1];
+		await expect
+			.poll(() => app.logged())
+			.toContain(`error app [${reference}]: POST /sign-in?/changePassword`);
+	} finally {
+		await db.execute(sql`drop trigger refuse_password on account; drop function refuse_password()`);
+	}
+	await expect(dialog.getByLabel('New password')).toHaveValue(newPassword);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
+});
+
+test('a change of password that the tool doesn’t answer within 30 seconds says that it can’t tell whether it was made', async ({
+	page,
+	app
+}) => {
+	const grace = await addTestUser(app, { name: 'Grace Hopper', password });
+	await page.clock.install();
+	await signIn(page, grace.email, password);
+	const dialog = await openChangePassword(page, grace);
+	await dialog.getByLabel('Current password').fill(password);
+	await dialog.getByLabel('New password').fill(newPassword);
+	// The tool never answers.
+	await page.route(
+		(url) => url.search === '?/changePassword',
+		() => {}
+	);
+
+	await dialog.getByRole('button', { name: 'Change password' }).click();
+	await page.clock.runFor(29_000);
+	await expect(dialog).not.toContainText('The tool did not answer');
+	await page.clock.runFor(1_000);
+
+	await expect(dialog).toContainText(
+		'The tool did not answer, so it can’t tell whether the password was changed.'
+	);
+	await expect(dialog.getByLabel('New password')).toHaveValue(newPassword);
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('Cancel leaves the password as it was', async ({ page, app }) => {

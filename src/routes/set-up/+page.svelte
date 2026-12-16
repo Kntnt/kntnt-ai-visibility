@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { deserialize, enhance } from '$app/forms';
+	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import Command from '#lib/components/entry/command.svelte';
 	import EntryPage from '#lib/components/entry/entry-page.svelte';
 	import FormField from '#lib/components/entry/form-field.svelte';
+	import LinkFailed from '#lib/components/entry/link-failed.svelte';
 	import NotSetUp from '#lib/components/entry/not-set-up.svelte';
+	import { OpenedLink, sendingLinkForm } from '#lib/components/entry/link-page.svelte.ts';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
@@ -18,8 +20,9 @@
 
 	/** The token of the link, which only the browser sees, in its fragment. */
 	let token = $state('');
-	/** What the link leads to, once the server has said; undefined until then. */
-	let opened = $state<SetUpLink | 'no link'>();
+	/** Whether the address holds no link. */
+	let noLink = $state(false);
+	const opening = new OpenedLink<SetUpLink>();
 	/** Every time zone, the browser's among them, which is chosen at first. */
 	let timeZones = $state<string[]>([]);
 	let timeZone = $state('');
@@ -31,51 +34,43 @@
 		timeZone = own;
 
 		token = location.hash.slice(1);
-		if (!token) {
-			opened = 'no link';
-			return;
-		}
-		const body = new FormData();
-		body.set('token', token);
-		const response = await fetch('?/open', {
-			method: 'POST',
-			body,
-			headers: { 'x-sveltekit-action': 'true' }
-		});
-		const result = deserialize(await response.text());
-		opened =
-			result.type === 'success' ? (result.data as { link: SetUpLink }).link : { status: 'invalid' };
+		if (token) await opening.open(token);
+		else noLink = true;
 	});
 
+	/** Sets the tool up, or says why it could not in a toast, and keeps what was typed. */
+	const settingUp = sendingLinkForm(m.set_up_failed);
+
+	/** What the page shows of its link, in an installation that isn't set up yet. */
 	const view = $derived.by(() => {
-		if (data.setUp) return 'used';
 		if (form && 'invalidLink' in form) return 'invalid';
-		if (opened === undefined) return 'opening';
-		if (opened === 'no link') return 'no link';
-		return opened.status;
+		if (opening.failure) return 'failed';
+		if (noLink) return 'no link';
+		if (opening.link === undefined) return 'opening';
+		return opening.link.status;
 	});
 	const asksForOrganisation = $derived(
-		(opened !== undefined && opened !== 'no link' && opened.status === 'valid'
-			? !opened.organisation
-			: false) ||
+		(opening.link?.status === 'valid' && !opening.link.organisation) ||
 			(form !== null && 'organisationNeeded' in form)
 	);
 	const values = $derived(form?.values);
 	const errors = $derived<Record<string, string | undefined>>(form?.errors ?? {});
 </script>
 
-{#if view === 'used'}
+{#if data.setUp}
 	<EntryPage title={m.link_used_title()}>
 		<p>{m.link_used_text()}</p>
 		<Button href={resolve('/sign-in')} class="self-start">{m.sign_in()}</Button>
 	</EntryPage>
 {:else if view === 'no link'}
-	<NotSetUp />
+	<NotSetUp version={data.version} />
 {:else if view === 'invalid'}
 	<EntryPage title={m.link_invalid_title()}>
 		<p>{m.link_invalid_text()}</p>
 		<Command command={m.link_command()} />
 	</EntryPage>
+{:else if view === 'failed' && opening.failure}
+	<LinkFailed failure={opening.failure} ontryagain={() => opening.open(token)} />
 {:else if view === 'opening'}
 	<EntryPage title={m.set_up_title()}>
 		<p role="status">{m.link_opening()}</p>
@@ -83,7 +78,7 @@
 {:else}
 	<EntryPage title={m.set_up_title()}>
 		<p>{m.set_up_text()}</p>
-		<form method="POST" action="?/setUp" novalidate use:enhance>
+		<form method="POST" action="?/setUp" novalidate use:enhance={settingUp}>
 			<input type="hidden" name="token" value={token} />
 			<Field.Group>
 				<FormField

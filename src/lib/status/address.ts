@@ -39,3 +39,9 @@ export function statusQuery({ kind, shown }: ChangeRecordsChoice): '' | `?${stri
 	const query = params.toString();
 	return query === '' ? '' : `?${query}`;
 }
+
+/** The address of Status's update, such as `/status?kind=question&/update`, which gives the change records chosen. */
+export function statusUpdate(choice: ChangeRecordsChoice): string {
+	const query = statusQuery(choice);
+	return `/status${query === '' ? '?' : `${query}&`}/update`;
+}

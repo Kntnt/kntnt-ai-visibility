@@ -64,7 +64,7 @@ describe('the key secret, as the environment gives it', () => {
 
 	it('is refused when it is shorter than 32 characters', () => {
 		expect(() => keySourceFrom({ AI_VISIBILITY_KEY_SECRET: 'x'.repeat(31) })).toThrow(
-			'The key secret, AI_VISIBILITY_KEY_SECRET, has 31 characters, and needs at least 32, such as from `openssl rand -base64 32`.'
+			'AI_VISIBILITY_KEY_SECRET has 31 characters; it needs at least 32. Make one with openssl rand -base64 32.'
 		);
 	});
 });

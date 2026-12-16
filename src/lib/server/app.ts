@@ -6,6 +6,7 @@ import type { PgBoss } from 'pg-boss';
 import { createAuth, type Auth } from './auth.ts';
 import { connect, type Database } from './db/index.ts';
 import { requireEnv } from './env.ts';
+import { log } from './log.ts';
 import { keySourceFrom, type KeySource } from '../../worker/keys.ts';
 import { providers } from '../../worker/providers.ts';
 import { startBoss } from '../../worker/queue.ts';
@@ -26,9 +27,8 @@ export function database(): Database {
 
 /**
  * Where the providers' API keys come from beside the database: `.env`, with
- * the key secret that seals the keys entered in Settings. The app reads it
- * as it starts (`init` in `hooks.server.ts`), so that it refuses to start
- * with a key secret too short.
+ * the key secret that seals the keys entered in Settings, which the check of
+ * the environment has found long enough as the app started.
  */
 export function keySource(): KeySource {
 	return (keys ??= keySourceFrom(process.env));
@@ -51,7 +51,7 @@ export function auth(): Auth {
  * again.
  */
 export function queue(): Promise<PgBoss> {
-	boss ??= startBoss(requireEnv('DATABASE_URL'), providers, { worker: false }).catch(
+	boss ??= startBoss(requireEnv('DATABASE_URL'), providers, { worker: false, log }).catch(
 		(error: unknown) => {
 			boss = undefined;
 			throw error;

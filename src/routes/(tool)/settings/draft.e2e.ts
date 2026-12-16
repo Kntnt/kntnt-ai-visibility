@@ -1,10 +1,13 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Route } from '@playwright/test';
 import { sql } from 'drizzle-orm';
 import { changeRecord, organisation } from '#lib/server/db/schema.ts';
+import type { TestDatabase } from '#test/database.ts';
 import { answers, held, putBack } from '#test/browser/draft.ts';
 import { showSection } from '#test/browser/settings.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
+import { administrator } from '#test/browser/templates.ts';
 import { addTestUser, signIn } from '#test/browser/users.ts';
+import { toasts } from '#test/browser/toasts.ts';
 
 // The example organisation, with its administrator signed in, and a few
 // answers from Claude, which `draft.ts` describes. Each test starts from the
@@ -476,6 +479,335 @@ test('at phone width, the sections, the bar and the review fit the screen, and p
 	await expect(page).toBeAccessible();
 });
 
+/** The name of the organisation, as it is held. */
+async function heldName(db: TestDatabase['db']): Promise<string> {
+	const [{ name }] = await db.select({ name: organisation.name }).from(organisation);
+	return name;
+}
+
+/** Makes the database refuse every new row of a table, as a fault inside the tool would, until the test is done with it. */
+async function refuseRowsOf(db: TestDatabase['db'], table: string): Promise<() => Promise<void>> {
+	await db.execute(
+		sql.raw(`create function refuse_row() returns trigger language plpgsql
+			as $$ begin raise exception 'a fault inside the tool'; end $$;
+			create trigger refuse_row before insert on "${table}"
+			for each row execute function refuse_row()`)
+	);
+	return async () => {
+		await db.execute(sql.raw(`drop trigger refuse_row on "${table}"; drop function refuse_row()`));
+	};
+}
+
+test('a save whose answer is lost says that the tool can’t yet tell whether the settings were saved, and then that they were, and clears the draft', async ({
+	page,
+	context,
+	app
+}) => {
+	await openSettings(page);
+	await changeNameEndingsAndSchedule(page);
+	await bar(page).getByRole('button', { name: 'Review and save' }).click();
+	const review = reviewDialog(page);
+	await expect(listed(review, 'The change records it makes')).toHaveText(records);
+
+	// The save is made, and the network is cut before its answer comes.
+	await page.route(
+		(url) => url.search === '?/save',
+		async (route) => {
+			await route.fetch();
+			await context.setOffline(true);
+			await route.abort('internetdisconnected');
+		}
+	);
+	try {
+		await review.getByRole('button', { name: 'Save' }).click();
+
+		await expect(review).toContainText(
+			'The tool did not answer, so it can’t yet tell whether the settings were saved. It finds out as soon as it can be reached…'
+		);
+		await expect(review).not.toContainText('Nothing was saved');
+		await expect(review.getByRole('button', { name: 'Save' })).toBeDisabled();
+		await page.keyboard.press('Escape');
+		await expect(review).toBeVisible();
+		await expect(page).toBeAccessible();
+	} finally {
+		await context.setOffline(false);
+	}
+
+	await expect(review).toContainText('The tool can be reached again, and the settings were saved.');
+	// The page loads the settings as they now are.
+	await expect(page.getByRole('banner')).toContainText('Example Group');
+	await review.getByRole('button', { name: 'Close' }).first().click();
+	await expect(bar(page)).toBeHidden();
+	await expect(
+		(await showSection(page, 'Organisation')).getByLabel('Name', { exact: true })
+	).toHaveValue('Example Group');
+	expect(await heldName(app.database.db)).toBe('Example Group');
+});
+
+test('a save cut off before it is sent says, once the tool can be reached, that nothing was saved, keeps the draft, and shows what saving does now', async ({
+	page,
+	context,
+	app
+}) => {
+	await openSettings(page);
+	await changeNameEndingsAndSchedule(page);
+	await bar(page).getByRole('button', { name: 'Review and save' }).click();
+	const review = reviewDialog(page);
+	await expect(listed(review, 'The change records it makes')).toHaveText(records);
+
+	await context.setOffline(true);
+	try {
+		await review.getByRole('button', { name: 'Save' }).click();
+		await expect(review).toContainText('it can’t yet tell whether the settings were saved');
+	} finally {
+		await context.setOffline(false);
+	}
+
+	await expect(review).toContainText(
+		'The tool can be reached again, but nothing was saved. This is what saving does now.'
+	);
+	await expect(listed(review, 'The change records it makes')).toHaveText(records);
+	expect(await heldName(app.database.db)).toBe(held.name);
+	await expect(page).toBeAccessible();
+	await review.getByRole('button', { name: 'Cancel' }).click();
+	await expect(bar(page)).toContainText('4 changes are not saved');
+	await expect(
+		(await showSection(page, 'Organisation')).getByLabel('Name', { exact: true })
+	).toHaveValue('Example Group');
+
+	await bar(page).getByRole('button', { name: 'Review and save' }).click();
+	await review.getByRole('button', { name: 'Save' }).click();
+	await expect(review).toContainText('The changes are saved.');
+	expect(await heldName(app.database.db)).toBe('Example Group');
+});
+
+test('a save that fails in the tool says so, with a reference that the log holds, and keeps the draft', async ({
+	page,
+	app
+}) => {
+	const { db } = app.database;
+	await openSettings(page);
+	await changeNameEndingsAndSchedule(page);
+	await bar(page).getByRole('button', { name: 'Review and save' }).click();
+	const review = reviewDialog(page);
+	await expect(listed(review, 'The change records it makes')).toHaveText(records);
+
+	const allow = await refuseRowsOf(db, 'change_record');
+	try {
+		await review.getByRole('button', { name: 'Save' }).click();
+
+		await expect(review).toContainText(
+			'Something went wrong in the tool. Try again, and if it happens again, tell whoever runs the server.'
+		);
+		// Where the tool failed, the page can't tell, so it doesn't say that nothing was saved.
+		await expect(review).not.toContainText('Nothing was saved');
+		const reference = /Reference: ([0-9A-Z]{8})/.exec((await review.textContent())!)![1];
+		await expect
+			.poll(() => app.logged())
+			.toContain(`error app [${reference}]: POST /(tool)/settings?/save, role administrator`);
+		await expect(page).toBeAccessible();
+	} finally {
+		await allow();
+	}
+	await review.getByRole('button', { name: 'Close' }).first().click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
+	await expect(bar(page)).toContainText('4 changes are not saved');
+	expect(await heldName(db)).toBe(held.name);
+});
+
+test('a review that gets no answer says so, and keeps the draft', async ({ page, context }) => {
+	await openSettings(page);
+	await changeNameEndingsAndSchedule(page);
+
+	await context.setOffline(true);
+	try {
+		await bar(page).getByRole('button', { name: 'Review and save' }).click();
+		const review = reviewDialog(page);
+		await expect(review).toContainText('The review could not be made.');
+		await expect(review).toContainText(
+			'The tool did not answer. Check the connection, and try again.'
+		);
+		await review.getByRole('button', { name: 'Close' }).first().click();
+	} finally {
+		await context.setOffline(false);
+	}
+	await expect(bar(page)).toContainText('4 changes are not saved');
+});
+
+test('a users form that fails says so where the administrator is, with a reference, and keeps the draft in another section', async ({
+	page,
+	app
+}) => {
+	await openSettings(page);
+	await section(page, 'Organisation').getByLabel('Name', { exact: true }).fill('Example Group');
+	await expect(bar(page)).toContainText('1 change is not saved');
+	const users = await showSection(page, 'Users');
+	const adding = page.getByRole('region', { name: 'Add a user' });
+	await adding.getByLabel('Name').fill('Ada Lovelace');
+	await adding.getByLabel('Email').fill('ada@example.com');
+
+	const allow = await refuseRowsOf(app.database.db, 'user');
+	try {
+		await adding.getByRole('button', { name: 'Add user' }).click();
+
+		const toast = toasts(page).getByRole('listitem').filter({
+			hasText: 'The user could not be added.'
+		});
+		await expect(toast).toContainText(
+			'Something went wrong in the tool. Try again, and if it happens again, tell whoever runs the server.'
+		);
+		const reference = /Reference: ([0-9A-Z]{8})/.exec((await toast.textContent())!)![1];
+		await expect
+			.poll(() => app.logged())
+			.toContain(`error app [${reference}]: POST /(tool)/settings?/add, role administrator`);
+	} finally {
+		await allow();
+	}
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
+	await expect(users).toBeVisible();
+	await expect(adding.getByLabel('Name')).toHaveValue('Ada Lovelace');
+	await expect(adding.getByLabel('Email')).toHaveValue('ada@example.com');
+	await expect(bar(page)).toContainText('1 change is not saved');
+	await expect(
+		(await showSection(page, 'Organisation')).getByLabel('Name', { exact: true })
+	).toHaveValue('Example Group');
+});
+
+test('a users form whose answer is lost says that the tool can’t tell what came of it, and shows the users as they now are', async ({
+	page,
+	context
+}) => {
+	await openSettings(page);
+	await section(page, 'Organisation').getByLabel('Name', { exact: true }).fill('Example Group');
+	const users = await showSection(page, 'Users');
+	const adding = page.getByRole('region', { name: 'Add a user' });
+	await adding.getByLabel('Name').fill('Grace Hopper');
+	await adding.getByLabel('Email').fill('grace-lost@example.com');
+
+	// The user is added, and the answer is lost on its way.
+	const add = (url: URL) => url.search === '?/add';
+	await page.route(add, async (route) => {
+		await route.fetch();
+		await route.abort('connectionreset');
+	});
+	await adding.getByRole('button', { name: 'Add user' }).click();
+
+	const toast = toasts(page).getByRole('listitem').filter({
+		hasText: 'The tool did not answer, so it can’t tell whether Grace Hopper was added.'
+	});
+	await expect(toast).toContainText('The users are now shown as they are.');
+	await expect(users.getByRole('row').filter({ hasText: 'grace-lost@example.com' })).toBeVisible();
+	await expect(bar(page)).toContainText('1 change is not saved');
+
+	// Where the users can't be loaded either, the page stays as it was.
+	await page.unroute(add);
+	await adding.getByLabel('Name').fill('Alan Turing');
+	await adding.getByLabel('Email').fill('alan-lost@example.com');
+	await context.setOffline(true);
+	try {
+		await adding.getByRole('button', { name: 'Add user' }).click();
+		const offline = toasts(page).getByRole('listitem').filter({
+			hasText: 'The tool did not answer, so it can’t tell whether Alan Turing was added.'
+		});
+		await expect(offline).toContainText(
+			'The tool did not answer. Check the connection, and try again.'
+		);
+	} finally {
+		await context.setOffline(false);
+	}
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
+	await expect(adding.getByLabel('Name')).toHaveValue('Alan Turing');
+	await expect(bar(page)).toContainText('1 change is not saved');
+});
+
+test('a users form that the tool doesn’t answer within 30 seconds says that it can’t tell what came of it, and keeps the draft', async ({
+	page
+}) => {
+	await page.clock.install();
+	await openSettings(page);
+	await section(page, 'Organisation').getByLabel('Name', { exact: true }).fill('Example Group');
+	await showSection(page, 'Users');
+	const adding = page.getByRole('region', { name: 'Add a user' });
+	await adding.getByLabel('Name').fill('Grace Hopper');
+	await adding.getByLabel('Email').fill('grace-unanswered@example.com');
+	// The tool never answers.
+	await page.route(
+		(url) => url.search === '?/add',
+		() => {}
+	);
+
+	await adding.getByRole('button', { name: 'Add user' }).click();
+	const toast = toasts(page).getByRole('listitem').filter({
+		hasText: 'The tool did not answer, so it can’t tell whether Grace Hopper was added.'
+	});
+	await page.clock.runFor(29_000);
+	await expect(toast).toHaveCount(0);
+	await page.clock.runFor(1_000);
+
+	await expect(toast).toBeVisible();
+	await expect(bar(page)).toContainText('1 change is not saved');
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('a new password link whose answer is lost says that it can’t be shown, and shows the users as they now are', async ({
+	page,
+	app
+}) => {
+	await openSettings(page);
+	await section(page, 'Organisation').getByLabel('Name', { exact: true }).fill('Example Group');
+	const users = await showSection(page, 'Users');
+	// Added elsewhere meanwhile, so that the page shows it only once loaded again.
+	const grace = await addTestUser(app, { name: 'Grace Hopper' });
+
+	await page.route(
+		(url) => url.search === '?/newLink',
+		async (route) => {
+			await route.fetch();
+			await route.abort('connectionreset');
+		},
+		{ times: 1 }
+	);
+	await users.getByRole('button', { name: `New password link for ${administrator.name}` }).click();
+
+	const toast = toasts(page)
+		.getByRole('listitem')
+		.filter({
+			hasText: `The tool did not answer, so the new password link for ${administrator.name} can’t be shown. Ask for another, which voids any made meanwhile.`
+		});
+	await expect(toast).toContainText('The users are now shown as they are.');
+	await expect(users.getByRole('row').filter({ hasText: grace.email })).toBeVisible();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(bar(page)).toContainText('1 change is not saved');
+});
+
+test('a users form that succeeds, after which the page can’t be loaded again, keeps the page and its draft', async ({
+	page
+}) => {
+	await openSettings(page);
+	await section(page, 'Organisation').getByLabel('Name', { exact: true }).fill('Example Group');
+	await showSection(page, 'Users');
+	const adding = page.getByRole('region', { name: 'Add a user' });
+	await adding.getByLabel('Name').fill('Alan Turing');
+	await adding.getByLabel('Email').fill('alan-kept@example.com');
+	// Every request that would load the page's data again fails, as a network
+	// that fails just after the action had its answer would.
+	const reload = (route: Route) =>
+		route.request().method() === 'HEAD' ||
+		new URL(route.request().url()).pathname.endsWith('/__data.json')
+			? route.abort('connectionfailed')
+			: route.fallback();
+	await page.route('**/*', reload);
+	try {
+		await adding.getByRole('button', { name: 'Add user' }).click();
+
+		await expect(page.getByRole('dialog', { name: 'Alan Turing is added' })).toBeVisible();
+	} finally {
+		await page.unroute('**/*', reload);
+	}
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
+	await expect(bar(page)).toContainText('1 change is not saved');
+});
+
 test.describe('in Swedish', () => {
 	test.use({ locale: 'sv-SE' });
 
@@ -540,7 +872,7 @@ test.describe('an observer', () => {
 		await signIn(page, grace.email, password);
 		const edits = JSON.stringify([{ edit: 'organisation', set: { name: 'Example Group' } }]);
 
-		for (const action of ['review', 'save']) {
+		for (const action of ['review', 'save', 'wasSaved']) {
 			const response = await page.request.post(`/settings?/${action}`, {
 				form: { edits, fingerprint: 'any' },
 				headers: { origin: app.url }

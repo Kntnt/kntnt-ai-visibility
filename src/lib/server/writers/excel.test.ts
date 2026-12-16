@@ -299,6 +299,10 @@ describe('the Excel writer', () => {
 	});
 
 	describe('a table with more rows than a sheet holds', () => {
+		// Such a table would take more of the server's memory than an Excel file
+		// may, so these tests lift the memory's limit to reach the sheet's.
+		const unlimited = { memory: Infinity };
+
 		/** A table of one column of so many rows, in pages of ten thousand, that counts the pages read. */
 		function longTable(rows: number) {
 			const read = { pages: 0 };
@@ -322,7 +326,7 @@ describe('the Excel writer', () => {
 		it('is refused, with a message that says to choose a shorter period or CSV, once a page takes it past the 1,048,576 rows with the headings, and reads no more', async () => {
 			const { table, read } = longTable(2_000_000);
 
-			const refusal = writeExcel(table, 'en');
+			const refusal = writeExcel(table, 'en', unlimited);
 
 			await expect(refusal).rejects.toThrow(RefusedTable);
 			await expect(refusal).rejects.toThrow(
@@ -332,16 +336,105 @@ describe('the Excel writer', () => {
 		});
 
 		it('is not refused when it fills the sheet exactly', async () => {
-			const sheets = await readWorkbook(await written(longTable(1_048_575).table));
+			const bytes = await buffer(await writeExcel(longTable(1_048_575).table, 'en', unlimited));
+
+			const sheets = await readWorkbook(bytes);
 
 			expect(sheets[0].data).toHaveLength(1_048_576);
 			expect(sheets[0].data.at(-1)).toEqual([1]);
 		});
 
 		it('is refused in the reader’s language', async () => {
-			await expect(writeExcel(longTable(1_048_576).table, 'sv')).rejects.toThrow(
+			await expect(writeExcel(longTable(1_048_576).table, 'sv', unlimited)).rejects.toThrow(
 				'Filen har fler än 1\u00a0048\u00a0575 rader, fler än ett kalkylblad i Excel rymmer. Välj en kortare period, eller CSV.'
 			);
+		});
+
+		it('is refused for the memory it would take, by default, before its rows pass a sheet’s', async () => {
+			const { table, read } = longTable(2_000_000);
+
+			await expect(writeExcel(table, 'en')).rejects.toThrow(
+				'The file is too large for Excel: making it would need more of the server’s memory than the tool allows. Choose a shorter period, or CSV or JSON.'
+			);
+			expect(read.pages).toBeLessThan(105);
+		});
+	});
+
+	describe('a table that would take more of the server’s memory than an Excel file may', () => {
+		/** A text as long as a cell holds, which each row of a long table shares, so that the test itself takes little memory. */
+		const long = 'Example Ltd is often recommended. '.repeat(964).slice(0, 32_767);
+
+		/** A table of so many rows, each a long text, in pages of a hundred, that counts the pages read. */
+		function longTable(rows: number) {
+			const read = { pages: 0 };
+			async function* pages() {
+				for (let left = rows; left > 0; left -= 100) {
+					await Promise.resolve();
+					read.pages++;
+					yield Array.from({ length: Math.min(left, 100) }, () => [long]);
+				}
+			}
+			const table: Table = { about, title, columns: [text], pages: pages() };
+			return { table, read };
+		}
+
+		it('is refused, with a message that says to choose a shorter period, CSV or JSON, once its rows take it past the limit, and reads no more', async () => {
+			const { table, read } = longTable(5_000);
+
+			const refusal = writeExcel(table, 'en');
+
+			await expect(refusal).rejects.toThrow(RefusedTable);
+			await expect(refusal).rejects.toThrow(
+				'The file is too large for Excel: making it would need more of the server’s memory than the tool allows. Choose a shorter period, or CSV or JSON.'
+			);
+			expect(read.pages).toBeLessThan(50);
+		});
+
+		it('is refused in the reader’s language', async () => {
+			await expect(writeExcel(longTable(5_000).table, 'sv')).rejects.toThrow(
+				'Filen är för stor för Excel: att göra den skulle kräva mer av serverns minne än verktyget tillåter. Välj en kortare period, eller CSV eller JSON.'
+			);
+		});
+
+		// The estimate of a row: 700 bytes, and for each cell 50 if it is empty,
+		// else 700 and 10 for each character of its text, once it is cut to fit,
+		// which here gives 700 + (700 + 4 × 10) + 4 × 700 + 50 + (700 + 32,767 × 10),
+		// 332,660 bytes, without the column of detail.
+		const columns: Column[] = [
+			text,
+			{ heading: 'day', holds: 'day' },
+			{ heading: 'time', holds: 'time' },
+			{ heading: 'answers', holds: 'number' },
+			{ heading: 'rate', holds: 'rate' },
+			{ heading: 'country', holds: 'text' },
+			{ heading: 'hits', holds: 'detail' },
+			{ heading: 'long', holds: 'text' }
+		];
+		const row: Cell[] = [
+			'Café',
+			'2027-01-10',
+			'2027-01-10T06:05:00.000Z',
+			3,
+			0.5,
+			null,
+			[{ kind: 'mention', nameVariant: 'Example Ltd' }],
+			'x'.repeat(40_000)
+		];
+
+		it('is not refused when its rows’ estimate reaches the limit exactly, from their cells and the length of their texts, as they are cut', async () => {
+			const table = tableOf(columns, [row], [row]);
+
+			const sheets = await readWorkbook(
+				await buffer(await writeExcel(table, 'en', { memory: 665_320 }))
+			);
+
+			expect(sheets[0].data).toHaveLength(3);
+		});
+
+		it('is refused when its rows’ estimate passes the limit by a byte', async () => {
+			const table = tableOf(columns, [row], [row]);
+
+			await expect(writeExcel(table, 'en', { memory: 665_319 })).rejects.toThrow(RefusedTable);
 		});
 	});
 

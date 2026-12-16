@@ -17,6 +17,7 @@ import {
 } from '#test/browser/measurement.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 import { card, percent, points } from '#test/browser/overview.ts';
+import { toasts } from '#test/browser/toasts.ts';
 
 // The filter bar's providers and groups, and its chips, over the measurement
 // from 1 July 2024 to 29 June 2026 that test/browser/measurement.ts
@@ -52,9 +53,6 @@ const questionsButton = (page: Page) => filters(page).getByRole('button', { name
 
 /** The chips of the filters that are on. */
 const chips = (page: Page) => filters(page).getByRole('list', { name: 'Active filters' });
-
-/** The region of the page that holds its toasts. */
-const toasts = (page: Page) => page.getByRole('region', { name: /^(Notifications|Aviseringar)/ });
 
 /** The cards, each with what counts as a hit of its metric and the verb of its count. */
 const cards = [

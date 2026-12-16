@@ -426,7 +426,7 @@ describe('run', () => {
 			]);
 			expect(await storedRuns()).toEqual([expect.objectContaining({ status: 'complete' })]);
 			expect(collection.logged).toEqual([
-				'The model that claude reported for example could not be noted: refused by the test'
+				'warn notes: The model that claude reported for example could not be noted: refused by the test'
 			]);
 		});
 	});

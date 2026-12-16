@@ -467,3 +467,13 @@
 		scroll-behavior: auto !important;
 	}
 }
+
+/*
+ * A toast's description, which svelte-sonner colours by its own theme, takes
+ * the secondary text of the page's theme, as the toast's surface and title
+ * do, so that it keeps its contrast in either theme. The rule stands in no
+ * layer, and is more specific than svelte-sonner's own.
+ */
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-description] {
+	color: var(--secondary-foreground);
+}

@@ -67,7 +67,8 @@ export async function findOrganisation(db: Database, slug: string | undefined) {
 	if (organisations.length === 0) {
 		throw new CommandError(
 			'This installation holds no organisation yet. ' +
-				'Import its settings file first, with import <file>.'
+				'Import its settings file first, with import <file>, ' +
+				'or set the installation up with link, which can create the organisation too.'
 		);
 	}
 

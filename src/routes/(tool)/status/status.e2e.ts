@@ -14,6 +14,7 @@ import {
 } from '#lib/server/db/schema.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 import { addTestUser, signIn } from '#test/browser/users.ts';
+import packageJson from '../../../../package.json' with { type: 'json' };
 
 // The example organisation, in Europe/London, with its administrator signed
 // in, and the runs, calls and answers of `scenario`, stored relative to when
@@ -75,7 +76,7 @@ interface ScenarioRun {
  * earlier month.
  */
 const scenario = {
-	/** Started by hand a quarter of an hour ago, with a call waiting and one being made. */
+	/** Started by hand a quarter of an hour ago, with a call waiting for its first attempt and one being tried again. */
 	going: {
 		hoursAgo: 0.25,
 		trigger: 'hand',
@@ -255,10 +256,12 @@ test.beforeAll(async ({ app }) => {
 			if (c.status === 'done') await storeAnswer(db, calls[i].id, startedAt, c);
 		}
 	}
+	const failedAt = new Date(storedAt - analysisError.minutesAgo * 60_000);
 	await db.insert(analysisFailure).values({
 		organisationId,
-		failedAt: new Date(storedAt - analysisError.minutesAgo * 60_000),
-		error: analysisError.error
+		failedAt,
+		error: analysisError.error,
+		failingSince: failedAt
 	});
 });
 
@@ -339,10 +342,13 @@ function tabs(page: Page): Locator {
 	return page.getByRole('banner').getByRole('navigation').getByRole('link');
 }
 
-/** Whether a request is the page's own load of its data, as when it updates itself. */
-const loadsStatus = (request: Request) => new URL(request.url()).pathname === '/status/__data.json';
+/** Whether a request is the page's update of itself, from its action `update`. */
+const updatesStatus = (request: Request) => {
+	const { pathname, searchParams } = new URL(request.url());
+	return pathname === '/status' && searchParams.has('/update');
+};
 
-test('an administrator finds Status after Settings, with the runs, the failed calls, the analysis and this month’s use', async ({
+test('an administrator finds Status after Settings, with the runs, the calls still being tried, the failed calls, the analysis and this month’s use', async ({
 	page
 }) => {
 	await page.goto('/');
@@ -374,6 +380,21 @@ test('an administrator finds Status after Settings, with the runs, the failed ca
 		[when(scenario.going), 'By hand', 'Running', '1', '0', '2'],
 		[when(scenario.twoDaysAgo), 'By the schedule', 'Complete', '2', '2', '0'],
 		[when(scenario.thirteenDaysAgo), 'By the schedule', 'Complete', '2', '0', '0']
+	]);
+
+	const stillTried = part(page, 'Calls still being tried');
+	await expect(stillTried).toContainText(
+		'The calls of the last 14 days that have failed so far and are being tried again, newest first, with the error of their latest attempt.'
+	);
+	await expect(stillTried.getByRole('columnheader')).toHaveText([
+		'Run started',
+		'Provider',
+		'Question',
+		'Attempts',
+		'Latest error'
+	]);
+	await expectRows(stillTried, [
+		[when(scenario.going), 'Claude', york, '2', 'HTTP 529: Overloaded.']
 	]);
 
 	const failed = part(page, 'Failed calls');
@@ -416,6 +437,16 @@ test('an administrator finds Status after Settings, with the runs, the failed ca
 	await expect(page).toBeAccessible();
 });
 
+test('an administrator sees the release that runs, by the version in package.json', async ({
+	page
+}) => {
+	await page.goto('/status');
+
+	await expect(
+		page.getByText(`Kntnt AI Visibility ${packageJson.version}`, { exact: true })
+	).toBeVisible();
+});
+
 test('while a run is going, the page updates itself every ten seconds, and stops once none is', async ({
 	page,
 	app
@@ -447,7 +478,7 @@ test('while a run is going, the page updates itself every ten seconds, and stops
 
 		await expect(latest).toHaveText([when(going), 'By hand', 'Complete', '2', '1', '0']);
 		await expect(page.getByText(/this page updates itself/)).toBeHidden();
-		const later = page.waitForRequest(loadsStatus, { timeout: 2_000 }).then(
+		const later = page.waitForRequest(updatesStatus, { timeout: 2_000 }).then(
 			() => true,
 			() => false
 		);
@@ -459,6 +490,39 @@ test('while a run is going, the page updates itself every ten seconds, and stops
 			await db.update(call).set(stateOf(going.calls[i])).where(eq(call.id, id));
 		}
 		await db.update(run).set({ status: going.status }).where(eq(run.id, stored.going.run));
+	}
+});
+
+test('a call waiting for another attempt shows with its attempts and latest error, and the calls still being tried go once none is', async ({
+	page,
+	app
+}) => {
+	const { db } = app.database;
+	const { going } = scenario;
+	const [, waiting, beingMade] = stored.going.calls;
+	try {
+		await db
+			.update(call)
+			.set({ status: 'waiting', attempts: 3, lastError: 'HTTP 503: Service unavailable.' })
+			.where(eq(call.id, waiting));
+		await page.goto('/status');
+
+		await expectRows(part(page, 'Calls still being tried'), [
+			[when(going), 'ChatGPT', leeds, '3', 'HTTP 503: Service unavailable.'],
+			[when(going), 'Claude', york, '2', 'HTTP 529: Overloaded.']
+		]);
+
+		await db.update(call).set({ status: 'done' }).where(eq(call.id, beingMade));
+		await db.update(call).set(stateOf(going.calls[1])).where(eq(call.id, waiting));
+		await page.reload();
+
+		await expect(part(page, 'Failed calls')).toBeVisible();
+		await expect(part(page, 'Calls still being tried')).toHaveCount(0);
+	} finally {
+		// As the scenario has it, for the tests after this one.
+		for (const [i, id] of stored.going.calls.entries()) {
+			await db.update(call).set(stateOf(going.calls[i])).where(eq(call.id, id));
+		}
 	}
 });
 
@@ -508,6 +572,21 @@ test.describe('in Swedish', () => {
 			[when(scenario.going, 'sv'), 'Manuellt', 'Pågår', '1', '0', '2'],
 			[when(scenario.twoDaysAgo, 'sv'), 'Enligt schemat', 'Klar', '2', '2', '0'],
 			[when(scenario.thirteenDaysAgo, 'sv'), 'Enligt schemat', 'Klar', '2', '0', '0']
+		]);
+
+		const stillTried = part(page, 'Anrop som görs om');
+		await expect(stillTried).toContainText(
+			'Anropen de senaste 14 dagarna som har misslyckats hittills och görs om, de senaste först, med felet från deras senaste försök.'
+		);
+		await expect(stillTried.getByRole('columnheader')).toHaveText([
+			'Körning startad',
+			'Leverantör',
+			'Fråga',
+			'Försök',
+			'Senaste fel'
+		]);
+		await expectRows(stillTried, [
+			[when(scenario.going, 'sv'), 'Claude', york, '2', 'HTTP 529: Overloaded.']
 		]);
 
 		const failed = part(page, 'Misslyckade anrop');
@@ -560,7 +639,10 @@ test.describe('in Swedish', () => {
 test.describe('an observer', () => {
 	test.use({ storageState: { cookies: [], origins: [] } });
 
-	test('has no Status tab, and gets 403 from Status', async ({ page, app }) => {
+	test('has no Status tab, and gets 403 from Status, which names no release', async ({
+		page,
+		app
+	}) => {
 		const password = 'a password long enough';
 		const grace = await addTestUser(app, { name: 'Grace Hopper', password });
 		await signIn(page, grace.email, password);
@@ -569,5 +651,6 @@ test.describe('an observer', () => {
 		expect((await page.goto('/status'))?.status()).toBe(403);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Access refused');
 		await expect(page.getByRole('table')).toHaveCount(0);
+		await expect(page.locator('body')).not.toContainText(packageJson.version);
 	});
 });

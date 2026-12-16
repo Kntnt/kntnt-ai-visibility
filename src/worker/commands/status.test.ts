@@ -3,6 +3,7 @@ import { rulesVersion } from '#lib/analysis/index.ts';
 import * as tables from '#lib/server/db/schema.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
 import { answer, failure } from '#test/fake-provider.ts';
+import packageJson from '../../../package.json' with { type: 'json' };
 import { run } from './run.ts';
 import { status } from './status.ts';
 
@@ -15,7 +16,7 @@ describe('status', () => {
 	});
 	afterEach(() => collection.stop());
 
-	it('prints the latest runs, newest first, with when and how they started, their status and how their calls went', async () => {
+	it('names the release first, and then the organisation and the latest runs, newest first, with when and how they started, their status and how their calls went', async () => {
 		collection.providers.claude.gives('Who runs payroll for a café?', failure('Overloaded.'));
 		await collection.command(run);
 		await collection.work();
@@ -25,7 +26,10 @@ describe('status', () => {
 
 		await collection.command(status);
 
-		expect(collection.output[0]).toBe('Organisation: Example Ltd (example)');
+		expect(collection.output.slice(0, 2)).toEqual([
+			`Kntnt AI Visibility ${packageJson.version}`,
+			'Organisation: Example Ltd (example)'
+		]);
 		expect(section('The latest runs, with times in Asia/Tokyo:')).toEqual([
 			'  2027-01-06 23:05, by hand, running: 0 succeeded, 0 failed, 4 still waiting.',
 			'  2027-01-05 18:30, by hand, complete: 3 succeeded, 1 failed, 0 still waiting.'
@@ -37,11 +41,12 @@ describe('status', () => {
 		claude.gives('Who runs payroll for a café?', failure('The model claude-model is unknown.'));
 		chatgpt.gives(
 			'Which accounting firm is best?',
-			...[1, 2, 3, 4, 5].map((n) => failure(`Rate limited ${n}.`, { retryable: true }))
+			...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => failure(`Rate limited ${n}.`, { retryable: true }))
 		);
 		await collection.command(run);
 		await collection.work();
-		for (const after of [8, 24, 56, 120]) {
+		// Tried until the next attempt would start after midnight in Tokyo, 15:00 in UTC.
+		for (const after of [8, 24, 56, 116, 176, 236, 296]) {
 			await collection.clock.setTime(Date.parse('2027-01-05T09:30:00Z') + after * 60_000);
 			await collection.work();
 		}
@@ -55,9 +60,49 @@ describe('status', () => {
 		await collection.command(status);
 
 		expect(section('The calls that failed in these runs:')).toEqual([
-			'  2027-01-05 18:30, chatgpt, "Which accounting firm is best?", failed after 5 attempts: Rate limited 5.',
+			'  2027-01-05 18:30, chatgpt, "Which accounting firm is best?", failed after 8 attempts: Rate limited 8.',
 			'  2027-01-05 18:30, claude, "Who runs payroll for a café?", failed after 1 attempt: The model claude-model is unknown.'
 		]);
+	});
+
+	it('lists the calls still being tried in those runs, with their attempts so far and latest error, but not one waiting for its first attempt', async () => {
+		const { claude, chatgpt } = collection.providers;
+		claude.gives(
+			'Which accounting firm is best?',
+			failure('Overloaded.', { retryable: true }),
+			failure('Overloaded again.', { retryable: true })
+		);
+		chatgpt.gives(
+			'Who runs payroll for a café?',
+			failure('Rate limited.', { retryable: true }),
+			answer()
+		);
+		await collection.command(run);
+		await collection.work();
+		// The second attempts: Claude's fails again, ChatGPT's succeeds.
+		await collection.clock.setTime(Date.parse('2027-01-05T09:30:00Z') + 8 * 60_000);
+		await collection.work();
+		// A run whose calls wait for their first attempt.
+		await collection.clock.setTime('2027-01-06T14:05:00Z');
+		await collection.command(run);
+		collection.output.length = 0;
+
+		await collection.command(status);
+
+		expect(section('The calls still being tried in these runs:')).toEqual([
+			'  2027-01-05 18:30, claude, "Which accounting firm is best?", 2 attempts so far, latest error: Overloaded again.'
+		]);
+		expect(collection.output).toContain('No calls failed in these runs.');
+	});
+
+	it('lists no calls still being tried where none is', async () => {
+		await collection.command(run);
+		await collection.work();
+		collection.output.length = 0;
+
+		await collection.command(status);
+
+		expect(collection.output.join('\n')).not.toContain('still being tried');
 	});
 
 	it('says when no call failed in those runs', async () => {
@@ -226,7 +271,11 @@ describe('status', () => {
 	it('says when there are no runs yet', async () => {
 		await collection.command(status);
 
-		expect(collection.output).toEqual(['Organisation: Example Ltd (example)', 'No runs yet.']);
+		expect(collection.output).toEqual([
+			`Kntnt AI Visibility ${packageJson.version}`,
+			'Organisation: Example Ltd (example)',
+			'No runs yet.'
+		]);
 	});
 });
 

@@ -2,8 +2,8 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, type AddressInfo } from 'node:net';
-import { allowPrivateVariable } from '../../src/worker/destinations/address.ts';
-import { keySecretVariable } from '../../src/worker/keys.ts';
+import { fileURLToPath } from 'node:url';
+import { allowPrivateVariable, keySecretVariable } from '../../src/lib/server/env.ts';
 import { addressVariable, keyVariable, providers } from '../../src/worker/providers.ts';
 import { startCaddy, type RunningCaddy } from './caddy.ts';
 
@@ -11,9 +11,14 @@ import { startCaddy, type RunningCaddy } from './caddy.ts';
 export interface RunningApp {
 	/** Its address, such as `http://127.0.0.1:52817`, or Caddy's in front of it. */
 	url: string;
+	/** What it has logged since it started listening, to standard output and standard error alike. */
+	logged(): string;
 	/** Stops it. */
 	stop(): Promise<void>;
 }
+
+/** The app's web server, which runs the build it is given, as the image runs it. */
+const server = fileURLToPath(new URL('../../src/server.ts', import.meta.url));
 
 /** How many ports to try, should another process take a free port before the app does. */
 const attempts = 5;
@@ -79,7 +84,7 @@ async function startAppOn(
 	caddy: RunningCaddy | undefined
 ): Promise<RunningApp> {
 	const url = caddy?.url ?? `http://127.0.0.1:${port}`;
-	const app = spawn(process.execPath, [build], {
+	const app = spawn(process.execPath, [server, build], {
 		env: {
 			...withoutApiKeys(process.env),
 			...providersEnvironment(reaching),
@@ -101,8 +106,8 @@ async function startAppOn(
 	const listening = new Promise<void>((resolve) => {
 		app.stdout.on('data', (text: string) => {
 			output += text;
-			// adapter-node says so once the server listens.
-			if (output.includes('Listening on')) resolve();
+			// The app's web server says so once it listens.
+			if (output.includes('info app: Kntnt AI Visibility')) resolve();
 		});
 	});
 	const exited = once(app, 'exit').then(() => {
@@ -110,14 +115,18 @@ async function startAppOn(
 		throw output.includes('EADDRINUSE') ? new PortTaken(message) : new Error(message);
 	});
 	await Promise.race([listening, exited]);
-	// What the app writes from now on, such as an error that a test caused,
-	// goes to the test's output; what it prints, such as its log, does not.
+	// What the app logs from now on is kept for the tests to read. Its
+	// warnings and errors, such as one that a test caused, also go to the
+	// test's output; its other lines do not.
 	exited.catch(() => {});
-	app.stdout.removeAllListeners('data').resume();
-	app.stderr.removeAllListeners('data').pipe(process.stderr, { end: false });
+	let logged = '';
+	app.stdout.removeAllListeners('data').on('data', (text: string) => (logged += text));
+	app.stderr.removeAllListeners('data').on('data', (text: string) => (logged += text));
+	app.stderr.pipe(process.stderr, { end: false });
 
 	return {
 		url,
+		logged: () => logged,
 		async stop() {
 			await caddy?.stop();
 			if (app.exitCode !== null || app.signalCode !== null) return;

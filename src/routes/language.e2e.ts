@@ -85,10 +85,13 @@ test('the language chosen in the user menu changes the page at once, and holds o
 	await expect(page.locator('html')).toHaveAttribute('lang', 'sv-SE');
 	await expect(page.getByRole('banner').getByRole('link', { name: 'Översikt' })).toBeVisible();
 
-	// The browser remembers the choice for at least a year, as it does the theme.
+	// The browser remembers the choice for at least a year, as it does the
+	// theme, and sends it to the tool alone, over HTTP too where the tool is
+	// served so.
 	const remembered = (await context.cookies()).filter((cookie) => cookie.value === 'sv');
 	expect(remembered).toHaveLength(1);
 	expect(remembered[0].expires * 1000).toBeGreaterThan(Date.now() + 365 * 24 * 60 * 60 * 1000);
+	expect(remembered[0]).toMatchObject({ sameSite: 'Lax', secure: false });
 	const next = await context.newPage();
 	await next.goto('/');
 	await expect(next.getByRole('heading', { level: 1 })).toHaveText('Översikt');

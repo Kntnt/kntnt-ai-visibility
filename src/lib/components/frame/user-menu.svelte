@@ -2,6 +2,8 @@
 	import * as Avatar from '#lib/components/ui/avatar/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import GuideLink from '#lib/components/guide-link.svelte';
+	import { guides } from '#lib/guides.ts';
 	import { languages } from '#lib/language.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, locales, setLocale, toLocale } from '#lib/paraglide/runtime.js';
@@ -11,9 +13,12 @@
 	/**
 	 * The user menu, under the user's initials: who they are, with their role;
 	 * the language, which changes the page at once, and is kept in a cookie for
-	 * the next visit; Change password, which opens a dialog; and Sign out.
+	 * the next visit; Help, which opens the guide to using the release that
+	 * runs, whose version it is given, in a tab of its own; Change password,
+	 * which opens a dialog; and Sign out. It is never printed, open or not.
 	 */
-	let { user }: { user: { name: string; email: string; role: Role } } = $props();
+	let { user, version }: { user: { name: string; email: string; role: Role }; version: string } =
+		$props();
 
 	/** The first letters of the first and the last word of the name, such as AL for Ada Lovelace. */
 	const initials = $derived.by(() => {
@@ -48,7 +53,7 @@
 			</Button>
 		{/snippet}
 	</DropdownMenu.Trigger>
-	<DropdownMenu.Content align="end" class="w-64">
+	<DropdownMenu.Content align="end" class="w-64 print:hidden">
 		<DropdownMenu.Label class="flex flex-col gap-0.5 text-foreground">
 			<span class="text-sm">{user.name}</span>
 			<span class="font-normal text-muted-foreground">{user.email}</span>
@@ -63,6 +68,20 @@
 				</DropdownMenu.RadioItem>
 			{/each}
 		</DropdownMenu.RadioGroup>
+		<DropdownMenu.Separator />
+		<DropdownMenu.Item>
+			{#snippet child({ props })}
+				<GuideLink
+					{...props}
+					place={guides.using}
+					{version}
+					target="_blank"
+					rel="noopener noreferrer"
+				>
+					{m.help()}
+				</GuideLink>
+			{/snippet}
+		</DropdownMenu.Item>
 		<DropdownMenu.Separator />
 		<DropdownMenu.Item onSelect={() => (changingPassword = true)}>
 			{m.change_password()}

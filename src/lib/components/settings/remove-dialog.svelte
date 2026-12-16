@@ -3,13 +3,24 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import {
+		isDetour,
+		limitTime,
+		outcomeOfAction,
+		takeDetour,
+		timeLimits,
+		treat
+	} from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { noAnswerToUsersForm, showDone } from '#lib/settings/users-forms.ts';
 
 	/**
 	 * The dialog that asks before a user is removed, which Remove in their row
 	 * of the users' table opens. Removing them says so in a toast, or why it was
-	 * refused, as for the organisation's last administrator. An administrator
-	 * who removes themselves goes to sign-in.
+	 * refused, as for the organisation's last administrator, or failed. An
+	 * administrator who removes themselves goes to sign-in. Where the sign-in
+	 * has ended, the dialog stays open, and removes the user once the
+	 * administrator has signed in again.
 	 */
 	let {
 		open = $bindable(false),
@@ -19,16 +30,29 @@
 		user: { id: string; name: string } | undefined;
 	} = $props();
 
-	const removing: SubmitFunction = () => {
+	const removing: SubmitFunction = ({ controller }) => {
 		const name = user?.name ?? '';
-		return async ({ result, update }) => {
+		const lift = limitTime(controller, timeLimits.usersForm);
+		return async ({ result, update, formElement }) => {
+			lift();
+			const outcome = outcomeOfAction<{ removed: true }, { lastAdministrator?: true }>(result);
+			if (isDetour(outcome)) return takeDetour(outcome, () => formElement.requestSubmit());
 			open = false;
-			if (result.type === 'success') {
-				toast(m.user_removed({ name }));
-			} else if (result.type === 'failure') {
-				toast(result.data?.lastAdministrator ? m.last_administrator() : m.user_gone());
+			switch (outcome.kind) {
+				case 'success':
+					toast(m.user_removed({ name }));
+					await showDone(update);
+					break;
+				case 'refusal':
+					toast(outcome.data.lastAdministrator ? m.last_administrator() : m.user_gone());
+					await update();
+					break;
+				case 'no answer':
+					await noAnswerToUsersForm(m.remove_user_no_answer({ name }));
+					break;
+				default:
+					await treat(outcome, m.remove_user_failed({ name }));
 			}
-			await update();
 		};
 	};
 </script>

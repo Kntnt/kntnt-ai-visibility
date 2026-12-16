@@ -1,15 +1,24 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import { limitTime, outcomeOfAction, timeLimits, treat } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Role } from '#lib/server/installation.ts';
+	import { noAnswerToUsersForm, showDone } from '#lib/settings/users-forms.ts';
 
 	/**
 	 * The select of a user's role, in their row of the users' table. Choosing
-	 * another role changes it at once, with a toast. Where the server refuses
-	 * the change, as for the organisation's last administrator, the select goes
-	 * back to the role the user has, and the toast says why.
+	 * another role changes it at once, with a toast, which only a change made
+	 * gives. An administrator who demotes themselves goes to the Overview,
+	 * since Settings is no longer theirs. Where the server refuses the change,
+	 * as for the organisation's last administrator, or it fails, the select
+	 * goes back to the role the user has, and the toast says why. Where the
+	 * sign-in has ended, the role chosen is asked for again once the
+	 * administrator has signed in again.
 	 */
 	let { user }: { user: { id: string; name: string; role: Role } } = $props();
 
@@ -31,17 +40,40 @@
 		observer: m.now_observer
 	};
 
-	const changing: SubmitFunction = () => {
+	const changing: SubmitFunction = ({ controller }) => {
 		const { name } = user;
 		const role = chosen;
-		return async ({ result, update }) => {
-			if (result.type === 'success' || result.type === 'redirect') {
-				toast(given[role]({ name }));
-			} else if (result.type === 'failure') {
-				chosen = user.role;
-				toast(result.data?.lastAdministrator ? m.last_administrator() : m.user_gone());
+		const lift = limitTime(controller, timeLimits.usersForm);
+		return async ({ result, update, formElement }) => {
+			lift();
+			const outcome = outcomeOfAction<
+				{ changed: true; demotedThemselves: boolean },
+				{ lastAdministrator?: true }
+			>(result);
+			switch (outcome.kind) {
+				case 'success':
+					toast(given[role]({ name }));
+					if (outcome.data.demotedThemselves) await goto(resolve('/(tool)'));
+					else await showDone(update);
+					break;
+				case 'refusal':
+					chosen = user.role;
+					toast(outcome.data.lastAdministrator ? m.last_administrator() : m.user_gone());
+					await update();
+					break;
+				case 'no answer':
+					await noAnswerToUsersForm(m.role_change_no_answer({ name }));
+					chosen = user.role;
+					break;
+				default:
+					// Never a change made, such as where the sign-in has ended.
+					chosen = user.role;
+					await treat(outcome, m.role_change_failed({ name }), async () => {
+						chosen = role;
+						await tick();
+						formElement.requestSubmit();
+					});
 			}
-			await update();
 		};
 	};
 </script>

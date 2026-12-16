@@ -135,7 +135,7 @@ describe('the analysis', () => {
 			expect(await storedHits()).toEqual([]);
 			expect(await storedRecords()).toEqual([]);
 			expect(collection.logged).toEqual([
-				'The analysis of the answers for example failed: refused by the test'
+				'error analysis: The analysis of the answers for example failed: refused by the test'
 			]);
 		});
 

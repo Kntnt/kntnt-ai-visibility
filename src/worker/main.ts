@@ -3,20 +3,46 @@
 // scheduled runs and makes the calls in the providers' queues.
 import { systemClock } from '#lib/server/clock.ts';
 import { connect } from '#lib/server/db/index.ts';
-import { requireEnv } from '#lib/server/env.ts';
+import { databaseProblem } from '#lib/server/db/migrate.ts';
+import {
+	allowsPrivateDestinations,
+	exitOnceWritten,
+	refuseMistakes,
+	requireEnv
+} from '#lib/server/env.ts';
+import { log } from '#lib/server/log.ts';
+import { release } from '#lib/server/release.ts';
 import { attemptTimeout } from './calls.ts';
-import { allowsPrivateDestinations } from './destinations/address.ts';
 import { startWorker } from './jobs.ts';
 import { keySourceFrom } from './keys.ts';
 import { providers } from './providers.ts';
 import { startBoss } from './queue.ts';
 
+// A signal to stop is heard from the moment the worker begins. Until it works
+// the queues, nothing has begun that must end, so it stops at once.
+let onStop = async () => {
+	log.info('worker', 'The worker has stopped.');
+	await exitOnceWritten(0);
+};
+process.once('SIGINT', () => void onStop());
+process.once('SIGTERM', () => void onStop());
+
+await refuseMistakes('worker');
 const url = requireEnv('DATABASE_URL');
-// A key secret too short is refused here, before the worker starts.
 const keys = keySourceFrom(process.env);
+const problem = await databaseProblem(url);
+if (problem) {
+	log.error('worker', problem);
+	await exitOnceWritten(1);
+}
 const db = connect(url);
-const boss = await startBoss(url, providers, { worker: true });
-const log = (line: string) => console.log(line);
+const boss = await startBoss(url, providers, { worker: true, log });
+// Told to stop while it begins to work the queues, it stops once it does.
+let toldToStop = false;
+onStop = () => {
+	toldToStop = true;
+	return Promise.resolve();
+};
 const worker = await startWorker({
 	db,
 	boss,
@@ -38,10 +64,15 @@ async function stop() {
 	await worker.stop(7000);
 	await db.$client.end();
 	clearInterval(running);
-	console.log('The worker has stopped.');
+	log.info('worker', 'The worker has stopped.');
 }
 
-process.once('SIGINT', () => void stop());
-process.once('SIGTERM', () => void stop());
-// Only once it can be stopped, so that whoever is told it has started can stop it.
-console.log('The worker has started and reached the database.');
+onStop = stop;
+if (toldToStop) {
+	await stop();
+} else {
+	// Only once it has reached the database and can be stopped, so that whoever
+	// is told it has started can stop it. It names the release, so that after an
+	// upgrade whoever runs the tool sees that the new one runs.
+	log.info('worker', `${release()} started`);
+}

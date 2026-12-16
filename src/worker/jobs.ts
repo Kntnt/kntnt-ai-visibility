@@ -1,8 +1,16 @@
 import { setTimeout } from 'node:timers/promises';
+import type { Job, WorkOptions } from 'pg-boss';
+import { reasonOf } from '#lib/server/db/index.ts';
+import type { Part } from '#lib/server/log.ts';
 import { analyseAwaitingAnswers, startAnalysis } from './analysis.ts';
-import { endAttemptsLeftRunning, makeCall, noteReportedModel } from './calls.ts';
+import {
+	endAttemptsLeftRunning,
+	makeCall,
+	mendCallsWithoutJobs,
+	noteReportedModel
+} from './calls.ts';
 import { deliverDays, planDeliveries } from './destinations/deliveries.ts';
-import { planRuns } from './planner.ts';
+import { noteWorkerHeartbeat, planRuns } from './planner.ts';
 import {
 	analysisQueue,
 	callQueue,
@@ -48,44 +56,77 @@ export interface Worker {
  * worker, so its limit is the limit. It plans the scheduled runs every
  * minute, so that a run due in the day's last minute starts that day, and at
  * once when it starts after missing a time to plan, so that a run missed while
- * the worker was down starts as soon as it is back. When it plans, it also
- * ends the attempts that were left running, and starts the analysis, which a
- * call also starts once it has stored its answer. It starts the analysis at
+ * the worker was down starts as soon as it is back. Before it plans, it notes
+ * the worker's heartbeat. When it plans, it also
+ * ends the attempts that were left running, gives each waiting call that lost
+ * its job a new one, or fails it once its deadline is past, and starts the
+ * analysis, which a call also starts once it has stored its answer. It starts the analysis at
  * once as well, for the answers stored while it was down, or analysed by
  * older rules. It makes the notes of the model a provider reported, which
  * the calls send, one at a time. When it has planned all that, it also
  * sends a job for each destination with something to deliver, whether or not
  * the rest could be planned, and it works the deliveries of several
  * destinations at once, each destination's one at a time, taking turns.
+ * A job that fails is logged, and pg-boss then fails it, or runs it again,
+ * as its queue's options say.
  */
 export async function startWorker(services: Services): Promise<Worker> {
 	const { boss } = services;
 	const stopping = new AbortController();
+	// Given only when set: pg-boss refuses an interval that is undefined.
+	const polling = services.pollingInterval
+		? { pollingIntervalSeconds: services.pollingInterval / 1000 }
+		: {};
+
+	/** Works the queue's jobs, one at a time unless the options say otherwise, and logs each job that fails, under the part of the tool given. */
+	async function work<Data extends object>(
+		name: string,
+		part: Part,
+		options: WorkOptions,
+		handler: (job: Job<Data>) => Promise<unknown>
+	): Promise<void> {
+		await boss.work<Data>(name, options, async ([job]) => {
+			try {
+				await handler(job);
+			} catch (error) {
+				services.log.error(
+					part,
+					`The job ${job.id} of the queue ${name} failed: ${reasonOf(error)}`
+				);
+				throw error;
+			}
+		});
+	}
+
 	for (const [name, provider] of Object.entries(services.providers)) {
-		await boss.work<CallJob>(
+		await work<CallJob>(
 			callQueue(name),
-			{ localConcurrency: provider.concurrency },
-			async ([job]) => makeCall(services, job.data, AbortSignal.any([job.signal, stopping.signal]))
+			'calls',
+			{ localConcurrency: provider.concurrency, ...polling },
+			(job) => makeCall(services, job.data, AbortSignal.any([job.signal, stopping.signal]))
 		);
 	}
-	await boss.work(analysisQueue, async ([job]) =>
+	await work(analysisQueue, 'analysis', polling, (job) =>
 		analyseAwaitingAnswers(services, AbortSignal.any([job.signal, stopping.signal]))
 	);
-	await boss.work<NoteJob>(noteQueue, async ([job]) => noteReportedModel(services, job.data));
-	await boss.work<DeliveryJob>(
+	await work<NoteJob>(noteQueue, 'notes', polling, (job) => noteReportedModel(services, job.data));
+	await work<DeliveryJob>(
 		deliveryQueue,
+		'deliveries',
 		{ localConcurrency: deliveriesAtOnce, pollingIntervalSeconds: deliveryPolling },
-		async ([job]) =>
+		(job) =>
 			deliverDays(services, job.data, {
 				signal: AbortSignal.any([job.signal, stopping.signal]),
 				turn: services.deliveryTurn ?? deliveryPolling * 1000
 			})
 	);
-	await boss.work(plannerQueue, async () => {
+	await work(plannerQueue, 'planner', polling, async () => {
+		await noteWorkerHeartbeat(services);
 		try {
 			await startAnalysis(services);
 			await planRuns(services);
 			await endAttemptsLeftRunning(services);
+			await mendCallsWithoutJobs(services);
 		} finally {
 			// Planned last, so that the collection waits for no delivery, and
 			// all the same, so that the deliveries wait for no failure of the

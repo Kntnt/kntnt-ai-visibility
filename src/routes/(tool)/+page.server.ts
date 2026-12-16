@@ -39,7 +39,7 @@ export const actions = {
 	 * A page of the answers behind one of the Overview's figures, which its
 	 * side sheet asks for: for the period and filters that the address
 	 * chooses, and the figure, row and page that the form gives. The hook
-	 * sends a request without a session to sign-in, so it gets no answers.
+	 * refuses a request without a session with 401, so it gets no answers.
 	 */
 	answers: async ({ locals, request, url }) => {
 		const asked = readAnswersForm(await request.formData());

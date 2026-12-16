@@ -1,13 +1,15 @@
+import { field } from '#lib/forms.ts';
 import { formatDuration, formatNumber } from '#lib/format.ts';
 import { m } from '#lib/paraglide/messages.js';
+import type { DestinationValues } from '#lib/server/destinations.ts';
 import type { Role } from '#lib/server/installation.ts';
 import type { AddressProblem } from '../worker/destinations/address.ts';
 import type { DeliveryFailure, SendOutcome } from '../worker/destinations/send.ts';
 
 // What Destinations' page and its actions share: who may connect the
-// destinations, the form that adds or changes a destination, and the words
-// of its verdicts and its failures; and how long a receiver has to answer,
-// which the sender and the words share.
+// destinations, the form that adds or changes a destination, why an action
+// is refused, and the words of its verdicts and its failures; and how long a
+// receiver has to answer, which the sender and the words share.
 
 /** Whether a user of the role connects the destinations, and sees Destinations: an administrator or an integrator, and not an observer. */
 export function connectsDestinations(role: Role | undefined): boolean {
@@ -31,6 +33,33 @@ export interface DestinationForm {
 	revisions: 'send' | 'keep';
 }
 
+/**
+ * The form that adds or changes a destination, as sent, with its texts
+ * trimmed, as the action reads it, and the page too, to tell whether a form
+ * whose answer was lost was saved.
+ */
+export function readDestinationForm(data: FormData): DestinationForm {
+	const firstDay = field(data, 'firstDay');
+	return {
+		name: field(data, 'name').trim(),
+		address: field(data, 'address').trim(),
+		firstDay: firstDay === 'chosen' || firstDay === 'first-answer' ? firstDay : 'today',
+		day: field(data, 'day').trim(),
+		answers: field(data, 'answers') === 'on',
+		revisions: field(data, 'revisions') === 'keep' ? 'keep' : 'send'
+	};
+}
+
+/** What the form saves of a destination, as the tool keeps it. */
+export function valuesOfDestinationForm(form: DestinationForm): DestinationValues {
+	return {
+		name: form.name,
+		address: form.address,
+		getsAnswers: form.answers,
+		getsRevisions: form.revisions === 'send'
+	};
+}
+
 /** The form of a destination to add: its first day today, with the answers and the revisions. */
 export const newDestination: DestinationForm = {
 	name: '',
@@ -49,6 +78,30 @@ export interface ShownSecret {
 	kind: 'shown' | 'new' | 'added';
 	name: string;
 	secret: string;
+}
+
+/**
+ * Why an action of Destinations was refused for the key secret: none is set,
+ * or it isn't the one that the destination's secret was stored with, as after
+ * it was changed. Either is for whoever runs the server.
+ */
+export type KeySecretRefusal = 'missing' | 'changed';
+
+/**
+ * What an action of Destinations gives where it refuses, beside the errors
+ * at a form's fields: the destination is gone, since someone else has
+ * removed it, or the key secret refused it.
+ */
+export interface DestinationRefusal {
+	gone?: boolean;
+	keySecret?: KeySecretRefusal;
+}
+
+/** What a refusal for the key secret says. */
+export function keySecretRefusalText(refusal: KeySecretRefusal): string {
+	return refusal === 'missing'
+		? m.destination_key_secret_missing()
+		: m.destination_key_secret_changed();
 }
 
 /** Why an address is refused, as its field says. */

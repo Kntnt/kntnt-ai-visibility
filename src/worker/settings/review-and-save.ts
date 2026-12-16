@@ -22,7 +22,7 @@ import {
 	type AnswersWithHits
 } from '#lib/server/hits.ts';
 import { noteDaysBetween } from '#lib/server/noted-days.ts';
-import { keyInEnv, storeKeys, type KeySource } from '../keys.ts';
+import { keyInEnv, providersWithKeyStored, storeKeys, type KeySource } from '../keys.ts';
 import { keyVariable, type Provider } from '../providers.ts';
 import { affectsHits, changesBetween, type Unrecorded } from './changes.ts';
 import { checkSettings } from './checks.ts';
@@ -163,6 +163,26 @@ export async function save(db: Executor, request: SaveRequest): Promise<Saved> {
 		const hits = hitsBefore && (await workOutHitsAgain(tx, before, after, hitsBefore));
 		return { saved: true, review, hits };
 	});
+}
+
+/**
+ * Whether the edits are saved, as Settings asks after a save whose answer
+ * was lost: whether their review against the settings as they are now finds
+ * none of their changes left to make, or else the review. An item that they
+ * add and that is there, and one that they remove or archive and that is
+ * gone, is no change left; a key entered is one, unless it is the key stored.
+ */
+export async function wereSaved(
+	db: Executor,
+	request: ReviewRequest
+): Promise<{ saved: true } | { saved: false; review: Review }> {
+	const found = await review(db, request);
+	const { organisationId, edits, keys: source = noKeySource } = request;
+	const stored = await providersWithKeyStored(db, organisationId, source, keysIn(edits));
+	const left =
+		found.records.length > 0 ||
+		found.unrecorded.some((u) => u.change !== 'api-key' || !stored.has(u.provider));
+	return left ? { saved: false, review: found } : { saved: true };
 }
 
 /** The review of the edits against the settings before them, with the settings after. */

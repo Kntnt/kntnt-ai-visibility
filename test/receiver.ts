@@ -1,6 +1,9 @@
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { createServer, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import Ajv2020 from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
 import { Webhook } from 'standardwebhooks';
 
 /** A request that the fake receiver took, as it came. */
@@ -39,6 +42,12 @@ export interface Receiver {
 	 * bodies. Throws where a delivery's signature doesn't hold, or is missing.
 	 */
 	deliveries(secret: string): { id: string; body: unknown }[];
+	/**
+	 * Stops it, and then fails where a body it took doesn't validate against
+	 * the JSON Schema of a delivery, saying where, so that a test of the
+	 * deliveries fails where a body and the schema disagree. Stopping it again
+	 * gives the same.
+	 */
 	stop(): Promise<void>;
 }
 
@@ -76,6 +85,7 @@ export async function startReceiver(): Promise<Receiver> {
 	server.listen(0, '127.0.0.1');
 	await once(server, 'listening');
 	const { port } = server.address() as AddressInfo;
+	let stopped: Promise<void> | undefined;
 
 	return {
 		url: `http://127.0.0.1:${port}`,
@@ -90,10 +100,57 @@ export async function startReceiver(): Promise<Receiver> {
 				body: webhook.verify(body, headers as Record<string, string>)
 			}));
 		},
-		async stop() {
-			server.closeAllConnections();
-			server.close();
-			await once(server, 'close');
+		stop() {
+			stopped ??= (async () => {
+				server.closeAllConnections();
+				server.close();
+				await once(server, 'close');
+				const refused = received.flatMap(({ path, body }, i) => {
+					const mismatches = deliveryMismatches(body);
+					return mismatches.length > 0
+						? [`The body of request ${i + 1}, to ${path}:\n  ${mismatches.join('\n  ')}`]
+						: [];
+				});
+				if (refused.length > 0) {
+					throw new Error(
+						`The fake receiver took a body that the JSON Schema of a delivery, docs/delivery.schema.json, refuses.\n${refused.join('\n')}`
+					);
+				}
+			})();
+			return stopped;
 		}
 	};
+}
+
+/** The JSON Schema of a delivery, which the guide to writing a receiver links to, compiled with its formats checked. */
+const validateDelivery = (() => {
+	const ajv = new Ajv2020({ allErrors: true, allowUnionTypes: true });
+	addFormats(ajv);
+	const schema = readFileSync(new URL('../docs/delivery.schema.json', import.meta.url), 'utf8');
+	return ajv.compile(JSON.parse(schema) as object);
+})();
+
+/**
+ * Where a body doesn't validate against the JSON Schema of a delivery, as
+ * the validator says, each at its place in the body, such as
+ * `/changeRecords/1/change must be equal to one of the allowed values
+ * {"allowedValues":["set","changed"]}`; none where it does.
+ */
+function deliveryMismatches(body: string): string[] {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(body);
+	} catch {
+		return ['The body is not JSON.'];
+	}
+	if (validateDelivery(parsed)) return [];
+	return (
+		(validateDelivery.errors ?? [])
+			// Each "must match the then schema" follows a mismatch of its own.
+			.filter(({ keyword }) => keyword !== 'if')
+			.map(
+				({ instancePath, message, params }) =>
+					`${instancePath || '/'} ${message ?? ''} ${JSON.stringify(params)}`
+			)
+	);
 }

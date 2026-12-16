@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { sql } from 'drizzle-orm';
-import { expect, test, type App } from '#test/browser/test.ts';
+import { expect, newClientAddress, test, type App } from '#test/browser/test.ts';
 import { administrator } from '#test/browser/templates.ts';
 import { addTestUser, signIn, signInTheAdministrator } from '#test/browser/users.ts';
 
@@ -48,6 +48,27 @@ async function hide(app: App, table: 'member' | 'account'): Promise<() => Promis
 	return async () => {
 		await app.database.db.execute(sql.raw(`alter table ${table}_elsewhere rename to ${table}`));
 	};
+}
+
+/**
+ * The reference that the page shows, as "Reference: 7F3A9C2D" in English, or
+ * as "Referens: 7F3A9C2D" in Swedish.
+ */
+async function referenceOn(page: Page, label = 'Reference'): Promise<string> {
+	const shown = new RegExp(`${label}: ([0-9A-Z]{8})`);
+	const line = page.getByText(shown);
+	await expect(line).toBeVisible();
+	return shown.exec((await line.textContent())!)![1];
+}
+
+/** The lines that the app has logged with the reference, without their prefix. */
+function loggedWith(app: App, reference: string): string[] {
+	const prefix = `error app [${reference}]: `;
+	return app
+		.logged()
+		.split('\n')
+		.filter((line) => line.startsWith(prefix))
+		.map((line) => line.slice(prefix.length));
 }
 
 test('an address that leads nowhere gives a page that says so, and leads to sign-in', async ({
@@ -129,12 +150,21 @@ test('an error in the tool gives a page that says so, and nothing of the error',
 		await expect(page.getByRole('main')).toContainText('Error 500');
 		await expect(page.locator('body')).not.toContainText(fault);
 		await expect(page).toBeAccessible();
+		// Logged once, by the database's own reason, never by the query, which
+		// would give away the session's token.
+		const reference = await referenceOn(page);
+		await expect
+			.poll(() => loggedWith(app, reference)[0])
+			.toBe(`POST /sign-in?/signIn, role none: ${fault}`);
+		expect(app.logged()).not.toContain('Failed query');
+		expect(app.logged()).not.toContain('Better Auth');
+		expect(app.logged()).not.toContain('SERVER_ERROR');
 	} finally {
 		await putRight();
 	}
 });
 
-test('an error in the tool shows a user signed in the page with the header', async ({
+test('an error in the tool shows a user signed in the page with the header, and a reference that the log holds with the method, the route and the role', async ({
 	page,
 	app
 }) => {
@@ -148,6 +178,14 @@ test('an error in the tool shows a user signed in the page with the header', asy
 		await expect(page).toHaveTitle('Something went wrong · Kntnt AI Visibility');
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Something went wrong');
 		await expect(page.getByRole('main')).toContainText('Error 500');
+		const reference = await referenceOn(page);
+		await expect
+			.poll(() => loggedWith(app, reference)[0])
+			.toBe('GET /(tool)/settings, role administrator: relation "account" does not exist');
+		// Its stack follows, without the query that Drizzle's message holds.
+		const lines = loggedWith(app, reference);
+		expect(lines[1]).toMatch(/^\s+at /);
+		expect(lines.join('\n')).not.toMatch(/select|from "account"/i);
 		const header = page.getByRole('banner');
 		await expect(header.getByRole('link', { name: 'Settings' })).toHaveAttribute(
 			'aria-current',
@@ -178,6 +216,10 @@ test('where the tool cannot read who is signed in, every page says that somethin
 			'The tool could not show this page. Try again in a while, and if it happens again, tell whoever runs the server.'
 		);
 		await expect(page.getByRole('main')).toContainText('Error 500');
+		const reference = await referenceOn(page);
+		await expect
+			.poll(() => loggedWith(app, reference)[0])
+			.toBe('GET /(tool), role none: relation "member" does not exist');
 		await expect(page).toBeAccessible();
 	} finally {
 		await putRight();
@@ -208,6 +250,44 @@ test('where the tool cannot read who is signed in, the page prints with the tool
 			'The tool measures what the providers’ APIs answer. A person using the ChatGPT, Claude or Gemini apps may get another answer.'
 		);
 		await expect(footer).toContainText(/Printed \d{1,2} \w{3} \d{4}/);
+	} finally {
+		await putRight();
+	}
+});
+
+test('where even an error page of the tool’s own can’t be drawn, SvelteKit’s fallback page says so in English and Swedish, with the reference', async ({
+	page,
+	app
+}) => {
+	const putRight = await hide(app, 'member');
+	try {
+		// SvelteKit answers with its static fallback page where the hook fails
+		// for a request that asks neither for a page nor for data.
+		await page.route('**/*', (route) =>
+			route.continue({ headers: { ...route.request().headers(), accept: 'text/plain' } })
+		);
+		const response = await page.goto('/');
+
+		expect(response?.status()).toBe(500);
+		await expect(page).toHaveTitle('Something went wrong · Något gick fel');
+		const main = page.getByRole('main');
+		await expect(main.getByRole('heading', { level: 1 })).toHaveText([
+			'Something went wrong',
+			'Något gick fel'
+		]);
+		await expect(main).toContainText(
+			'The tool could not show this page. Try again in a while, and if it happens again, tell whoever runs the server.'
+		);
+		await expect(main).toContainText(
+			'Verktyget kunde inte visa sidan. Försök igen om en stund, och om det händer igen, säg till den som driver servern.'
+		);
+		await expect(main).toContainText('Error 500');
+		await expect(main).toContainText('Felkod 500');
+		const reference = await referenceOn(page);
+		await expect
+			.poll(() => loggedWith(app, reference)[0])
+			.toBe('GET /(tool), role none: relation "member" does not exist');
+		await expect(page).toBeAccessible();
 	} finally {
 		await putRight();
 	}
@@ -270,7 +350,8 @@ test.describe('in Swedish', () => {
 		const context = await browser.newContext({
 			baseURL: app.url,
 			locale: 'sv-SE',
-			javaScriptEnabled: false
+			javaScriptEnabled: false,
+			extraHTTPHeaders: { 'X-Forwarded-For': newClientAddress() }
 		});
 		const page = await context.newPage();
 		await page.goto('/sign-in');
@@ -284,6 +365,10 @@ test.describe('in Swedish', () => {
 			expect((await answer).status()).toBe(500);
 			await expect(page.getByRole('heading', { level: 1 })).toHaveText('Något gick fel');
 			await expect(page.getByRole('main')).toContainText('Felkod 500');
+			const reference = await referenceOn(page, 'Referens');
+			await expect
+				.poll(() => loggedWith(app, reference)[0])
+				.toMatch(/^POST \/sign-in\?\/signIn, role none: /);
 			// The accessibility check needs JavaScript; the test above runs it on the page.
 			await expect(page.locator('body')).not.toContainText(fault);
 		} finally {
@@ -309,6 +394,7 @@ test.describe('in Swedish', () => {
 			await expect(page).toHaveTitle('Något gick fel · Kntnt AI Visibility');
 			await expect(page.getByRole('heading', { level: 1 })).toHaveText('Något gick fel');
 			await expect(page.getByRole('main')).toContainText('Felkod 500');
+			await referenceOn(page, 'Referens');
 			await expect(page).toBeAccessible();
 		} finally {
 			await putRight();

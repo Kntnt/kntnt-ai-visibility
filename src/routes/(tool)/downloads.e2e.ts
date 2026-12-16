@@ -568,39 +568,6 @@ test.describe('in Swedish', () => {
 	});
 });
 
-test('an Excel file too long for a sheet is refused, with a toast that says so, once one has said that it is being made', async ({
-	page
-}) => {
-	await open(page, `/?from=${quarter.first}&to=${quarter.last}`);
-	const refusal =
-		'The file has more than 1,048,575 rows, more than an Excel sheet holds. Choose a shorter period, or CSV.';
-	// No measurement here is that long, so the server's refusal is played.
-	let refuse = () => {};
-	const refused = new Promise<void>((resolve) => (refuse = resolve));
-	await page.route(/\/download\?.*format=xlsx/, async (route) => {
-		await refused;
-		await route.fulfill({ status: 422, json: { status: 422, message: refusal } });
-	});
-	let downloads = 0;
-	page.on('download', () => downloads++);
-
-	await page.getByRole('button', { name: 'Download' }).click();
-	await page
-		.getByRole('menu')
-		.getByRole('group', { name: 'Answers' })
-		.getByRole('menuitem', { name: 'Excel' })
-		.click();
-
-	await expect(toasts(page)).toContainText('Making the Excel file…');
-	refuse();
-	await expect(toasts(page)).toContainText(refusal);
-	await expect(toasts(page)).not.toContainText('Making the Excel file…');
-	expect(downloads).toBe(0);
-});
-
-/** The region of the page that holds its toasts. */
-const toasts = (page: Page) => page.getByRole('region', { name: /^(Notifications|Aviseringar)/ });
-
 /** The address of a download of the daily counts as CSV, with more of the Overview's keys. */
 const downloadAddress = (keys: string) => `/download?file=daily-counts&format=csv&${keys}`;
 
@@ -658,9 +625,23 @@ test.describe('signed out', () => {
 	test('a visitor is sent to sign in, and downloads nothing', async ({ page }) => {
 		const address = downloadAddress(`from=${quarter.first}&to=${quarter.last}`);
 
-		const response = await page.request.get(address, { maxRedirects: 0 });
+		const response = await page.request.get(address, {
+			headers: { accept: 'text/html' },
+			maxRedirects: 0
+		});
 
 		expect(response.status()).toBe(303);
 		expect(response.headers().location).toBe(`/sign-in?to=${encodeURIComponent(address)}`);
+	});
+
+	test('a page’s fetch of a file is told that the sign-in has ended, and gets nothing', async ({
+		page
+	}) => {
+		const address = downloadAddress(`from=${quarter.first}&to=${quarter.last}`);
+
+		const response = await page.request.get(address, { maxRedirects: 0 });
+
+		expect(response.status()).toBe(401);
+		expect(await response.json()).toEqual({ message: 'Unauthorized' });
 	});
 });

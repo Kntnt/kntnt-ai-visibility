@@ -1,32 +1,61 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import ConfirmDialog from '#lib/components/destinations/confirm-dialog.svelte';
 	import DestinationCard from '#lib/components/destinations/destination-card.svelte';
 	import DestinationDialog from '#lib/components/destinations/destination-dialog.svelte';
 	import SecretDialog from '#lib/components/destinations/secret-dialog.svelte';
 	import SendAgainDialog from '#lib/components/destinations/send-again-dialog.svelte';
+	import GuideLink from '#lib/components/guide-link.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { ShownSecret } from '#lib/destinations.ts';
+	import { guides } from '#lib/guides.ts';
+	import { isDetour, sendToAction, takeDetour, timeLimits } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { ListedDestination } from '#lib/server/destinations.ts';
+	import type { DestinationsPage, ListedDestination } from '#lib/server/destinations.ts';
 	import type { PageProps } from './$types';
 
 	/**
 	 * Destinations, for administrators and integrators: the organisation's
 	 * destinations, each in a card of its own, which the page adds, changes,
 	 * switches off and on, tests, sends everything again from a day and
-	 * removes, each at once, outside Settings' draft. A destination's secret is shown only when asked for, in a dialog,
-	 * which never prints. Without a key secret, no destination can be added,
-	 * and the page says why.
+	 * removes, each at once, outside Settings' draft. A destination's secret
+	 * is shown only when asked for, in a dialog, which never prints. Without a key secret, no destination can be added,
+	 * and the page says why. Each action says what happened; where one got
+	 * no answer, the page loads itself again, and says what it now shows. It
+	 * links to the guide to writing a receiver of the release that runs, in a
+	 * tab of its own, and doesn't print the link.
 	 */
 	let { data }: PageProps = $props();
+
+	/** What the page shows: what it was loaded with, or what it was loaded again with, where an action got no answer, until it is loaded anew. */
+	let shown: DestinationsPage = $derived({
+		destinations: data.destinations,
+		firstDays: data.firstDays,
+		keySecret: data.keySecret
+	});
+
+	/**
+	 * Loads the page again, from its action, which keeps what it shows where
+	 * that fails too, and, where the sign-in has ended, loads it once the user
+	 * has signed in again.
+	 */
+	async function reload(): Promise<DestinationsPage | undefined> {
+		const outcome = await sendToAction<DestinationsPage, never>(
+			`${resolve('/(tool)/destinations')}?/update`,
+			new FormData(),
+			timeLimits.destinations
+		);
+		if (outcome.kind === 'success') return (shown = outcome.data);
+		if (isDetour(outcome)) return takeDetour(outcome, reload);
+	}
 
 	/** The dialog that adds or changes a destination, with the one it changes, if any. */
 	let editing = $state(false);
 	let changing = $state<ListedDestination>();
 
 	/** The secret that the dialog shows. */
-	let shown = $state<ShownSecret>();
+	let secretShown = $state<ShownSecret>();
 	let showing = $state(false);
 
 	/** The destination that the dialog asks about, and what it asks. */
@@ -35,7 +64,7 @@
 	let confirming = $state(false);
 
 	function show(secret: ShownSecret) {
-		shown = secret;
+		secretShown = secret;
 		showing = true;
 	}
 
@@ -68,16 +97,27 @@
 	<div class="flex flex-wrap items-center justify-between gap-4">
 		<h1 class="text-2xl font-semibold">{m.destinations()}</h1>
 		<Button
-			disabled={!data.keySecret}
-			aria-describedby={data.keySecret ? undefined : 'no-key-secret'}
+			disabled={!shown.keySecret}
+			aria-describedby={shown.keySecret ? undefined : 'no-key-secret'}
 			onclick={() => edit(undefined)}
 		>
 			{m.add_destination()}
 		</Button>
 	</div>
 	<p class="text-secondary-foreground">{m.destinations_intro()}</p>
+	<p class="print:hidden">
+		<GuideLink
+			class="underline"
+			place={guides.receivers}
+			version={data.version}
+			target="_blank"
+			rel="noopener noreferrer"
+		>
+			{m.destinations_receivers_guide()}
+		</GuideLink>
+	</p>
 
-	{#if !data.keySecret}
+	{#if !shown.keySecret}
 		<Alert.Root class="print:hidden">
 			<Alert.Description id="no-key-secret" class="text-foreground">
 				{m.destinations_no_secret()}
@@ -85,12 +125,13 @@
 		</Alert.Root>
 	{/if}
 
-	{#each data.destinations as destination (destination.id)}
+	{#each shown.destinations as destination (destination.id)}
 		<DestinationCard
 			{destination}
-			keySecret={data.keySecret}
-			timeZone={data.firstDays.timeZone}
-			canSendAgain={data.firstDays.firstAnswer !== null}
+			keySecret={shown.keySecret}
+			timeZone={shown.firstDays.timeZone}
+			canSendAgain={shown.firstDays.firstAnswer !== null}
+			{reload}
 			onshown={show}
 			onchange={() => edit(destination)}
 			onnewsecret={() => ask('new secret', destination)}
@@ -105,13 +146,16 @@
 <DestinationDialog
 	bind:open={editing}
 	destination={changing}
-	firstDays={data.firstDays}
+	destinations={shown.destinations}
+	firstDays={shown.firstDays}
+	{reload}
 	onadded={show}
 />
-<SecretDialog bind:open={showing} bind:shown />
+<SecretDialog bind:open={showing} bind:shown={secretShown} />
 <SendAgainDialog
 	bind:open={resending}
 	destination={resent}
-	firstAnswer={data.firstDays.firstAnswer}
+	firstAnswer={shown.firstDays.firstAnswer}
+	{reload}
 />
-<ConfirmDialog bind:open={confirming} {asking} destination={confirmed} onsecret={show} />
+<ConfirmDialog bind:open={confirming} {asking} destination={confirmed} {reload} onsecret={show} />

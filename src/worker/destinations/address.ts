@@ -7,17 +7,6 @@
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
 
-/**
- * The environment variable that allows http, and addresses in the server's
- * own network, for testing, or for whoever runs a receiver beside the tool.
- */
-export const allowPrivateVariable = 'AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS';
-
-/** Whether the environment, as `.env` gives it, allows http and private addresses for the destinations. */
-export function allowsPrivateDestinations(env: Record<string, string | undefined>): boolean {
-	return /^(true|1|yes)$/i.test(env[allowPrivateVariable]?.trim() ?? '');
-}
-
 /** An IP address that a host resolved to. */
 export interface ResolvedAddress {
 	address: string;

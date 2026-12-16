@@ -6,13 +6,21 @@
 # describes.
 #
 # Every service has a read-only file system with a temporary /tmp, drops every
-# capability and cannot gain new privileges.
+# capability and cannot gain new privileges. Its log, which `docker compose
+# logs` shows, is kept by Docker's default driver in at most 5 files of 10 MB,
+# the oldest dropped first, so that it never fills the disk; a
+# compose.override.yaml can give a service other options.
 
 x-hardened: &hardened
   read_only: true
   tmpfs: [/tmp]
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '5'
 
 x-tool: &tool
   <<: *hardened
@@ -45,6 +53,9 @@ services:
   # the key secret, which seals the keys entered there.
   app:
     <<: *tool
+    # Signals, such as the one to stop, reach Node through an init process,
+    # which Node as the container's first process would not answer.
+    init: true
     environment:
       <<: *public-address
       DATABASE_URL: *database-url
@@ -77,6 +88,8 @@ services:
   # the settings files read-only in /settings.
   worker:
     <<: *tool
+    # As the app's, so that the worker stops when told to, even as it starts.
+    init: true
     command: [node, src/worker/main.ts]
     environment:
       <<: *public-address
@@ -92,6 +105,17 @@ services:
       migrate:
         condition: service_completed_successfully
     restart: unless-stopped
+    healthcheck:
+      # Up while the worker's heartbeat, which the planner notes each minute,
+      # is at most five minutes old, as /health reads it, so that `docker
+      # compose ps` shows a worker that has stopped or hung. Docker restarts no
+      # container for being unhealthy, so the alarm stays with /health. The
+      # first heartbeat comes within the planner's first minute and a half.
+      test: [CMD, node, src/worker/health-check.ts]
+      interval: 30s
+      timeout: 10s
+      start_period: 2m
+      start_interval: 5s
 
   postgres:
     <<: *hardened

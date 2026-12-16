@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { isDetour, takeDetour } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Draft } from '#lib/settings/draft.svelte.ts';
 	import { reviewDraft } from '#lib/settings/requests.ts';
+	import { signingInAgain } from '#lib/sign-in-again.svelte.ts';
 	import ReviewDialog from './review-dialog.svelte';
 
 	/**
@@ -11,7 +13,10 @@
 	 * holds changes: how many are not saved, with Review and save, which opens
 	 * the review, and Discard, which throws them away once a dialog has asked.
 	 * As the draft changes, the server checks it, so that each section can
-	 * show the rules its fields break before the review.
+	 * show the rules its fields break before the review. A check that fails
+	 * says nothing, since the review says what went wrong when it is opened,
+	 * unless the sign-in has ended. The check pauses while the user signs in
+	 * again, and checks the draft as it is once they have.
 	 */
 	let { draft, providers }: { draft: Draft; providers: Record<string, string> } = $props();
 
@@ -29,15 +34,15 @@
 			draft.errors = [];
 			return;
 		}
-		const timer = setTimeout(() => {
-			reviewDraft(edits).then(
-				(review) => {
-					if (review && check === latest) draft.errors = review.errors;
-				},
-				// The review, when it is opened, says what went wrong.
-				() => {}
-			);
-		}, checkAfter);
+		// Checked again once the dialog has closed, which runs this again.
+		if (signingInAgain.open) return;
+		const checkDraft = async () => {
+			const outcome = await reviewDraft(edits);
+			if (check !== latest) return;
+			if (outcome.kind === 'success') draft.errors = outcome.data.review.errors;
+			else if (isDetour(outcome)) await takeDetour(outcome);
+		};
+		const timer = setTimeout(() => void checkDraft(), checkAfter);
 		return () => clearTimeout(timer);
 	});
 </script>

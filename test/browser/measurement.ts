@@ -7,6 +7,7 @@ import type { Days } from '#lib/days.ts';
 import type { FinishReason } from '#lib/server/db/collection.schema.ts';
 import type { ChangeKind } from '#lib/server/db/schema.ts';
 import { organisation as organisationTable } from '#lib/server/db/schema.ts';
+import { createLog } from '#lib/server/log.ts';
 import { attemptTimeout } from '../../src/worker/calls.ts';
 import type { Context } from '../../src/worker/command.ts';
 import { importSettings } from '../../src/worker/commands/import.ts';
@@ -563,7 +564,7 @@ export async function fillMeasurement({ url, db }: Pick<TestDatabase, 'url' | 'd
 			keys: { env: {}, secret: undefined },
 			attemptTimeout,
 			allowPrivateDestinations: true,
-			log: () => {},
+			log: createLog({ write: () => {} }),
 			print: () => {},
 			// The import writes no file.
 			write: () => Promise.resolve(),

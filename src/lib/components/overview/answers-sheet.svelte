@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { applyAction, deserialize } from '$app/forms';
 	import { tick, untrack } from 'svelte';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { formatNumber } from '#lib/format.ts';
+	import { isDetour, messageOf, sendToAction, takeDetour, timeLimits } from '#lib/outcome.ts';
 	import type { OverviewQuery } from '#lib/overview/address.ts';
 	import {
 		answersAction,
@@ -42,7 +42,12 @@
 	let shown: { figure: OpenedFigure; count: number; answers: AnswerShown[] } | undefined =
 		$state.raw();
 	let loading = $state(false);
-	let failed = $state(false);
+	/**
+	 * Why the latest page of the answers could not be loaded, as every page
+	 * says it, such as with an error's reference, or nothing more where the
+	 * tool refused it, until one is asked for again.
+	 */
+	let failure: string | undefined = $state();
 	/** The latest request, so that the answers of an earlier figure never show for a later one. */
 	let latest = 0;
 	let closeButton: HTMLButtonElement | null = $state(null);
@@ -63,40 +68,35 @@
 		citation: m.sheet_title_citation
 	};
 
-	/** Loads a page of the answers, and adds them to those shown, leaving out any shown already. */
+	/**
+	 * Loads a page of the answers, and adds them to those shown, leaving out
+	 * any shown already. Where the sign-in has ended, it loads it once the
+	 * user has signed in again. Gives whether it added them.
+	 */
 	async function load(page: number): Promise<boolean> {
 		const request = ++latest;
 		const { figure } = shown!;
 		loading = true;
-		failed = false;
-		try {
-			const response = await fetch(answersAction(query), {
-				method: 'POST',
-				body: answersForm(figure, page),
-				headers: { accept: 'application/json', 'x-sveltekit-action': 'true' }
-			});
-			// As an object type, which an action's data must be, rather than an interface.
-			const result = deserialize<Pick<AnswersShown, keyof AnswersShown>, undefined>(
-				await response.text()
-			);
-			if (request !== latest) return false;
-			if (result.type === 'success' && result.data) {
-				const known = new Set(shown!.answers.map((a) => a.id));
-				shown = {
-					figure,
-					count: result.data.count,
-					answers: [...shown!.answers, ...result.data.answers.filter((a) => !known.has(a.id))]
-				};
-				return true;
-			}
-			// A session that has ended sends the page to sign-in.
-			if (result.type === 'redirect') await applyAction(result);
-			else failed = true;
-		} catch {
-			if (request === latest) failed = true;
-		} finally {
-			if (request === latest) loading = false;
+		failure = undefined;
+		// As an object type, which an action's data must be, rather than an interface.
+		const outcome = await sendToAction<Pick<AnswersShown, keyof AnswersShown>, undefined>(
+			answersAction(query),
+			answersForm(figure, page),
+			timeLimits.answers
+		);
+		if (request !== latest) return false;
+		loading = false;
+		if (outcome.kind === 'success') {
+			const known = new Set(shown!.answers.map((a) => a.id));
+			shown = {
+				figure,
+				count: outcome.data.count,
+				answers: [...shown!.answers, ...outcome.data.answers.filter((a) => !known.has(a.id))]
+			};
+			return true;
 		}
+		if (isDetour(outcome)) return (await takeDetour(outcome, () => load(page))) ?? false;
+		failure = outcome.kind === 'refusal' ? '' : messageOf(outcome);
 		return false;
 	}
 
@@ -179,9 +179,10 @@
 						<AnswerItem {answer} {timeZone} />
 					{/each}
 				</ol>
-				{#if failed}
+				{#if failure !== undefined}
 					<p role="alert" class="mt-3 flex flex-wrap items-center gap-3 text-sm">
 						{m.sheet_failed()}
+						{failure}
 						<Button
 							variant="outline"
 							size="sm"

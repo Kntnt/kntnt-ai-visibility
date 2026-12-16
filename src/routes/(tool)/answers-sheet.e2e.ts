@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { sql } from 'drizzle-orm';
 import {
 	competitors,
 	countedIn,
@@ -369,6 +370,54 @@ test('the sheet is up to 780 pixels wide on a wide screen, and passes the access
 	await expect(page).toBeAccessible();
 });
 
+test('where the answers can’t be loaded for an error in the tool, the sheet says so with the reference that the log holds, and Try again loads them', async ({
+	page,
+	app
+}) => {
+	const { db } = app.database;
+	await openOverview(page, quarter);
+	// As a fault inside the tool would, once the Overview has loaded.
+	await db.execute(sql`alter table answer rename to answer_elsewhere`);
+	let putRight = async () => {
+		await db.execute(sql`alter table answer_elsewhere rename to answer`);
+		putRight = async () => {};
+	};
+	try {
+		await card(page, 'Exposure rate')
+			.getByRole('button', { name: /mention or cite$/ })
+			.click();
+
+		const alert = sheet(page).getByRole('alert');
+		await expect(alert).toContainText(
+			'The answers could not be loaded. Something went wrong in the tool. Try again, and if it happens again, tell whoever runs the server. Reference: '
+		);
+		const reference = /Reference: ([0-9A-F]{8})/.exec((await alert.textContent())!)![1];
+		expect(app.logged()).toContain(
+			`error app [${reference}]: POST /(tool)?/answers, role administrator: relation "answer" does not exist`
+		);
+
+		await putRight();
+		await alert.getByRole('button', { name: 'Try again' }).click();
+		await expect(items(page)).toHaveCount(25);
+		await expect(sheet(page).getByRole('alert')).toHaveCount(0);
+	} finally {
+		await putRight();
+	}
+});
+
+test('where the tool doesn’t answer, the sheet says so', async ({ page }) => {
+	await openOverview(page, quarter);
+	await page.route(/[?&]\/answers$/, (route) => route.abort('connectionfailed'));
+
+	await card(page, 'Exposure rate')
+		.getByRole('button', { name: /mention or cite$/ })
+		.click();
+
+	await expect(sheet(page).getByRole('alert')).toContainText(
+		'The answers could not be loaded. The tool did not answer. Check the connection, and try again.'
+	);
+});
+
 test.describe('an integrator', () => {
 	test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -403,7 +452,10 @@ test.describe('an integrator', () => {
 test.describe('without a session', () => {
 	test.use({ storageState: { cookies: [], origins: [] } });
 
-	test('the answers are refused, and the page is told to sign in', async ({ page, app }) => {
+	test('the answers are refused, and the page is told that the sign-in has ended', async ({
+		page,
+		app
+	}) => {
 		const response = await page.request.post(
 			`/?from=${quarter.first}&to=${quarter.last}&/answers`,
 			{
@@ -412,10 +464,8 @@ test.describe('without a session', () => {
 			}
 		);
 
-		const result = (await response.json()) as { type: string; location?: string; data?: unknown };
-		expect(result.type).toBe('redirect');
-		expect(result.location).toMatch(/^\/sign-in\?to=/);
-		expect(result.data).toBeUndefined();
+		expect(response.status()).toBe(401);
+		expect(await response.json()).toEqual({ type: 'error', error: { message: 'Unauthorized' } });
 	});
 });
 

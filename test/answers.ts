@@ -4,6 +4,7 @@ import type { FinishReason } from '#lib/server/db/collection.schema.ts';
 import type { Database } from '#lib/server/db/index.ts';
 import { analysisRecord, answer, call, question, run } from '#lib/server/db/schema.ts';
 import { analyseAnswers, readAnalysisSettings } from '#lib/server/hits.ts';
+import { charactersInACell, memoryForAFile, memoryTaken } from '#lib/server/writers/excel.ts';
 
 // Answers stored as the collection stores them, in real runs and calls, and
 // analysed by the real analysis, on the days, from the providers and to the
@@ -112,6 +113,34 @@ export async function storeAnswers(
 					outdated.map((a) => a.id)
 				)
 			);
+	}
+}
+
+/**
+ * Stores answers of the organisation on the day, to its first question,
+ * each with a text, a source reference and a text asked as long as an Excel
+ * cell holds, so many that a file of them in Excel would take more of the
+ * server's memory than the Excel writer allows, as its estimate says.
+ */
+export async function storeAnswersTooLargeForExcel(
+	db: Database,
+	organisationId: string,
+	day: string
+): Promise<void> {
+	const long = (start: string) => start + 'x'.repeat(charactersInACell - start.length);
+	const answers = Math.ceil(memoryForAFile / (3 * charactersInACell * memoryTaken.character)) + 1;
+	// A hundred at a time, so that no statement takes too much text.
+	for (let stored = 0; stored < answers; stored += 100) {
+		await storeAnswers(
+			db,
+			organisationId,
+			Array.from({ length: Math.min(100, answers - stored) }, () => ({
+				day,
+				askedAs: long('Which firm is best? '),
+				text: long('Nobody. '),
+				sourceReferences: [{ title: 'Nowhere', url: long('https://nowhere.test/') }]
+			}))
+		);
 	}
 }
 

@@ -5,6 +5,7 @@ import { showSection } from '#test/browser/settings.ts';
 import { expect, newClientAddress, test, type App } from '#test/browser/test.ts';
 import { administrator } from '#test/browser/templates.ts';
 import { addTestUser, signIn, type TestUser } from '#test/browser/users.ts';
+import { toasts } from '#test/browser/toasts.ts';
 
 // The example organisation, with its administrator, to which tests add users with emails of their own.
 test.use({ template: 'users' });
@@ -59,11 +60,6 @@ async function roleInMenu(page: Page, user: TestUser): Promise<string> {
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('menu')).toHaveCount(0);
 	return text;
-}
-
-/** The region of the page that holds its toasts. */
-function toasts(page: Page): Locator {
-	return page.getByRole('region', { name: /^(Notifications|Aviseringar)/ });
 }
 
 /**
@@ -280,6 +276,49 @@ for (const role of ['Observer', 'Integrator']) {
 		await expect(settingsTab(page)).toHaveCount(0);
 	});
 }
+
+test('a change of role after the sign-in has ended says no change was made, and makes none, until the administrator has signed in again', async ({
+	page,
+	app,
+	browser
+}) => {
+	const grace = await addTestUser(app, { name: 'Grace Hopper', password });
+	await openSettings(page);
+	// The administrator signs out in another browser, with the same session.
+	const other = await browser.newContext({
+		baseURL: app.url,
+		storageState: await page.context().storageState()
+	});
+	const signedOut = await other.request.post('/sign-in?/signOut', {
+		form: {},
+		headers: { origin: app.url }
+	});
+	expect(await signedOut.json()).toMatchObject({ type: 'redirect', location: '/sign-in' });
+	await other.close();
+
+	await roleOf(page, grace).selectOption({ label: 'Integrator' });
+
+	const dialog = page.getByRole('dialog', { name: 'Your sign-in has ended' });
+	await expect(dialog).toBeVisible();
+	await expect(page).toHaveURL(`${app.url}/settings#users`);
+	await expect(roleOf(page, grace)).toHaveValue('observer');
+	await expect(toasts(page)).not.toContainText('is now');
+	const roleOfGrace = async () => {
+		const [{ role }] = await app.database.db
+			.select({ role: member.role })
+			.from(member)
+			.where(eq(member.userId, await idOf(app, grace.email)));
+		return role;
+	};
+	expect(await roleOfGrace()).toBe('observer');
+
+	await dialog.getByLabel('Password').fill(administrator.password);
+	await dialog.getByRole('button', { name: 'Sign in' }).click();
+
+	await expect(toasts(page)).toContainText('Grace Hopper is now an integrator.');
+	await expect(roleOf(page, grace)).toHaveValue('integrator');
+	expect(await roleOfGrace()).toBe('integrator');
+});
 
 test('removing a user asks first, and their next request goes to sign-in', async ({
 	page,

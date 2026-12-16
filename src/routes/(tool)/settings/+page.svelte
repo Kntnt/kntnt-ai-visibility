@@ -22,6 +22,8 @@
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
+	import { limitTime, outcomeOfAction, timeLimits, treat } from '#lib/outcome.ts';
+	import { field } from '#lib/forms.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Draft, provideDraft } from '#lib/settings/draft.svelte.ts';
 	import {
@@ -30,6 +32,7 @@
 		sectionsWithErrors,
 		type Section
 	} from '#lib/settings/sections.ts';
+	import { noAnswerToUsersForm, showDone } from '#lib/settings/users-forms.ts';
 	import type { GivenLink } from './+page.server.ts';
 	import type { PageProps } from './$types';
 
@@ -83,14 +86,66 @@
 	let confirming = $state(false);
 
 	/** Shows the link that an action gives, once the page has the users as they now are. */
-	const givingLink: SubmitFunction = () => {
-		return async ({ result, update }) => {
-			await update();
-			if (result.type === 'success' && result.data?.given) {
-				given = result.data.given as GivenLink;
-				showing = true;
-			} else if (result.type === 'failure' && result.data?.userGone) {
-				toast(m.user_gone());
+	function show(link: GivenLink) {
+		given = link;
+		showing = true;
+	}
+
+	// The users forms say what failed where the administrator is, with the
+	// reference of an unexpected error, and leave the page and its draft as
+	// they are; where no answer came, they say that the tool can't tell what
+	// came of it, and show the users as they now are, where they can. Where the
+	// sign-in has ended, each is sent again once the administrator has signed
+	// in again.
+
+	/** Adds a user, and shows the link that they choose a password with. */
+	const adding: SubmitFunction = ({ controller, formData }) => {
+		const name = field(formData, 'name').trim();
+		const lift = limitTime(controller, timeLimits.usersForm);
+		return async ({ result, update, formElement }) => {
+			lift();
+			const outcome = outcomeOfAction<{ given: GivenLink }>(result);
+			switch (outcome.kind) {
+				case 'success':
+					await showDone(update);
+					show(outcome.data.given);
+					break;
+				case 'refusal':
+					// The errors at their fields, which the page shows from the form.
+					await update();
+					break;
+				case 'no answer':
+					await noAnswerToUsersForm(m.add_user_no_answer({ name }));
+					break;
+				default:
+					await treat(outcome, m.add_user_failed(), () => formElement.requestSubmit());
+			}
+		};
+	};
+
+	/** Gives a user a new password link, and shows it. */
+	const givingNewLink: SubmitFunction = ({ controller, formData }) => {
+		const id = formData.get('user');
+		const name = data.users.find((user) => user.id === id)?.name ?? '';
+		const lift = limitTime(controller, timeLimits.usersForm);
+		return async ({ result, update, formElement }) => {
+			lift();
+			const outcome = outcomeOfAction<{ given: GivenLink }>(result);
+			switch (outcome.kind) {
+				case 'success':
+					await showDone(update);
+					show(outcome.data.given);
+					break;
+				case 'refusal':
+					await update();
+					toast(m.user_gone());
+					break;
+				case 'no answer':
+					// A link made without an answer was never shown, and another voids it.
+					await noAnswerToUsersForm(m.new_link_no_answer({ name }));
+					break;
+				default:
+					await treat(outcome, m.new_link_failed(), () => formElement.requestSubmit());
 			}
 		};
 	};
@@ -172,7 +227,7 @@
 									<Table.Cell><RoleSelect {user} /></Table.Cell>
 									<Table.Cell>
 										<div class="flex justify-end gap-2">
-											<form method="POST" action="?/newLink" use:enhance={givingLink}>
+											<form method="POST" action="?/newLink" use:enhance={givingNewLink}>
 												<input type="hidden" name="user" value={user.id} />
 												<Button
 													type="submit"
@@ -233,7 +288,7 @@
 			<Card.Root class="print:hidden">
 				<section aria-labelledby="add-user" class="flex flex-col gap-4 px-6">
 					<h2 id="add-user" class="text-base font-medium">{m.add_user_title()}</h2>
-					<form method="POST" action="?/add" novalidate use:enhance={givingLink}>
+					<form method="POST" action="?/add" novalidate use:enhance={adding}>
 						<Field.Group>
 							<div class="grid gap-4 sm:grid-cols-3">
 								<FormField

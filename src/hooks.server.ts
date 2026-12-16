@@ -1,10 +1,19 @@
 import { isHttpError, isRedirect, redirect } from '@sveltejs/kit';
-import { sequence, type Handle, type ServerInit } from '@sveltejs/kit/hooks';
+import {
+	sequence,
+	type Handle,
+	type HandleServerError,
+	type ServerInit
+} from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
-import { auth, database, keySource } from '#lib/server/app.ts';
+import { auth, database } from '#lib/server/app.ts';
 import { member } from '#lib/server/db/schema.ts';
+import { refuseMistakes } from '#lib/server/env.ts';
 import { failurePage } from '#lib/server/failure-page.ts';
 import { readInstallation, type Organisation, type Role } from '#lib/server/installation.ts';
+import { forPage, fromScript } from '#lib/server/request-kinds.ts';
+import { refusedForSignIn } from '#lib/server/sign-in-ended.ts';
+import { errorForPage, logUnexpectedError } from '#lib/server/unexpected-errors.ts';
 import { membershipOf } from '#lib/server/users.ts';
 import { languages } from '#lib/language.ts';
 import { chosenTheme, themeCookie } from '#lib/theme.ts';
@@ -12,32 +21,45 @@ import { extractLocaleFromRequest, getTextDirection } from '#lib/paraglide/runti
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 
 /**
- * Refuses to start the app with a key secret shorter than 32 characters, as
- * the worker does. Building the app needs no secret.
+ * Refuses to start the app with a mistake in its environment, as the worker
+ * does: it logs each, and exits with an error. The app's web server
+ * (src/server.ts) has refused it already, and writes the start line once it
+ * listens; this is for `vite dev`. Building the app needs no environment.
  */
-export const init: ServerInit = () => {
-	if (!building) keySource();
+export const init: ServerInit = async () => {
+	if (building) return;
+	await refuseMistakes('app');
+};
+
+/**
+ * Gives an unexpected error, such as one thrown where a page is loaded or a
+ * form is sent, a reference, and logs it with the reference. The page gets
+ * the reference, which its error page, or the message of a failed action,
+ * shows, and never the error itself, and a message that carries the
+ * reference in both languages, for SvelteKit's static fallback page.
+ */
+export const handleError: HandleServerError = ({ kind, error, event }) => {
+	if (kind !== 'unknown') return;
+	return errorForPage(logUnexpectedError(event, error));
 };
 
 /**
  * Responds to a request for a page with an error page of the tool's own, 500,
  * in the user's language and theme, where the hooks below fail, such as when
  * the database can't be read, rather than with SvelteKit's bare fallback
- * page. The error goes to the log, and the page says nothing of it. A request
- * for data or for JSON, such as a form sent from a page, gets SvelteKit's own
- * response, which the page then shows on its error page.
+ * page. The error goes to the log, and the page shows only its reference. A
+ * request for data or for JSON, such as a form sent from a page, gets
+ * SvelteKit's own response, which `handleError` gives the reference.
  */
 const failSafely: Handle = async ({ event, resolve }) => {
 	try {
 		return await resolve(event);
 	} catch (error) {
-		const forPage =
-			!event.isDataRequest && event.request.headers.get('accept')?.includes('text/html');
-		if (isRedirect(error) || isHttpError(error) || !forPage) throw error;
-		console.error(error);
+		if (isRedirect(error) || isHttpError(error) || !forPage(event)) throw error;
+		const reference = logUnexpectedError(event, error);
 		const language = extractLocaleFromRequest(event.request);
 		const theme = chosenTheme(event.cookies.get(themeCookie));
-		return new Response(failurePage(language, theme), {
+		return new Response(failurePage(language, theme, reference), {
 			status: 500,
 			headers: { 'content-type': 'text/html; charset=utf-8' }
 		});
@@ -59,7 +81,9 @@ const open = new Set(['/sign-in', '/set-up', '/set-password']);
  *   that holds several organisations shows on every page that it must be
  *   split. A form sent there leads to that page.
  * - A visitor without a session is sent to sign-in from every page but the
- *   open ones and the error pages, with the page asked for, to return to.
+ *   open ones and the error pages, with the page asked for, to return to. A
+ *   page's own script, such as an enhanced form's, is told so with 401
+ *   instead, so that the page lets the user sign in again where they are.
  */
 const guard: Handle = async ({ event, resolve }) => {
 	const route = event.route.id;
@@ -79,6 +103,7 @@ const guard: Handle = async ({ event, resolve }) => {
 	event.locals.user = await signedIn(event.request.headers, installation.organisation);
 	// An address that leads nowhere has no route, and gets the error page.
 	if (!event.locals.user && route !== null && !open.has(route)) {
+		if (fromScript(event)) return refusedForSignIn(event);
 		const asked = event.url.pathname + event.url.search;
 		redirect(303, asked === '/' ? '/sign-in' : `/sign-in?to=${encodeURIComponent(asked)}`);
 	}

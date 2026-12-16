@@ -7,10 +7,16 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
-	import { deliveryErrorText, type ShownSecret } from '#lib/destinations.ts';
+	import {
+		deliveryErrorText,
+		type DestinationRefusal,
+		type ShownSecret
+	} from '#lib/destinations.ts';
 	import { formatDate, formatDateTime, formatNumber } from '#lib/format.ts';
+	import { isDetour, limitTime, outcomeOfAction, takeDetour, timeLimits } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ListedDestination } from '#lib/server/destinations.ts';
+	import { reloadAndSay, treatFailure, type Reload } from './requests.ts';
 	import { TestDelivery, type Tested } from './test-delivery.svelte.ts';
 
 	/**
@@ -20,13 +26,16 @@
 	 * last. Its controls, which never print, switch it off and on, send it a
 	 * test delivery, show its secret, make it a new one, send everything
 	 * again from a day, change it and remove it; the last four through the
-	 * page's dialogs.
+	 * page's dialogs. Each says what happened: the test delivery in the line
+	 * below the buttons, the others in a toast. Where the sign-in has ended,
+	 * each is sent again once the user has signed in again.
 	 */
 	let {
 		destination,
 		keySecret,
 		timeZone,
 		canSendAgain,
+		reload,
 		onshown,
 		onchange,
 		onnewsecret,
@@ -40,6 +49,8 @@
 		timeZone: string;
 		/** Whether there is anything to send again, which there isn't before the first answer. */
 		canSendAgain: boolean;
+		/** Loads the page again, where an action got no answer, or the destination is gone. */
+		reload: Reload;
 		onshown: (shown: ShownSecret) => void;
 		onchange: () => void;
 		onnewsecret: () => void;
@@ -52,44 +63,73 @@
 	const testDelivery = new TestDelivery();
 
 	let switching = $state<HTMLFormElement>();
+	/** Whether the switch shows it on: as the page shows it, or as asked for while the form is sent. */
+	let switchedOn = $derived(destination.switchedOn);
 	/** Whether the form that switches it asks for it on or off. */
 	let switchTo = $state(false);
 
 	async function switchOn(on: boolean) {
+		switchedOn = on;
 		switchTo = on;
 		await tick();
 		switching?.requestSubmit();
 	}
 
-	const switched: SubmitFunction = () => {
+	const switched: SubmitFunction = ({ controller }) => {
 		const { name } = destination;
-		return async ({ result, update }) => {
-			await update();
-			if (result.type === 'success') {
-				toast(
-					result.data?.switched ? m.destination_now_on({ name }) : m.destination_now_off({ name })
-				);
-			} else if (result.type === 'failure') toast(m.destination_gone());
-		};
-	};
-
-	const sendingTest: SubmitFunction = () => {
-		testDelivery.start();
-		return ({ result }) => {
-			const success = result.type === 'success';
-			testDelivery.end(success ? (result.data as Tested | undefined)?.tested.sent : undefined);
-			if (result.type === 'failure') toast(m.destination_gone());
-		};
-	};
-
-	const showingSecret: SubmitFunction = () => {
-		return async ({ result, update }) => {
-			if (result.type === 'success' && result.data?.shown) {
-				onshown(result.data.shown as ShownSecret);
-			} else if (result.type === 'failure') {
-				await update();
-				if (result.data?.gone) toast(m.destination_gone());
+		const on = switchTo;
+		const failed = on
+			? m.destination_switch_on_failed({ name })
+			: m.destination_switch_off_failed({ name });
+		const lift = limitTime(controller, timeLimits.destinations);
+		return async ({ result, formElement }) => {
+			lift();
+			const outcome = outcomeOfAction<{ switched: boolean }, DestinationRefusal>(result);
+			// The switch shows what was asked for while it is asked for again.
+			if (isDetour(outcome)) return takeDetour(outcome, () => formElement.requestSubmit());
+			if (outcome.kind === 'success') {
+				// Where the page can't be loaded again, it stays as it is.
+				await reload();
+				toast(on ? m.destination_now_on({ name }) : m.destination_now_off({ name }));
+				return;
 			}
+			if (outcome.kind === 'no answer') {
+				await reloadAndSay(reload, failed, ({ destinations }) => {
+					const now = destinations.find((shown) => shown.id === destination.id);
+					if (!now) return m.destination_gone();
+					return now.switchedOn ? m.destination_now_on({ name }) : m.destination_now_off({ name });
+				});
+			} else await treatFailure(outcome, failed, reload);
+			// The switch shows it as the page does, whatever it was asked for.
+			switchedOn = destination.switchedOn;
+		};
+	};
+
+	const sendingTest: SubmitFunction = ({ controller }) => {
+		testDelivery.start();
+		const lift = limitTime(controller, timeLimits.testDelivery);
+		return async ({ result, formElement }) => {
+			lift();
+			const outcome = outcomeOfAction<Tested, DestinationRefusal>(result);
+			testDelivery.end(outcome);
+			// The line below the buttons says what came of it, unless the
+			// destination is gone, or the user is taken elsewhere.
+			if (outcome.kind === 'refusal' || isDetour(outcome)) {
+				await treatFailure(outcome, m.test_delivery_failed(), reload, () =>
+					formElement.requestSubmit()
+				);
+			}
+		};
+	};
+
+	const showingSecret: SubmitFunction = ({ controller }) => {
+		const failed = m.show_secret_failed({ name: destination.name });
+		const lift = limitTime(controller, timeLimits.destinations);
+		return async ({ result, formElement }) => {
+			lift();
+			const outcome = outcomeOfAction<{ shown: ShownSecret }, DestinationRefusal>(result);
+			if (outcome.kind === 'success') onshown(outcome.data.shown);
+			else await treatFailure(outcome, failed, reload, () => formElement.requestSubmit());
 		};
 	};
 
@@ -132,7 +172,7 @@
 				<input type="hidden" name="on" value={String(switchTo)} />
 				<Switch
 					id="{id}-on"
-					checked={destination.switchedOn}
+					checked={switchedOn}
 					onCheckedChange={switchOn}
 					aria-label={m.destination_switched_on_named({ name: destination.name })}
 				/>

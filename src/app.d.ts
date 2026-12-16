@@ -6,7 +6,13 @@ import type { Theme } from '#lib/theme.ts';
 // for information about these interfaces
 declare global {
 	namespace App {
-		// interface Error {}
+		interface Error {
+			/**
+			 * The reference of an unexpected error, such as `7F3A9C2D`, which the
+			 * page shows and the log line of the error carries.
+			 */
+			reference?: string;
+		}
 		interface Locals {
 			/**
 			 * What the page shows instead of the tool, where the installation is not

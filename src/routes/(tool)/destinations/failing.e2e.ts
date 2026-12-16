@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { sql } from 'drizzle-orm';
 import { addDestination as storeDestination } from '#lib/server/destinations.ts';
 import {
 	card,
@@ -151,6 +152,34 @@ test('the warning goes as the user goes from page to page, once the destination 
 
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Destinations');
 	await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('where the warning can’t be read, the page shows without it, and the failure is logged', async ({
+	page,
+	app,
+	receiver
+}) => {
+	receiver.answerWith({ status: 503 });
+	await failing(app, receiver, { since: hoursAgo(3) });
+	await page.goto('/status');
+	await expect(warning(page, 'Warehouse')).toBeVisible();
+
+	const { db } = app.database;
+	await db.execute(sql`alter table destination rename to destination_elsewhere`);
+	try {
+		const response = await page.goto('/status');
+
+		expect(response?.status()).toBe(200);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Status');
+		await expect(page.getByRole('alert')).toHaveCount(0);
+		await expect
+			.poll(() => app.logged())
+			.toContain(
+				'error app: The warning about failing destinations could not be read: relation "destination" does not exist'
+			);
+	} finally {
+		await db.execute(sql`alter table destination_elsewhere rename to destination`);
+	}
 });
 
 test.describe('every role', () => {
