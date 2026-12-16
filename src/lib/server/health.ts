@@ -1,10 +1,11 @@
-import { and, count, desc, eq, gt, lte, max, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, lte, max, or, sql } from 'drizzle-orm';
 import { dayBefore } from '#lib/days.ts';
 import { dayIn, timeIn, timeOfDayHasCome, type Clock } from './clock.ts';
 import { reasonOf, type Database } from './db/index.ts';
 import { analysisFailure, call, changeRecord, organisation, run, schedule } from './db/schema.ts';
 import { heartbeatLimit, heartbeatTime, readHeartbeat } from './heartbeat.ts';
 import type { Log } from './log.ts';
+import { stillBeingTried } from './status.ts';
 import { count as countOf } from './words.ts';
 
 /**
@@ -181,14 +182,9 @@ async function readOrganisations(db: Database, now: Date) {
 			and(eq(changeRecord.organisationId, organisation.id), eq(changeRecord.kind, 'schedule'))
 		)
 		.groupBy(organisation.id, schedule.timeOfDay);
-	// A call that has failed at least once, and waits for another attempt or
-	// is being tried again; not one that waits for its first attempt, or is
-	// making it. One of a run that started long enough ago counts as failed.
+	// A call still being tried, of a run that started long enough ago, counts as failed.
 	const stillTried = and(
-		or(
-			and(eq(call.status, 'waiting'), gt(call.attempts, 0)),
-			and(eq(call.status, 'running'), gt(call.attempts, 1))
-		),
+		stillBeingTried,
 		lte(run.startedAt, new Date(now.getTime() - stillTriedLimit))
 	);
 	const latestRuns = await db

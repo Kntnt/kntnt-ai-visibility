@@ -7,18 +7,33 @@
 	import ScrollingTable from './scrolling-table.svelte';
 
 	/**
-	 * The calls of the last 14 days that failed, the newest run's first: when
-	 * their run started, the provider, the question, how many attempts were
-	 * made, and the error of the latest.
+	 * Calls of the last 14 days, the newest run's first, such as those that
+	 * failed or those still being tried: when their run started, the
+	 * provider, the question, how many attempts were made, and the error of
+	 * the latest that failed. Says `none`, if given, where there are none.
 	 */
-	let { calls, timeZone }: { calls: Status['failedCalls']; timeZone: string } = $props();
+	let {
+		calls,
+		timeZone,
+		title,
+		intro,
+		caption,
+		none
+	}: {
+		calls: Status['failedCalls'];
+		timeZone: string;
+		title: string;
+		intro: string;
+		caption: string;
+		none?: string;
+	} = $props();
 </script>
 
-<Part title={m.status_failed_calls()} intro={m.status_failed_calls_intro()}>
+<Part {title} {intro}>
 	{#if calls.length === 0}
-		<p>{m.status_failed_calls_none()}</p>
+		<p>{none}</p>
 	{:else}
-		<ScrollingTable caption={m.status_failed_calls_caption()} class="min-w-[48rem]">
+		<ScrollingTable {caption} class="min-w-[48rem]">
 			<Table.Header>
 				<Table.Row>
 					<Table.Head>{m.status_run_started()}</Table.Head>

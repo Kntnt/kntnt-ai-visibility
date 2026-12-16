@@ -260,7 +260,8 @@ status [--organisation <slug>]
 `status` prints:
 
 - the organisation's ten latest runs, newest first: when each started, in the organisation's time zone; whether it was started by hand or by the schedule; whether it is running or complete; and how many of its calls succeeded, failed or are still waiting;
-- the calls that failed in those runs, each with its question, its provider, its number of attempts and its last error. A call waiting for a retry has not failed;
+- the calls that failed in those runs, each with its question, its provider, its number of attempts and its last error;
+- the calls still being tried in those runs, where there are any, under `The calls still being tried in these runs:`, each with its question, its provider, its number of attempts so far and its latest error. Such a call has not failed;
 - how many of the organisation's answers await analysis, and while the analysis keeps failing, its latest error and when it came;
 - the month's use per provider, the month being the organisation's: the calls of the month's runs, and the input tokens, output tokens and searches they used in all their attempts, also those that failed, as the providers charge for them.
 
@@ -736,7 +737,7 @@ Status shows no run for a day, or `status` says `No runs yet.`, or a run has no 
 
 #### Calls that fail
 
-Status, under Failed calls, and `status` give each call that failed with the error of its latest attempt. The log's `calls` lines give every attempt that failed, also of the calls still being tried, and the review of a save in Settings gives the error of the provider's test call. `check` prints the error after `Failed, and retrying will not help:` or `Failed, and a later attempt may succeed:`.
+Status, under Failed calls, and `status` give each call that failed with the error of its latest attempt, and, under Calls still being tried, each call that will be tried again with the error of its latest attempt so far. The log's `calls` lines give every attempt that failed, also of the calls still being tried, and the review of a save in Settings gives the error of the provider's test call. `check` prints the error after `Failed, and retrying will not help:` or `Failed, and a later attempt may succeed:`.
 
 A failure that trying again may mend, such as an outage, is tried again, after pauses of 8, 16 and 32 minutes and then an hour, until midnight in the organisation's time zone, and for at least two hours from its run's start. A failure that trying again can't mend, such as a refused key, fails the call at once. A failed call gives no answer, counts in no metric and isn't made up.
 

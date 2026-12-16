@@ -1,4 +1,16 @@
-import { and, asc, desc, eq, gte, inArray, sql, type AnyColumn } from 'drizzle-orm';
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	gt,
+	gte,
+	inArray,
+	or,
+	sql,
+	type AnyColumn,
+	type SQL
+} from 'drizzle-orm';
 import { dayIn } from './clock.ts';
 import type { Executor } from './db/index.ts';
 import { analysisFailure, answer, call, organisation, question, run } from './db/schema.ts';
@@ -7,10 +19,10 @@ import { readRunByHand, startRunByHand, type StartedRun, type ToAsk } from '../.
 import type { Services } from '../../worker/services.ts';
 import { awaitingAnalysis } from './hits.ts';
 
-// How an organisation's collection is going: its runs, the calls that failed
-// in them, the analysis, and the month's use per provider. The `status`
-// command prints it, and Status shows it, with what a run started by hand
-// would ask.
+// How an organisation's collection is going: its runs, the calls still being
+// tried and those that failed in them, the analysis, and the month's use per
+// provider. The `status` command prints it, and Status shows it, with what a
+// run started by hand would ask.
 
 /** A run, with when and how it started, its status, and how its calls went. */
 export interface RunOutcome {
@@ -61,20 +73,45 @@ export async function readRuns(
 	return 'latest' in which ? runs.limit(which.latest) : runs;
 }
 
-/** A call that failed after its last attempt. */
+/**
+ * A call that failed: after its last attempt, or, while it is still being
+ * tried, at every attempt so far.
+ */
 export interface FailedCall {
 	/** When its run started. */
 	startedAt: Date;
 	/** The provider's name in the settings, such as `claude`. */
 	provider: string;
 	question: string;
+	/** The attempts made, one being made among them. */
 	attempts: number;
-	/** The error of its last attempt. */
+	/** The error of its latest attempt that failed. */
 	lastError: string | null;
 }
 
+/**
+ * A call still being tried: one that has failed at least once, and waits for
+ * another attempt or is making it; not one that waits for its first attempt,
+ * or is making it. `/health` counts one as failed two hours after its run
+ * started.
+ */
+export const stillBeingTried = or(
+	and(eq(call.status, 'waiting'), gt(call.attempts, 0)),
+	and(eq(call.status, 'running'), gt(call.attempts, 1))
+)!;
+
 /** The calls that failed in the runs, the newest run's first, then by provider and question. */
-export async function readFailedCalls(db: Executor, runIds: string[]): Promise<FailedCall[]> {
+export function readFailedCalls(db: Executor, runIds: string[]): Promise<FailedCall[]> {
+	return readCalls(db, runIds, eq(call.status, 'failed'));
+}
+
+/** The calls still being tried in the runs, the newest run's first, then by provider and question. */
+export function readCallsStillTried(db: Executor, runIds: string[]): Promise<FailedCall[]> {
+	return readCalls(db, runIds, stillBeingTried);
+}
+
+/** The calls of the runs that match, the newest run's first, then by provider and question. */
+async function readCalls(db: Executor, runIds: string[], which: SQL): Promise<FailedCall[]> {
 	if (runIds.length === 0) return [];
 	return db
 		.select({
@@ -87,7 +124,7 @@ export async function readFailedCalls(db: Executor, runIds: string[]): Promise<F
 		.from(call)
 		.innerJoin(run, eq(run.id, call.runId))
 		.innerJoin(question, eq(question.id, call.questionId))
-		.where(and(inArray(call.runId, runIds), eq(call.status, 'failed')))
+		.where(and(inArray(call.runId, runIds), which))
 		.orderBy(desc(run.startedAt), asc(call.provider), asc(question.text));
 }
 
@@ -172,7 +209,9 @@ export interface Status {
 	timeZone: string;
 	/** The runs of the last 14 days, newest first. */
 	runs: RunOutcome[];
-	/** The calls that failed in those runs, each with the name its provider goes by, such as Claude. */
+	/** The calls still being tried in those runs, each with the name its provider goes by, such as Claude. */
+	callsStillTried: (FailedCall & { providerName: string })[];
+	/** The calls that failed in those runs, each with the name its provider goes by. */
 	failedCalls: (FailedCall & { providerName: string })[];
 	analysis: AnalysisState;
 	/** This month, `YYYY-MM`, in the organisation's time zone. */
@@ -196,16 +235,15 @@ export async function readStatus(
 		.where(eq(organisation.id, organisationId));
 	const since = new Date(now.getTime() - statusDays * 24 * 60 * 60_000);
 	const runs = await readRuns(db, organisationId, { since });
-	const failedCalls = await readFailedCalls(
-		db,
-		runs.map((r) => r.id)
-	);
+	const runIds = runs.map((r) => r.id);
+	const withName = (c: FailedCall) => ({ ...c, providerName: providerName(c.provider) });
 	const month = monthIn(timeZone, now);
 	const use = await readUse(db, organisationId, month);
 	return {
 		timeZone,
 		runs,
-		failedCalls: failedCalls.map((c) => ({ ...c, providerName: providerName(c.provider) })),
+		callsStillTried: (await readCallsStillTried(db, runIds)).map(withName),
+		failedCalls: (await readFailedCalls(db, runIds)).map(withName),
 		analysis: await readAnalysis(db, organisationId),
 		month,
 		use: use.map((u) => ({ ...u, providerName: providerName(u.provider) })),

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Analysis from '#lib/components/status/analysis.svelte';
+	import Calls from '#lib/components/status/calls.svelte';
 	import ChangeRecords from '#lib/components/status/change-records.svelte';
-	import FailedCalls from '#lib/components/status/failed-calls.svelte';
 	import Runs from '#lib/components/status/runs.svelte';
 	import StartRun from '#lib/components/status/start-run.svelte';
 	import Use from '#lib/components/status/use.svelte';
@@ -15,9 +15,10 @@
 	/**
 	 * Status, for administrators: whether the collection works. It shows the
 	 * release that runs, which an administrator names when they report a
-	 * fault, the runs and the failed calls of the last 14 days, how the
-	 * analysis is going, this month's use per provider, and every change
-	 * record, and starts a run by hand. While a run is going, it updates
+	 * fault, the runs of the last 14 days, the calls still being tried in
+	 * them, while there are any, and those that failed, how the analysis is
+	 * going, this month's use per provider, and every change record, and
+	 * starts a run by hand. While a run is going, it updates
 	 * itself every ten seconds. An update that fails keeps the page as it
 	 * is, says when it failed, and the next one tries again.
 	 */
@@ -79,7 +80,23 @@
 
 <div class="mt-6 flex flex-col gap-6">
 	<Runs runs={shown.status.runs} timeZone={shown.status.timeZone} />
-	<FailedCalls calls={shown.status.failedCalls} timeZone={shown.status.timeZone} />
+	{#if shown.status.callsStillTried.length > 0}
+		<Calls
+			calls={shown.status.callsStillTried}
+			timeZone={shown.status.timeZone}
+			title={m.status_calls_still_tried()}
+			intro={m.status_calls_still_tried_intro()}
+			caption={m.status_calls_still_tried_caption()}
+		/>
+	{/if}
+	<Calls
+		calls={shown.status.failedCalls}
+		timeZone={shown.status.timeZone}
+		title={m.status_failed_calls()}
+		intro={m.status_failed_calls_intro()}
+		caption={m.status_failed_calls_caption()}
+		none={m.status_failed_calls_none()}
+	/>
 	<Analysis analysis={shown.status.analysis} timeZone={shown.status.timeZone} />
 	<Use month={shown.status.month} use={shown.status.use} />
 	<ChangeRecords {...shown.changeRecords} timeZone={shown.status.timeZone} />
