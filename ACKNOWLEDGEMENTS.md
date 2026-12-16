@@ -1,10 +1,10 @@
 # Acknowledgements
 
-Kntnt AI Visibility stands on the work of others. This file names what it is built on, with thanks to those who made it, and says under which licence each part comes. While the tool is under construction, it names the planned stack, and it changes as the packages are installed.
+Konzilo AI Visibility stands on the work of others. This file names what it is built on, with thanks to those who made it, and says under which licence each part comes. While the tool is under construction, it names the planned stack, and it changes as the packages are installed.
 
 ## What the tool is made of
 
-Without these there would be no Kntnt AI Visibility.
+Without these there would be no Konzilo AI Visibility.
 
 | Part | What it does in the tool | Licence |
 |---|---|---|
@@ -68,7 +68,7 @@ Each of these stands on many more.
 
 ## How the licences fit
 
-Kntnt AI Visibility is released under the AGPL, version 3 or later, and Kntnt Sweden AB stays free to license its own code otherwise. What the tool takes from others must allow both.
+Konzilo AI Visibility is released under the AGPL, version 3 or later, and Kntnt Sweden AB stays free to license its own code otherwise. What the tool takes from others must allow both.
 
 - **Built into the tool:** only what is under a permissive licence, or under the MPL or the LGPL as a library used as it is. None binds the tool's code, though most ask for their notice to be kept.
 - **Run beside the tool:** a program of its own keeps its own licence, whichever it is. The tool's licence does not reach it, and its licence does not reach the tool.

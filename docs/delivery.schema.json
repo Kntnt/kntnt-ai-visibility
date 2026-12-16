@@ -1,6 +1,6 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"title": "A delivery of Kntnt AI Visibility, version 1",
+	"title": "A delivery of Konzilo AI Visibility, version 1",
 	"description": "The JSON body of a delivery, as the tool POSTs it to a destination, by the guide to writing a receiver, docs/receivers.md. It names every property a delivery holds, and admits no other.",
 	"type": "object",
 	"properties": { "kind": { "enum": ["day", "revision", "again", "test"] } },

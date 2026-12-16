@@ -1,6 +1,6 @@
-# Kntnt AI Visibility
+# Konzilo AI Visibility
 
-Kntnt AI Visibility puts questions to AI services on a schedule and measures how often their answers mention a brand and its competitors, and cite their domains. These are the words the project uses for it, in code, documents and the interface, each with the word the Swedish translation uses.
+Konzilo AI Visibility puts questions to AI services on a schedule and measures how often their answers mention a brand and its competitors, and cite their domains. These are the words the project uses for it, in code, documents and the interface, each with the word the Swedish translation uses.
 
 ## Language
 

@@ -181,7 +181,7 @@ The Overview is the tool's first page, the same for every user. It works out eve
 
 Status, a tab after Settings that only administrators see, shows whether the collection works, with no shell on the server. Its times are in the organisation's time zone, and while a run is going, it updates itself every ten seconds. An update that fails keeps the page as it is, says when, such as "Couldn’t update at 10:14. Trying again.", and the next update tries again.
 
-- **The release** that runs shows under the heading, such as "Kntnt AI Visibility 0.7.0", so that you can name it when you report a fault.
+- **The release** that runs shows under the heading, such as "Konzilo AI Visibility 0.8.0", so that you can name it when you report a fault.
 - **Runs:** the runs of the last 14 days, newest first, each with when it started, whether by the schedule or by hand, whether it is running or complete, and its calls done, failed and waiting.
 - **Calls still being tried:** while there are any, the calls of those runs that have failed so far and will be tried again, each with its provider, its question, its number of attempts so far and its latest error, so that a provider's outage shows while it lasts. Such a call has not failed, and counts among its run's waiting calls until it is done or fails, at midnight at the latest, or two hours after a late run started.
 - **Failed calls:** the calls of those runs that failed, each with its provider, its question, its number of attempts and its latest error. [Calls that fail](running.md#calls-that-fail), in the guide to running the tool, says what each error means and what to do.

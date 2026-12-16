@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 This release asks for steps of your own, below.
 
 - **Upgrade to this release by hand,** as [Upgrading by hand](docs/running.md#upgrading-by-hand) says, since the release you run has no `bin/upgrade`. From this release on, `bin/upgrade <version>` upgrades to a later one, as [Upgrading](docs/running.md#upgrading) describes.
+- **Point the checkout at the new address,** with `git remote set-url origin https://github.com/konzilo/konzilo-ai-visibility.git`, before `git fetch`, since the repository has moved, as [Upgrading by hand](docs/running.md#upgrading-by-hand) shows. The old address keeps working, since GitHub leads it to the new one.
+- **Keep the installation's folder under its current name.** Compose names the database's volume after the folder, so a renamed folder starts with an empty database.
 
 ### Added
 
@@ -19,7 +21,9 @@ This release asks for steps of your own, below.
 
 ### Changed
 
-- `status` names the release on its first line even where it then finds no organisation to show, so that `bin/upgrade` can read it in any installation.
+- The tool is called Konzilo AI Visibility, and its repository is [`konzilo/konzilo-ai-visibility`](https://github.com/konzilo/konzilo-ai-visibility), where the links to the guides, the link of the notice of a newer release and the worker's check for one now lead. The name shows in the interface, in English and Swedish, under Status's heading, on the app's and the worker's start lines, and on the first line of `status`, such as `Konzilo AI Visibility 0.8.0`, so a script or a log collector that looks for the name there must look for the new one. `compose.yaml` runs the image `ghcr.io/konzilo/konzilo-ai-visibility`. Up to and including 0.7.0, the tool was called Kntnt AI Visibility, in `Kntnt/kntnt-ai-visibility`, with the image `ghcr.io/kntnt/kntnt-ai-visibility`: the old address leads to the new one, and the old image stays, so that an installation can still go back to 0.7.0 or earlier. Konzilo and Konzilo AI Visibility are trademarks of Kntnt Sweden AB, as [`TRADEMARKS.md`](TRADEMARKS.md) says, and [the contributor agreement](CONTRIBUTOR-AGREEMENT.md) covers what was contributed under the earlier name. Kntnt, the company that develops the tool, keeps its name, and so do the `AI_VISIBILITY_*` variables, the database, the cookies and the files. For developers: `package.json` names it `konzilo-ai-visibility`.
+- The deliveries, and the worker's check for a newer release, send `user-agent: Konzilo-AI-Visibility`, in place of `Kntnt-AI-Visibility`, as [A delivery](docs/receivers.md#a-delivery) says. **A receiver that filters on the user agent must accept the new one.** The body and the format's version stay as they are.
+- `status` names the release on its first line even where it then finds no organisation to show, so that `bin/upgrade` can read the version there in any installation. It reads only the version, not the name before it.
 
 ### Fixed
 
