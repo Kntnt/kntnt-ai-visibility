@@ -1,8 +1,9 @@
-import { and, count, desc, eq, max, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, lte, max, or, sql } from 'drizzle-orm';
 import { dayBefore } from '#lib/days.ts';
-import { dayIn, timeOfDayHasCome, type Clock } from './clock.ts';
+import { dayIn, timeIn, timeOfDayHasCome, type Clock } from './clock.ts';
 import { reasonOf, type Database } from './db/index.ts';
-import { call, changeRecord, organisation, run, schedule } from './db/schema.ts';
+import { analysisFailure, call, changeRecord, organisation, run, schedule } from './db/schema.ts';
+import { heartbeatLimit, heartbeatTime, readHeartbeat } from './heartbeat.ts';
 import type { Log } from './log.ts';
 import { count as countOf } from './words.ts';
 
@@ -21,6 +22,20 @@ const defaultThreshold = 10;
  */
 const planningGrace = 10 * 60_000;
 
+/**
+ * How long after its run started a call still being tried counts as failed:
+ * by then a provider that keeps failing has been down for a while, though the
+ * call may be tried until midnight.
+ */
+const stillTriedLimit = 2 * 60 * 60_000;
+
+/**
+ * How long the analysis of an organisation's answers may have been failing
+ * before `/health` responds with 503: the answers are uncounted meanwhile,
+ * and the deliveries stand still.
+ */
+const analysisFailingLimit = 60 * 60_000;
+
 /** What `/health` works with. The app gives it the real ones; the tests give their own. */
 export interface HealthServices {
 	db: Database;
@@ -33,11 +48,13 @@ export interface HealthServices {
 
 /**
  * Responds to `/health`, so that a monitor outside the server can tell whether
- * the collection is running: 200 when every organisation's scheduled run for
- * the latest day whose run is due has been made, and the share of failed
- * calls in its latest scheduled run is under the threshold; otherwise 503 with
- * the reasons. Anyone can reach it, so the response names no organisation; the
- * log does.
+ * the collection is running: 200 when the worker's heartbeat is fresh, every
+ * organisation's scheduled run for the latest day whose run is due has been
+ * made, the share of failed calls in its latest scheduled run is under the
+ * threshold, and the analysis of its answers has not failed for an hour;
+ * otherwise 503 with the reasons, a line each. Anyone can reach it, so the
+ * response names no organisation, and not the release; the log names the
+ * organisation.
  */
 export async function health({ db, clock, env, log }: HealthServices): Promise<Response> {
 	// A threshold that is not a share would silence the alarm, so it sounds it.
@@ -50,11 +67,30 @@ export async function health({ db, clock, env, log }: HealthServices): Promise<R
 
 	const now = new Date(clock.now());
 	let organisations: Awaited<ReturnType<typeof readOrganisations>>;
+	let heartbeat: Awaited<ReturnType<typeof readHeartbeat>>;
+	let analysisFailures: Awaited<ReturnType<typeof readAnalysisFailures>>;
 	try {
-		organisations = await readOrganisations(db);
+		organisations = await readOrganisations(db, now);
+		heartbeat = await readHeartbeat(db, now);
+		analysisFailures = await readAnalysisFailures(db);
 	} catch (error) {
 		log.error('health', `The database cannot be reached: ${reasonOf(error)}`);
 		return unhealthy(['The database cannot be reached.']);
+	}
+
+	const reasons: string[] = [];
+	// The worker notes its heartbeat whether or not there is anything to plan,
+	// but an installation with nothing to collect may do without the worker.
+	const { notedAt } = heartbeat;
+	if (notedAt ? !heartbeat.fresh : organisations.length > 0) {
+		const limit = countOf(heartbeatLimit / 60_000, 'minute');
+		log.warn(
+			'health',
+			notedAt
+				? `The worker last began to plan at ${heartbeatTime(notedAt)}, more than ${limit} ago.`
+				: 'The worker has never begun to plan, while the installation has a schedule.'
+		);
+		reasons.push(`The worker has done nothing for ${limit}.`);
 	}
 
 	let missing = 0;
@@ -71,14 +107,17 @@ export async function health({ db, clock, env, log }: HealthServices): Promise<R
 		}
 		if (latest && latest.failed > 0 && latest.failed * 100 >= threshold * latest.calls) {
 			failing++;
+			const stillTried =
+				latest.stillTried > 0
+					? `, counting ${latest.stillTried} still being tried ${countOf(stillTriedLimit / 3_600_000, 'hour')} after the run started`
+					: '';
 			log.warn(
 				'health',
-				`${latest.failed} of ${latest.calls} calls (${percent(latest.failed / latest.calls)}) failed in the latest scheduled run of ${org.slug}, for ${latest.day}.`
+				`${latest.failed} of ${latest.calls} calls (${percent(latest.failed / latest.calls)}) failed in the latest scheduled run of ${org.slug}, for ${latest.day}${stillTried}.`
 			);
 		}
 	}
 
-	const reasons: string[] = [];
 	if (missing > 0)
 		reasons.push(`The day’s scheduled run is missing for ${countOf(missing, 'organisation')}.`);
 	if (failing > 0) {
@@ -86,6 +125,16 @@ export async function health({ db, clock, env, log }: HealthServices): Promise<R
 			`${threshold}% or more of the calls failed in the latest scheduled run of ${countOf(failing, 'organisation')}.`
 		);
 	}
+	const analysisFailing = analysisFailures.filter(
+		({ failingSince }) => now.getTime() - failingSince.getTime() >= analysisFailingLimit
+	);
+	for (const { slug, timeZone, failingSince, error } of analysisFailing) {
+		log.warn(
+			'health',
+			`The analysis of the answers for ${slug} has failed since ${timeIn(timeZone, failingSince)} (${timeZone}): ${error}`
+		);
+	}
+	if (analysisFailing.length > 0) reasons.push('The analysis has failed for an hour.');
 	if (reasons.length > 0) return unhealthy(reasons);
 	return new Response('The collection is running.', { status: 200 });
 }
@@ -113,9 +162,10 @@ type Organisation = Awaited<ReturnType<typeof readOrganisations>>[number];
 /**
  * Every organisation with a schedule, with when its schedule last changed and
  * its latest scheduled run, if it has one, with how many of the run's calls
- * there are and how many failed.
+ * there are and how many failed by the time given, of which how many are
+ * still being tried.
  */
-async function readOrganisations(db: Database) {
+async function readOrganisations(db: Database, now: Date) {
 	const organisations = await db
 		.select({
 			id: organisation.id,
@@ -131,15 +181,26 @@ async function readOrganisations(db: Database) {
 			and(eq(changeRecord.organisationId, organisation.id), eq(changeRecord.kind, 'schedule'))
 		)
 		.groupBy(organisation.id, schedule.timeOfDay);
+	// A call that has failed at least once, and waits for another attempt or
+	// is being tried again; not one that waits for its first attempt, or is
+	// making it. One of a run that started long enough ago counts as failed.
+	const stillTried = and(
+		or(
+			and(eq(call.status, 'waiting'), gt(call.attempts, 0)),
+			and(eq(call.status, 'running'), gt(call.attempts, 1))
+		),
+		lte(run.startedAt, new Date(now.getTime() - stillTriedLimit))
+	);
 	const latestRuns = await db
 		.selectDistinctOn([run.organisationId], {
 			organisationId: run.organisationId,
 			day: run.day,
 			calls: count(call.id),
-			// A call waiting for a retry has not failed.
-			failed: sql<number>`count(${call.id}) filter (where ${eq(call.status, 'failed')})`.mapWith(
-				Number
-			)
+			failed:
+				sql<number>`count(${call.id}) filter (where ${or(eq(call.status, 'failed'), stillTried)})`.mapWith(
+					Number
+				),
+			stillTried: sql<number>`count(${call.id}) filter (where ${stillTried})`.mapWith(Number)
 		})
 		.from(run)
 		.leftJoin(call, eq(call.runId, run.id))
@@ -150,6 +211,23 @@ async function readOrganisations(db: Database) {
 		...org,
 		latestRun: latestRuns.find((r) => r.organisationId === org.id)
 	}));
+}
+
+/**
+ * Since when the analysis of each organisation's answers has been failing,
+ * where it is, with its latest error, and the organisation's slug and time
+ * zone, for the log.
+ */
+function readAnalysisFailures(db: Database) {
+	return db
+		.select({
+			slug: organisation.slug,
+			timeZone: organisation.timeZone,
+			failingSince: analysisFailure.failingSince,
+			error: analysisFailure.error
+		})
+		.from(analysisFailure)
+		.innerJoin(organisation, eq(organisation.id, analysisFailure.organisationId));
 }
 
 const unhealthy = (reasons: string[]) => new Response(reasons.join('\n'), { status: 503 });

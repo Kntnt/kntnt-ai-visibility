@@ -98,6 +98,33 @@ const filledBy030 = `
 		('org-example', '2027-01-05 09:00Z', 'question', 'Question deleted: "Are there others?"');
 `;
 
+/** The last migration of release 0.6.0. */
+const release060 = '0023_kept_delivery';
+
+/**
+ * What a database of 0.6.0 holds after a run by hand whose answer the
+ * analysis failed to analyse: the answer, and the analysis's latest error,
+ * with no since when it has been failing.
+ */
+const filledBy060 = `
+	insert into organisation (id, name, slug, created_at, time_zone)
+	values ('org-example', 'Example Ltd', 'example', '2027-01-01 00:00', 'Europe/London');
+	insert into question (id, organisation_id, text, status, days, position)
+	values ('00000000-0000-4000-8000-000000000001', 'org-example', 'Which firm is best?', 'active', '{1,2,3,4,5,6,7}', 0);
+	insert into run (id, organisation_id, day, trigger, started_at, status)
+	values ('00000000-0000-4000-8000-000000000002', 'org-example', '2027-01-04', 'hand', '2027-01-04 09:30Z', 'complete');
+	insert into call (id, run_id, question_id, question_text, provider, status, attempts, started_at, ended_at, input_tokens, output_tokens, searches)
+	values ('00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001',
+		'Which firm is best?', 'claude', 'done', 1, '2027-01-04 09:30Z', '2027-01-04 09:31Z', 10, 20, 1);
+	insert into answer (id, call_id, model_asked_for, model_that_answered, effort, web_search, country, longest_answer,
+		asked_at, answered_at, text, source_references, finish_reason, input_tokens, output_tokens, searches, raw_responses)
+	values ('00000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000003', 'claude-model', 'claude-model',
+		'medium', true, 'GB', 16000, '2027-01-04 09:30Z', '2027-01-04 09:31Z', 'Example Ltd is best.',
+		'[{"title": "Example", "url": "https://example.com/"}]', 'stop', 10, 20, 1, '[{"id": "response"}]');
+	insert into analysis_failure (organisation_id, failed_at, error)
+	values ('org-example', '2027-01-04 09:40Z', 'refused by the database');
+`;
+
 describe('the migrations', () => {
 	let database: TestDatabase | undefined;
 	let collection: Collection | undefined;
@@ -296,7 +323,44 @@ describe('the migrations', () => {
 			}
 		]);
 	});
+
+	it('upgrade a database of 0.6.0 with the analysis failing since its latest error and no heartbeat of the worker yet, keeping the answers as they were, which the database still refuses to change or remove', async () => {
+		database = await createTestDatabaseAt(inject('postgresUrl'), release060);
+		await database.db.$client.unsafe(filledBy060);
+		const answersBefore = await everyAnswer(database);
+		expect(answersBefore).toHaveLength(1);
+
+		await migrate(database.url);
+
+		const { db } = database;
+		expect(await db.select().from(tables.analysisFailure)).toEqual([
+			{
+				organisationId: 'org-example',
+				failedAt: new Date('2027-01-04T09:40:00Z'),
+				error: 'refused by the database',
+				failingSince: new Date('2027-01-04T09:40:00Z')
+			}
+		]);
+		expect(await db.select().from(tables.workerHeartbeat)).toEqual([]);
+		expect(await everyAnswer(database)).toEqual(answersBefore);
+		await expect(db.update(tables.answer).set({ text: 'Another answer.' })).rejects.toMatchObject({
+			cause: {
+				code: '23001',
+				message:
+					'An answer cannot be changed once it is stored (answer 00000000-0000-4000-8000-000000000004).'
+			}
+		});
+		await expect(db.delete(tables.answer)).rejects.toMatchObject({
+			cause: { code: '23001', message: 'An answer cannot be removed once it is stored.' }
+		});
+		expect(await everyAnswer(database)).toEqual(answersBefore);
+	});
 });
+
+/** The answers stored, as the database holds them, every column of each. */
+async function everyAnswer(database: TestDatabase) {
+	return database.db.$client.unsafe('select * from answer order by id');
+}
 
 /** The answers stored, each with its text and the country it was asked from, the oldest first. */
 function storedAnswers(db: TestDatabase['db']) {

@@ -105,6 +105,17 @@ services:
       migrate:
         condition: service_completed_successfully
     restart: unless-stopped
+    healthcheck:
+      # Up while the worker's heartbeat, which the planner notes each minute,
+      # is at most five minutes old, as /health reads it, so that `docker
+      # compose ps` shows a worker that has stopped or hung. Docker restarts no
+      # container for being unhealthy, so the alarm stays with /health. The
+      # first heartbeat comes within the planner's first minute and a half.
+      test: [CMD, node, src/worker/health-check.ts]
+      interval: 30s
+      timeout: 10s
+      start_period: 2m
+      start_interval: 5s
 
   postgres:
     <<: *hardened
