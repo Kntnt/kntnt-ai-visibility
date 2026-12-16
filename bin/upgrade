@@ -35,7 +35,12 @@
 # An earlier release's bin/upgrade runs this one from a copy outside the
 # checkout, so that checking another release out never changes the script
 # that runs, with AI_VISIBILITY_UPGRADE_FOLDER naming the installation's
-# folder, which also says that the tags are fetched.
+# folder, which also says that the tags are fetched, and
+# AI_VISIBILITY_UPGRADE_SWITCHING a file that this one writes when the
+# switch begins, with the steps to go back by hand. Where this one ends
+# without one of the codes above, as when it is killed, the earlier one
+# exits with 5 and prints the steps where the file is there, and with 3
+# where it isn't. These names, too, keep from one release to the next.
 
 set -euo pipefail
 
@@ -94,25 +99,50 @@ is_higher() {
 # Fetches the tags, and runs the bin/upgrade of the release to upgrade to,
 # from a copy, or this one where that release has none, and exits as it does.
 hand_over() {
-	local root scratch code=0
+	local root code=0
+	outcome='' scratch=''
+	trap end_hand_over EXIT
+	trap 'exit 3' INT TERM HUP
 	root="$(cd "$(dirname "$0")/.." && pwd)"
 	cd "$root"
 	read_options "$@"
-	scratch="$(mktemp -d)" || exit 3
+	scratch="$(mktemp -d)"
 	if is_version "$version"; then
 		git fetch --quiet --tags || echo 'git fetch --tags failed, so only the tags that are here count.' >&2
 	fi
 	if ! is_version "$version" || ! git show "v$version:bin/upgrade" >"$scratch/upgrade" 2>/dev/null; then
-		cat "$0" >"$scratch/upgrade" || exit 3
+		cat "$0" >"$scratch/upgrade"
 	fi
 	# A signal to stop reaches the bin/upgrade that runs, which says what it has done.
 	trap ':' INT TERM HUP
-	AI_VISIBILITY_UPGRADE_FOLDER="$root" bash "$scratch/upgrade" "$@" || code=$?
-	rm -rf "$scratch"
+	AI_VISIBILITY_UPGRADE_FOLDER="$root" AI_VISIBILITY_UPGRADE_SWITCHING="$scratch/switching" \
+		bash "$scratch/upgrade" "$@" || code=$?
 	case $code in
-	0 | 2 | 3 | 4 | 5) exit "$code" ;;
-	*) exit 5 ;;
+	0 | 2 | 3 | 4 | 5) outcome=$code ;;
+	*)
+		# It ended without saying how it went: halfway where it noted that
+		# the switch began, and otherwise with nothing changed, as
+		# end_hand_over says.
+		if [[ -e $scratch/switching ]]; then
+			echo 'An unexpected failure stopped the upgrade halfway.' >&2
+			cat "$scratch/switching" >&2 || true
+			outcome=5
+		fi
+		;;
 	esac
+	exit "${outcome:-3}"
+}
+
+# Where hand_over exits before the bin/upgrade it runs has said how it went,
+# it failed unexpectedly, with nothing changed.
+end_hand_over() {
+	local code=$?
+	if [[ -z $outcome ]]; then
+		echo 'An unexpected failure stopped the upgrade, with nothing changed.' >&2
+		code=3
+	fi
+	[[ -z $scratch ]] || rm -rf "$scratch"
+	exit "$code"
 }
 
 # The value of a variable in .env, as Compose reads it: from the last line
@@ -400,6 +430,15 @@ refuse_to_start() {
 		finish 3 'Standard input is no terminal, so nobody can be asked whether to go back where the switch fails. Say it with --roll-back or --no-roll-back.'
 }
 
+# Notes that the switch begins, for on_exit, and in the file that
+# AI_VISIBILITY_UPGRADE_SWITCHING names, with the steps to go back by hand,
+# for the bin/upgrade that handed over, which prints them where this one
+# ends without saying how it went.
+begin_switch() {
+	[[ -z ${AI_VISIBILITY_UPGRADE_SWITCHING-} ]] || print_steps_back >"$AI_VISIBILITY_UPGRADE_SWITCHING"
+	switching=true
+}
+
 # Says how it went, and exits with the code.
 finish() {
 	outcome=$1
@@ -439,7 +478,7 @@ upgrade() {
 
 	back_up
 	echo "Switching from $old to $version."
-	switching=true
+	begin_switch
 	if switch_to "$version"; then
 		keep_latest_backup
 		finish 0 "$named runs. The backup made before the upgrade is $backup."

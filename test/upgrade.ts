@@ -79,8 +79,18 @@ export interface Installation {
 	release(version: string, release?: Release): Promise<void>;
 	/** Runs bin/upgrade with the arguments, with no terminal. */
 	upgrade(...args: string[]): Promise<Outcome>;
-	/** Starts bin/upgrade, and kills it and the commands it runs once the fake Docker waits at a command. */
+	/**
+	 * Starts bin/upgrade, and kills it and the commands it runs, as a signal
+	 * to stop does, once it waits at a command: one of the fake Docker's,
+	 * such as `up`, or `git fetch`.
+	 */
 	upgradeKilledAt(command: string, ...args: string[]): Promise<Outcome>;
+	/**
+	 * Starts bin/upgrade, and once the fake Docker waits at a command, such as
+	 * `up`, kills the bin/upgrade that runs it at once, as SIGKILL does, so
+	 * that it can say nothing of what it has done, and then the command.
+	 */
+	upgradeCutShortAt(command: string, ...args: string[]): Promise<Outcome>;
 	/** The fake Docker's state. */
 	docker(): Promise<FakeDockerState>;
 	/** Changes the fake Docker's state. */
@@ -157,6 +167,23 @@ export async function makeInstallation(): Promise<Installation> {
 		} satisfies FakeDockerState)
 	);
 
+	// The file in which a command that waits until it is killed says that it
+	// waits, with its process and the one that ran it: the fake Docker's, or
+	// git's upload-pack below.
+	const hanging = `${state}.hanging`;
+	// An upload-pack that waits, for git fetch, which runs it in the repository fetched from.
+	await writeFile(
+		join(bin, 'hanging-upload-pack'),
+		[
+			'#!/bin/sh',
+			`echo "{\\"pid\\": $$, \\"parent\\": $PPID}" > "${hanging}.part"`,
+			`mv "${hanging}.part" "${hanging}"`,
+			'exec sleep 600',
+			''
+		].join('\n')
+	);
+	await chmod(join(bin, 'hanging-upload-pack'), 0o755);
+
 	const environment = {
 		...process.env,
 		...gitEnvironment,
@@ -179,6 +206,33 @@ export async function makeInstallation(): Promise<Installation> {
 			child.once('close', (code) => resolve({ output, code }))
 		);
 		return { child, ended };
+	};
+
+	/** Starts bin/upgrade with the command made to wait, and gives it once the command waits. */
+	const startWaitingAt = async (command: string, args: string[]) => {
+		if (command === 'git fetch') {
+			await git(folder, 'config', 'remote.origin.uploadpack', join(bin, 'hanging-upload-pack'));
+		} else {
+			await setDocker({ hangsAt: command });
+		}
+		const started = start(args);
+		while (!existsSync(hanging)) {
+			await new Promise((resolve) => setTimeout(resolve, 20));
+		}
+		const waiting = JSON.parse(await readFile(hanging, 'utf8')) as { pid: number; parent: number };
+		return { ...started, waiting };
+	};
+
+	/** Waits until bin/upgrade has ended, and makes the command no longer wait. */
+	const endWaiting = async (command: string, ended: Promise<Outcome>) => {
+		const outcome = await ended;
+		await rm(hanging);
+		if (command === 'git fetch') {
+			await git(folder, 'config', '--unset', 'remote.origin.uploadpack');
+		} else {
+			await setDocker({ hangsAt: undefined });
+		}
+		return outcome;
 	};
 
 	return {
@@ -226,16 +280,16 @@ export async function makeInstallation(): Promise<Installation> {
 		upgrade: (...args) => start(args).ended,
 
 		async upgradeKilledAt(command, ...args) {
-			await setDocker({ hangsAt: command });
-			const { child, ended } = start(args);
-			while (!existsSync(`${state}.hanging`)) {
-				await new Promise((resolve) => setTimeout(resolve, 20));
-			}
+			const { child, ended } = await startWaitingAt(command, args);
 			process.kill(-child.pid!, 'SIGTERM');
-			const outcome = await ended;
-			await rm(`${state}.hanging`);
-			await setDocker({ hangsAt: undefined });
-			return outcome;
+			return endWaiting(command, ended);
+		},
+
+		async upgradeCutShortAt(command, ...args) {
+			const { ended, waiting } = await startWaitingAt(command, args);
+			process.kill(waiting.parent, 'SIGKILL');
+			process.kill(waiting.pid, 'SIGTERM');
+			return endWaiting(command, ended);
 		},
 
 		docker,

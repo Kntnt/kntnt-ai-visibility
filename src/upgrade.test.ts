@@ -401,6 +401,20 @@ describe('bin/upgrade', () => {
 	describe('where it fails unexpectedly, as when it is stopped', () => {
 		beforeEach(() => installation.release('0.9.0'));
 
+		it('exits with 3 while it fetches the tags, before the new release’s bin/upgrade runs, with nothing changed', async () => {
+			const { output, code } = await installation.upgradeKilledAt(
+				'git fetch',
+				'--roll-back',
+				'0.9.0'
+			);
+
+			expect(output).toContain(
+				'An unexpected failure stopped the upgrade, with nothing changed.\n'
+			);
+			expect(code).toBe(3);
+			await expectNothingChanged();
+		});
+
 		it('exits with 3 before the switch begins, with nothing changed', async () => {
 			const { output, code } = await installation.upgradeKilledAt(
 				'image inspect',
@@ -417,6 +431,34 @@ describe('bin/upgrade', () => {
 
 		it('exits with 5 after the switch begins, keeping the backup and printing the steps to go back by hand', async () => {
 			const { output, code } = await installation.upgradeKilledAt('up', '--roll-back', '0.9.0');
+
+			const [{ name: backup }] = await installation.backups();
+			expect(output).toContain(
+				'An unexpected failure stopped the upgrade halfway.\n' +
+					`Stopped halfway, keeping every backup. To go back to 0.8.0 by hand, in ${installation.folder}:\n` +
+					'  git checkout v0.8.0\n' +
+					'  # Set AI_VISIBILITY_VERSION to 0.8.0 in .env, then:\n' +
+					`  bin/restore < backups/${backup}\n`
+			);
+			expect(code).toBe(5);
+		});
+
+		it('exits with 3 where the new release’s bin/upgrade is killed before the switch begins, so that it can say nothing, with nothing changed', async () => {
+			const { output, code } = await installation.upgradeCutShortAt(
+				'image inspect',
+				'--roll-back',
+				'0.9.0'
+			);
+
+			expect(output).toContain(
+				'An unexpected failure stopped the upgrade, with nothing changed.\n'
+			);
+			expect(code).toBe(3);
+			await expectNothingChanged();
+		});
+
+		it('exits with 5 where the new release’s bin/upgrade is killed after the switch begins, printing the steps to go back by hand', async () => {
+			const { output, code } = await installation.upgradeCutShortAt('up', '--roll-back', '0.9.0');
 
 			const [{ name: backup }] = await installation.backups();
 			expect(output).toContain(

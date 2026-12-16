@@ -4,7 +4,7 @@
 // from an installation's state, which it keeps in the JSON file that
 // FAKE_DOCKER names: the images it has, the release that runs and what the
 // database holds, so that a test can see what an upgrade did to them.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** An installation, as the fake keeps it. */
@@ -58,8 +58,12 @@ if (args[0] === 'compose') {
 const [command, ...rest] = args[0] === 'compose' ? args.slice(next) : args;
 
 if (state.hangsAt === (args[0] === 'image' ? 'image inspect' : command)) {
-	// Says that it waits, and waits until it is killed.
-	writeFileSync(`${stateFile}.hanging`, '');
+	// Says that it waits, with its process and the one that ran it, and waits until it is killed.
+	writeFileSync(
+		`${stateFile}.hanging.part`,
+		JSON.stringify({ pid: process.pid, parent: process.ppid })
+	);
+	renameSync(`${stateFile}.hanging.part`, `${stateFile}.hanging`);
 	setInterval(() => {}, 1000);
 } else {
 	const code = answer();
