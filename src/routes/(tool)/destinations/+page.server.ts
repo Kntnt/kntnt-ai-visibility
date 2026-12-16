@@ -31,7 +31,8 @@ import {
 import { isDay } from '#lib/days.ts';
 import { formatDate } from '#lib/format.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { allowsPrivateDestinations, checkAddress } from '../../../worker/destinations/address.ts';
+import { allowsPrivateDestinations } from '#lib/server/env.ts';
+import { checkAddress } from '../../../worker/destinations/address.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**

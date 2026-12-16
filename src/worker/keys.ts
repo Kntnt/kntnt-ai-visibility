@@ -11,8 +11,6 @@ import { keySecretMistake, keySecretVariable } from '#lib/server/env.ts';
 import { keyVariable, ownFailure, type Failure } from './providers.ts';
 import { lastFour } from '#lib/api-keys.ts';
 
-export { keySecretVariable };
-
 /**
  * Where the API keys come from beside the database: the environment, with
  * the key of each provider in `.env`, and the key secret, if one is set.

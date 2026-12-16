@@ -3,8 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, type AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { allowPrivateVariable } from '../../src/worker/destinations/address.ts';
-import { keySecretVariable } from '../../src/worker/keys.ts';
+import { allowPrivateVariable, keySecretVariable } from '../../src/lib/server/env.ts';
 import { addressVariable, keyVariable, providers } from '../../src/worker/providers.ts';
 import { startCaddy, type RunningCaddy } from './caddy.ts';
 
