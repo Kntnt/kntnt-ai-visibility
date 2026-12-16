@@ -24,6 +24,11 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # Fails on a dependency with a known vulnerability of high or critical
+      # severity, unless pnpm-workspace.yaml sets it aside, with the reason.
+      - name: Audit the dependencies
+        run: pnpm audit --audit-level high
+
       - name: Lint
         run: pnpm lint
 
