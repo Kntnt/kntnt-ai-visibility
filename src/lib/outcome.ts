@@ -85,6 +85,30 @@ export function outcomeOfAction<Data = Record<string, unknown>, Refusal = Record
 }
 
 /**
+ * Puts a time limit, in milliseconds, on an enhanced form's request, from
+ * the `controller` that SvelteKit gives its submit function: once the limit
+ * has passed, the request is aborted as timed out, which SvelteKit gives the
+ * form's callback as an error with no status, so that its outcome is no
+ * answer. (A request aborted otherwise, SvelteKit drops without calling the
+ * callback.) Gives what lifts the limit, for the callback to call first.
+ *
+ *     const saving: SubmitFunction = ({ controller }) => {
+ *         const lift = limitTime(controller, 30_000);
+ *         return async ({ result }) => {
+ *             lift();
+ *             const outcome = outcomeOfAction(result);
+ *             …
+ *         };
+ *     };
+ */
+export function limitTime(controller: AbortController, limit: number): () => void {
+	const timer = setTimeout(() => {
+		controller.abort(new DOMException('The time limit passed.', 'TimeoutError'));
+	}, limit);
+	return () => clearTimeout(timer);
+}
+
+/**
  * Sends the form to the action at the address, such as `/status?/update`,
  * as an enhanced form would, and gives the outcome. One that hasn't answered
  * within the time limit, in milliseconds, is no answer.
