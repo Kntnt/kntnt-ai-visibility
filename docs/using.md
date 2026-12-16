@@ -1,6 +1,6 @@
 # Using the tool
 
-This guide is for the tool's users: the administrators who set up and follow a measurement, and the observers and integrators who follow it. [The README](../README.md) says what the tool is, and [the guide to running the tool](running.md) how it is installed and run.
+This guide is for the tool's users: the administrators who set up and follow a measurement, and the observers and integrators who follow it. **Help**, in the user menu, opens it as it is for the release that runs. [The README](../README.md) says what the tool is, and [the guide to running the tool](running.md) how it is installed and run.
 
 ## What it measures
 
@@ -25,7 +25,7 @@ From the hits it works out three metrics for every tracked brand, on the same an
 - **The fallback:** unless you choose, the comparison is a year earlier where that window has answers, otherwise the previous period where it has, and otherwise none, so that the first year still shows a change.
 - **Basis and margin of error:** every value is shown with the number of answers it rests on and with a 95% confidence interval by Wilson's method, which holds even for few answers and for shares close to zero. There is no minimum number of answers; the interval shows how far to trust the value.
 - **Measurement start:** the answers from before the organisation's measurement start, if it has one, are kept but count in no metric.
-- **Failed calls:** a call that fails is tried again a few times and then logged. It gives no answer and counts in no metric.
+- **Failed calls:** a call that fails is tried again until midnight, and for at least two hours from its run's start, as [Runs and calls](#runs-and-calls) describes. One that fails for good gives no answer and counts in no metric.
 
 ## Setting it up
 
@@ -49,7 +49,8 @@ Settings, a tab that only administrators see, holds the settings in sections: Or
 
 - **The draft.** What you change is kept in the browser tab, each changed field marked "Changed", and nothing is saved until you save it. A bar at the foot of the window says how many changes are not saved, with **Review and save** and **Discard**, which asks before it throws the draft away. Leaving Settings, reloading or closing the tab with changes not saved asks first. A field that breaks a rule, such as a name that another tracked brand has or a pattern that doesn't compile, shows its error there, before the review.
 - **The review.** **Review and save** shows what saving does, worked out against the settings as they are then: the change records it makes, in plain words; what changes without a change record, such as the organisation's name; what takes time or costs, such as recalculating the hits or a test call to a provider; how the calls a month change; and any change that can no longer be made, since its item has been removed or archived meanwhile, which it leaves out.
-- **Saving.** One confirmation saves the whole draft at once, in one transaction, with the same checks, change records and recalculation as an import, and with you as who made the change records. Only the fields you changed are written, so what someone else changed meanwhile stays, and the last save wins only where two change the same field. If the settings changed after the review opened, nothing is saved, and the review shows what saving does now. If any part of the save fails, nothing is saved, and the draft stays. Then the dialog shows what was saved and, after a recalculation, how many answers held a mention and a citation of each tracked brand, before and after.
+- **Saving.** One confirmation saves the whole draft at once, in one transaction, with the same checks, change records and recalculation as an import, and with you as who made the change records. Only the fields you changed are written, so what someone else changed meanwhile stays, and the last save wins only where two change the same field. If the settings changed after the review opened, nothing is saved, and the review shows what saving does now. If any part of the save fails, nothing is saved, and the draft stays. Then the dialog shows what was saved and, after a recalculation, how many answers held a mention and a citation of each tracked brand, before and after. A save may take minutes, for its test calls and its recalculation, and the page waits up to ten for its answer.
+- **When the tool doesn't answer.** If the connection breaks during a save, or no answer comes within those ten minutes, the dialog says that the tool can't yet tell whether the settings were saved, and finds out as soon as it can reach the tool: it then says either that they were saved, and clears the draft, or that nothing was saved, with what saving does now, and keeps the draft. The draft is cleared only once the tool knows that it was saved, and no failure throws it away, of a review, a save or the users forms alike.
 - **From empty.** An installation set up with `link` can be built here in any order, and the Overview's note lists what is still missing. A new item, such as a question, a tracked brand or a group, goes last in its list; only a settings file changes the order.
 
 The sections:
@@ -107,9 +108,10 @@ A run can also be started by hand, with **Start a run** in Status or with [`run`
 - **Calls:** each question put to a provider is a call. It keeps the question's text as it was when the run made it, and asks that text, so that an answer from before a correction shows how its question was asked. It waits in its provider's queue until the worker makes it, and the worker makes no more calls to a provider at once than that provider allows. The worker must be running for a run to make progress.
 - **Answers:** a call that succeeds stores its answer: the text, the source references in order, the model asked for and the model that answered, the settings it was asked with, the reason it ended, its use of tokens and searches, its times and every raw response the provider gave. The database refuses to change or remove an answer once it is stored.
 - **Failures:** an error from the provider's API, an attempt that takes more than ten minutes, an answer with no text, or an attempt whose answer cannot be stored is a failure. An answer cut off at its length limit, or a refusal, is an answer, stored with the reason it ended, even when a refusal comes with no text.
-- **Retries:** a call that fails with an error worth retrying, such as a rate limit, an overloaded provider or a server error, is tried again, up to five attempts in all, after pauses of 8, 16, 32 and 64 minutes, so that the last attempt comes two hours after the first. An error that retrying cannot mend, such as a refused key or an unknown model, fails the call at once. Each call records its number of attempts and its last error.
-- **Failed calls:** a call that fails its last attempt is marked failed, stores no answer, and is logged by the worker to standard output. It counts in no metric, and is never made up on another day.
-- **A stopped worker:** an attempt cut short because the worker stopped is a failure worth retrying, and the call is tried again after the pause, once the worker is back. So is an attempt that a worker which crashed left unfinished; the worker notices it fifteen minutes after the attempt began. Every call ends done or failed.
+- **Retries:** a call that fails with an error worth retrying, such as a rate limit, an overloaded provider or a server error, is tried again after pauses of 8, 16 and 32 minutes and then an hour, for as long as its next attempt can start before the call's deadline: midnight at the end of its run's day, in the organisation's time zone, or two hours after the run started, whichever is later. So a provider that is down for a few hours costs no answers once it is back that day, and a run that starts late in the evening is tried for two hours. An error that retrying cannot mend, such as a refused key or an unknown model, fails the call at once. Each call records its number of attempts, which is no fixed number, and its last error. An answer from a later attempt, after midnight too, belongs to its run's day, as every answer does.
+- **Failed calls:** a call that fails its last attempt is marked failed and stores no answer. It counts in no metric, and is never made up on another day. The worker logs every attempt that fails, with whether it will be tried again, as [The log](running.md#the-log) describes.
+- **A stopped worker:** an attempt cut short because the worker stopped is a failure worth retrying, and the call is tried again after the pause, once the worker is back. So is an attempt that a worker which crashed left unfinished; the worker notices it fifteen minutes after the attempt began.
+- **A lost call:** a call whose job has gone from its provider's queue is given a new one within a minute, while its deadline lasts, and once it is past fails with "The call was lost from the queue and not made." So every call ends done or failed, and every run ends.
 - **Complete:** a run is complete when none of its calls is still waiting, whether for its first attempt or for a retry.
 - **A new model:** when a provider reports another model than it did before, the worker saves the change with its date, as a change record made by the provider.
 - **Times:** every time is stored in UTC. A run belongs to the day it starts on in the organisation's time zone.
@@ -127,6 +129,24 @@ The answers collected while the settings were still being tried out can be kept 
 
 A change to the daily counts of a day already delivered, or to the hits of its answers, sends the day again, as a revision, to the destinations that get revisions, so that their stores agree with the Overview, as [Destinations](#destinations) describes.
 
+## Signing in
+
+Each user signs in at the tool's address with their email and password, and stays signed in for 30 days, renewed whenever they use the tool. A page asked for without signing in leads to sign-in, and back to the page afterwards. An administrator adds the users, and passes on the link with which each chooses a password, as [Users](running.md#users) describes.
+
+The user menu, under your initials, shows who you are signed in as, with your role, and holds:
+
+- **the language,** British English or Swedish, which the tool first takes from the browser;
+- **Help,** which opens this guide in a tab of its own, as it is for the release that runs, so that it never describes another release;
+- **Change password,** which takes your current password too, and signs you out everywhere else, but not where you changed it;
+- **Sign out.**
+
+**When the sign-in has ended,** such as after you changed your password on another device, a page that asks the tool for something says "Your sign-in has ended" in a dialog, and lets you sign in again where you are, with your email filled in. The page stays as it is, with what you typed, the draft in Settings and the fields of an open dialog among it, and once you have signed in, it goes on with what you asked for, such as the review. The dialog signs in as the sign-in page does, with the same limit on attempts and the same message for a wrong email or password, and only signing in closes it. Settings never asks whether to leave it because the sign-in has ended.
+
+- **If your role no longer allows what you asked,** as when an administrator has made you an observer, the page says so, and keeps what you typed until you leave it, so that you can copy what you need.
+- **If you sign in as another user,** the dialog asks before it goes on, since what is typed on the page is never sent in another user's name: **Sign in as** the user whose page it is, or **Reload the page**, which throws away what was typed.
+
+Following a link or reloading the page, once the sign-in has ended, leads to sign-in, as without a session.
+
 ## Roles
 
 - **Administrator:** does everything: the providers and their keys, the questions, the tracked brands, the schedule and the users, in Settings, the runs and the use, in Status, and the destinations, in Destinations.
@@ -141,7 +161,7 @@ The user menu shows each user's role. Only administrators see the Settings tab a
 | --- | --- |
 | Overview | The own brand's exposure rate, mention rate and citation rate for a period, compared with a year earlier or with the previous period: in cards, in charts of the daily values with any competitor's curve a click away, and in tables by question, brand, provider and group, with the answers behind every count, and a Download menu of the exports |
 | Settings | The organisation with its endings and measurement start, the schedule with the calls a month, the providers with their keys, the tracked brands with their name variants and domains, the questions, with the archived questions apart, the groupings, and the users, every section but Users changed as one draft, as [Editing the settings](#editing-the-settings) describes. For administrators only |
-| Status | The runs and the failed calls of the last 14 days, the analysis, this month's use of calls, tokens and searches per provider, every change record with who made it, and a button that starts a run by hand, as [Status](#status) describes. For administrators only |
+| Status | The release that runs, the runs and the failed calls of the last 14 days, the analysis, this month's use of calls, tokens and searches per provider, every change record with who made it, and a button that starts a run by hand, as [Status](#status) describes. For administrators only |
 | Destinations | The destinations, each with its address and choices, how far it has got, and whether it is failing, with its latest error. They are added, changed, switched off and on, tested, sent everything again from a day and removed here, each at once, outside Settings' draft, as [Destinations](#destinations) describes. For administrators and integrators |
 
 ## The Overview
@@ -159,14 +179,15 @@ The Overview is the tool's first page, the same for every user. It works out eve
 
 ## Status
 
-Status, a tab after Settings that only administrators see, shows whether the collection works, with no shell on the server. Its times are in the organisation's time zone, and while a run is going, it updates itself every ten seconds.
+Status, a tab after Settings that only administrators see, shows whether the collection works, with no shell on the server. Its times are in the organisation's time zone, and while a run is going, it updates itself every ten seconds. An update that fails keeps the page as it is, says when, such as "Couldn’t update at 10:14. Trying again.", and the next update tries again.
 
+- **The release** that runs shows under the heading, such as "Kntnt AI Visibility 0.7.0", so that you can name it when you report a fault.
 - **Runs:** the runs of the last 14 days, newest first, each with when it started, whether by the schedule or by hand, whether it is running or complete, and its calls done, failed and waiting.
-- **Failed calls:** the calls of those runs that failed, each with its provider, its question, its number of attempts and its latest error. A call waiting for a retry has not failed. [Calls that fail](running.md#calls-that-fail), in the guide to running the tool, says what each error means and what to do.
+- **Failed calls:** the calls of those runs that failed, each with its provider, its question, its number of attempts and its latest error. A call waiting for a retry has not failed, and counts among its run's waiting calls until it is done or fails, at midnight at the latest, or two hours after a late run started. [Calls that fail](running.md#calls-that-fail), in the guide to running the tool, says what each error means and what to do.
 - **Analysis:** how many answers await analysis, and while the analysis keeps failing, when it last failed and why.
 - **Use:** this month's use per provider, the month being the organisation's: the calls, their attempts, the tokens in and out and the searches, which is what the providers charge for.
 - **Change records:** every change record, newest first, in the reader's language, with when it was made, its kind and who made it: a user, by name, the import, or the provider, for a model it reported. Those stored before release 0.4.0 keep their English words and name no one. A filter narrows them to one kind, and they come 50 at a time, with a button that shows more. The address keeps both.
-- **Start a run** starts a run by hand, as [`run`](running.md#run) does, after a dialog that gives the number of calls, such as "24 questions × 3 providers = 72 calls". The app puts the run's calls on the worker's queue, and the worker makes them. With no active question or no provider switched on, the button says why it can't start.
+- **Start a run** starts a run by hand, as [`run`](running.md#run) does, after a dialog that gives the number of calls, such as "24 questions × 3 providers = 72 calls". The app puts the run's calls on the worker's queue, and the worker makes them. With no active question or no provider switched on, the button says why it can't start, and a run that can't be started says so where you are.
 
 `status` prints the same in the shell, for the ten latest runs, as [`status`](running.md#status) describes.
 
@@ -189,16 +210,27 @@ The providers' raw responses stay in the database, and leave it only with a back
 Each file comes in three formats, named for the organisation, the file and the period, such as `example-daily-counts-2026-09-01-to-2026-11-30.csv`:
 
 - **CSV** follows RFC 4180, with commas between columns, a point for decimals, CRLF line endings, UTF-8, headings in English, days as `YYYY-MM-DD` and times in UTC, as ISO 8601. It is the same whoever downloads it, in whatever language, so that code can rely on it.
-- **Excel** has the table on its first sheet, with its headings in the reader's language, the numbers as numbers, the rates, the change and its bounds as percentages, the days as dates and the answers' times in the organisation's time zone, which their heading names, such as `time (Europe/London)`, so that a spreadsheet in any language shows them right, a Swedish one with a decimal comma. Its second sheet, About this file, says what the file holds: the organisation, the file, the period, the comparison, the filters, the time zone and when it was made. A text longer than the 32,767 characters that a cell holds is cut, and ends with `[…]`, and the second sheet says how many were. A table with more rows than a sheet holds, 1,048,575 after the headings, is refused, with a message that says to choose a shorter period, or CSV.
+- **Excel** has the table on its first sheet, with its headings in the reader's language, the numbers as numbers, the rates, the change and its bounds as percentages, the days as dates and the answers' times in the organisation's time zone, which their heading names, such as `time (Europe/London)`, so that a spreadsheet in any language shows them right, a Swedish one with a decimal comma. Its second sheet, About this file, says what the file holds: the organisation, the file, the period, the comparison, the filters, the time zone and when it was made. A text longer than the 32,767 characters that a cell holds is cut, and ends with `[…]`, and the second sheet says how many were. A file too large for Excel is refused, as [What fits in an Excel file](#what-fits-in-an-excel-file) says.
 - **JSON** is one document, with keys in English. At its top it says what it holds: the format's version, 1, the organisation, the file, the period, the comparison, the filters, when it was made, in UTC, and the columns, each by its name, the CSV file's heading, with what it holds. The rows follow, one per line, each an object keyed by the columns' names. Each answer also holds its hits in detail, which CSV and Excel leave out: a mention with its tracked brand and the name variant found, and a citation with its tracked brand, its domain and the address.
 
-CSV and JSON are streamed, a page of rows at a time, so a download of years starts at once and takes the server little memory. An Excel file is made whole, in memory, before it is sent, so a message says that it is being made meanwhile; for a very large file, choose CSV or JSON. The menu can be used with the keyboard, and isn't printed.
+CSV and JSON are streamed, a page of rows at a time, so a download of years starts at once and takes the server little memory. One that breaks off midway, as when the server fails while it streams, ends as a failed download in the browser, so that a cut-off file is never taken for a whole one: download it again. An Excel file is made whole, in memory, before it is sent, so a message, "Making the Excel file…", says meanwhile that it is being made, for up to ten minutes. The menu can be used with the keyboard, and isn't printed.
+
+### What fits in an Excel file
+
+An Excel file is made in the server's memory, so the tool refuses one that would take more than about 500 MB of it, by its estimate as it reads the rows, so that a download can never take the tool down. It says "The file is too large for Excel: making it would need more of the server’s memory than the tool allows. Choose a shorter period, or CSV or JSON.", and [`export`](running.md#export) refuses such a file alike.
+
+Of a typical measurement, as [the product requirements](product-requirements.md#a-typical-measurement) describe it, with about 50 questions, three providers, the own brand and a dozen competitors, two groupings and 300 answers a week, one Excel file holds:
+
+- **The answers** of about 18 weeks, a little over four months: about 5,600 answers, each taken as about 4,500 characters of text and 1,500 of source references, some fifteen addresses. Shorter answers let more in.
+- **The daily counts** of about 80 days, some two and a half months: about 45,000 rows, at about 557 a day.
+
+For a longer period, choose CSV or JSON, which are streamed and have no such limit.
 
 ## Destinations
 
 A destination is an address on the internet, outside the tool, that the tool delivers the organisation's data to, a day at a time. A receiver at that address takes the deliveries and writes them to a store of the organisation's own, such as a data warehouse, as [Destinations and receivers](receivers.md#destinations-and-receivers) describes for whoever writes one. The tool's own database still holds everything, and the store gets copies.
 
-Destinations, a tab that administrators and integrators see, connects them. Each change there takes effect at once, outside Settings' draft, and makes no change record, since it can't affect the metrics, and neither the settings file nor `settings` holds a destination.
+Destinations, a tab that administrators and integrators see, connects them. Each change there takes effect at once, outside Settings' draft, and makes no change record, since it can't affect the metrics, and neither the settings file nor `settings` holds a destination. The view links to [the guide to writing a receiver](receivers.md), as it is for the release that runs, for whoever writes the receiver.
 
 - **Add destination** takes a name, which no other destination has, in any case, and the receiver's address, which must begin with `https://`, hold no user name or password, and lead to the internet: its host must resolve to public addresses only, never to the server's own network or to addresses kept for other uses. The address is checked when it is saved and again at each delivery, and a delivery goes to the addresses that the check found, so that a name that later resolves elsewhere is still refused. `AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS` allows `http://` and private addresses, as [The environment](running.md#the-environment) says.
 - **The first day** is today, which is preselected, a day of your choice, no earlier than the first day with an answer, or the first day with an answer. The destination gets every complete day from it, oldest first, so that a store that can hold only so much gets only what it needs.
@@ -210,10 +242,11 @@ Destinations, a tab that administrators and integrators see, connects them. Each
 - **Change** changes a destination's name, address and choices, and it keeps its progress, so that a receiver that moves goes on where it was. A new address has a failing delivery tried again at the next minute.
 - **Send everything again from a day** sets the destination's progress back to a day you choose, no earlier than the first day with an answer and no later than its next day to deliver, and every day from it is delivered again, oldest first. It fills a store that was lost, or one that wants the revisions it kept out. It can't start after the next day to deliver, which a failing destination holds where it is, since the days after it have not been sent.
 - **Remove,** after a confirmation, sends the destination nothing more. What its store holds stays there.
+- **When an action fails,** it says what happened, where you are: that whoever runs the server must see to the key secret, that your role doesn't allow it, that the destination is gone, only where the tool says it is, or an unexpected error, with its reference. A dialog stays open with what you typed in it, and a test delivery that can't be sent says so and why, in the card and in the dialog alike. Where the tool doesn't answer, the page is loaded again and says what it now shows, such as that a destination isn't added; after **Make a new secret**, it says that it can't tell whether a new secret was made, and **Show the secret** shows which is in force.
 
 Each destination's card shows its address, its first day and its choices, whether it is switched on, the last day delivered, how many days wait, when it last delivered, and who changed it last, and when.
 
-**The deliveries.** A day is delivered once it is complete: it has passed in the organisation's time zone, all its runs have ended and all its answers are analysed, which is usually soon after midnight. So a store never holds half a day. A delivery holds the day's daily counts, the tracked brands, groupings and questions they refer to, the day's change records, and, unless the destination leaves them out, every answer of the day, counted or not, with its hits. A day with no answers is delivered too, so that the receiver knows that the day is done. The providers' raw responses and the failed calls are never delivered. A destination gets one delivery at a time, and no destination's deliveries wait for another's or hold up the collection: destinations catching up on many days take turns.
+**The deliveries.** A day is delivered once it is complete: it has passed in the organisation's time zone, all its runs have ended and all its answers are analysed, which is usually soon after midnight, and at most about two hours after it, where a run started late in the evening, since its calls are tried for two hours. So a store never holds half a day. A delivery holds the day's daily counts, the tracked brands, groupings and questions they refer to, the day's change records, and, unless the destination leaves them out, every answer of the day, counted or not, with its hits. A day with no answers is delivered too, so that the receiver knows that the day is done. The providers' raw responses and the failed calls are never delivered. A destination gets one delivery at a time, and no destination's deliveries wait for another's or hold up the collection: destinations catching up on many days take turns.
 
 **Revisions.** When the daily counts of a day already delivered change, or the hits of its answers, for a destination that gets them, the destination gets the day again, as a revision, unless it keeps what was delivered. That happens after a new name variant or ending, a removed tracked brand or domain, a changed pattern, a moved measurement start, or a release that changes the rules for a hit. Only the days that changed go again, oldest first, after any complete day not yet delivered. A revision says what caused it: the change records behind it, or a new version of the rules. A tracked brand, grouping or group renamed sends no revision, since a delivery knows them by their ids, and the next delivery carries the new name.
 
@@ -226,6 +259,15 @@ Every page prints from the browser, which can also save it as a PDF. It prints o
 The Overview prints as a report that stands on its own. **Print**, beside its heading, first shows its pages in a preview, whose own Print prints them: the filters it shows, the cards, the charts, every table in the metric and sort shown, the period's change records, and a short guide to reading it.
 
 **Switch off the browser's own headers and footers.** Chrome and Edge leave them out by themselves. Firefox and Safari add lines of their own, such as the page's title, address and date, unless they are switched off in the print dialog: "Headers and footers" in Firefox, and "Print headers and footers" in Safari. The print preview reminds you of it in those browsers.
+
+## When something fails
+
+Every action, in Settings, Destinations and Status alike, says whether it worked, where you are, in your language, and no failure replaces the page or throws away what you typed.
+
+- **No answer.** Where the tool doesn't answer in time, as when the connection breaks, the message says so, such as "The tool did not answer. Check the connection, and try again." Where it can't tell what came of an action, it says that too, and finds out: Settings, whether the settings were saved, as [Editing the settings](#editing-the-settings) describes, and Destinations and the Users section by loading the page again and saying what it now shows.
+- **A reference.** An unexpected error shows a short reference, such as "Reference: 7F3A9C2D", on its error page, "Something went wrong", or in the message where an action failed. Quote it to whoever runs the server, whose log holds the same reference with what went wrong, as [A page says something went wrong](running.md#a-page-says-something-went-wrong) describes. Every error page is in your language, and even the page shown when the tool can't draw its own is in both British English and Swedish.
+- **A link that can't be opened.** A set-up or password link that has been used, has run out or has been replaced says so, and how to get a new one. One that can't be opened for another reason, such as an error or no answer, says "The link could not be opened" and why, with an error's reference, and **Try again**, so that you don't ask for a new link that you don't need.
+- **A page that can't update itself,** such as Status, keeps what it shows, says when it last updated, and tries again.
 
 ## Frequently asked questions (FAQ)
 
