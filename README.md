@@ -89,7 +89,7 @@ Konzilo AI Visibility is distributed in the hope that it will be useful, but WIT
 
 ## Name
 
-The licence covers the code, not the names. Konzilo and Konzilo AI Visibility are trademarks of Kntnt Sweden AB. Anyone may say truthfully that they use, build on or host Konzilo AI Visibility; other uses of the names take Kntnt's permission, as [`TRADEMARKS.md`](TRADEMARKS.md) says.
+The licence covers the code, not the trademark. Konzilo is a trademark of Kntnt Sweden AB, and every use of it, alone or in a name such as Konzilo AI Visibility, is protected. Anyone may say truthfully that they use, build on or host Konzilo AI Visibility; other uses of Konzilo take Kntnt's permission, as [`TRADEMARKS.md`](TRADEMARKS.md) says.
 
 ## Changelog
 

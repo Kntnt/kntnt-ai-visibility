@@ -413,8 +413,8 @@ describe('bin/upgrade', () => {
 			expect(code).toBe(5);
 		});
 
-		it('goes back to a release that names itself otherwise, by the version that status names, with exit code 4', async () => {
-			await installation.setDocker({ names: { '0.8.0': 'An Earlier Name 0.8.0' } });
+		it('goes back to a release under another name, by the version that status names, with exit code 4', async () => {
+			await installation.setDocker({ firstLines: { '0.8.0': 'An Earlier Name 0.8.0' } });
 
 			const { output, code } = await installation.upgrade('--roll-back', '0.9.0');
 
@@ -430,7 +430,7 @@ describe('bin/upgrade', () => {
 		it('where status names another release than the new one', async () => {
 			await installation.setDocker({
 				failing: [],
-				names: { '0.9.0': 'Konzilo AI Visibility 0.8.5' },
+				firstLines: { '0.9.0': 'Konzilo AI Visibility 0.8.5' },
 				logged: { '0.9.0': { worker: ['warn planner: The day’s run is late.'] } }
 			});
 
@@ -570,9 +570,9 @@ describe('bin/upgrade', () => {
 		]);
 	});
 
-	it('takes a new release that names itself otherwise as running, by the version that status names, with exit code 0', async () => {
+	it('takes a new release under another name as running, by the version that status names, with exit code 0', async () => {
 		await installation.release('0.9.0');
-		await installation.setDocker({ names: { '0.9.0': 'A Later Name 0.9.0' } });
+		await installation.setDocker({ firstLines: { '0.9.0': 'A Later Name 0.9.0' } });
 
 		const { output, code } = await installation.upgrade('--roll-back', '0.9.0');
 

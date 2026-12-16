@@ -1,6 +1,6 @@
 # Konzilo AI Visibility's contributor agreement
 
-Version 1, 9 December 2026
+Version 1, 16 December 2026
 
 This agreement is between you and Kntnt Sweden AB, of Gothenburg, Sweden, called Kntnt here, which develops Konzilo AI Visibility. It covers what you contribute to Konzilo AI Visibility to be made part of it.
 

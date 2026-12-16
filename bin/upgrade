@@ -183,7 +183,7 @@ set_version() {
 
 # Whether the first line that status prints, which it keeps in `named`, ends
 # with the release's version. Only the version counts, not the product's name
-# before it, which a release may give otherwise.
+# before it, which differs in a release under another name.
 runs() {
 	named="$(docker compose exec -T worker node src/worker/cli.ts status </dev/null 2>/dev/null | head -n 1)" || true
 	[[ ${named##* } == "$1" ]]

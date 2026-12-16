@@ -490,10 +490,12 @@ Compose fetches the new image and starts the tool from it, and `migrate` brings 
 
 - **Check that the new release runs.** The app and the worker name their release on their start lines, which `docker compose logs app worker` shows, such as `info worker: Konzilo AI Visibility <version> started`. Status shows it to administrators, and `status` prints it first.
 
-**From 0.7.0 or earlier,** the upgrade asks for two steps of your own, since the tool is called Konzilo AI Visibility from the release after 0.7.0, and its repository has moved to `konzilo/konzilo-ai-visibility`:
+**From 0.7.0 or earlier,** the upgrade asks for four steps of your own, since the tool is called Konzilo AI Visibility from the release after 0.7.0, and its repository has moved to `konzilo/konzilo-ai-visibility`:
 
 - **Point the checkout at the new address,** with `git remote set-url origin https://github.com/konzilo/konzilo-ai-visibility.git`, as above. The old address keeps working, since GitHub leads it to the new one.
 - **Keep the installation's folder under its current name.** Compose names the database's volume after the folder, so a renamed folder starts with an empty database.
+- **Change a script or a log collector that looks for the product's name** on `status`'s first line or the start lines of the app and the worker, so that it looks for `Konzilo AI Visibility` in place of `Kntnt AI Visibility`, as in `info worker: Konzilo AI Visibility <version> started`.
+- **Change a receiver that filters on the user agent** to accept `Konzilo-AI-Visibility`, which the deliveries send in place of `Kntnt-AI-Visibility`, as [A delivery](receivers.md#a-delivery) says.
 
 Going back to 0.7.0 or earlier, as below, works as before: its `compose.yaml` names its image under the old name, `ghcr.io/kntnt/kntnt-ai-visibility`, which stays.
 

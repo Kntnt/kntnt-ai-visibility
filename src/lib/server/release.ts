@@ -12,7 +12,7 @@ import packageJson from '../../../package.json' with { type: 'json' };
 export const version: string = packageJson.version;
 
 /**
- * The release that runs, such as `Konzilo AI Visibility 0.7.0`. It shows in
+ * The release that runs, such as `Konzilo AI Visibility 0.8.0`. It shows in
  * Status for administrators, on the first line that `status` prints and on
  * the app's and the worker's start lines, and nowhere else: not in `/health`,
  * which anyone can reach, since the repository is public and the release
@@ -23,3 +23,9 @@ export const version: string = packageJson.version;
 export function release(): string {
 	return `Konzilo AI Visibility ${version}`;
 }
+
+/**
+ * The user agent that the deliveries and the release check are sent with. It
+ * names the tool but not the release that runs.
+ */
+export const userAgent = 'Konzilo-AI-Visibility';
