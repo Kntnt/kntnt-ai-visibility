@@ -1,8 +1,9 @@
 import { once } from 'node:events';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { messageOf, outcomeOfAction, sendToAction } from './outcome.ts';
+import { fetchFile, limitTime, messageOf, outcomeOfAction, sendToAction } from './outcome.ts';
 
 // The results that SvelteKit gives an enhanced form's callback, as it gives
 // them: an error that the action's own response carries has the status of
@@ -94,12 +95,15 @@ describe('the outcome of an enhanced form’s action', () => {
 
 /**
  * A server that answers each path as the tool, or a server in front of it,
- * would answer a page's request to an action. Its success and refusal hold
- * no data: SvelteKit's `deserialize` decodes an action's data in the browser
- * alone, where SvelteKit has set up its transport, so the browser tests show
- * the data.
+ * would answer a page's request to an action or of a file. An action's
+ * success and refusal hold no data: SvelteKit's `deserialize` decodes an
+ * action's data in the browser alone, where SvelteKit has set up its
+ * transport, so the browser tests show the data.
  */
-const answers: Record<string, { status: number; type?: string; body?: string }> = {
+const answers: Record<
+	string,
+	{ status: number; type?: string; body?: string; headers?: Record<string, string> }
+> = {
 	'/success': {
 		status: 200,
 		body: JSON.stringify({ type: 'success', status: 200 })
@@ -133,7 +137,32 @@ const answers: Record<string, { status: number; type?: string; body?: string }> 
 	},
 	'/bad-gateway': { status: 502, type: 'text/html', body: '<h1>502 Bad Gateway</h1>' },
 	// Never answers.
-	'/silent': { status: 0 }
+	'/silent': { status: 0 },
+	// As the tool answers a request of a file, such as an Excel download.
+	'/file': {
+		status: 200,
+		type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+		headers: { 'content-disposition': 'attachment; filename="example-answers.xlsx"' },
+		body: 'the file'
+	},
+	'/file-too-large': {
+		status: 422,
+		body: JSON.stringify({ message: 'The file is too large for Excel.' })
+	},
+	'/file-refused': { status: 403, body: JSON.stringify({ message: 'Forbidden' }) },
+	'/file-failed': {
+		status: 500,
+		body: JSON.stringify({ message: 'Internal Error. Reference: 7F3A9C2D', reference: '7F3A9C2D' })
+	},
+	// As the hook sends a visitor without a session to sign-in.
+	'/file-signed-out': {
+		status: 303,
+		headers: { location: '/sign-in?to=%2Ffile-signed-out' },
+		body: ''
+	},
+	'/sign-in': { status: 200, type: 'text/html', body: '<h1>Sign in</h1>' },
+	// Begins the file, and breaks off.
+	'/file-cut-off': { status: -1, body: 'the beginning of a file' }
 };
 
 let server: Server;
@@ -141,9 +170,18 @@ let address: string;
 
 beforeAll(async () => {
 	server = createServer((request, response) => {
-		const { status, type = 'application/json', body } = answers[request.url!.split('?')[0]];
+		const {
+			status,
+			type = 'application/json',
+			body,
+			headers
+		} = answers[request.url!.split('?')[0]];
 		if (status === 0) return;
-		response.writeHead(status, { 'content-type': type }).end(body);
+		if (status === -1) {
+			response.writeHead(200, { 'content-type': type }).write(body, () => response.destroy());
+			return;
+		}
+		response.writeHead(status, { 'content-type': type, ...headers }).end(body);
 	});
 	server.listen(0, '127.0.0.1');
 	await once(server, 'listening');
@@ -210,6 +248,85 @@ describe('the outcome of a fetch to an action', () => {
 		expect(await sendToAction(`http://127.0.0.1:${port}/?/act`, new FormData(), 1000)).toEqual({
 			kind: 'no answer'
 		});
+	});
+});
+
+describe('the outcome of a fetch of a file', () => {
+	/** Fetches the file at the path, with a time limit of a second. */
+	const fetchFrom = (path: string) => fetchFile(`${address}${path}`, 1000);
+
+	test('is a success, with the file and the name the tool gives it', async () => {
+		const outcome = await fetchFrom('/file');
+
+		expect(outcome.kind).toBe('success');
+		const { file, name } = (outcome as Extract<typeof outcome, { kind: 'success' }>).data;
+		expect(await file.text()).toBe('the file');
+		expect(name).toBe('example-answers.xlsx');
+	});
+
+	test('is a refusal, with its status and the tool’s message', async () => {
+		expect(await fetchFrom('/file-too-large')).toEqual({
+			kind: 'refusal',
+			status: 422,
+			data: { message: 'The file is too large for Excel.' }
+		});
+	});
+
+	test('is the sign-in ended, where the tool answers 401', async () => {
+		expect(await fetchFrom('/sign-in-ended')).toEqual({ kind: 'sign-in ended' });
+	});
+
+	test('is the sign-in ended, where the tool sends the request to sign-in', async () => {
+		expect(await fetchFrom('/file-signed-out')).toEqual({ kind: 'sign-in ended' });
+	});
+
+	test('is access refused, where the tool answers 403', async () => {
+		expect(await fetchFrom('/file-refused')).toEqual({ kind: 'access refused' });
+	});
+
+	test('is an unexpected error, with its reference', async () => {
+		expect(await fetchFrom('/file-failed')).toEqual({
+			kind: 'unexpected error',
+			reference: '7F3A9C2D'
+		});
+	});
+
+	test('is no answer, where a server in front of the tool answers in its place', async () => {
+		expect(await fetchFrom('/bad-gateway')).toEqual({ kind: 'no answer' });
+	});
+
+	test('is no answer, where the file breaks off before its end', async () => {
+		expect(await fetchFrom('/file-cut-off')).toEqual({ kind: 'no answer' });
+	});
+
+	test('is no answer, where the time limit passes first', async () => {
+		const sent = Date.now();
+		expect(await fetchFile(`${address}/silent`, 100)).toEqual({ kind: 'no answer' });
+		expect(Date.now() - sent).toBeLessThan(1000);
+	});
+});
+
+describe('the time limit of an enhanced form’s request', () => {
+	test('aborts the request once it has passed, as timed out, which SvelteKit gives the form’s callback as no answer', async () => {
+		const controller = new AbortController();
+		limitTime(controller, 100);
+
+		const error: unknown = await fetch(`${address}/silent`, { signal: controller.signal }).catch(
+			(error: unknown) => error
+		);
+
+		// SvelteKit skips the callback of a request aborted otherwise, as an AbortError.
+		expect((error as Error).name).toBe('TimeoutError');
+	});
+
+	test('leaves the request alone once it is lifted, as when the answer has come', async () => {
+		const controller = new AbortController();
+		const lift = limitTime(controller, 100);
+
+		lift();
+		await sleep(200);
+
+		expect(controller.signal.aborted).toBe(false);
 	});
 });
 

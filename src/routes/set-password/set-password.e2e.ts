@@ -1,8 +1,9 @@
-import { eq } from 'drizzle-orm';
+import type { Page } from '@playwright/test';
+import { eq, sql } from 'drizzle-orm';
 import { user } from '#lib/server/db/schema.ts';
 import { linkAddress, makeLink, passwordLinkLifetimes } from '#lib/server/links.ts';
 import { passwordLink } from '#test/browser/commands.ts';
-import { expect, newClientAddress, test } from '#test/browser/test.ts';
+import { expect, newClientAddress, test, type App } from '#test/browser/test.ts';
 import { addTestUser, sendSignIn, signIn } from '#test/browser/users.ts';
 import { administrator } from '#test/browser/templates.ts';
 
@@ -223,6 +224,108 @@ test('the administrator rescued by link <email> chooses a new password', async (
 	await expect(page.getByRole('menu')).toContainText('Administrator');
 });
 
+/**
+ * Makes the links unreadable, as a fault inside the tool, or a database that
+ * the tool can't reach, would. Gives what puts it right again.
+ */
+async function hideLinks(app: App): Promise<() => Promise<void>> {
+	await app.database.db.execute(sql`alter table link rename to link_elsewhere`);
+	return async () => {
+		await app.database.db.execute(sql`alter table link_elsewhere rename to link`);
+	};
+}
+
+/** The reference that the page shows, as "Reference: 7F3A9C2D". */
+async function referenceOn(page: Page): Promise<string> {
+	const shown = /Reference: ([0-9A-F]{8})/;
+	const line = page.getByText(shown);
+	await expect(line).toBeVisible();
+	return shown.exec((await line.textContent())!)![1];
+}
+
+/** The address of the request with which the page opens its link. */
+const opening = /\/set-password\?\/open$/;
+
+test('a password link that the tool fails to open says so, with a reference that stands in the log, and not that the link no longer works', async ({
+	page,
+	app
+}) => {
+	const grace = await addTestUser(app, { name: 'Grace Hopper' });
+	const putRight = await hideLinks(app);
+	try {
+		await page.goto(grace.link);
+
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+			'The link could not be opened'
+		);
+		await expect(page.getByRole('main')).toContainText('Example Ltd');
+		await expect(
+			page.getByText(
+				'Something went wrong in the tool. Try again, and if it happens again, tell whoever runs the server.'
+			)
+		).toBeVisible();
+		const reference = await referenceOn(page);
+		await expect
+			.poll(() => app.logged())
+			.toContain(
+				`error app [${reference}]: POST /set-password?/open, role none: relation "link" does not exist`
+			);
+		await expect(page).toBeAccessible();
+	} finally {
+		await putRight();
+	}
+
+	await page.getByRole('button', { name: 'Try again' }).click();
+
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Choose a password');
+	await expect(page.getByText(`For ${grace.email}.`)).toBeVisible();
+});
+
+test('a password link that gets no answer says so, rather than that it is opening, and opens once tried again', async ({
+	page,
+	app
+}) => {
+	const grace = await addTestUser(app, { name: 'Grace Hopper' });
+	await page.route(opening, (route) => route.abort('internetdisconnected'));
+
+	await page.goto(grace.link);
+
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('The link could not be opened');
+	await expect(
+		page.getByText('The tool did not answer. Check the connection, and try again.')
+	).toBeVisible();
+	await expect(page.getByText('Opening the link…')).toHaveCount(0);
+	await expect(page).toBeAccessible();
+
+	await page.unroute(opening);
+	await page.getByRole('button', { name: 'Try again' }).click();
+
+	await expect(page.getByText(`For ${grace.email}.`)).toBeVisible();
+});
+
+test('a password that fails to be saved in the tool says so, with a reference, and keeps what was typed', async ({
+	page,
+	app
+}) => {
+	const grace = await addTestUser(app, { name: 'Grace Hopper' });
+	await page.goto(grace.link);
+	await expect(page.getByLabel('The same again')).toBeVisible();
+	const putRight = await hideLinks(app);
+	try {
+		await page.getByLabel('Password', { exact: true }).fill('a password long enough');
+		await page.getByLabel('The same again').fill('a password long enough');
+		await page.getByRole('button', { name: 'Save and sign in' }).click();
+
+		const toasts = page.getByRole('region', { name: /^Notifications/ });
+		await expect(toasts).toContainText('The password could not be saved.');
+		await expect(toasts).toContainText(/Reference: [0-9A-F]{8}/);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Choose a password');
+		await expect(page.getByLabel('The same again')).toHaveValue('a password long enough');
+	} finally {
+		await putRight();
+	}
+});
+
 test.describe('in Swedish', () => {
 	test.use({ locale: 'sv-SE' });
 
@@ -248,6 +351,20 @@ test.describe('in Swedish', () => {
 			'Den här länken fungerar inte längre'
 		);
 		await expect(page.getByText('Be en administratör om en ny.')).toBeVisible();
+		await expect(page).toBeAccessible();
+	});
+
+	test('a password link that gets no answer says so in Swedish', async ({ page, app }) => {
+		const grace = await addTestUser(app, { name: 'Grace Hopper' });
+		await page.route(opening, (route) => route.abort('internetdisconnected'));
+
+		await page.goto(grace.link);
+
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Länken kunde inte öppnas');
+		await expect(
+			page.getByText('Verktyget svarade inte. Kontrollera anslutningen och försök igen.')
+		).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Försök igen' })).toBeVisible();
 		await expect(page).toBeAccessible();
 	});
 });

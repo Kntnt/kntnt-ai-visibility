@@ -1,6 +1,6 @@
 import { toast } from 'svelte-sonner';
 import { deserialize, type ActionResult } from '$app/forms';
-import { goto } from '$app/navigation';
+import { goto, refreshAll } from '$app/navigation';
 import { resolve } from '$app/paths';
 import type { Language } from '#lib/language.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -9,7 +9,8 @@ import { getLocale } from '#lib/paraglide/runtime.js';
 // How a page treats the outcome of a request that its own script makes,
 // whether an enhanced form's action or a fetch, so that every page treats
 // them alike. A page sorts what came back into an outcome, with
-// `outcomeOfAction` for an enhanced form or `sendToAction` for a fetch, does
+// `outcomeOfAction` for an enhanced form, `sendToAction` for a fetch to an
+// action, or `fetchFile` for a file from an endpoint, such as a download, does
 // what it does of its own with a success, a refusal and, where it can tell
 // what no answer means, no answer, and leaves the rest to `treat`:
 //
@@ -85,6 +86,30 @@ export function outcomeOfAction<Data = Record<string, unknown>, Refusal = Record
 }
 
 /**
+ * Puts a time limit, in milliseconds, on an enhanced form's request, from
+ * the `controller` that SvelteKit gives its submit function: once the limit
+ * has passed, the request is aborted as timed out, which SvelteKit gives the
+ * form's callback as an error with no status, so that its outcome is no
+ * answer. (A request aborted otherwise, SvelteKit drops without calling the
+ * callback.) Gives what lifts the limit, for the callback to call first.
+ *
+ *     const saving: SubmitFunction = ({ controller }) => {
+ *         const lift = limitTime(controller, 30_000);
+ *         return async ({ result }) => {
+ *             lift();
+ *             const outcome = outcomeOfAction(result);
+ *             …
+ *         };
+ *     };
+ */
+export function limitTime(controller: AbortController, limit: number): () => void {
+	const timer = setTimeout(() => {
+		controller.abort(new DOMException('The time limit passed.', 'TimeoutError'));
+	}, limit);
+	return () => clearTimeout(timer);
+}
+
+/**
  * Sends the form to the action at the address, such as `/status?/update`,
  * as an enhanced form would, and gives the outcome. One that hasn't answered
  * within the time limit, in milliseconds, is no answer.
@@ -108,6 +133,76 @@ export async function sendToAction<
 		return { kind: 'no answer' };
 	}
 	return outcomeOfAction<Data, Refusal>(resultOf(response, text));
+}
+
+/** A file that a fetch gave: its bytes, and the name that the tool gives it, if it gives one. */
+export interface FetchedFile {
+	file: Blob;
+	name?: string;
+}
+
+/** A file refused, as with 422 where it is too large: the tool's message, which says why. */
+export interface RefusedFile {
+	message: string;
+}
+
+/**
+ * Fetches a file from an endpoint at the address, such as an Excel
+ * download, and gives the outcome. A file is a success only once all of it
+ * has come, so that one that breaks off, or hasn't come whole within the
+ * time limit, in milliseconds, is no answer. A request that the tool sends
+ * to sign-in came without a valid session.
+ */
+export async function fetchFile(
+	address: string,
+	limit: number
+): Promise<Outcome<FetchedFile, RefusedFile>> {
+	try {
+		const response = await fetch(address, {
+			cache: 'no-store',
+			signal: AbortSignal.timeout(limit)
+		});
+		if (response.redirected) {
+			const { pathname } = new URL(response.url);
+			return pathname === resolve('/sign-in')
+				? { kind: 'sign-in ended' }
+				: { kind: 'redirect', location: response.url };
+		}
+		if (response.ok) {
+			const name = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '');
+			return { kind: 'success', data: { file: await response.blob(), name: name?.[1] } };
+		}
+		return outcomeOfError(response.status, await errorIn(response));
+	} catch {
+		return { kind: 'no answer' };
+	}
+}
+
+/** The tool's error in the response, such as `{ message: 'Not Found' }`, or none where another server answered. */
+async function errorIn(response: Response): Promise<App.Error | undefined> {
+	try {
+		const parsed: unknown = JSON.parse(await response.text());
+		return isError(parsed) ? parsed : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * The outcome of a request of a file that the tool, or a server in front of
+ * it, refused with the status, as the tool's error says, if it was the tool.
+ */
+function outcomeOfError(
+	status: number,
+	error: App.Error | undefined
+): Outcome<FetchedFile, RefusedFile> {
+	if (error === undefined) return { kind: 'no answer' };
+	if (status === 401) return { kind: 'sign-in ended' };
+	if (status === 403) return { kind: 'access refused' };
+	if (error.reference !== undefined)
+		return { kind: 'unexpected error', reference: error.reference };
+	if (status < 500) return { kind: 'refusal', status, data: { message: error.message } };
+	return { kind: 'unexpected error' };
 }
 
 /**
@@ -196,4 +291,30 @@ export function signInAgain(): Promise<void> {
 	const here = location.pathname + location.search;
 	// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved, with the page to return to.
 	return goto(`${resolve('/sign-in')}?to=${encodeURIComponent(here)}`);
+}
+
+/** How long the check that the page's data loads may take, in milliseconds. */
+const reloadLimit = 30_000;
+
+/**
+ * Loads the page's data again, as `refreshAll` does, once a request for the
+ * page has shown that the tool can be reached and loads it: where it can't,
+ * SvelteKit would put an error page in the page's place, and what was typed,
+ * such as Settings' draft, would be lost. Gives whether it loaded the data;
+ * where it didn't, the page stays as it is.
+ */
+export async function reloadData(): Promise<boolean> {
+	try {
+		const response = await fetch(location.href, {
+			method: 'HEAD',
+			cache: 'no-store',
+			redirect: 'manual',
+			signal: AbortSignal.timeout(reloadLimit)
+		});
+		if (!response.ok) return false;
+	} catch {
+		return false;
+	}
+	await refreshAll();
+	return true;
 }
