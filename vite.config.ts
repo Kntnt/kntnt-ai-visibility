@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { policy } from './src/lib/server/security.ts';
 
 // Server code shared with the worker reads its configuration from process.env
 // (ADR 0001), so `pnpm dev` and `pnpm preview` load .env into it, as the worker's
@@ -21,7 +22,9 @@ export default defineConfig({
 			},
 			// The browser tests build the app into a folder of each run's own
 			// (test/browser/global-setup.ts).
-			adapter: adapter({ out: process.env.AI_VISIBILITY_BUILD_DIR || 'build' })
+			adapter: adapter({ out: process.env.AI_VISIBILITY_BUILD_DIR || 'build' }),
+			// Nonces on the pages drawn at each request, hashes on any built ahead.
+			csp: { mode: 'auto', directives: policy }
 		}),
 
 		paraglideVitePlugin({
@@ -31,6 +34,12 @@ export default defineConfig({
 			// browser's preferred, else British English; addresses carry none. The
 			// `prepare` script in package.json repeats it.
 			strategy: ['cookie', 'preferredLanguage', 'baseLocale'],
+			// The browser sends the language's cookie to the tool alone, and over
+			// HTTPS alone where the tool is served so, as the theme's cookie is.
+			// Only the page sets it, so the `prepare` script, whose messages the
+			// worker, the commands and the type check use, needn't repeat it.
+			cookieSameSite: 'lax',
+			cookieSecure: 'auto',
 			// A file per message, as the `prepare` script writes them, and never
 			// Vite's virtual modules, so that the worker and the commands, which
 			// Node runs from the sources, can put change records into words.

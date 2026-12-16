@@ -12,7 +12,7 @@ import { lookUpKey, readKeyStatus, type KeySource } from '../keys.ts';
 import type { Edit, ProviderValues } from '#lib/settings/edits.ts';
 import { readHeldSettings } from './held.ts';
 import { readProviderStatus } from './provider-status.ts';
-import { review, save, type Saved } from './review-and-save.ts';
+import { review, save, wereSaved, type Saved } from './review-and-save.ts';
 import { readSettings } from './store.ts';
 import { saveWithTestCalls } from './test-calls.ts';
 
@@ -1229,6 +1229,91 @@ describe('the settings module', () => {
 			expect(await readKeyStatus(database.db, organisationId, keys, ['claude'])).toEqual({
 				claude: { from: 'none' }
 			});
+		});
+	});
+
+	describe('tells whether edits were saved, as after a save whose answer was lost', () => {
+		const secret = 'a key secret of at least 32 characters';
+		const keys: KeySource = { env: {}, secret };
+
+		/** Edits of every kind that a save can make again, or finds made: those it adds, changes, removes and archives, and a key. */
+		const edits = (): Edit[] => [
+			{ edit: 'organisation', set: { name: 'Example Group' } },
+			{ edit: 'add-ending', ending: 's' },
+			{ edit: 'schedule', set: { timesAWeek: 4 } },
+			{ edit: 'add-provider', provider: 'chatgpt', values: { ...claude, switchedOn: false } },
+			{ edit: 'api-key', provider: 'claude', key: 'sk-ant-api03-entered-in-settings-7f3a' },
+			{ edit: 'add-group', id: randomUUID(), grouping: id.place, name: 'Bath' },
+			{ edit: 'remove-group', id: id.york },
+			{ edit: 'tracked-brand', id: id.sample, set: { name: 'Sample and Co' } },
+			{
+				edit: 'add-question',
+				id: randomUUID(),
+				text: 'Which firm answers quickest?',
+				status: 'active',
+				groups: []
+			},
+			{
+				edit: 'reword-question',
+				id: id.cheapest,
+				newId: randomUUID(),
+				text: 'Which firm in York is cheapest?'
+			},
+			{ edit: 'order', trackedBrands: [id.sample, id.example] }
+		];
+
+		/** Whether the edits were saved, with the keys' source. */
+		const whetherSaved = (asked: Edit[], source = keys) =>
+			wereSaved(database.db, { organisationId, edits: asked, providers, keys: source });
+
+		/** Saves the edits as Settings does, with the keys' source. */
+		async function saveWithKeys(asked: Edit[], source = keys): Promise<void> {
+			const request = { organisationId, edits: asked, providers, keys: source };
+			const { fingerprint } = await review(database.db, request);
+			const saved = await save(database.db, { ...request, madeBy: ada, at: later, fingerprint });
+			expect(saved.saved).toBe(true);
+		}
+
+		it('where the review finds none of their changes left to make', async () => {
+			await setUp();
+			const asked = edits();
+
+			const before = await whetherSaved(asked);
+			await saveWithKeys(asked);
+			const after = await whetherSaved(asked);
+
+			expect(before.saved).toBe(false);
+			expect(!before.saved && before.review.unrecorded).toContainEqual({ change: 'order' });
+			expect(after).toEqual({ saved: true });
+		});
+
+		it('but not where any is left, as where another change was saved meanwhile', async () => {
+			await setUp();
+			const asked = edits();
+			await saveWithKeys(asked);
+			await saveWithKeys([{ edit: 'schedule', set: { timesAWeek: 3 } }]);
+
+			const found = await whetherSaved(asked);
+
+			expect(found.saved).toBe(false);
+			expect(found).toMatchObject({
+				review: { records: [{ kind: 'schedule', change: 'times-a-week', before: 3, after: 4 }] }
+			});
+		});
+
+		it('with a key entered left to make unless it is the key stored', async () => {
+			await setUp();
+			const entered: Edit[] = [
+				{ edit: 'api-key', provider: 'claude', key: ' sk-ant-first-1234\n' }
+			];
+			const another: Edit[] = [{ edit: 'api-key', provider: 'claude', key: 'sk-ant-second-1234' }];
+			await saveWithKeys(entered);
+
+			expect(await whetherSaved(entered)).toEqual({ saved: true });
+			expect((await whetherSaved(another)).saved).toBe(false);
+			// A key stored that can't be read, since the key secret has changed, is not the key entered.
+			const changed = { env: {}, secret: 'the key secret after it was changed, long enough' };
+			expect((await whetherSaved(entered, changed)).saved).toBe(false);
 		});
 	});
 
