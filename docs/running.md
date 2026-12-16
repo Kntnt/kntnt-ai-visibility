@@ -1,6 +1,6 @@
 # Running the tool
 
-This guide is for whoever installs and runs Kntnt AI Visibility, on a server or on their own machine. [The README](../README.md) says what the tool is, and [the guide to using the tool](using.md) how to set up and follow a measurement once it runs. [From an empty server to the first run](#from-an-empty-server-to-the-first-run) walks through an installation step by step, and [Troubleshooting](#troubleshooting) goes from what you see to what to do.
+This guide is for whoever installs and runs Konzilo AI Visibility, on a server or on their own machine. [The README](../README.md) says what the tool is, and [the guide to using the tool](using.md) how to set up and follow a measurement once it runs. [From an empty server to the first run](#from-an-empty-server-to-the-first-run) walks through an installation step by step, and [Troubleshooting](#troubleshooting) goes from what you see to what to do.
 
 ## Requirements
 
@@ -61,8 +61,8 @@ This walk installs the tool on a server for Example Ltd, with the domain `visibi
 2. **Fetch the release,** with `<version>` the release to install, such as `0.7.0`:
 
    ```bash
-   git clone --branch v<version> https://github.com/Kntnt/kntnt-ai-visibility.git
-   cd kntnt-ai-visibility
+   git clone --branch v<version> https://github.com/konzilo/konzilo-ai-visibility.git
+   cd konzilo-ai-visibility
    cp .env.example .env
    mkdir settings
    ```
@@ -84,7 +84,7 @@ This walk installs the tool on a server for Example Ltd, with the domain `visibi
    docker compose up -d --wait
    ```
 
-   The first start takes a minute or two: Compose fetches the images, the database is made and migrated, and the worker notes its first heartbeat. `docker compose ps` then shows `app`, `worker`, `postgres` and `caddy` as healthy, and `docker compose logs app worker` shows `info app: Kntnt AI Visibility <version> started` and the same for the worker. `https://visibility.example.com/health` answers `The collection is running.` If Compose refuses, or a service doesn't start, see [When the tool doesn't start](#when-the-tool-doesnt-start).
+   The first start takes a minute or two: Compose fetches the images, the database is made and migrated, and the worker notes its first heartbeat. `docker compose ps` then shows `app`, `worker`, `postgres` and `caddy` as healthy, and `docker compose logs app worker` shows `info app: Konzilo AI Visibility <version> started` and the same for the worker. `https://visibility.example.com/health` answers `The collection is running.` If Compose refuses, or a service doesn't start, see [When the tool doesn't start](#when-the-tool-doesnt-start).
 5. **Become the first administrator,** as [The first administrator](#the-first-administrator) describes:
 
    ```bash
@@ -127,14 +127,14 @@ Then make it last: point a monitor at `https://visibility.example.com/health`, a
 ## Installation
 
 ```bash
-git clone --branch v<version> https://github.com/Kntnt/kntnt-ai-visibility.git
-cd kntnt-ai-visibility
+git clone --branch v<version> https://github.com/konzilo/konzilo-ai-visibility.git
+cd konzilo-ai-visibility
 cp .env.example .env    # and fill it in, as described below
 mkdir settings          # the folder of the settings files
 docker compose up -d
 ```
 
-`<version>` is the release to install, such as `0.7.0`. The [releases page](https://github.com/Kntnt/kntnt-ai-visibility/releases) lists them, newest first. Set the same version in `.env`, as `AI_VISIBILITY_VERSION`. Compose then fetches the tool's image of that release from GitHub's container registry, `ghcr.io/kntnt/kntnt-ai-visibility:<version>`, for amd64 or arm64 as the machine needs, so nothing is built. It starts the tool with PostgreSQL and Caddy, each service in a container of its own:
+`<version>` is the release to install, such as `0.7.0`. The [releases page](https://github.com/konzilo/konzilo-ai-visibility/releases) lists them, newest first. Set the same version in `.env`, as `AI_VISIBILITY_VERSION`. Compose then fetches the tool's image of that release from GitHub's container registry, `ghcr.io/konzilo/konzilo-ai-visibility:<version>`, or `ghcr.io/kntnt/kntnt-ai-visibility:<version>` for 0.7.0 and earlier, as the release's `compose.yaml` names it, for amd64 or arm64 as the machine needs, so nothing is built. It starts the tool with PostgreSQL and Caddy, each service in a container of its own:
 
 | Service | What it does |
 | --- | --- |
@@ -150,6 +150,7 @@ docker compose up -d
 - **Hardened containers.** Every container has a read-only file system with a temporary `/tmp`, drops every capability and cannot gain new privileges. The app and the worker run under an init process, so that they stop at once when told to.
 - **Security headers.** The app sends its own, so that they hold whatever web server stands in front of it: a Content Security Policy that lets no script run but the tool's own and no other site frame its pages, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, and, where the public address is HTTPS, `Strict-Transport-Security`, which has a browser that has opened the tool reach its address over HTTPS alone for a year. The theme's and the language's cookies go to the tool alone, and over HTTPS alone where it is served so. Every response carries the headers, the static files, such as the pages' scripts and the logo, among them.
 - **Logs.** Docker keeps each service's log, which `docker compose logs` shows, such as `docker compose logs -f worker` for the worker's, with the calls that failed, as [The log](#the-log) describes.
+- **The folder.** A new installation is cloned into `konzilo-ai-visibility`. Compose names the containers and the database's volume after the folder, so an installation keeps its folder's name: a renamed folder starts with an empty database. One installed before the tool was called Konzilo AI Visibility keeps its folder too, as [Upgrading by hand](#upgrading-by-hand) says.
 
 ## The environment
 
@@ -265,7 +266,7 @@ status [--organisation <slug>]
 - the calls still being tried in those runs, where there are any, under `The calls still being tried in these runs:`, each with its question, its provider, its number of attempts so far and its latest error. Such a call has not failed;
 - how many of the organisation's answers await analysis, and while the analysis keeps failing, its latest error and when it came;
 - the month's use per provider, the month being the organisation's: the calls of the month's runs, and the input tokens, output tokens and searches they used in all their attempts, also those that failed, as the providers charge for them;
-- last, where a newer release is out, a line that says so, with the address of its changelog, such as `Release 0.9.0 is out: https://github.com/Kntnt/kntnt-ai-visibility/blob/v0.9.0/CHANGELOG.md says what it changes.`, as [Newer releases](#newer-releases) describes. It comes after all the others, so that a script that reads them finds them where they were.
+- last, where a newer release is out, a line that says so, with the address of its changelog, such as `Release 0.9.0 is out: https://github.com/konzilo/konzilo-ai-visibility/blob/v0.9.0/CHANGELOG.md says what it changes.`, as [Newer releases](#newer-releases) describes. It comes after all the others, so that a script that reads them finds them where they were.
 
 Status shows the same in the interface, for the runs of the last 14 days, as [Status](using.md#status) describes.
 
@@ -425,14 +426,14 @@ Run the backup on a schedule, such as every night with cron. **Test a restore no
 
 The worker asks GitHub once a day for the tool's latest release, and where it is newer than the one that runs, Status tells the administrators, beside the release that runs: "Release 0.9.0 is out. Ask whoever runs the server to upgrade the tool.", with a link to `CHANGELOG.md` at the new release's tag, which holds the notes of every release between. `status` says the same on its last line, with the changelog's address. The tool never upgrades itself: you upgrade it on the server, as [Upgrading](#upgrading) describes.
 
-- **What it sends.** It asks `https://api.github.com/repos/Kntnt/kntnt-ai-visibility/releases/latest`, which leaves out drafts and pre-releases, at most once in 24 hours, also when the worker starts again, with no token, and with a `User-Agent` that names the tool but not the release that runs. It waits 10 seconds for an answer. The browser never asks GitHub, so it learns nothing of the users.
+- **What it sends.** It asks `https://api.github.com/repos/konzilo/konzilo-ai-visibility/releases/latest`, which leaves out drafts and pre-releases, at most once in 24 hours, also when the worker starts again, with no token, and with a `User-Agent` that names the tool but not the release that runs. It waits 10 seconds for an answer. The browser never asks GitHub, so it learns nothing of the users.
 - **What the log says.** The worker logs `info releases: Release 0.9.0 is out; this installation runs 0.8.0.` the first time it learns of a given newer release, and nothing when it learns of the same one again. Where it can't reach GitHub, gets no answer in time, or can't read the answer, it logs one line with the reason, such as `info releases: The latest release could not be learnt from GitHub: HTTP 503`, and Status and `status` go on showing what the last answer said. It asks again a day later.
-- **Switching it off.** Set `AI_VISIBILITY_CHECK_FOR_RELEASES="false"` in `.env`, and start the tool again with `docker compose up -d`. The worker then never asks GitHub, and neither Status nor `status` tells of a newer release, not even one learnt before. Watch the [releases page](https://github.com/Kntnt/kntnt-ai-visibility/releases) yourself instead.
+- **Switching it off.** Set `AI_VISIBILITY_CHECK_FOR_RELEASES="false"` in `.env`, and start the tool again with `docker compose up -d`. The worker then never asks GitHub, and neither Status nor `status` tells of a newer release, not even one learnt before. Watch the [releases page](https://github.com/konzilo/konzilo-ai-visibility/releases) yourself instead.
 - **Nowhere else.** Observers and integrators never see it, and neither `/health` nor the printed report names it.
 
 ## Upgrading
 
-Each release is on the [releases page](https://github.com/Kntnt/kntnt-ai-visibility/releases), and [`CHANGELOG.md`](../CHANGELOG.md) says what it changes, with notes on upgrading, under *Upgrading*. Their first line says whether the release asks for steps of your own: `No step of your own is needed.` or `This release asks for steps of your own, below.` **Read the notes of every release between yours and the new one,** not only the new one's, since a step that a skipped release asks for is still needed. A release may also start to refuse a value in `.env` that an earlier one took, which its notes say, as [When the tool doesn't start](#when-the-tool-doesnt-start) describes.
+Each release is on the [releases page](https://github.com/konzilo/konzilo-ai-visibility/releases), and [`CHANGELOG.md`](../CHANGELOG.md) says what it changes, with notes on upgrading, under *Upgrading*. Their first line says whether the release asks for steps of your own: `No step of your own is needed.` or `This release asks for steps of your own, below.` **Read the notes of every release between yours and the new one,** not only the new one's, since a step that a skipped release asks for is still needed. A release may also start to refuse a value in `.env` that an earlier one took, which its notes say, as [When the tool doesn't start](#when-the-tool-doesnt-start) describes.
 
 Upgrade with `bin/upgrade`, in the installation's folder, giving the version to upgrade to:
 
@@ -446,8 +447,8 @@ It does this, in order, and stops with nothing changed where any step before the
 2. **It refuses to start** where the version is not higher than the one that `AI_VISIBILITY_VERSION` in `.env` names, since going back is a restore, as below; where `.env` and the release checked out differ, as after an upgrade by hand left halfway; or where it has no terminal to ask, and neither `--roll-back` nor `--no-roll-back` says whether to go back.
 3. **It checks,** and gives a line for each problem, all at once: that the checkout has no changes of its own to tracked files; that the release's tag is there, and its image here or on GitHub's container registry, where a release's image is published some minutes after its tag; and that `.env` passes the new release's check of the environment, for the app and for the worker, as they would check it when they start, with your `compose.override.yaml` where you have one, which [The app or the worker refuses to start](#the-app-or-the-worker-refuses-to-start) lists, Compose's own refusal of a missing variable among them. It lists the releases between whose notes ask for steps of your own, with the address of the changelog, and asks whether you have taken them. It also lists the variables of the new `.env.example` that `.env` lacks, and goes on.
 4. **It backs the database up** with `bin/backup`, to `backups/` in the installation's folder, such as `backups/before-0.9.0-2026-12-16-1030.dump`, readable by its owner alone, since it holds the users, the answers and the API keys entered in Settings, encrypted. Git ignores the folder.
-5. **It switches:** it checks the new release out, sets `AI_VISIBILITY_VERSION` in `.env` to its version, leaving the rest of `.env` as it was, starts it with `docker compose up -d --wait`, and checks that `status` names it on its first line.
-6. **Where the switch fails,** because a migration fails, the app or the worker isn't healthy, or `status` names another release, it prints the `warn` and `error` lines that the new release's `migrate`, app and worker logged, and asks `Go back to <old version>? [Y/n]`. Going back checks the old release out, sets its version in `.env` and restores the backup, which starts it. Otherwise, or where going back fails, it prints the steps to go back by hand, with the backup's name.
+5. **It switches:** it checks the new release out, sets `AI_VISIBILITY_VERSION` in `.env` to its version, leaving the rest of `.env` as it was, starts it with `docker compose up -d --wait`, and checks that the version on `status`'s first line is the new one. It reads only the version there, not the name before it, so that a release under another name doesn't make a switch that succeeded look as if it failed.
+6. **Where the switch fails,** because a migration fails, the app or the worker isn't healthy, or `status` gives another version on its first line, it prints the `warn` and `error` lines that the new release's `migrate`, app and worker logged, and asks `Go back to <old version>? [Y/n]`. Going back checks the old release out, sets its version in `.env` and restores the backup, which starts it. Otherwise, or where going back fails, it prints the steps to go back by hand, with the backup's name.
 
 After an upgrade or a going back that succeeded, `backups/` holds the latest backup alone: the database as it was before the latest upgrade. Where it stops halfway, it deletes none. Keep your own backups as well, as [Backups](#backups) describes.
 
@@ -478,6 +479,7 @@ The upgrade to the release that brings `bin/upgrade`, the first after 0.7.0, is 
 
 ```bash
 bin/backup > before-upgrade.dump    # in case you need to go back
+git remote set-url origin https://github.com/konzilo/konzilo-ai-visibility.git    # from 0.7.0 or earlier
 git fetch --tags
 git checkout v<version>             # the files of the new release
 # Set AI_VISIBILITY_VERSION to <version> in .env, then:
@@ -486,7 +488,14 @@ docker compose up -d --wait
 
 Compose fetches the new image and starts the tool from it, and `migrate` brings the database up to date before `app` and `worker` start. A release that changes the rules for a hit needs no step of its own either: the worker analyses the stored answers again by itself, as [Keeping the metrics comparable](using.md#keeping-the-metrics-comparable) says. Compare `.env` with the new `.env.example`, in case the release reads a variable that is new. Git ignores `.env`, the `settings/` folder and `compose.override.yaml`, so the checkout leaves them as they are.
 
-- **Check that the new release runs.** The app and the worker name their release on their start lines, which `docker compose logs app worker` shows, such as `info worker: Kntnt AI Visibility <version> started`. Status shows it to administrators, and `status` prints it first.
+- **Check that the new release runs.** The app and the worker name their release on their start lines, which `docker compose logs app worker` shows, such as `info worker: Konzilo AI Visibility <version> started`. Status shows it to administrators, and `status` prints it first.
+
+**From 0.7.0 or earlier,** the upgrade asks for two steps of your own, since the tool is called Konzilo AI Visibility from the release after 0.7.0, and its repository has moved to `konzilo/konzilo-ai-visibility`:
+
+- **Point the checkout at the new address,** with `git remote set-url origin https://github.com/konzilo/konzilo-ai-visibility.git`, as above. The old address keeps working, since GitHub leads it to the new one.
+- **Keep the installation's folder under its current name.** Compose names the database's volume after the folder, so a renamed folder starts with an empty database.
+
+Going back to 0.7.0 or earlier, as below, works as before: its `compose.yaml` names its image under the old name, `ghcr.io/kntnt/kntnt-ai-visibility`, which stays.
 
 **When a migration fails,** `docker compose up` ends with `service "migrate" didn't complete successfully: exit 1`, and neither `app` nor `worker` starts, so the tool's address answers with an error. `migrate` applies a release's migrations in one transaction, so a migration that fails leaves the database as it was. Go back to the release you came from, as below, and report the failure in the project's issues, with the lines that `docker compose logs migrate` shows. [A migration fails](#a-migration-fails) says more.
 
@@ -592,7 +601,7 @@ docker inspect --format '{{json .State.Health}}' "$(docker compose ps --quiet wo
 The app, the worker, `migrate` and the commands write their log the same way, a line for each event: its level, the part of the tool, an error ID in brackets where it has one, a colon and the message, which says what happened, and to what. Docker keeps the log of each service, with the time of each line.
 
 ```text
-info worker: Kntnt AI Visibility 0.7.0 started
+info worker: Konzilo AI Visibility 0.8.0 started
 warn calls: The call of "Which accounting firm in Leeds is best for a small business?" to claude for example-ltd, in the run started at 2027-01-04 06:00 (Europe/London), failed at attempt 1, and will be tried again in 8 minutes: HTTP 529: Overloaded
 error app [7F3A9C2D]: POST /(tool)/status?/start, role administrator: getaddrinfo ENOTFOUND postgres
 ```
