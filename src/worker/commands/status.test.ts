@@ -279,6 +279,19 @@ describe('status', () => {
 	});
 });
 
+describe('status, in an installation that holds no organisation yet', () => {
+	let collection: Collection;
+
+	beforeEach(async () => (collection = await startCollection({ now: '2027-01-05T09:30:00Z' })));
+	afterEach(() => collection.stop());
+
+	it('names the release first all the same, for bin/upgrade, before it fails', async () => {
+		await expect(collection.command(status)).rejects.toThrow('holds no organisation yet');
+
+		expect(collection.output).toEqual([`Kntnt AI Visibility ${packageJson.version}`]);
+	});
+});
+
 const settings = `
 [organisation]
 slug = "example"

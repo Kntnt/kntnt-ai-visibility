@@ -16,20 +16,21 @@ const latestRuns = 10;
 
 /**
  * `status [--organisation <slug>]`: names the release that runs, on its first
- * line, and shows how the collection of the installation's organisation is
- * going: its latest runs, when and how each started, its status, and how its
- * calls went; the calls that failed in them, and why; those still being tried,
- * where there are any, with their attempts so far; how many of its answers
- * await analysis, and while the analysis keeps failing, its latest error; and
- * the month's calls, tokens and searches per provider, which is what the
- * providers charge for. Status, in the app, shows the same from the same
- * queries.
+ * line, even where it then finds no organisation to show, and shows how the
+ * collection of the installation's organisation is going: its latest runs,
+ * when and how each started, its status, and how its calls went; the calls
+ * that failed in them, and why; those still being tried, where there are any,
+ * with their attempts so far; how many of its answers await analysis, and
+ * while the analysis keeps failing, its latest error; and the month's calls,
+ * tokens and searches per provider, which is what the providers charge for.
+ * Status, in the app, shows the same from the same queries.
  */
 export const status: Command = async ({ db, clock, print }, args) => {
 	const options = readOptions(args, 'status [--organisation <slug>]', {});
-	const organisation = await findOrganisation(db, options.organisation);
-	// First, so that the lines after it are as they were before it, for a script that reads them.
+	// First, so that the lines after it are as they were before it, for a script that reads them,
+	// and before the organisation is found, so that bin/upgrade reads it in any installation.
 	print(release());
+	const organisation = await findOrganisation(db, options.organisation);
 	print(`Organisation: ${organisation.name} (${organisation.slug})`);
 
 	const runs = await readRuns(db, organisation.id, { latest: latestRuns });
