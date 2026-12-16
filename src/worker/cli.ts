@@ -7,6 +7,7 @@ import { connect, reasonOf, type Database } from '#lib/server/db/index.ts';
 import { databaseProblem } from '#lib/server/db/migrate.ts';
 import {
 	allowsPrivateDestinations,
+	checksForReleases,
 	mistakesIn,
 	publicAddress,
 	requireEnv
@@ -78,6 +79,7 @@ if (!command) {
 				keys,
 				attemptTimeout,
 				allowPrivateDestinations: allowsPrivateDestinations(process.env),
+				checkForReleases: checksForReleases(process.env),
 				publicAddress: publicAddress()
 			},
 			args

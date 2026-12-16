@@ -6,6 +6,7 @@ import { connect } from '#lib/server/db/index.ts';
 import { databaseProblem } from '#lib/server/db/migrate.ts';
 import {
 	allowsPrivateDestinations,
+	checksForReleases,
 	exitOnceWritten,
 	refuseMistakes,
 	requireEnv
@@ -51,6 +52,7 @@ const worker = await startWorker({
 	keys,
 	attemptTimeout,
 	allowPrivateDestinations: allowsPrivateDestinations(process.env),
+	checkForReleases: checksForReleases(process.env),
 	log
 });
 

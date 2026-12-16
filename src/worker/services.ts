@@ -53,6 +53,22 @@ export interface Services {
 	 * waits for the database.
 	 */
 	pollingInterval?: number;
+	/**
+	 * Whether the worker asks GitHub for the latest release, and `status`
+	 * tells of a newer one, as `AI_VISIBILITY_CHECK_FOR_RELEASES` in `.env`
+	 * says; by default not, so that a test asks GitHub only where it says so.
+	 */
+	checkForReleases?: boolean;
+	/**
+	 * The fetch through which the worker asks GitHub for the latest release;
+	 * by default Node's. Tests give one of their own, since no test reaches GitHub.
+	 */
+	gitHubFetch?: typeof fetch;
+	/**
+	 * How long GitHub has to answer, in milliseconds; by default 10 seconds.
+	 * Tests give a shorter one.
+	 */
+	releaseTimeout?: number;
 	/** The log, for whoever runs the tool, such as of a call that failed. */
 	log: Log;
 }
