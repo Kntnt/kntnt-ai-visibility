@@ -1,0 +1,451 @@
+#!/usr/bin/env bash
+# Upgrades the installation to a newer release, run in its folder on the host:
+#
+#   bin/upgrade [--roll-back | --no-roll-back] [--steps-taken] <version>
+#
+# such as bin/upgrade 0.9.0. It fetches the tags and runs the new release's own
+# bin/upgrade, as git holds it at the release's tag, so that the checks of the
+# new release apply. That backs the database up to backups/, checks the new
+# release out, sets its version in .env, starts it, and checks that status
+# names it. Where the switch fails, it offers to go back to the release that
+# ran, with the backup. The guide to running the tool, under Upgrading, says
+# more.
+#
+# The options, which keep their names from one release to the next, since an
+# earlier release's bin/upgrade passes them on:
+#
+#   --roll-back      where the switch fails, go back without asking
+#   --no-roll-back   where the switch fails, don't go back, and don't ask
+#   --steps-taken    the steps that the releases between ask for are taken
+#
+# Without a terminal, --roll-back or --no-roll-back is needed, and
+# --steps-taken where a release between asks for steps.
+#
+# The exit codes:
+#
+#   0  done, and the new release runs
+#   2  wrong use, such as an unknown option, with nothing changed
+#   3  stopped before anything changed
+#   4  the switch failed and it went back, so the release that ran runs
+#   5  stopped halfway: the switch failed and it didn't go back, or going back failed
+#
+# An unexpected failure exits with 3 before the switch begins, and with 5 after.
+# Messages go to standard error.
+#
+# An earlier release's bin/upgrade runs this one from a copy outside the
+# checkout, so that checking another release out never changes the script
+# that runs, with AI_VISIBILITY_UPGRADE_FOLDER naming the installation's
+# folder, which also says that the tags are fetched.
+
+set -euo pipefail
+
+usage='bin/upgrade [--roll-back | --no-roll-back] [--steps-taken] <version>'
+
+# The image of each release, which compose.yaml runs.
+image=ghcr.io/kntnt/kntnt-ai-visibility
+
+# Reads the options into version, roll_back and steps_taken, and exits with 2
+# on wrong use.
+read_options() {
+	version='' roll_back='' steps_taken=false
+	local arg
+	for arg in "$@"; do
+		case $arg in
+		--roll-back | --no-roll-back)
+			[[ -z $roll_back || $roll_back == "$arg" ]] || wrong_use 'Give --roll-back or --no-roll-back, not both.'
+			roll_back=$arg
+			;;
+		--steps-taken) steps_taken=true ;;
+		-*) wrong_use "There is no option $arg." ;;
+		*)
+			[[ -z $version ]] || wrong_use 'Give one version.'
+			version=$arg
+			;;
+		esac
+	done
+	[[ -n $version ]] || wrong_use 'Give the version to upgrade to, such as 0.9.0.'
+}
+
+wrong_use() {
+	outcome=2
+	echo "$1 Run it as $usage" >&2
+	exit 2
+}
+
+# Whether the text is a version of three numbers, such as 0.9.0.
+is_version() {
+	[[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+}
+
+# Whether a version is higher than another, both of three numbers.
+is_higher() {
+	local a b i
+	IFS=. read -r -a a <<<"$1"
+	IFS=. read -r -a b <<<"$2"
+	for i in 0 1 2; do
+		if ((10#${a[i]} != 10#${b[i]})); then
+			((10#${a[i]} > 10#${b[i]}))
+			return
+		fi
+	done
+	return 1
+}
+
+# Fetches the tags, and runs the bin/upgrade of the release to upgrade to,
+# from a copy, or this one where that release has none, and exits as it does.
+hand_over() {
+	local root scratch code=0
+	root="$(cd "$(dirname "$0")/.." && pwd)"
+	cd "$root"
+	read_options "$@"
+	scratch="$(mktemp -d)" || exit 3
+	if is_version "$version"; then
+		git fetch --quiet --tags || echo 'git fetch --tags failed, so only the tags that are here count.' >&2
+	fi
+	if ! is_version "$version" || ! git show "v$version:bin/upgrade" >"$scratch/upgrade" 2>/dev/null; then
+		cat "$0" >"$scratch/upgrade" || exit 3
+	fi
+	# A signal to stop reaches the bin/upgrade that runs, which says what it has done.
+	trap ':' INT TERM HUP
+	AI_VISIBILITY_UPGRADE_FOLDER="$root" bash "$scratch/upgrade" "$@" || code=$?
+	rm -rf "$scratch"
+	case $code in
+	0 | 2 | 3 | 4 | 5) exit "$code" ;;
+	*) exit 5 ;;
+	esac
+}
+
+# The value of a variable in .env, as Compose reads it: from the last line
+# that sets it, without its quotes. Nothing where no line sets it.
+env_value() {
+	local line value
+	line="$(grep -E "^[[:space:]]*(export[[:space:]]+)?${1}[[:space:]]*=" .env 2>/dev/null | tail -n 1)" || return 0
+	value="${line#*=}"
+	value="${value#"${value%%[![:space:]]*}"}"
+	value="${value%"${value##*[![:space:]]}"}"
+	if [[ $value == \"*\" || $value == \'*\' ]]; then
+		value="${value:1:${#value}-2}"
+	else
+		value="${value%%[[:space:]]#*}"
+	fi
+	printf '%s' "$value"
+}
+
+# Sets AI_VISIBILITY_VERSION in .env to the version, and leaves the rest as
+# it was. The new .env takes the old one's place only once it is written.
+set_version() {
+	cp -p .env .env.upgrading &&
+		awk -v version="$1" '
+			/^[[:space:]]*(export[[:space:]]+)?AI_VISIBILITY_VERSION[[:space:]]*=/ {
+				print "AI_VISIBILITY_VERSION=\"" version "\""
+				next
+			}
+			{ print }
+		' .env >.env.upgrading &&
+		mv -f .env.upgrading .env ||
+		{
+			rm -f .env.upgrading
+			return 1
+		}
+}
+
+# Whether the first line that status prints names the release, which it
+# keeps in `named`.
+runs() {
+	named="$(docker compose exec -T worker node src/worker/cli.ts status </dev/null 2>/dev/null | head -n 1)" || true
+	[[ $named == "Kntnt AI Visibility $1" ]]
+}
+
+# Switches to the release: checks it out, sets its version in .env, starts
+# it and checks that it runs, and says why where it doesn't.
+switch_to() {
+	if ! { git checkout --quiet "v$1" && set_version "$1"; }; then
+		failure='its files could not be checked out, or its version set in .env.'
+	elif ! docker compose up --detach --wait; then
+		failure='Compose could not start it.'
+	elif ! runs "$1"; then
+		failure="status names ${named:-nothing}, not $1."
+	else
+		return 0
+	fi
+	return 1
+}
+
+# Prints the warn and error lines that the new release's migrate, app and
+# worker logged, from their containers, before the old release's replace them.
+print_new_lines() {
+	local service ran lines=''
+	while read -r service ran; do
+		if [[ $service =~ ^(migrate|app|worker)$ && $ran == "$image:$version" ]]; then
+			lines+="$(docker compose logs --no-color --no-log-prefix "$service" 2>/dev/null |
+				sed -nE 's/^(warn|error) /  &/p' || true)"$'\n'
+		fi
+	done < <(docker compose ps --all --format '{{.Service}} {{.Image}}' 2>/dev/null)
+	lines="$(grep -v '^$' <<<"$lines" || true)"
+	if [[ -n $lines ]]; then
+		echo "What $version’s migrate, app and worker logged as warn or error:"
+		echo "$lines"
+	else
+		echo "$version’s migrate, app and worker logged no line of warn or error."
+	fi
+}
+
+# Goes back to the release that ran: checks it out, sets its version in .env,
+# restores the backup, which starts it, and checks that it runs.
+go_back() {
+	git checkout --quiet "v$old" &&
+		set_version "$old" &&
+		bin/restore <"$backup" &&
+		docker compose up --detach --wait &&
+		runs "$old"
+}
+
+# Prints the steps to go back by hand.
+print_steps_back() {
+	echo "Stopped halfway, keeping every backup. To go back to $old by hand, in $PWD:"
+	echo "  git checkout v$old"
+	echo "  # Set AI_VISIBILITY_VERSION to $old in .env, then:"
+	echo "  bin/restore < $backup"
+}
+
+# Where the switch failed: says why, with the new release's lines, and goes
+# back where whoever runs it agrees, or --roll-back says so.
+after_failed_switch() {
+	local answer=''
+	echo "The switch to $version failed: $failure"
+	print_new_lines
+	case $roll_back in
+	--roll-back) answer=y ;;
+	--no-roll-back) answer=n ;;
+	*) read -r -p "Go back to $old? [Y/n] " answer || true ;;
+	esac
+	if [[ -n $answer && $answer != [yY]* ]]; then
+		print_steps_back
+		finish 5
+	fi
+	echo "Going back to $old, with the backup made before the upgrade${roll_back:+, as $roll_back says}."
+	if ! go_back; then
+		echo "Going back to $old failed."
+		print_steps_back
+		finish 5
+	fi
+	keep_latest_backup
+	finish 4 "Went back to $old, which runs with the data as before the upgrade, from $backup."
+}
+
+# Backs the database up to backups/, readable by its owner alone, into the
+# file that `backup` names.
+back_up() {
+	backup="backups/before-$version-$(date +%Y-%m-%d-%H%M).dump"
+	[[ ! -e $backup ]] || backup="backups/before-$version-$(date +%Y-%m-%d-%H%M%S).dump"
+	echo "Backing the database up to $backup."
+	if ! { mkdir -p -m 700 backups && (umask 077 && bin/backup >"$backup"); }; then
+		rm -f "$backup"
+		finish 3 'The backup failed, so nothing is changed.'
+	fi
+}
+
+# Deletes every backup that bin/upgrade made but the latest.
+keep_latest_backup() {
+	local file
+	for file in backups/before-*.dump; do
+		if [[ -e $file && $file != "$backup" ]]; then
+			rm -f "$file" || echo "$file could not be deleted."
+		fi
+	done
+}
+
+# Adds a problem that a check found, unless it is there already.
+problem() {
+	[[ $'\n'$problems == *$'\n'"- $1"$'\n'* ]] || problems+="- $1"$'\n'
+}
+
+# Adds each line as a problem.
+problems_in() {
+	local line
+	while IFS= read -r line; do
+		[[ -z $line ]] || problem "$line"
+	done <<<"$1"
+}
+
+# Runs Compose with the new release's compose.yaml and image, on this
+# installation's project and .env.
+compose_new() {
+	AI_VISIBILITY_VERSION="$version" docker compose --file "$scratch/compose.yaml" --project-directory "$PWD" "$@"
+}
+
+# Checks .env with the new release's check of the environment, for the app
+# and the worker, each in a container of its own from the new image, with the
+# environment that the new compose.yaml gives it, and no database.
+check_environment() {
+	local service refusal mistakes
+	git show "v$version:compose.yaml" >"$scratch/compose.yaml"
+	# Compose's own refusal, such as of a required variable that .env lacks.
+	if ! refusal="$(compose_new config --quiet 2>&1)"; then
+		problems_in "$refusal"
+		return
+	fi
+	for service in app worker; do
+		if ! mistakes="$(compose_new run --rm --no-deps -T --quiet-pull "$service" \
+			node src/worker/check-environment.ts "$service" </dev/null 2>"$scratch/error")"; then
+			if [[ -n $mistakes ]]; then
+				problems_in "$mistakes"
+			else
+				problem "The new release's check of .env could not run for $service: $(tail -n 1 "$scratch/error")"
+			fi
+		fi
+	done
+}
+
+# Lists the variables of the new .env.example that .env lacks, set or not,
+# but those for development alone.
+list_missing_variables() {
+	local name missing=''
+	for name in $(git show "v$version:.env.example" | sed -nE 's/^#?[[:space:]]*([A-Z][A-Z0-9_]*)=.*/\1/p' | awk '!seen[$0]++'); do
+		[[ $name != DATABASE_URL && $name != ORIGIN ]] || continue
+		grep -Eq "^[[:space:]]*#?[[:space:]]*(export[[:space:]]+)?${name}[[:space:]]*=" .env || missing+="${missing:+, }$name"
+	done
+	[[ -z $missing ]] || echo "The new release's .env.example has variables that .env lacks, which it explains: $missing."
+}
+
+# Checks what the upgrade needs, and exits with 3, changing nothing, with a
+# line for each problem, where a check fails.
+check() {
+	local tagged=false pulled=false reason
+	problems=''
+	[[ -z $(git status --porcelain --untracked-files=no) ]] ||
+		problem "The checkout has changes of its own to tracked files, which git status lists. Keep them elsewhere and undo them, as with git stash, since the upgrade checks out the new release's files."
+	if git rev-parse --verify --quiet "refs/tags/v$version" >/dev/null; then
+		tagged=true
+	else
+		problem "There is no tag v$version, even after fetching the tags. The releases are at https://github.com/Kntnt/kntnt-ai-visibility/releases."
+	fi
+	if docker image inspect "$image:$version" >/dev/null 2>&1; then
+		pulled=true
+	else
+		echo "Pulling the image $image:$version."
+		if reason="$(docker pull --quiet "$image:$version" 2>&1 >/dev/null)"; then
+			pulled=true
+		else
+			problem "The image $image:$version is not here, and can't be pulled: ${reason##*$'\n'}. A release's image is published some minutes after its tag, so where the release is new, try again in a while."
+		fi
+	fi
+	if $tagged && $pulled; then check_environment; fi
+	if $tagged; then list_missing_variables; fi
+	if [[ -n $problems ]]; then
+		echo "Nothing is changed, since the upgrade to $version found these problems:"
+		printf '%s' "$problems"
+		finish 3
+	fi
+}
+
+# The releases after the one that runs, up to and including the new one,
+# whose Upgrading section in the new release's changelog asks for steps of
+# whoever runs the server, oldest first, a line each. A release asks for
+# them unless the first line of its Upgrading section says that it doesn't.
+releases_asking_for_steps() {
+	git show "v$version:CHANGELOG.md" | awk -v old="$old" -v new="$version" '
+		function later(a, b, x, y, i) {
+			split(a, x, ".")
+			split(b, y, ".")
+			for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) return x[i] + 0 > y[i] + 0
+			return 0
+		}
+		/^## \[[0-9]+\.[0-9]+\.[0-9]+\]/ {
+			release = substr($0, 5, index($0, "]") - 5)
+			counts = later(release, old) && !later(release, new)
+			if (counts) { releases[++n] = release; asks[release] = 1 }
+			upgrading = 0
+			next
+		}
+		/^#/ { upgrading = counts && $0 == "### Upgrading"; next }
+		upgrading && NF {
+			if ($0 == "No step of your own is needed.") asks[release] = 0
+			upgrading = 0
+		}
+		END { for (i = n; i >= 1; i--) if (asks[releases[i]]) print releases[i] }
+	'
+}
+
+# Lists the releases that ask for steps of your own, and asks whether they
+# are taken, unless --steps-taken says so; exits with 3 where they are not.
+ask_about_steps() {
+	local asking answer=''
+	asking="$(releases_asking_for_steps)"
+	[[ -n $asking ]] || return 0
+	echo "These releases ask for steps of your own, which their Upgrading sections in the changelog give: ${asking//$'\n'/, }."
+	echo "https://github.com/Kntnt/kntnt-ai-visibility/blob/v$version/CHANGELOG.md"
+	if $steps_taken; then
+		echo '--steps-taken says that you have taken them.'
+		return
+	fi
+	[[ -t 0 ]] ||
+		finish 3 'Nothing is changed, since standard input is no terminal to ask whether you have taken them. Take them, and run bin/upgrade again with --steps-taken.'
+	read -r -p 'Have you taken them? [y/N] ' answer || true
+	[[ $answer == [yY]* ]] || finish 3 'Nothing is changed. Take the steps, and run bin/upgrade again.'
+}
+
+# Exits with 3 where the upgrade can't start, with a line that says what to do.
+refuse_to_start() {
+	is_version "$version" ||
+		finish 3 "$version is no version of three numbers. Give the version of the release to upgrade to, such as 0.9.0."
+	is_version "$old" ||
+		finish 3 "AI_VISIBILITY_VERSION in .env is \"$old\", which is no release's version, such as 0.8.0. Set it to the version of the release that runs, which the checkout's tag names, and run bin/upgrade again."
+	is_higher "$version" "$old" ||
+		finish 3 "$version is not higher than $old, the version that runs, as AI_VISIBILITY_VERSION in .env says. Going back to an earlier release is a restore of the backup made before the upgrade, as Upgrading in the guide to running the tool says."
+	if [[ $(git rev-parse --verify --quiet "refs/tags/v$old^{commit}") != "$(git rev-parse HEAD)" ]]; then
+		finish 3 ".env names $old, in AI_VISIBILITY_VERSION, but the checkout is at $(git describe --tags --exact-match 2>/dev/null || echo "no release's tag"), as after an upgrade by hand left halfway. Make them name the release that runs, as Upgrading in the guide to running the tool says, and run bin/upgrade again."
+	fi
+	[[ -t 0 || -n $roll_back ]] ||
+		finish 3 'Standard input is no terminal, so nobody can be asked whether to go back where the switch fails. Say it with --roll-back or --no-roll-back.'
+}
+
+# Says how it went, and exits with the code.
+finish() {
+	outcome=$1
+	[[ -z ${2-} ]] || echo "$2"
+	exit "$1"
+}
+
+# Where the script exits without saying how it went, it failed unexpectedly.
+on_exit() {
+	local code=$?
+	if [[ -z $outcome ]]; then
+		if $switching; then
+			echo 'An unexpected failure stopped the upgrade halfway.'
+			print_steps_back
+			code=5
+		else
+			echo 'An unexpected failure stopped the upgrade, with nothing changed.'
+			code=3
+		fi
+	fi
+	rm -rf "$scratch"
+	exit "$code"
+}
+
+upgrade() {
+	outcome='' switching=false backup='' named='' scratch='' failure=''
+	exec >&2
+	trap on_exit EXIT
+	trap 'exit 130' INT TERM HUP
+	cd "$AI_VISIBILITY_UPGRADE_FOLDER"
+	read_options "$@"
+	old="$(env_value AI_VISIBILITY_VERSION)"
+	refuse_to_start
+	scratch="$(mktemp -d)"
+	check
+	ask_about_steps
+
+	back_up
+	echo "Switching from $old to $version."
+	switching=true
+	if switch_to "$version"; then
+		keep_latest_backup
+		finish 0 "$named runs. The backup made before the upgrade is $backup."
+	fi
+	after_failed_switch
+}
+
+# On one line, so that bash has read the whole script before it runs any of it.
+if [[ -z ${AI_VISIBILITY_UPGRADE_FOLDER-} ]]; then hand_over "$@"; else upgrade "$@"; fi; exit

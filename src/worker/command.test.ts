@@ -113,7 +113,10 @@ describe.each(commands)('%s', (_, command, firstLines, usage) => {
 						'Until then, name the one to work on, as --organisation <slug>.'
 				)
 			);
-			expect(collection.output).toEqual([]);
+			// status names the release first even so, for bin/upgrade.
+			expect(collection.output).toEqual(
+				command === status ? [`Kntnt AI Visibility ${packageJson.version}`] : []
+			);
 		});
 
 		it('works on the one that --organisation names', async () => {

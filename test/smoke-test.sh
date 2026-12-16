@@ -17,31 +17,52 @@
 # with one shorter than 32 characters, in one line of their log, with no stack
 # trace. Then it backs the database up with bin/backup, restores the dump with
 # bin/restore into a fresh database, and checks that it holds the same data.
-# It sets no API key, so no provider is asked.
+# Last, it upgrades the installation to a newer release with bin/upgrade and
+# no terminal, and then makes an upgrade fail on purpose, and checks that
+# --roll-back brings back the release that ran, with its data. It sets no API
+# key, so no provider is asked.
+#
+# The installation is a clone, at a release's tag, of a repository of the
+# test's own, made from this folder's files as they are, but those that git
+# ignores. The repository has three releases, of versions that no release
+# has, each with its image built here: the installation's, a newer one, and
+# one whose migrate fails, which runs the newer one's image. Nothing is
+# published, and GitHub is not asked.
 #
 # Run it locally with `test/smoke-test.sh`. The stack gets a Compose project of
 # its own, published on 127.0.0.1 at the ports in SMOKE_TEST_HTTP_PORT and
 # SMOKE_TEST_HTTPS_PORT, 18080 and 18443 unless set. The stack, its volumes and
-# its image are removed at the end, whether the test passes or not.
+# its images are removed at the end, whether the test passes or not.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 https_port="${SMOKE_TEST_HTTPS_PORT:-18443}"
 work="$(mktemp -d)"
+upstream="$work/upstream"
+installation="$work/installation"
 
-# The image as a release publishes it, with a version of the test's own.
-version="smoke-test-$$"
-image="ghcr.io/kntnt/kntnt-ai-visibility:$version"
-# The release that the image names, by the version in package.json.
-release="Kntnt AI Visibility $(grep -m 1 -o '"version": *"[^"]*"' package.json | cut -d '"' -f 4)"
+# The releases of the test's own, and their images, as a release publishes them.
+repository=ghcr.io/kntnt/kntnt-ai-visibility
+old="9999.$$.0"
+new="9999.$$.1"
+broken="9999.$$.2"
+image="$repository:$old"
+# The release that the installation runs, as it names itself.
+release="Kntnt AI Visibility $old"
 
 # Every `docker compose` below, and in any script it runs, works on the test's
-# own project, with compose.yaml alone and the test's environment file, never
+# own project, with the installation's compose.yaml alone and its .env, never
 # the developer's .env or compose.override.yaml.
 export COMPOSE_PROJECT_NAME="ai-visibility-smoke-test-$$"
 export COMPOSE_FILE=compose.yaml
-export COMPOSE_ENV_FILES="$work/.env"
+unset COMPOSE_ENV_FILES
+
+# Git makes the test's commits, and bin/upgrade checks them out, with no
+# configuration of the developer's, such as a signature or a hook.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME='Smoke test' GIT_AUTHOR_EMAIL=smoke-test@example.com
+export GIT_COMMITTER_NAME='Smoke test' GIT_COMMITTER_EMAIL=smoke-test@example.com
 
 # Runs one of the tool's commands in the worker's container, as docs/running.md shows.
 cli() {
@@ -124,9 +145,43 @@ settings_page() {
 		"https://localhost:$https_port/settings" 2>&1
 }
 
+# Commits the upstream repository's files as a release of the version given,
+# with the version in package.json, and tags it.
+tag_release() {
+	sed -E "s/^([[:space:]]*\"version\": *)\"[^\"]*\"/\1\"$1\"/" "$upstream/package.json" >"$work/package.json"
+	mv "$work/package.json" "$upstream/package.json"
+	git -C "$upstream" add --all
+	git -C "$upstream" commit --quiet --no-verify --message "Release $1"
+	git -C "$upstream" tag "v$1"
+}
+
+# Gives the release about to be tagged an Upgrading section in the changelog,
+# with the fixed first line given.
+add_upgrading() {
+	awk -v version="$1" -v line="$2" '
+		/^## \[Unreleased\]/ { print "## [" version "] – 2027-01-01\n\n### Upgrading\n\n" line "\n" }
+		{ print }
+	' "$upstream/CHANGELOG.md" >"$work/CHANGELOG.md"
+	mv "$work/CHANGELOG.md" "$upstream/CHANGELOG.md"
+}
+
+# Runs bin/upgrade in the installation, with no terminal, keeping what it
+# printed in `upgraded` and its exit code in `code`.
+upgrade() {
+	code=0
+	upgraded="$(bin/upgrade "$@" </dev/null 2>&1)" || code=$?
+}
+
+# The installation's backups, by name, with their permissions.
+backups() {
+	ls -l backups | awk 'NR > 1 { print $1, $NF }'
+}
+
 cleanup() {
-	docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
-	docker image rm "$image" >/dev/null 2>&1 || true
+	if [[ -f $installation/.env ]]; then
+		(cd "$installation" && docker compose down --volumes --remove-orphans >/dev/null 2>&1) || true
+	fi
+	docker image rm "$repository:$old" "$repository:$new" "$repository:$broken" >/dev/null 2>&1 || true
 	rm -rf "$work"
 }
 trap cleanup EXIT
@@ -137,10 +192,30 @@ for name in $(compgen -e); do
 	if [[ $name == AI_VISIBILITY_* ]]; then unset "$name"; fi
 done
 
+step "Tagging releases of the test's own, in a repository made from this folder's files"
+mkdir "$upstream"
+git -C "$upstream" init --quiet
+git ls-files -z --cached --others --exclude-standard | while IFS= read -r -d '' file; do
+	if [[ -e $file || -L $file ]]; then printf '%s\0' "$file"; fi
+done | tar --null -T - -cf - | tar -xf - -C "$upstream"
+tag_release "$old"
+git -c advice.detachedHead=false clone --quiet --branch "v$old" "$upstream" "$installation"
+# Later than the clone, so that bin/upgrade fetches them.
+add_upgrading "$new" 'This release asks for steps of your own, below.'
+tag_release "$new"
+add_upgrading "$broken" 'No step of your own is needed.'
+failing_migrate="    command: [node, -e, \"console.error('error migrate: A migration failed, on purpose.'); process.exit(1)\"]"
+awk -v line="$failing_migrate" '$0 == "    command: [node, src/worker/migrate.ts]" { print line; next } { print }' \
+	"$upstream/compose.yaml" >"$work/compose.yaml"
+mv "$work/compose.yaml" "$upstream/compose.yaml"
+grep -qF "$failing_migrate" "$upstream/compose.yaml" || fail 'the migrate of the release that fails could not be made to fail'
+tag_release "$broken"
+cd "$installation"
+
 mkdir "$work/settings"
 cp settings.example.toml "$work/settings/"
-cat >"$work/.env" <<EOF
-AI_VISIBILITY_VERSION=$version
+cat >.env <<EOF
+AI_VISIBILITY_VERSION=$old
 AI_VISIBILITY_ADDRESS=localhost
 AI_VISIBILITY_HTTP_PORT=127.0.0.1:${SMOKE_TEST_HTTP_PORT:-18080}
 AI_VISIBILITY_HTTPS_PORT=127.0.0.1:$https_port
@@ -151,8 +226,8 @@ BETTER_AUTH_SECRET=$(openssl rand -base64 32)
 AI_VISIBILITY_CHECK_FOR_RELEASES=false
 EOF
 
-step 'Building the image'
-docker build --tag "$image" . || fail 'the image did not build'
+step "Building the image of the installation's release"
+git -C "$upstream" archive "v$old" | docker build --tag "$image" - || fail 'the image did not build'
 
 step 'Starting the stack'
 docker compose up --detach --wait --wait-timeout 300 || fail 'the stack did not start'
@@ -283,7 +358,7 @@ page="$(settings_page)" || fail "/settings responded: $page"
 	fail '/settings does not say how to set the key secret'
 
 step 'With a key secret, app and worker start again, and Settings takes API keys'
-echo "AI_VISIBILITY_KEY_SECRET=$(openssl rand -base64 32)" >>"$work/.env"
+echo "AI_VISIBILITY_KEY_SECRET=$(openssl rand -base64 32)" >>.env
 docker compose up --detach --wait --wait-timeout 300 || fail 'the stack did not start with a key secret'
 app_and_worker_run || fail 'app and worker do not run with a key secret'
 worker_started || fail 'the worker did not start with a key secret'
@@ -327,5 +402,53 @@ diff <(echo "$backed_up") <(echo "$restored_data") >&2 || fail 'the restored dat
 status="$(cli status 2>&1)" || fail "status failed after the restore: $status"
 [[ $status == "$release"$'\nOrganisation: Example Ltd (example)\n'* ]] ||
 	fail "status printed after the restore: $status"
+
+step 'Building the image of a newer release, and of one whose migrate fails, which runs the same'
+git -C "$upstream" archive "v$new" | docker build --tag "$repository:$new" - || fail 'the newer image did not build'
+docker tag "$repository:$new" "$repository:$broken"
+before="$(data)" || fail 'the data could not be read'
+
+step 'bin/upgrade stops, changing nothing, without a terminal, where a release between asks for steps and --steps-taken is not given'
+upgrade --roll-back "$new"
+[[ $code == 3 ]] || fail "bin/upgrade exited with $code: $upgraded"
+[[ $upgraded == *"These releases ask for steps of your own, which their Upgrading sections in the changelog give: $new."* &&
+	$upgraded == *'Nothing is changed, since standard input is no terminal'* ]] || fail "bin/upgrade printed: $upgraded"
+[[ $(git describe --tags --exact-match) == "v$old" && ! -e backups ]] || fail "bin/upgrade changed the installation: $upgraded"
+[[ $(cli status 2>&1) == "$release"$'\n'* ]] || fail "bin/upgrade changed the release that runs: $upgraded"
+
+step 'bin/upgrade upgrades to the newer release, without a terminal, with the data as before and one backup, readable by its owner alone'
+upgrade --roll-back --steps-taken "$new"
+[[ $code == 0 ]] || fail "bin/upgrade exited with $code: $upgraded"
+status="$(cli status 2>&1)" || fail "status failed after the upgrade: $status"
+[[ $status == "Kntnt AI Visibility $new"$'\nOrganisation: Example Ltd (example)\n'* ]] ||
+	fail "status printed after the upgrade: $status"
+for service in migrate app worker; do
+	[[ $(docker compose ps --all --format '{{.Image}}' "$service") == "$repository:$new" ]] ||
+		fail "$service does not run $repository:$new after the upgrade"
+done
+[[ $(git describe --tags --exact-match) == "v$new" ]] || fail 'the checkout is not at the newer release'
+grep -qx "AI_VISIBILITY_VERSION=\"$new\"" .env || fail ".env does not name the newer release: $(grep AI_VISIBILITY_VERSION .env)"
+[[ $(backups) =~ ^-rw-------[^\ ]*\ before-$new-[0-9-]+\.dump$ ]] || fail "backups/ holds: $(backups)"
+upgraded_data="$(data)" || fail 'the upgraded data could not be read'
+diff <(echo "$before") <(echo "$upgraded_data") >&2 || fail 'the upgraded database does not hold the data as before'
+
+step 'bin/upgrade --roll-back goes back where the switch fails, with the data as before, keeping the latest backup alone'
+upgrade --roll-back "$broken"
+[[ $code == 4 ]] || fail "bin/upgrade exited with $code: $upgraded"
+[[ $upgraded == *'  error migrate: A migration failed, on purpose.'* ]] ||
+	fail "bin/upgrade did not print the error line of the release that failed: $upgraded"
+[[ $upgraded == *"Went back to $new, which runs with the data as before the upgrade"* ]] ||
+	fail "bin/upgrade printed: $upgraded"
+status="$(cli status 2>&1)" || fail "status failed after going back: $status"
+[[ $status == "Kntnt AI Visibility $new"$'\n'* ]] || fail "status printed after going back: $status"
+for service in migrate app worker; do
+	[[ $(docker compose ps --all --format '{{.Image}}' "$service") == "$repository:$new" ]] ||
+		fail "$service does not run $repository:$new after going back"
+done
+[[ $(git describe --tags --exact-match) == "v$new" ]] || fail 'the checkout is not back at the newer release'
+grep -qx "AI_VISIBILITY_VERSION=\"$new\"" .env || fail ".env does not name the newer release again: $(grep AI_VISIBILITY_VERSION .env)"
+[[ $(backups) =~ ^-rw-------[^\ ]*\ before-$broken-[0-9-]+\.dump$ ]] || fail "backups/ holds: $(backups)"
+restored_data="$(data)" || fail 'the data after going back could not be read'
+diff <(echo "$before") <(echo "$restored_data") >&2 || fail 'the database after going back does not hold the data as before'
 
 echo 'The smoke test passed.'

@@ -6,7 +6,7 @@ This guide is for whoever installs and runs Kntnt AI Visibility, on a server or 
 
 - **Docker Engine 25.0 or later, with Compose 2.20.2 or later,** on the machine that runs the tool, locally or on a server, as [The lowest versions](#the-lowest-versions) explains. `docker version` and `docker compose version` show yours. The tool asks its questions only while it runs, so for the schedule to hold it must run all the time.
 - **A server big enough,** as [The server's size](#the-servers-size) says: 2 GB of memory and 20 GB of disk do for years of a typical measurement.
-- **Git,** to fetch the tool's files and to upgrade them.
+- **Git and Bash,** to fetch the tool's files and to upgrade them.
 - **An API key for each provider:** Anthropic for Claude, Google for Gemini and OpenAI for ChatGPT, each on an account with billing set up.
 - **On a server, a domain name** that points to it, and the ports 80 and 443 open. Caddy, the web server, then gets a certificate for HTTPS by itself.
 - **Somewhere to keep backups,** away from the machine that runs the tool.
@@ -432,9 +432,49 @@ The worker asks GitHub once a day for the tool's latest release, and where it is
 
 ## Upgrading
 
-Each release is on the [releases page](https://github.com/Kntnt/kntnt-ai-visibility/releases), and [`CHANGELOG.md`](../CHANGELOG.md) says what it changes, with notes on upgrading, under *Upgrading*, where a release needs a step of your own. **Read the notes of every release between yours and the new one,** not only the new one's, since a step that a skipped release asks for is still needed. A release may also start to refuse a value in `.env` that an earlier one took, which its notes say, as [When the tool doesn't start](#when-the-tool-doesnt-start) describes.
+Each release is on the [releases page](https://github.com/Kntnt/kntnt-ai-visibility/releases), and [`CHANGELOG.md`](../CHANGELOG.md) says what it changes, with notes on upgrading, under *Upgrading*. Their first line says whether the release asks for steps of your own: `No step of your own is needed.` or `This release asks for steps of your own, below.` **Read the notes of every release between yours and the new one,** not only the new one's, since a step that a skipped release asks for is still needed. A release may also start to refuse a value in `.env` that an earlier one took, which its notes say, as [When the tool doesn't start](#when-the-tool-doesnt-start) describes.
 
-To upgrade, back up the database, check out the new release's files, set its version in `.env`, and start the tool again:
+Upgrade with `bin/upgrade`, in the installation's folder, giving the version to upgrade to:
+
+```bash
+bin/upgrade 0.9.0
+```
+
+It does this, in order, and stops with nothing changed where any step before the switch fails:
+
+1. **The new release's checks apply.** It fetches the tags and runs the new release's own `bin/upgrade`, so that a check that a release adds applies already when upgrading to it.
+2. **It refuses to start** where the version is not higher than the one that `AI_VISIBILITY_VERSION` in `.env` names, since going back is a restore, as below; where `.env` and the release checked out differ, as after an upgrade by hand left halfway; or where it has no terminal to ask, and neither `--roll-back` nor `--no-roll-back` says whether to go back.
+3. **It checks,** and gives a line for each problem, all at once: that the checkout has no changes of its own to tracked files; that the release's tag is there, and its image here or on GitHub's container registry, where a release's image is published some minutes after its tag; and that `.env` passes the new release's check of the environment, for the app and for the worker, as they would check it when they start, which [The app or the worker refuses to start](#the-app-or-the-worker-refuses-to-start) lists, Compose's own refusal of a missing variable among them. It lists the releases between whose notes ask for steps of your own, with the address of the changelog, and asks whether you have taken them. It also lists the variables of the new `.env.example` that `.env` lacks, and goes on.
+4. **It backs the database up** with `bin/backup`, to `backups/` in the installation's folder, such as `backups/before-0.9.0-2026-12-16-1030.dump`, readable by its owner alone, since it holds the users, the answers and the API keys entered in Settings, encrypted. Git ignores the folder.
+5. **It switches:** it checks the new release out, sets `AI_VISIBILITY_VERSION` in `.env` to its version, leaving the rest of `.env` as it was, starts it with `docker compose up -d --wait`, and checks that `status` names it on its first line.
+6. **Where the switch fails,** because a migration fails, the app or the worker isn't healthy, or `status` names another release, it prints the `warn` and `error` lines that the new release's `migrate`, app and worker logged, and asks `Go back to <old version>? [Y/n]`. Going back checks the old release out, sets its version in `.env` and restores the backup, which starts it. Otherwise, or where going back fails, it prints the steps to go back by hand, with the backup's name.
+
+After an upgrade or a going back that succeeded, `backups/` holds the latest backup alone: the database as it was before the latest upgrade. Where it stops halfway, it deletes none. Keep your own backups as well, as [Backups](#backups) describes.
+
+| Option | What it does |
+| --- | --- |
+| `--roll-back` | Where the switch fails, goes back without asking |
+| `--no-roll-back` | Where the switch fails, doesn't go back, and doesn't ask |
+| `--steps-taken` | Says, without asking, that you have taken the steps that the releases between ask for |
+
+Without a terminal, as in a script, give `--roll-back` or `--no-roll-back`, and `--steps-taken` once you have taken the steps, where a release between asks for any. It says how it went, and exits with a code for each outcome, so that a script that runs it, such as over SSH, can tell whether anything changed:
+
+| Exit code | What it means |
+| --- | --- |
+| `0` | Done: the new release runs |
+| `2` | Wrong use, such as an unknown option. Nothing is changed |
+| `3` | Stopped before anything changed, as where it refused to start or a check failed |
+| `4` | The switch failed, and it went back: the release that ran runs, with the data as before the upgrade |
+| `5` | Stopped halfway: the switch failed and it didn't go back, or going back failed. Go back by hand, as it says |
+
+An unexpected failure, as when it is stopped, exits with `3` before the switch begins, and with `5` after.
+
+- **`/health` may answer 503 for about a minute** after the worker starts, with "The worker has done nothing for 5 minutes.", until the worker notes its first heartbeat, as it does within its first minute and a half. `docker compose up -d --wait` waits for that.
+- **To go back after an upgrade that succeeded,** restore the backup in `backups/`, or one of your own made before the upgrade, with the old release checked out, as [Upgrading by hand](#upgrading-by-hand) shows. `bin/upgrade` upgrades only.
+
+### Upgrading by hand
+
+The upgrade to the release that brings `bin/upgrade`, the first after 0.7.0, is made by hand, since the release you run has none, and so can any other. Back up the database, check out the new release's files, set its version in `.env`, and start the tool again:
 
 ```bash
 bin/backup > before-upgrade.dump    # in case you need to go back
@@ -447,7 +487,6 @@ docker compose up -d --wait
 Compose fetches the new image and starts the tool from it, and `migrate` brings the database up to date before `app` and `worker` start. A release that changes the rules for a hit needs no step of its own either: the worker analyses the stored answers again by itself, as [Keeping the metrics comparable](using.md#keeping-the-metrics-comparable) says. Compare `.env` with the new `.env.example`, in case the release reads a variable that is new. Git ignores `.env`, the `settings/` folder and `compose.override.yaml`, so the checkout leaves them as they are.
 
 - **Check that the new release runs.** The app and the worker name their release on their start lines, which `docker compose logs app worker` shows, such as `info worker: Kntnt AI Visibility <version> started`. Status shows it to administrators, and `status` prints it first.
-- **`/health` may answer 503 for about a minute** after the worker starts, with "The worker has done nothing for 5 minutes.", until the worker notes its first heartbeat, as it does within its first minute and a half. `docker compose up -d --wait` waits for that.
 
 **When a migration fails,** `docker compose up` ends with `service "migrate" didn't complete successfully: exit 1`, and neither `app` nor `worker` starts, so the tool's address answers with an error. `migrate` applies a release's migrations in one transaction, so a migration that fails leaves the database as it was. Go back to the release you came from, as below, and report the failure in the project's issues, with the lines that `docker compose logs migrate` shows. [A migration fails](#a-migration-fails) says more.
 
@@ -640,7 +679,7 @@ The app checks only `.env` when it starts. The worker and the commands also chec
 `docker compose up` ends with `service "migrate" didn't complete successfully: exit 1`, and neither `app` nor `worker` starts. `docker compose logs migrate` shows one line, `error migrate: A migration failed:` and the database's reason, such as `relation "worker_heartbeat" already exists`.
 
 - **Cause:** the database refused a migration: it is not as the release expects it, as when it has been changed by hand, or it can't write, as when its disk is full. A database that can't be reached, or that refuses the password, gives `error migrate: The database at postgres:5432 can't be reached:` and the reason instead, as the table above describes.
-- **What to do:** `migrate` applies a release's migrations in one transaction, so the database is still as it was. Where the reason is the disk or the password, put that right and run `docker compose up -d` again. Otherwise go back to the release you came from, with the backup made before the upgrade, as [Upgrading](#upgrading) describes, and report the failure in the project's issues, with the lines that `docker compose logs migrate` shows.
+- **What to do:** `migrate` applies a release's migrations in one transaction, so the database is still as it was. Where the reason is the disk or the password, put that right and run `docker compose up -d` again. Otherwise go back to the release you came from, with the backup made before the upgrade, as `bin/upgrade` offers to, or by hand, as [Upgrading](#upgrading) describes, and report the failure in the project's issues, with the lines that `docker compose logs migrate` shows.
 
 #### The browser can't reach the tool, or warns about its certificate
 
