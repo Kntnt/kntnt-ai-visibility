@@ -105,6 +105,17 @@ export async function createTestDatabaseAt(serverUrl: string, tag: string): Prom
 }
 
 /**
+ * The tag of a migration that the release carries, counted back from the
+ * last: the last for 0, the one before it for 1, and so on.
+ */
+export async function lastMigrationBut(back: number): Promise<string> {
+	const { entries } = JSON.parse(
+		await readFile(join(migrationsFolder, 'meta', '_journal.json'), 'utf8')
+	) as { entries: { tag: string }[] };
+	return entries[entries.length - 1 - back].tag;
+}
+
+/**
  * Adds an organisation with the slug, and no settings, beside those the
  * database holds, as an installation from before 0.3.0 could hold several,
  * and gives its id. The import no longer adds a second one, but updates any

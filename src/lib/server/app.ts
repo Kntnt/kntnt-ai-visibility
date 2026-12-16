@@ -27,9 +27,8 @@ export function database(): Database {
 
 /**
  * Where the providers' API keys come from beside the database: `.env`, with
- * the key secret that seals the keys entered in Settings. The app reads it
- * as it starts (`init` in `hooks.server.ts`), so that it refuses to start
- * with a key secret too short.
+ * the key secret that seals the keys entered in Settings, which the check of
+ * the environment has found long enough as the app started.
  */
 export function keySource(): KeySource {
 	return (keys ??= keySourceFrom(process.env));

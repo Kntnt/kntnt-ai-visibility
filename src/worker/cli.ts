@@ -1,9 +1,11 @@
 // The commands' entry point: `node src/worker/cli.ts <command> [arguments]`,
 // or `pnpm cli <command> [arguments]`, which loads .env first.
 import { pipeline } from 'node:stream/promises';
+import type { PgBoss } from 'pg-boss';
 import { systemClock } from '#lib/server/clock.ts';
-import { connect } from '#lib/server/db/index.ts';
-import { publicAddress, requireEnv } from '#lib/server/env.ts';
+import { connect, reasonOf, type Database } from '#lib/server/db/index.ts';
+import { databaseProblem } from '#lib/server/db/migrate.ts';
+import { mistakesIn, publicAddress, requireEnv } from '#lib/server/env.ts';
 import { log } from '#lib/server/log.ts';
 import { attemptTimeout } from './calls.ts';
 import { allowsPrivateDestinations } from './destinations/address.ts';
@@ -33,6 +35,8 @@ const commands: Record<string, Command> = {
 
 const [name, ...args] = process.argv.slice(2);
 const command = name === undefined ? undefined : commands[name];
+// Every mistake in the environment, which a command names at once, a line each.
+const mistakes = mistakesIn(process.env, 'command');
 
 if (!command) {
 	const known = `The commands are: ${Object.keys(commands).join(', ')}.`;
@@ -40,12 +44,21 @@ if (!command) {
 		name === undefined ? `Name a command. ${known}` : `There is no command "${name}". ${known}`
 	);
 	process.exitCode = 1;
+} else if (mistakes.length > 0) {
+	for (const mistake of mistakes) console.error(mistake);
+	process.exitCode = 1;
 } else {
 	const url = requireEnv('DATABASE_URL');
 	const keys = keySourceFrom(process.env);
-	const db = connect(url);
-	const boss = await startBoss(url, providers, { worker: false, log });
+	// Everything the command does is inside its handling of errors, starting
+	// the queue among it, so that any error is one line.
+	let db: Database | undefined;
+	let boss: PgBoss | undefined;
 	try {
+		const problem = await databaseProblem(url);
+		if (problem) throw new CommandError(problem);
+		db = connect(url);
+		boss = await startBoss(url, providers, { worker: false, log });
 		await command(
 			{
 				db,
@@ -66,11 +79,13 @@ if (!command) {
 			args
 		);
 	} catch (error) {
-		if (!(error instanceof CommandError)) throw error;
-		console.error(error.message);
+		// A command's own error says what is wrong; any other is named as one,
+		// by the database's own message where the database failed.
+		console.error(error instanceof CommandError ? error.message : `Error: ${reasonOf(error)}`);
 		process.exitCode = 1;
 	} finally {
-		await boss.stop();
-		await db.$client.end();
+		// What closing fails at changes nothing of what the command did.
+		await boss?.stop().catch(() => {});
+		await db?.$client.end().catch(() => {});
 	}
 }

@@ -74,13 +74,18 @@ export const analysisRecord = pgTable('analysis_record', {
 });
 
 /**
- * The latest error of an organisation's analysis, kept from when an analysis
- * fails until one succeeds, so that `status` can show it.
+ * The latest error of an organisation's analysis, and since when the analysis
+ * has been failing, kept from when an analysis fails until a batch of the
+ * organisation's answers succeeds, so that `status` can show it and `/health`
+ * can tell an analysis that keeps failing.
  */
 export const analysisFailure = pgTable('analysis_failure', {
 	organisationId: text()
 		.primaryKey()
 		.references(() => organisation.id),
+	/** When the latest failure was. */
 	failedAt: timestamp({ withTimezone: true }).notNull(),
-	error: text().notNull()
+	error: text().notNull(),
+	/** When the first failure was, since a batch last succeeded. */
+	failingSince: timestamp({ withTimezone: true }).notNull()
 });
