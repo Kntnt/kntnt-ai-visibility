@@ -199,6 +199,60 @@ describe('bin/upgrade', () => {
 		expect(code).toBe(0);
 	});
 
+	describe('where releases after the one that runs ask for steps of your own', () => {
+		beforeEach(async () => {
+			await installation.release('0.9.0', { asksForSteps: true });
+			await installation.release('0.10.0');
+			await installation.release('0.11.0', { asksForSteps: true });
+		});
+
+		const listed = [
+			'These releases ask for steps of your own, which their Upgrading sections in the changelog give: 0.9.0, 0.11.0.',
+			'https://github.com/Kntnt/kntnt-ai-visibility/blob/v0.11.0/CHANGELOG.md'
+		];
+
+		it('lists them, and stops, changing nothing, with exit code 3, where no terminal can be asked and --steps-taken is not given', async () => {
+			expect(await installation.upgrade('--roll-back', '0.11.0')).toEqual({
+				output: [
+					...listed,
+					'Nothing is changed, since standard input is no terminal to ask whether you have taken them. Take them, and run bin/upgrade again with --steps-taken.',
+					''
+				].join('\n'),
+				code: 3
+			});
+			await expectNothingChanged();
+		});
+
+		it('lists them, and goes on where --steps-taken says that they are taken', async () => {
+			const { output, code } = await installation.upgrade('--roll-back', '--steps-taken', '0.11.0');
+
+			expect(output).toContain(
+				[...listed, '--steps-taken says that you have taken them.', ''].join('\n')
+			);
+			expect(code).toBe(0);
+			expect((await installation.docker()).running).toBe('0.11.0');
+		});
+
+		it('lists only those up to the release upgraded to', async () => {
+			const { output, code } = await installation.upgrade('--roll-back', '--steps-taken', '0.10.0');
+
+			expect(output).toContain(
+				'These releases ask for steps of your own, which their Upgrading sections in the changelog give: 0.9.0.\n' +
+					'https://github.com/Kntnt/kntnt-ai-visibility/blob/v0.10.0/CHANGELOG.md\n'
+			);
+			expect(code).toBe(0);
+		});
+	});
+
+	it('asks nothing where no release after the one that runs asks for steps', async () => {
+		await installation.release('0.9.0');
+
+		const { output, code } = await installation.upgrade('--roll-back', '0.9.0');
+
+		expect(output).not.toContain('steps');
+		expect(code).toBe(0);
+	});
+
 	it('refuses wrong use, changing nothing, with exit code 2', async () => {
 		await installation.release('0.9.0');
 		const usage = 'Run it as bin/upgrade [--roll-back | --no-roll-back] [--steps-taken] <version>';

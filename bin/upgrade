@@ -262,6 +262,52 @@ check() {
 	fi
 }
 
+# The releases after the one that runs, up to and including the new one,
+# whose Upgrading section in the new release's changelog asks for steps of
+# whoever runs the server, oldest first, a line each. A release asks for
+# them unless the first line of its Upgrading section says that it doesn't.
+releases_asking_for_steps() {
+	git show "v$version:CHANGELOG.md" | awk -v old="$old" -v new="$version" '
+		function later(a, b, x, y, i) {
+			split(a, x, ".")
+			split(b, y, ".")
+			for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) return x[i] + 0 > y[i] + 0
+			return 0
+		}
+		/^## \[[0-9]+\.[0-9]+\.[0-9]+\]/ {
+			release = substr($0, 5, index($0, "]") - 5)
+			counts = later(release, old) && !later(release, new)
+			if (counts) { releases[++n] = release; asks[release] = 1 }
+			upgrading = 0
+			next
+		}
+		/^#/ { upgrading = counts && $0 == "### Upgrading"; next }
+		upgrading && NF {
+			if ($0 == "No step of your own is needed.") asks[release] = 0
+			upgrading = 0
+		}
+		END { for (i = n; i >= 1; i--) if (asks[releases[i]]) print releases[i] }
+	'
+}
+
+# Lists the releases that ask for steps of your own, and asks whether they
+# are taken, unless --steps-taken says so; exits with 3 where they are not.
+ask_about_steps() {
+	local asking answer=''
+	asking="$(releases_asking_for_steps)"
+	[[ -n $asking ]] || return 0
+	echo "These releases ask for steps of your own, which their Upgrading sections in the changelog give: ${asking//$'\n'/, }."
+	echo "https://github.com/Kntnt/kntnt-ai-visibility/blob/v$version/CHANGELOG.md"
+	if $steps_taken; then
+		echo '--steps-taken says that you have taken them.'
+		return
+	fi
+	[[ -t 0 ]] ||
+		finish 3 'Nothing is changed, since standard input is no terminal to ask whether you have taken them. Take them, and run bin/upgrade again with --steps-taken.'
+	read -r -p 'Have you taken them? [y/N] ' answer || true
+	[[ $answer == [yY]* ]] || finish 3 'Nothing is changed. Take the steps, and run bin/upgrade again.'
+}
+
 # Exits with 3 where the upgrade can't start, with a line that says what to do.
 refuse_to_start() {
 	is_version "$version" ||
@@ -311,6 +357,7 @@ upgrade() {
 	refuse_to_start
 	scratch="$(mktemp -d)"
 	check
+	ask_about_steps
 
 	back_up
 	echo "Switching from $old to $version."
