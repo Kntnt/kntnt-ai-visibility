@@ -26,6 +26,7 @@
 #   5  stopped halfway: the switch failed and it didn't go back, or going back failed
 #
 # An unexpected failure exits with 3 before the switch begins, and with 5 after.
+# Messages go to standard error.
 #
 # An earlier release's bin/upgrade runs this one from a copy outside the
 # checkout, so that checking another release out never changes the script
@@ -172,9 +173,93 @@ keep_latest_backup() {
 	local file
 	for file in backups/before-*.dump; do
 		if [[ -e $file && $file != "$backup" ]]; then
-			rm -f "$file" || echo "$file could not be deleted." >&2
+			rm -f "$file" || echo "$file could not be deleted."
 		fi
 	done
+}
+
+# Adds a problem that a check found, unless it is there already.
+problem() {
+	[[ $'\n'$problems == *$'\n'"- $1"$'\n'* ]] || problems+="- $1"$'\n'
+}
+
+# Adds each line as a problem.
+problems_in() {
+	local line
+	while IFS= read -r line; do
+		[[ -z $line ]] || problem "$line"
+	done <<<"$1"
+}
+
+# Runs Compose with the new release's compose.yaml and image, on this
+# installation's project and .env.
+compose_new() {
+	AI_VISIBILITY_VERSION="$version" docker compose --file "$scratch/compose.yaml" --project-directory "$PWD" "$@"
+}
+
+# Checks .env with the new release's check of the environment, for the app
+# and the worker, each in a container of its own from the new image, with the
+# environment that the new compose.yaml gives it, and no database.
+check_environment() {
+	local service refusal mistakes
+	git show "v$version:compose.yaml" >"$scratch/compose.yaml"
+	# Compose's own refusal, such as of a required variable that .env lacks.
+	if ! refusal="$(compose_new config --quiet 2>&1)"; then
+		problems_in "$refusal"
+		return
+	fi
+	for service in app worker; do
+		if ! mistakes="$(compose_new run --rm --no-deps -T --quiet-pull "$service" \
+			node src/worker/check-environment.ts "$service" </dev/null 2>"$scratch/error")"; then
+			if [[ -n $mistakes ]]; then
+				problems_in "$mistakes"
+			else
+				problem "The new release's check of .env could not run for $service: $(tail -n 1 "$scratch/error")"
+			fi
+		fi
+	done
+}
+
+# Lists the variables of the new .env.example that .env lacks, set or not,
+# but those for development alone.
+list_missing_variables() {
+	local name missing=''
+	for name in $(git show "v$version:.env.example" | sed -nE 's/^#?[[:space:]]*([A-Z][A-Z0-9_]*)=.*/\1/p' | awk '!seen[$0]++'); do
+		[[ $name != DATABASE_URL && $name != ORIGIN ]] || continue
+		grep -Eq "^[[:space:]]*#?[[:space:]]*(export[[:space:]]+)?$name[[:space:]]*=" .env || missing+="${missing:+, }$name"
+	done
+	[[ -z $missing ]] || echo "The new release's .env.example has variables that .env lacks, which it explains: $missing."
+}
+
+# Checks what the upgrade needs, and exits with 3, changing nothing, with a
+# line for each problem, where a check fails.
+check() {
+	local tagged=false pulled=false reason
+	problems=''
+	[[ -z $(git status --porcelain --untracked-files=no) ]] ||
+		problem "The checkout has changes of its own to tracked files, which git status lists. Keep them elsewhere and undo them, as with git stash, since the upgrade checks out the new release's files."
+	if git rev-parse --verify --quiet "refs/tags/v$version" >/dev/null; then
+		tagged=true
+	else
+		problem "There is no tag v$version, even after fetching the tags. The releases are at https://github.com/Kntnt/kntnt-ai-visibility/releases."
+	fi
+	if docker image inspect "$image:$version" >/dev/null 2>&1; then
+		pulled=true
+	else
+		echo "Pulling the image $image:$version."
+		if reason="$(docker pull --quiet "$image:$version" 2>&1 >/dev/null)"; then
+			pulled=true
+		else
+			problem "The image $image:$version is not here, and can't be pulled: ${reason##*$'\n'}. A release's image is published some minutes after its tag, so where the release is new, try again in a while."
+		fi
+	fi
+	if $tagged && $pulled; then check_environment; fi
+	if $tagged; then list_missing_variables; fi
+	if [[ -n $problems ]]; then
+		echo "Nothing is changed, since the upgrade to $version found these problems:"
+		printf '%s' "$problems"
+		finish 3
+	fi
 }
 
 # Exits with 3 where the upgrade can't start, with a line that says what to do.
@@ -195,7 +280,7 @@ refuse_to_start() {
 # Says how it went, and exits with the code.
 finish() {
 	outcome=$1
-	[[ -z ${2-} ]] || echo "$2" >&2
+	[[ -z ${2-} ]] || echo "$2"
 	exit "$1"
 }
 
@@ -204,24 +289,28 @@ on_exit() {
 	local code=$?
 	if [[ -z $outcome ]]; then
 		if $switching; then
-			echo "An unexpected failure stopped the upgrade halfway." >&2
+			echo 'An unexpected failure stopped the upgrade halfway.'
 			code=5
 		else
-			echo "An unexpected failure stopped the upgrade, with nothing changed." >&2
+			echo 'An unexpected failure stopped the upgrade, with nothing changed.'
 			code=3
 		fi
 	fi
+	rm -rf "$scratch"
 	exit "$code"
 }
 
 upgrade() {
-	outcome='' switching=false backup='' named=''
+	outcome='' switching=false backup='' named='' scratch=''
+	exec >&2
 	trap on_exit EXIT
 	trap 'exit 130' INT TERM HUP
 	cd "$AI_VISIBILITY_UPGRADE_FOLDER"
 	read_options "$@"
 	old="$(env_value AI_VISIBILITY_VERSION)"
 	refuse_to_start
+	scratch="$(mktemp -d)"
+	check
 
 	back_up
 	echo "Switching from $old to $version."

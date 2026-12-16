@@ -1,5 +1,7 @@
 // The tests of bin/upgrade, in an installation of the test's own, with a
 // fake Docker (see test/upgrade.ts). The smoke test upgrades a real stack.
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { envFile, makeInstallation, type Installation } from '#test/upgrade.ts';
 
@@ -74,6 +76,127 @@ describe('bin/upgrade', () => {
 			});
 			await expectNothingChanged();
 		});
+	});
+
+	describe('checks, and changes nothing where a check fails, with one line for each problem, all at once, and exit code 3', () => {
+		const image = 'ghcr.io/kntnt/kntnt-ai-visibility:0.9.0';
+		const found = 'Nothing is changed, since the upgrade to 0.9.0 found these problems:';
+		const dirty =
+			"- The checkout has changes of its own to tracked files, which git status lists. Keep them elsewhere and undo them, as with git stash, since the upgrade checks out the new release's files.";
+
+		it('that the checkout has no changes of its own, and that the release’s image is there or can be pulled', async () => {
+			await installation.release('0.9.0', { image: 'missing' });
+			await writeFile(join(installation.folder, 'compose.yaml'), 'changed\n');
+
+			expect(await installation.upgrade('--roll-back', '0.9.0')).toEqual({
+				output: [
+					`Pulling the image ${image}.`,
+					found,
+					dirty,
+					`- The image ${image} is not here, and can't be pulled: Error response from daemon: manifest for ${image} not found: manifest unknown. ` +
+						"A release's image is published some minutes after its tag, so where the release is new, try again in a while.",
+					''
+				].join('\n'),
+				code: 3
+			});
+			await installation.git('checkout', '--', 'compose.yaml');
+			await expectNothingChanged();
+		});
+
+		it('that the tag of the release is there, after fetching the tags', async () => {
+			await writeFile(join(installation.folder, 'compose.yaml'), 'changed\n');
+
+			expect(await installation.upgrade('--roll-back', '0.9.0')).toEqual({
+				output: [
+					`Pulling the image ${image}.`,
+					found,
+					dirty,
+					'- There is no tag v0.9.0, even after fetching the tags. The releases are at https://github.com/Kntnt/kntnt-ai-visibility/releases.',
+					`- The image ${image} is not here, and can't be pulled: Error response from daemon: manifest for ${image} not found: manifest unknown. ` +
+						"A release's image is published some minutes after its tag, so where the release is new, try again in a while.",
+					''
+				].join('\n'),
+				code: 3
+			});
+			await installation.git('checkout', '--', 'compose.yaml');
+			await expectNothingChanged();
+		});
+
+		it('that .env passes the new release’s check of the environment, for the app and for the worker, each mistake once', async () => {
+			await installation.release('0.9.0');
+			const keySecret =
+				'AI_VISIBILITY_KEY_SECRET has 9 characters; it needs at least 32. Make one with openssl rand -base64 32.';
+			await installation.setDocker({
+				mistakes: {
+					'0.9.0': {
+						app: [
+							'BETTER_AUTH_SECRET is not set. Make one with openssl rand -base64 32.',
+							keySecret
+						],
+						worker: [keySecret]
+					}
+				}
+			});
+
+			expect(await installation.upgrade('--roll-back', '0.9.0')).toEqual({
+				output: [
+					found,
+					'- BETTER_AUTH_SECRET is not set. Make one with openssl rand -base64 32.',
+					`- ${keySecret}`,
+					''
+				].join('\n'),
+				code: 3
+			});
+			const { calls } = await installation.docker();
+			for (const service of ['app', 'worker']) {
+				expect(calls).toContain(
+					`compose --file <compose.yaml of 0.9.0> --project-directory ${installation.folder} ` +
+						`run --rm --no-deps -T --quiet-pull ${service} node src/worker/check-environment.ts ${service}`
+				);
+			}
+			await expectNothingChanged();
+		});
+
+		it('counting Compose’s own refusal of what .env lacks as a failed check', async () => {
+			await installation.release('0.9.0');
+			const refusal =
+				'error while interpolating services.migrate.environment.DATABASE_URL: required variable POSTGRES_PASSWORD is missing a value: Set POSTGRES_PASSWORD in .env';
+			await installation.setDocker({ refusal });
+
+			expect(await installation.upgrade('--roll-back', '0.9.0')).toEqual({
+				output: [found, `- ${refusal}`, ''].join('\n'),
+				code: 3
+			});
+			await expectNothingChanged();
+		});
+	});
+
+	it('pulls the release’s image where it is not here', async () => {
+		await installation.release('0.9.0', { image: 'pullable' });
+
+		const { output, code } = await installation.upgrade('--roll-back', '0.9.0');
+
+		expect(output).toContain('Pulling the image ghcr.io/kntnt/kntnt-ai-visibility:0.9.0.');
+		expect(code).toBe(0);
+		expect((await installation.docker()).running).toBe('0.9.0');
+	});
+
+	it('lists the variables of the new .env.example that .env lacks, and goes on', async () => {
+		await installation.release('0.9.0', {
+			envExample: [
+				'# Something new, which must be set.',
+				'AI_VISIBILITY_SOMETHING_NEW=""',
+				'# Something new, which may be set.',
+				'# AI_VISIBILITY_SOMETHING_OPTIONAL="1"'
+			]
+		});
+
+		const { output, code } = await installation.upgrade('--roll-back', '0.9.0');
+
+		expect(output).toContain(
+			"The new release's .env.example has variables that .env lacks, which it explains: AI_VISIBILITY_SOMETHING_NEW, AI_VISIBILITY_SOMETHING_OPTIONAL.\n"
+		);
+		expect(code).toBe(0);
 	});
 
 	it('refuses wrong use, changing nothing, with exit code 2', async () => {

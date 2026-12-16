@@ -4,7 +4,7 @@
 // keeps the images, the release that runs and the database. Neither GitHub
 // nor Docker is asked.
 import { execFile, spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import {
 	chmod,
 	cp,
@@ -39,17 +39,19 @@ const gitEnvironment = {
 	GIT_COMMITTER_EMAIL: 'test@example.com'
 };
 
-/** The .env of the installation, with the version of the release it runs. */
+/**
+ * The .env of the installation, with the version of the release it runs: the
+ * working tree's .env.example, filled in.
+ */
 export function envFile(version: string): string {
-	return [
-		'# The version of the tool to run.',
-		`AI_VISIBILITY_VERSION="${version}"`,
-		'AI_VISIBILITY_ADDRESS="visibility.example.com"',
-		"POSTGRES_PASSWORD='letters0and0digits'",
-		'BETTER_AUTH_SECRET="a secret long enough to sign the sessions"',
-		'# AI_VISIBILITY_HTTPS_PORT="443"',
-		''
-	].join('\n');
+	return readFileSync(join(root, '.env.example'), 'utf8')
+		.replace('AI_VISIBILITY_VERSION=""', `AI_VISIBILITY_VERSION="${version}"`)
+		.replace('AI_VISIBILITY_ADDRESS="localhost"', 'AI_VISIBILITY_ADDRESS=visibility.example.com')
+		.replace('POSTGRES_PASSWORD=""', "POSTGRES_PASSWORD='letters0and0digits'")
+		.replace(
+			'BETTER_AUTH_SECRET=""',
+			'BETTER_AUTH_SECRET="a secret long enough to sign the sessions"'
+		);
 }
 
 /** What a release in the test's repository holds, where it differs from the first. */
@@ -204,6 +206,11 @@ export async function makeInstallation(): Promise<Installation> {
 					`${example}\n${release.envExample.join('\n')}\n`
 				);
 			}
+			const compose = await readFile(join(upstream, 'compose.yaml'), 'utf8');
+			await writeFile(
+				join(upstream, 'compose.yaml'),
+				`${compose}# The compose.yaml of ${version}\n`
+			);
 			const upgrade = join(upstream, 'bin/upgrade');
 			await writeFile(upgrade, release.upgrade ?? (await readFile(join(root, 'bin/upgrade'))));
 			await chmod(upgrade, 0o755);
