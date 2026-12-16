@@ -8,15 +8,16 @@
 # Caddy and opens the link, sets the tool up with it, and checks that the app
 # signs the administrator in. It runs `link` with the administrator's email,
 # and checks the page of that password link the same way. It checks that every
-# service is hardened and keeps its log to a bounded size, and that the app and
+# service is hardened and keeps its log to a bounded size, that the app and
 # the worker run with an init process and name the release on their start
-# lines, as status does on its first line. It checks that the app and the
-# worker run without a key secret, with Settings saying how to set one; that
-# they start again with one, with Settings taking API keys; and that they
-# refuse to start with one shorter than 32 characters, in one line of their
-# log, with no stack trace. Then it backs the database up with bin/backup,
-# restores the dump with bin/restore into a fresh database, and checks that it
-# holds the same data. It sets no API key, so no provider is asked.
+# lines, as status does on its first line, and that the worker is healthy, by
+# the heartbeat its planner notes. It checks that the app and the worker run
+# without a key secret, with Settings saying how to set one; that they start
+# again with one, with Settings taking API keys; and that they refuse to start
+# with one shorter than 32 characters, in one line of their log, with no stack
+# trace. Then it backs the database up with bin/backup, restores the dump with
+# bin/restore into a fresh database, and checks that it holds the same data.
+# It sets no API key, so no provider is asked.
 #
 # Run it locally with `test/smoke-test.sh`. The stack gets a Compose project of
 # its own, published on 127.0.0.1 at the ports in SMOKE_TEST_HTTP_PORT and
@@ -67,12 +68,14 @@ fail() {
 }
 
 # The database's schema and data, as plain SQL, to compare a restored database
-# with the one backed up. pg-boss's schema, and the data of runs and calls, are
-# left out: the worker changes them by itself, such as when it starts the day's
-# scheduled run, which may become due at any moment.
+# with the one backed up. pg-boss's schema, and the data of runs, calls and the
+# worker's heartbeat, are left out: the worker changes them by itself, such as
+# when it starts the day's scheduled run, which may become due at any moment,
+# and each minute, when it notes its heartbeat.
 data() {
 	docker compose exec -T postgres pg_dump --username postgres --restrict-key smoketest \
-		--exclude-schema pgboss --exclude-table-data public.run --exclude-table-data public.call postgres
+		--exclude-schema pgboss --exclude-table-data public.run --exclude-table-data public.call \
+		--exclude-table-data public.worker_heartbeat postgres
 }
 
 # Whether app and worker both run.
@@ -189,6 +192,10 @@ step 'The app and the worker name the release on their start lines'
 [[ $(docker compose logs --no-log-prefix app) == *"info app: $release started"* ]] ||
 	fail "the app did not say that $release started"
 worker_started || fail "the worker did not say that $release started"
+
+step 'The worker is healthy, by the heartbeat its planner notes'
+[[ $(docker compose ps --format '{{.Health}}' worker) == healthy ]] ||
+	fail "the worker is $(docker compose ps --format '{{.Health}}' worker), not healthy"
 
 step 'Caddy serves /health with a certificate for the address'
 docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$work/root.crt" >/dev/null 2>&1 ||

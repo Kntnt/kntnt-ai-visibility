@@ -6,9 +6,9 @@ import type { Provider } from './providers.ts';
 export const callQueue = (provider: string) => `call.${provider}`;
 
 /**
- * The queue of the planner, which starts the scheduled runs that are due,
- * ends the attempts of calls that were left running, and gives each waiting
- * call that lost its job a new one.
+ * The queue of the planner, which notes the worker's heartbeat, starts the
+ * scheduled runs that are due, ends the attempts of calls that were left
+ * running, and gives each waiting call that lost its job a new one.
  */
 export const plannerQueue = 'planner';
 
