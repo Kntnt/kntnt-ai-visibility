@@ -35,7 +35,7 @@ const today = () =>
 	);
 
 /** The guide to writing a receiver, at the tag of the release that runs. */
-const receiversGuide = `https://github.com/Kntnt/kntnt-ai-visibility/blob/v${packageJson.version}/docs/receivers.md`;
+const receiversGuide = `https://github.com/konzilo/konzilo-ai-visibility/blob/v${packageJson.version}/docs/receivers.md`;
 
 /** Opens Destinations by its tab in the page's header, once it has hydrated. */
 async function openDestinations(page: Page): Promise<void> {

@@ -22,7 +22,7 @@ async function learn(app: App, tag: string): Promise<void> {
 const newer = '99.0.0';
 
 /** The address of the changelog at the newer release's tag. */
-const changelog = `https://github.com/Kntnt/kntnt-ai-visibility/blob/v${newer}/CHANGELOG.md`;
+const changelog = `https://github.com/konzilo/konzilo-ai-visibility/blob/v${newer}/CHANGELOG.md`;
 
 /** The notice, wherever it is on the page. */
 const notice = (page: Page, text: string) => page.getByText(text, { exact: true });

@@ -63,7 +63,7 @@ describe('the worker’s release check', () => {
 		const [request] = github.requests;
 		expect(request.method).toBe('GET');
 		expect(request.url).toBe(
-			'https://api.github.com/repos/Kntnt/kntnt-ai-visibility/releases/latest'
+			'https://api.github.com/repos/konzilo/konzilo-ai-visibility/releases/latest'
 		);
 		expect(request.headers.get('user-agent')).toBe('Konzilo-AI-Visibility');
 		expect(request.headers.get('user-agent')).not.toContain(running);
@@ -206,7 +206,7 @@ describe('the worker’s release check', () => {
 			]);
 			await collection.command(status);
 			expect(collection.output.at(-1)).toBe(
-				'Release 99.0.0 is out: https://github.com/Kntnt/kntnt-ai-visibility/blob/v99.0.0/CHANGELOG.md says what it changes.'
+				'Release 99.0.0 is out: https://github.com/konzilo/konzilo-ai-visibility/blob/v99.0.0/CHANGELOG.md says what it changes.'
 			);
 			expect(health).toEqual({ status: 200, text: 'The collection is running.' });
 			expect(await collection.health()).toEqual(health);
@@ -265,7 +265,7 @@ describe('the worker’s release check', () => {
 
 	describe('status, with a newer release learnt', () => {
 		const notice =
-			'Release 99.0.0 is out: https://github.com/Kntnt/kntnt-ai-visibility/blob/v99.0.0/CHANGELOG.md says what it changes.';
+			'Release 99.0.0 is out: https://github.com/konzilo/konzilo-ai-visibility/blob/v99.0.0/CHANGELOG.md says what it changes.';
 
 		// At 05:00, before the time of the organisation's run, so that planning starts no run.
 		const beforeTheRun = '2027-01-04T05:00:00Z';
