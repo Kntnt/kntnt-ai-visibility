@@ -5,10 +5,11 @@
 	import DestinationDialog from '#lib/components/destinations/destination-dialog.svelte';
 	import SecretDialog from '#lib/components/destinations/secret-dialog.svelte';
 	import SendAgainDialog from '#lib/components/destinations/send-again-dialog.svelte';
+	import GuideLink from '#lib/components/guide-link.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { ShownSecret } from '#lib/destinations.ts';
-	import { guideAddress, guides } from '#lib/guides.ts';
+	import { guides } from '#lib/guides.ts';
 	import { isDetour, sendToAction, takeDetour, timeLimits } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { DestinationsPage, ListedDestination } from '#lib/server/destinations.ts';
@@ -105,16 +106,15 @@
 	</div>
 	<p class="text-secondary-foreground">{m.destinations_intro()}</p>
 	<p class="print:hidden">
-		<!-- eslint-disable svelte/no-navigation-without-resolve -- the guide, outside the tool -->
-		<a
+		<GuideLink
 			class="underline"
-			href={guideAddress(guides.receivers, data.version)}
+			place={guides.receivers}
+			version={data.version}
 			target="_blank"
 			rel="noopener noreferrer"
 		>
 			{m.destinations_receivers_guide()}
-		</a>
-		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+		</GuideLink>
 	</p>
 
 	{#if !shown.keySecret}

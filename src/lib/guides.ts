@@ -8,7 +8,7 @@ export const repository = 'https://github.com/Kntnt/kntnt-ai-visibility';
  * A place in a guide: the guide, by its name in `docs/`, and a heading of
  * it, by its anchor, where the link leads to one.
  */
-interface Place {
+export interface Place {
 	guide: 'running' | 'using' | 'receivers';
 	heading?: string;
 }

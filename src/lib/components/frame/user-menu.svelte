@@ -2,7 +2,8 @@
 	import * as Avatar from '#lib/components/ui/avatar/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import { guideAddress, guides } from '#lib/guides.ts';
+	import GuideLink from '#lib/components/guide-link.svelte';
+	import { guides } from '#lib/guides.ts';
 	import { languages } from '#lib/language.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, locales, setLocale, toLocale } from '#lib/paraglide/runtime.js';
@@ -70,16 +71,15 @@
 		<DropdownMenu.Separator />
 		<DropdownMenu.Item>
 			{#snippet child({ props })}
-				<!-- eslint-disable svelte/no-navigation-without-resolve -- the guide, outside the tool -->
-				<a
+				<GuideLink
 					{...props}
-					href={guideAddress(guides.using, version)}
+					place={guides.using}
+					{version}
 					target="_blank"
 					rel="noopener noreferrer"
 				>
 					{m.help()}
-				</a>
-				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				</GuideLink>
 			{/snippet}
 		</DropdownMenu.Item>
 		<DropdownMenu.Separator />

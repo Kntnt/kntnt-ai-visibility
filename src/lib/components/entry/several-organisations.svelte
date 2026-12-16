@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { guideAddress, guides } from '#lib/guides.ts';
+	import GuideLink from '#lib/components/guide-link.svelte';
+	import { guides } from '#lib/guides.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import EntryPage from './entry-page.svelte';
 
@@ -14,10 +15,8 @@
 <EntryPage title={m.several_organisations_title()}>
 	<p>{m.several_organisations_text()}</p>
 	<p>
-		<!-- eslint-disable svelte/no-navigation-without-resolve -- the guide, outside the tool -->
-		<a class="underline" href={guideAddress(guides.splitting, version)}>
+		<GuideLink class="underline" place={guides.splitting} {version}>
 			{m.running_guide_says_how()}
-		</a>
-		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+		</GuideLink>
 	</p>
 </EntryPage>
