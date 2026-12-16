@@ -10,11 +10,18 @@ FROM node AS pnpm
 RUN npm install --global --no-audit --no-fund pnpm@12.29.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
-FROM pnpm AS build
+# The build gives JavaScript, the same on every platform, so it runs once, on
+# the builder's own platform: an image for another platform would otherwise
+# build it under emulation, which is slow and has hung.
+FROM --platform=$BUILDPLATFORM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS build
+WORKDIR /app
+RUN npm install --global --no-audit --no-fund pnpm@12.29.0
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY . .
 RUN pnpm build
 
+# The packages that the image runs with, for its own platform.
 FROM pnpm AS runtime-packages
 RUN pnpm install --prod --frozen-lockfile --ignore-scripts
 

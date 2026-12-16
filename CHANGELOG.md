@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- For developers: a release builds the app once, on the runner's own platform, not again for arm64 under emulation, where the build of 0.7.0's image hung until it was run again. CI builds the image for amd64 and arm64 for every push, but publishes nothing, so that a change that breaks the build shows before a release is tagged, and a build that hangs fails after 30 minutes.
+
 ## [0.7.0] – 2026-12-16
 
 ### Upgrading
