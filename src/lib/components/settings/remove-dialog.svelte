@@ -5,7 +5,7 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { isDetour, outcomeOfAction, takeDetour, treat } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { noAnswerToUsersForm } from '#lib/settings/users-forms.ts';
+	import { noAnswerToUsersForm, showDone } from '#lib/settings/users-forms.ts';
 
 	/**
 	 * The dialog that asks before a user is removed, which Remove in their row
@@ -32,7 +32,7 @@
 			switch (outcome.kind) {
 				case 'success':
 					toast(m.user_removed({ name }));
-					await update();
+					await showDone(update);
 					break;
 				case 'refusal':
 					toast(outcome.data.lastAdministrator ? m.last_administrator() : m.user_gone());

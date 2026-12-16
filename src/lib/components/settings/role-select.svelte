@@ -8,7 +8,7 @@
 	import { outcomeOfAction, treat } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Role } from '#lib/server/installation.ts';
-	import { noAnswerToUsersForm } from '#lib/settings/users-forms.ts';
+	import { noAnswerToUsersForm, showDone } from '#lib/settings/users-forms.ts';
 
 	/**
 	 * The select of a user's role, in their row of the users' table. Choosing
@@ -52,7 +52,7 @@
 				case 'success':
 					toast(given[role]({ name }));
 					if (outcome.data.demotedThemselves) await goto(resolve('/(tool)'));
-					else await update();
+					else await showDone(update);
 					break;
 				case 'refusal':
 					chosen = user.role;

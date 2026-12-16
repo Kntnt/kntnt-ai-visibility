@@ -88,13 +88,14 @@
 			? m.destination_switch_on_failed({ name })
 			: m.destination_switch_off_failed({ name });
 		const lift = limitTime(controller, requestLimit);
-		return async ({ result, update, formElement }) => {
+		return async ({ result, formElement }) => {
 			lift();
 			const outcome = outcomeOfAction<{ switched: boolean }, DestinationRefusal>(result);
 			// The switch shows what was asked for while it is asked for again.
 			if (isDetour(outcome)) return takeDetour(outcome, () => formElement.requestSubmit());
 			if (outcome.kind === 'success') {
-				await update();
+				// Where the page can't be loaded again, it stays as it is.
+				await reload();
 				toast(on ? m.destination_now_on({ name }) : m.destination_now_off({ name }));
 				return;
 			}

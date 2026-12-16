@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import type { DestinationRefusal, ShownSecret } from '#lib/destinations.ts';
@@ -52,8 +51,9 @@
 			open = false;
 			if (outcome.kind === 'success') {
 				// The page's data is loaded again, but a new secret is kept out
-				// of its form, which would hold it after the dialog has closed.
-				await invalidateAll();
+				// of its form, which would hold it after the dialog has closed;
+				// where it can't be, the page stays as it is.
+				await reload();
 				const { shown } = outcome.data;
 				if (shown) onsecret(shown);
 				else toast(m.destination_removed({ name }));

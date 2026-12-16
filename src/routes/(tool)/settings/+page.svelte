@@ -31,7 +31,7 @@
 		sectionsWithErrors,
 		type Section
 	} from '#lib/settings/sections.ts';
-	import { noAnswerToUsersForm } from '#lib/settings/users-forms.ts';
+	import { noAnswerToUsersForm, showDone } from '#lib/settings/users-forms.ts';
 	import type { GivenLink } from './+page.server.ts';
 	import type { PageProps } from './$types';
 
@@ -105,7 +105,7 @@
 			const outcome = outcomeOfAction<{ given: GivenLink }>(result);
 			switch (outcome.kind) {
 				case 'success':
-					await update();
+					await showDone(update);
 					show(outcome.data.given);
 					break;
 				case 'refusal':
@@ -122,20 +122,25 @@
 	};
 
 	/** Gives a user a new password link, and shows it. */
-	const givingNewLink: SubmitFunction = () => {
+	const givingNewLink: SubmitFunction = ({ formData }) => {
+		const id = formData.get('user');
+		const name = data.users.find((user) => user.id === id)?.name ?? '';
 		return async ({ result, update, formElement }) => {
 			const outcome = outcomeOfAction<{ given: GivenLink }>(result);
 			switch (outcome.kind) {
 				case 'success':
-					await update();
+					await showDone(update);
 					show(outcome.data.given);
 					break;
 				case 'refusal':
 					await update();
 					toast(m.user_gone());
 					break;
-				default:
+				case 'no answer':
 					// A link made without an answer was never shown, and another voids it.
+					await noAnswerToUsersForm(m.new_link_no_answer({ name }));
+					break;
+				default:
 					await treat(outcome, m.new_link_failed(), () => formElement.requestSubmit());
 			}
 		};

@@ -316,6 +316,7 @@
 	"new_link_title": "En ny lösenordslänk för {name}",
 	"link_dialog_text": "Skicka den här länken till {name} själv; verktyget skickar ingen e-post. Den fungerar en gång, i 7 dagar.",
 	"new_link_dialog_text": "Det gamla lösenordet slutar fungera när länken har använts.",
+	"new_link_no_answer": "Verktyget svarade inte, så den nya lösenordslänken för {name} kan inte visas. Be om en ny, så blir en som kanske gjordes under tiden ogiltig.",
 	"new_link_failed": "Den nya lösenordslänken kunde inte göras.",
 	"copy_link": "Kopiera länken",
 	"link_copied": "Länken är kopierad.",

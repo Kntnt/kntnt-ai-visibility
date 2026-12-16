@@ -75,14 +75,15 @@
 		const from = fieldOf(formData, 'day');
 		const failed = m.send_again_failed({ name });
 		const lift = limitTime(controller, requestLimit);
-		return async ({ result, update, formElement }) => {
+		return async ({ result, formElement }) => {
 			lift();
 			sending = false;
 			const outcome = outcomeOfAction<{ sentAgain: string }, Refused>(result);
 			switch (outcome.kind) {
 				case 'success':
 					open = false;
-					await update();
+					// Where the page can't be loaded again, it stays as it is.
+					await reload();
 					toast(m.sent_again({ name, day: formatDate(outcome.data.sentAgain) }));
 					return;
 				case 'refusal':

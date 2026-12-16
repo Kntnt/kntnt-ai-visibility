@@ -343,7 +343,7 @@ All data belongs to an organisation, and the answers are the only source of the 
   - no answer, from a network error or a time limit.
 
   Every page that makes requests of its own uses it, so that Settings, its users forms, Destinations, Status, the Download menu, the side sheet and the set-up and password pages behave alike.
-- **No page is replaced by an error page** when an action fails. The message shows where the user is, as a toast or inline, with the reference of an unexpected error, and what was typed stays, the draft in Settings among it, also when one of the users forms fails. A load that fails as the user arrives still gives the error page.
+- **No page is replaced by an error page** when an action fails. The message shows where the user is, as a toast or inline, with the reference of an unexpected error, and what was typed stays, the draft in Settings among it, also when one of the users forms fails. Nor is it where the page's data can't be loaded again after an action that succeeded: Settings loads it only once a request has shown that the tool can be reached, and Destinations and Status from an action of their own, and the page otherwise stays as it is. A load that fails as the user arrives still gives the error page.
 - **The time limits** of the requests:
   - a review and the check of the draft, 30 seconds;
   - a save, 10 minutes, since it may make test calls and recalculate;
@@ -357,7 +357,7 @@ All data belongs to an organisation, and the answers are the only source of the 
 - **An outcome that isn't known,** where no answer came, is said to be so:
   - **A save:** the page says that it can't yet tell whether the settings were saved, and asks the tool every three seconds, or at once when the browser is back online, until it can be reached. The app keeps the saves under way in its memory, and waits up to 20 seconds for one of the organisation's to end, since a save goes on when the connection to its page is lost. It then reviews the draft's edits against the settings as they are. If the review finds none of the draft's changes left to make, the page says that the settings were saved and clears the draft. Otherwise it says that nothing was saved, shows the new review and keeps the draft.
   - **A new secret:** the message says that the tool can't tell whether a new secret was made, and to show the secret to see which is in force.
-  - **The other actions** in Destinations and Users: the page reloads its data and says what it now shows.
+  - **The other actions** in Destinations and Users: the page reloads its data and says what it now shows. A new password link that got no answer can't be shown, so the page says to ask for another, which voids any made meanwhile.
 - **Destinations' messages** say what happened: refused for the key secret, refused for access, the destination gone, only where the server says it is, or an unexpected error, with its reference. The test delivery and **Show the secret** say when they fail, the test delivery in the card and in the dialog alike, and a dialog keeps what was typed.
 - **The set-up and password pages** tell apart a link that is used, expired or unknown, which is the page they have; an unexpected error, with its reference; and no answer, with a button to try again, so that they never stay on "opening".
 - **Every message** is in both languages, in `messages/en.json` and `messages/sv.json`.

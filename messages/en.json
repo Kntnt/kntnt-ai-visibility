@@ -316,6 +316,7 @@
 	"new_link_title": "A new password link for {name}",
 	"link_dialog_text": "Send this link to {name} yourself; the tool sends no email. It works once, for 7 days.",
 	"new_link_dialog_text": "Their old password stops working once they use it.",
+	"new_link_no_answer": "The tool did not answer, so the new password link for {name} can’t be shown. Ask for another, which voids any made meanwhile.",
 	"new_link_failed": "The new password link could not be made.",
 	"copy_link": "Copy link",
 	"link_copied": "Link copied.",

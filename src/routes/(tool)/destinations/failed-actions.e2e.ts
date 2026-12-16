@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Route } from '@playwright/test';
 import { eq, sql } from 'drizzle-orm';
 import { destination } from '#lib/server/db/schema.ts';
 import { addDestination as storeDestination } from '#lib/server/destinations.ts';
@@ -524,6 +524,62 @@ test('a destination added or changed whose answer is lost closes its dialog once
 	await expect(toastSaying(page, 'Store is saved.')).toContainText(reloaded);
 	await expect(changing).toBeHidden();
 	await expect(card(page, 'Store')).toContainText('Keep what was delivered');
+});
+
+/**
+ * Makes every request that would load the page's data again fail, as a
+ * network that fails just after an action had its answer would: the page's
+ * own `update`, SvelteKit's data, and a check that the page can be reached.
+ * Gives what lets them through again.
+ */
+async function failReloads(page: Page): Promise<() => Promise<void>> {
+	const reload = (url: URL) => url.search === '?/update' || url.pathname.endsWith('/__data.json');
+	const abort = (route: Route) =>
+		reload(new URL(route.request().url())) || route.request().method() === 'HEAD'
+			? route.abort('connectionfailed')
+			: route.fallback();
+	await page.route('**/*', abort);
+	return () => page.unroute('**/*', abort);
+}
+
+test('an action that succeeds, after which the page can’t be loaded again, says what it did and keeps the page', async ({
+	page,
+	app,
+	receiver
+}) => {
+	await stored(app, receiver, 'Warehouse');
+	await stored(app, receiver, 'Archive');
+	await stored(app, receiver, 'Store');
+	await openDestinations(page);
+	const letThrough = await failReloads(page);
+	try {
+		await card(page, 'Warehouse').getByRole('switch', { name: 'Switched on: Warehouse' }).click();
+		await expect(
+			toastSaying(
+				page,
+				'Warehouse is switched off, and gets nothing until it is switched on again.'
+			)
+		).toBeVisible();
+
+		await card(page, 'Archive').getByRole('button', { name: 'Remove Archive' }).click();
+		await page
+			.getByRole('dialog', { name: 'Remove Archive?' })
+			.getByRole('button', { name: 'Remove' })
+			.click();
+		await expect(toastSaying(page, 'Archive is removed.')).toBeVisible();
+
+		await card(page, 'Store').getByRole('button', { name: 'Change Store' }).click();
+		const changing = page.getByRole('dialog', { name: 'Change Store' });
+		await fillDestination(changing, { name: 'Shop' });
+		await changing.getByRole('button', { name: 'Save' }).click();
+		await expect(toastSaying(page, 'Shop is saved.')).toBeVisible();
+		await expect(changing).toBeHidden();
+
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Destinations');
+		await expect(card(page, 'Warehouse')).toBeVisible();
+	} finally {
+		await letThrough();
+	}
 });
 
 test.describe('in Swedish', () => {
