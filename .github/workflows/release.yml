@@ -2,7 +2,7 @@ name: Release
 
 # When a release tag vX.Y.Z is pushed, builds the tool's image for amd64 and
 # arm64 and publishes it on GitHub's container registry, tagged X.Y.Z, such as
-# ghcr.io/kntnt/kntnt-ai-visibility:0.1.0, which compose.yaml runs.
+# ghcr.io/konzilo/konzilo-ai-visibility:0.8.0, which compose.yaml runs.
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']

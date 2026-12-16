@@ -43,12 +43,12 @@ upstream="$work/upstream"
 installation="$work/installation"
 
 # The releases of the test's own, and their images, as a release publishes them.
-image=ghcr.io/kntnt/kntnt-ai-visibility
+image=ghcr.io/konzilo/konzilo-ai-visibility
 old="9999.$$.0"
 new="9999.$$.1"
 broken="9999.$$.2"
 # The release that the installation runs, as it names itself.
-release="Kntnt AI Visibility $old"
+release="Konzilo AI Visibility $old"
 
 # Every `docker compose` below, and in any script it runs, works on the test's
 # own project, with the installation's compose.yaml alone and its .env, never
@@ -419,7 +419,7 @@ step 'bin/upgrade upgrades to the newer release, without a terminal, with the da
 upgrade --roll-back --steps-taken "$new"
 [[ $code == 0 ]] || fail "bin/upgrade exited with $code: $upgraded"
 status="$(cli status 2>&1)" || fail "status failed after the upgrade: $status"
-[[ $status == "Kntnt AI Visibility $new"$'\nOrganisation: Example Ltd (example)\n'* ]] ||
+[[ $status == "Konzilo AI Visibility $new"$'\nOrganisation: Example Ltd (example)\n'* ]] ||
 	fail "status printed after the upgrade: $status"
 for service in migrate app worker; do
 	[[ $(docker compose ps --all --format '{{.Image}}' "$service") == "$image:$new" ]] ||
@@ -439,7 +439,7 @@ upgrade --roll-back "$broken"
 [[ $upgraded == *"Went back to $new, which runs with the data as before the upgrade"* ]] ||
 	fail "bin/upgrade printed: $upgraded"
 status="$(cli status 2>&1)" || fail "status failed after going back: $status"
-[[ $status == "Kntnt AI Visibility $new"$'\n'* ]] || fail "status printed after going back: $status"
+[[ $status == "Konzilo AI Visibility $new"$'\n'* ]] || fail "status printed after going back: $status"
 for service in migrate app worker; do
 	[[ $(docker compose ps --all --format '{{.Image}}' "$service") == "$image:$new" ]] ||
 		fail "$service does not run $image:$new after going back"

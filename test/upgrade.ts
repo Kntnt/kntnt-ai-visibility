@@ -24,7 +24,7 @@ import type { FakeDockerState } from './fake-docker.ts';
 
 const run = promisify(execFile);
 const root = fileURLToPath(new URL('..', import.meta.url));
-const image = 'ghcr.io/kntnt/kntnt-ai-visibility';
+const image = 'ghcr.io/konzilo/konzilo-ai-visibility';
 
 /**
  * Git as the tests run it, and bin/upgrade in them: with no configuration of

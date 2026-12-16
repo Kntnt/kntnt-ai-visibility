@@ -48,8 +48,8 @@ usage='bin/upgrade [--roll-back | --no-roll-back] [--steps-taken] <version>'
 
 # The image of each release, which compose.yaml runs, and the repository
 # on GitHub, where the releases and their changelogs are.
-image=ghcr.io/kntnt/kntnt-ai-visibility
-repository=https://github.com/Kntnt/kntnt-ai-visibility
+image=ghcr.io/konzilo/konzilo-ai-visibility
+repository=https://github.com/konzilo/konzilo-ai-visibility
 
 # Reads the options into version, roll_back and steps_taken, and exits with 2
 # on wrong use.
