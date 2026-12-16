@@ -17,8 +17,8 @@ import type { RequestHandler } from './$types';
  * string name them, for the period, comparison and filters that the
  * Overview's keys in it choose, falling back from a value as the Overview
  * does, in the user's language where the format has words, as Excel does.
- * Every user signed in may download one, and the hook sends a visitor to
- * sign-in. The response is an attachment, named for the organisation, the
+ * Every user signed in may download one; the hook sends a visitor to
+ * sign-in, and refuses a page's fetch without a session with 401. The response is an attachment, named for the organisation, the
  * file and the period, and streamed as it is written, so that a file of
  * years starts at once and never times out; a file made as a whole, as an
  * Excel file is, starts once it is made. A file that its format can't hold

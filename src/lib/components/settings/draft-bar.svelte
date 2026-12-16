@@ -5,6 +5,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Draft } from '#lib/settings/draft.svelte.ts';
 	import { reviewDraft } from '#lib/settings/requests.ts';
+	import { signingInAgain } from '#lib/sign-in-again.svelte.ts';
 	import ReviewDialog from './review-dialog.svelte';
 
 	/**
@@ -14,7 +15,8 @@
 	 * As the draft changes, the server checks it, so that each section can
 	 * show the rules its fields break before the review. A check that fails
 	 * says nothing, since the review says what went wrong when it is opened,
-	 * unless the sign-in has ended.
+	 * unless the sign-in has ended. The check pauses while the user signs in
+	 * again, and checks the draft as it is once they have.
 	 */
 	let { draft, providers }: { draft: Draft; providers: Record<string, string> } = $props();
 
@@ -32,6 +34,8 @@
 			draft.errors = [];
 			return;
 		}
+		// Checked again once the dialog has closed, which runs this again.
+		if (signingInAgain.open) return;
 		const checkDraft = async () => {
 			const outcome = await reviewDraft(edits);
 			if (check !== latest) return;

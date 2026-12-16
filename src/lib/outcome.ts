@@ -5,6 +5,7 @@ import { resolve } from '$app/paths';
 import type { Language } from '#lib/language.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
+import { signingInAgain } from '#lib/sign-in-again.svelte.ts';
 
 // How a page treats the outcome of a request that its own script makes,
 // whether an enhanced form's action or a fetch, so that every page treats
@@ -18,8 +19,12 @@ import { getLocale } from '#lib/paraglide/runtime.js';
 //     switch (outcome.kind) {
 //         case 'success': …; break;
 //         case 'refusal': …; break;
-//         default: await treat(outcome, m.start_run_failed());
+//         default: await treat(outcome, m.start_run_failed(), () => form.requestSubmit());
 //     }
+//
+// Where the sign-in has ended, the page lets the user sign in again in a
+// dialog, keeping the page as it is, and then makes the request again, as
+// what `treat` and `takeDetour` are given does.
 //
 // No page is replaced by an error page when a request fails: the message
 // shows where the user is, and what was typed stays.
@@ -263,10 +268,18 @@ export function messageOf(failure: Failure, language: Language = getLocale()): s
 /**
  * Treats an outcome as every page does: takes a detour, and says otherwise
  * in a toast, under the title that says what failed, such as "The run could
- * not be started.", what every page says of it.
+ * not be started.", what every page says of it. Where the sign-in had ended,
+ * the request is made again, by `repeat`, once the user has signed in again.
  */
-export async function treat(outcome: Common, failed: string): Promise<void> {
-	if (isDetour(outcome)) return takeDetour(outcome);
+export async function treat(
+	outcome: Common,
+	failed: string,
+	repeat?: () => unknown
+): Promise<void> {
+	if (isDetour(outcome)) {
+		await takeDetour(outcome, repeat);
+		return;
+	}
 	toast(failed, { description: messageOf(outcome) });
 }
 
@@ -275,22 +288,43 @@ export function isDetour(outcome: Outcome<unknown, unknown>): outcome is Detour 
 	return outcome.kind === 'redirect' || outcome.kind === 'sign-in ended';
 }
 
-/** Follows a redirect, or lets the user sign in again where the sign-in has ended. */
-export function takeDetour(detour: Detour): Promise<void> {
-	if (detour.kind === 'sign-in ended') return signInAgain();
-	// eslint-disable-next-line svelte/no-navigation-without-resolve -- the address is the server's own redirect.
-	return goto(detour.location);
+/**
+ * Follows a redirect; or, where the sign-in has ended, lets the user sign in
+ * again where they are, and then makes the request again, by `repeat`, and
+ * gives what that gives.
+ */
+export async function takeDetour<Repeated = void>(
+	detour: Detour,
+	repeat?: () => Repeated | Promise<Repeated>
+): Promise<Repeated | undefined> {
+	if (detour.kind === 'redirect') {
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the address is the server's own redirect.
+		await goto(detour.location);
+		return undefined;
+	}
+	if (await signInAgain()) return repeat?.();
+	return undefined;
 }
 
 /**
  * Lets the user sign in again, where a request found that the sign-in has
- * ended: the page goes to sign-in, which leads back to it. This is the one
- * place that treats the sign-in ended, for every page.
+ * ended: the page opens the sign-in dialog, unless it is open, and keeps
+ * everything as it is while it is. This is the one place that treats the
+ * sign-in ended, for every page. Gives whether the user whose page it is
+ * has signed in again, once they have; where another user signs in, the
+ * page asks to be reloaded, and it never does. A page without the dialog,
+ * as outside the tool's frame, goes to sign-in, which leads back to it, and
+ * gives that the user hasn't signed in again there.
  */
-export function signInAgain(): Promise<void> {
+export async function signInAgain(): Promise<boolean> {
+	if (signingInAgain.shown) {
+		await signingInAgain.ask();
+		return true;
+	}
 	const here = location.pathname + location.search;
 	// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved, with the page to return to.
-	return goto(`${resolve('/sign-in')}?to=${encodeURIComponent(here)}`);
+	await goto(`${resolve('/sign-in')}?to=${encodeURIComponent(here)}`);
+	return false;
 }
 
 /** How long the check that the page's data loads may take, in milliseconds. */
@@ -300,21 +334,24 @@ const reloadLimit = 30_000;
  * Loads the page's data again, as `refreshAll` does, once a request for the
  * page has shown that the tool can be reached and loads it: where it can't,
  * SvelteKit would put an error page in the page's place, and what was typed,
- * such as Settings' draft, would be lost. Gives whether it loaded the data;
- * where it didn't, the page stays as it is.
+ * such as Settings' draft, would be lost. Where the sign-in has ended, it
+ * loads it once the user has signed in again. Gives whether it loaded the
+ * data; where it didn't, the page stays as it is.
  */
 export async function reloadData(): Promise<boolean> {
+	let response: Response;
 	try {
-		const response = await fetch(location.href, {
+		response = await fetch(location.href, {
 			method: 'HEAD',
 			cache: 'no-store',
 			redirect: 'manual',
 			signal: AbortSignal.timeout(reloadLimit)
 		});
-		if (!response.ok) return false;
 	} catch {
 		return false;
 	}
+	if (response.status === 401) return (await signInAgain()) && reloadData();
+	if (!response.ok) return false;
 	await refreshAll();
 	return true;
 }

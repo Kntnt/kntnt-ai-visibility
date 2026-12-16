@@ -281,7 +281,7 @@ for (const role of ['Observer', 'Integrator']) {
 	});
 }
 
-test('a change of role after the sign-in has ended says no change was made, and makes none', async ({
+test('a change of role after the sign-in has ended says no change was made, and makes none, until the administrator has signed in again', async ({
 	page,
 	app,
 	browser
@@ -302,13 +302,26 @@ test('a change of role after the sign-in has ended says no change was made, and 
 
 	await roleOf(page, grace).selectOption({ label: 'Integrator' });
 
-	await expect(page).toHaveURL(/\/sign-in\?to=/);
+	const dialog = page.getByRole('dialog', { name: 'Your sign-in has ended' });
+	await expect(dialog).toBeVisible();
+	await expect(page).toHaveURL(`${app.url}/settings#users`);
+	await expect(roleOf(page, grace)).toHaveValue('observer');
 	await expect(toasts(page)).not.toContainText('is now');
-	const [{ role }] = await app.database.db
-		.select({ role: member.role })
-		.from(member)
-		.where(eq(member.userId, await idOf(app, grace.email)));
-	expect(role).toBe('observer');
+	const roleOfGrace = async () => {
+		const [{ role }] = await app.database.db
+			.select({ role: member.role })
+			.from(member)
+			.where(eq(member.userId, await idOf(app, grace.email)));
+		return role;
+	};
+	expect(await roleOfGrace()).toBe('observer');
+
+	await dialog.getByLabel('Password').fill(administrator.password);
+	await dialog.getByRole('button', { name: 'Sign in' }).click();
+
+	await expect(toasts(page)).toContainText('Grace Hopper is now an integrator.');
+	await expect(roleOf(page, grace)).toHaveValue('integrator');
+	expect(await roleOfGrace()).toBe('integrator');
 });
 
 test('removing a user asks first, and their next request goes to sign-in', async ({

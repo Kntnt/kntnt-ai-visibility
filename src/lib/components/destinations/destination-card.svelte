@@ -13,7 +13,7 @@
 		type ShownSecret
 	} from '#lib/destinations.ts';
 	import { formatDate, formatDateTime, formatNumber } from '#lib/format.ts';
-	import { isDetour, limitTime, outcomeOfAction } from '#lib/outcome.ts';
+	import { isDetour, limitTime, outcomeOfAction, takeDetour } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ListedDestination } from '#lib/server/destinations.ts';
 	import {
@@ -33,7 +33,8 @@
 	 * test delivery, show its secret, make it a new one, send everything
 	 * again from a day, change it and remove it; the last four through the
 	 * page's dialogs. Each says what happened: the test delivery in the line
-	 * below the buttons, the others in a toast.
+	 * below the buttons, the others in a toast. Where the sign-in has ended,
+	 * each is sent again once the user has signed in again.
 	 */
 	let {
 		destination,
@@ -87,9 +88,11 @@
 			? m.destination_switch_on_failed({ name })
 			: m.destination_switch_off_failed({ name });
 		const lift = limitTime(controller, requestLimit);
-		return async ({ result, update }) => {
+		return async ({ result, update, formElement }) => {
 			lift();
 			const outcome = outcomeOfAction<{ switched: boolean }, DestinationRefusal>(result);
+			// The switch shows what was asked for while it is asked for again.
+			if (isDetour(outcome)) return takeDetour(outcome, () => formElement.requestSubmit());
 			if (outcome.kind === 'success') {
 				await update();
 				toast(on ? m.destination_now_on({ name }) : m.destination_now_off({ name }));
@@ -110,14 +113,16 @@
 	const sendingTest: SubmitFunction = ({ controller }) => {
 		testDelivery.start();
 		const lift = limitTime(controller, testDeliveryLimit);
-		return async ({ result }) => {
+		return async ({ result, formElement }) => {
 			lift();
 			const outcome = outcomeOfAction<Tested, DestinationRefusal>(result);
 			testDelivery.end(outcome);
 			// The line below the buttons says what came of it, unless the
 			// destination is gone, or the user is taken elsewhere.
 			if (outcome.kind === 'refusal' || isDetour(outcome)) {
-				await treatFailure(outcome, m.test_delivery_failed(), reload);
+				await treatFailure(outcome, m.test_delivery_failed(), reload, () =>
+					formElement.requestSubmit()
+				);
 			}
 		};
 	};
@@ -125,11 +130,11 @@
 	const showingSecret: SubmitFunction = ({ controller }) => {
 		const failed = m.show_secret_failed({ name: destination.name });
 		const lift = limitTime(controller, requestLimit);
-		return async ({ result }) => {
+		return async ({ result, formElement }) => {
 			lift();
 			const outcome = outcomeOfAction<{ shown: ShownSecret }, DestinationRefusal>(result);
 			if (outcome.kind === 'success') onshown(outcome.data.shown);
-			else await treatFailure(outcome, failed, reload);
+			else await treatFailure(outcome, failed, reload, () => formElement.requestSubmit());
 		};
 	};
 

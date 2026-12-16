@@ -403,7 +403,10 @@ test.describe('an integrator', () => {
 test.describe('without a session', () => {
 	test.use({ storageState: { cookies: [], origins: [] } });
 
-	test('the answers are refused, and the page is told to sign in', async ({ page, app }) => {
+	test('the answers are refused, and the page is told that the sign-in has ended', async ({
+		page,
+		app
+	}) => {
 		const response = await page.request.post(
 			`/?from=${quarter.first}&to=${quarter.last}&/answers`,
 			{
@@ -412,10 +415,8 @@ test.describe('without a session', () => {
 			}
 		);
 
-		const result = (await response.json()) as { type: string; location?: string; data?: unknown };
-		expect(result.type).toBe('redirect');
-		expect(result.location).toMatch(/^\/sign-in\?to=/);
-		expect(result.data).toBeUndefined();
+		expect(response.status()).toBe(401);
+		expect(await response.json()).toEqual({ type: 'error', error: { message: 'Unauthorized' } });
 	});
 });
 

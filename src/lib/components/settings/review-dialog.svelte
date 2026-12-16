@@ -34,7 +34,10 @@
 	 *
 	 * A failure says what it is in the dialog, with the reference of an
 	 * unexpected error, and the draft stays; it says that nothing was saved
-	 * only where that is known. Where a save gets no answer, the dialog says
+	 * only where that is known. Where the sign-in has ended, the review, the
+	 * save or the finding out is made again once the user has signed in
+	 * again; and where the user who did may no longer change the settings,
+	 * the dialog says so, and the draft stays on the page. Where a save gets no answer, the dialog says
 	 * that it can't yet tell whether the settings were saved, and asks the
 	 * tool until it answers: once no save is under way, the settings were
 	 * saved, and the draft is cleared, if none of its changes are left to
@@ -91,7 +94,7 @@
 	 * Reviews the draft as it is. Made again, as once the user has signed in
 	 * again, it reviews the draft as it is then.
 	 */
-	async function start() {
+	async function start(): Promise<void> {
 		const asked = ++latest;
 		edits = $state.snapshot(draft.edits);
 		step = { step: 'reviewing' };
@@ -106,8 +109,11 @@
 				// The edits couldn't be read, which only a fault in the tool causes.
 				step = failed(m.review_not_reviewed(), { kind: 'unexpected error' });
 				break;
+			case 'access refused':
+				step = notAllowed(m.review_not_reviewed());
+				break;
 			default:
-				if (isDetour(outcome)) return takeDetour(outcome);
+				if (isDetour(outcome)) return takeDetour(outcome, start);
 				step = failed(m.review_not_reviewed(), outcome);
 		}
 	}
@@ -118,7 +124,7 @@
 	 * Where the sign-in had ended, the server refused the save before it
 	 * saved anything, so it can be made again.
 	 */
-	async function confirm(review: Review) {
+	async function confirm(review: Review): Promise<void> {
 		const asked = ++latest;
 		step = { step: 'saving', review };
 		const outcome = await saveDraft(edits, review.fingerprint);
@@ -147,7 +153,7 @@
 				step = failed(m.review_nothing_saved(), { kind: 'unexpected error' });
 				break;
 			case 'access refused':
-				step = failed(m.review_nothing_saved(), outcome);
+				step = notAllowed(m.review_nothing_saved());
 				break;
 			case 'unexpected error':
 				// The tool failed, but where, the page can't tell.
@@ -158,7 +164,7 @@
 				break;
 			default:
 				step = { step: 'reviewed', review };
-				await takeDetour(outcome);
+				await takeDetour(outcome, () => confirm(review));
 		}
 	}
 
@@ -168,7 +174,7 @@
 	 * the browser is back online. Made again, as once the user has signed in
 	 * again, it asks again.
 	 */
-	async function findOut() {
+	async function findOut(): Promise<void> {
 		const asked = ++latest;
 		step = { step: 'finding out' };
 		for (;;) {
@@ -201,8 +207,7 @@
 					step = failed(m.review_cant_tell(), outcome);
 					return;
 				default:
-					step = failed(m.review_cant_tell());
-					return takeDetour(outcome);
+					return takeDetour(outcome, findOut);
 			}
 		}
 	}
@@ -216,6 +221,15 @@
 			step: 'failed',
 			said: [...(what ? [what] : []), ...(failure ? [messageOf(failure)] : [])]
 		};
+	}
+
+	/**
+	 * What the dialog says where the user's role no longer lets them change
+	 * the settings, as when they signed in again after it was changed: what
+	 * came of it, and that the draft stays on the page, to copy from.
+	 */
+	function notAllowed(what: string): Extract<Step, { step: 'failed' }> {
+		return { step: 'failed', said: [what, m.review_not_allowed()] };
 	}
 
 	/** Waits a few seconds before the tool is asked again, or until the browser is back online. */

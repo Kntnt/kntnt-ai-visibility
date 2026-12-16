@@ -23,7 +23,8 @@
 	 * as a whole before it is sent, and may be refused, so it is fetched,
 	 * with a toast while it is made, and then saved, or the toast says why
 	 * it was refused, or what came of it otherwise, as with every request of
-	 * a page's own. Like every button, the menu isn't printed.
+	 * a page's own, where the sign-in has ended, fetched once the user has
+	 * signed in again. Like every button, the menu isn't printed.
 	 */
 	let { choice }: { choice: OverviewChoice } = $props();
 
@@ -59,7 +60,7 @@
 				break;
 			default:
 				toast.dismiss(making);
-				await treat(outcome, m.download_failed());
+				await treat(outcome, m.download_failed(), () => fetchAndSave(address));
 		}
 	}
 

@@ -49,6 +49,8 @@
 			shown = outcome.data;
 			failedAt = undefined;
 		} else if (isDetour(outcome)) {
+			// Where the sign-in has ended, the next update, once the user has
+			// signed in again, is the one made again.
 			await takeDetour(outcome);
 		} else {
 			failedAt = new Date();

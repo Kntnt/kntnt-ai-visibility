@@ -3,7 +3,7 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import { outcomeOfAction, treat } from '#lib/outcome.ts';
+	import { isDetour, outcomeOfAction, takeDetour, treat } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { noAnswerToUsersForm } from '#lib/settings/users-forms.ts';
 
@@ -11,7 +11,9 @@
 	 * The dialog that asks before a user is removed, which Remove in their row
 	 * of the users' table opens. Removing them says so in a toast, or why it was
 	 * refused, as for the organisation's last administrator, or failed. An
-	 * administrator who removes themselves goes to sign-in.
+	 * administrator who removes themselves goes to sign-in. Where the sign-in
+	 * has ended, the dialog stays open, and removes the user once the
+	 * administrator has signed in again.
 	 */
 	let {
 		open = $bindable(false),
@@ -23,9 +25,10 @@
 
 	const removing: SubmitFunction = () => {
 		const name = user?.name ?? '';
-		return async ({ result, update }) => {
-			open = false;
+		return async ({ result, update, formElement }) => {
 			const outcome = outcomeOfAction<{ removed: true }, { lastAdministrator?: true }>(result);
+			if (isDetour(outcome)) return takeDetour(outcome, () => formElement.requestSubmit());
+			open = false;
 			switch (outcome.kind) {
 				case 'success':
 					toast(m.user_removed({ name }));

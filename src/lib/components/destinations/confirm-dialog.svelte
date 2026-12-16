@@ -16,7 +16,8 @@
 	 * says why. A new secret that got no answer says that the tool can't tell
 	 * whether one was made, and to show the secret to see which is in force;
 	 * a removal that got no answer loads the page again, and says whether it
-	 * shows the destination removed.
+	 * shows the destination removed. Where the sign-in has ended, the dialog
+	 * stays, and is sent again once the user has signed in again.
 	 */
 	let {
 		open = $bindable(false),
@@ -42,12 +43,12 @@
 		const removing = asking === 'remove';
 		const failed = removing ? m.destination_remove_failed({ name }) : m.new_secret_failed({ name });
 		const lift = limitTime(controller, requestLimit);
-		return async ({ result }) => {
+		return async ({ result, formElement }) => {
 			lift();
 			sending = false;
 			const outcome = outcomeOfAction<{ shown?: ShownSecret }, DestinationRefusal>(result);
 			// Where the user is taken elsewhere, as to sign in again, the dialog stays.
-			if (isDetour(outcome)) return takeDetour(outcome);
+			if (isDetour(outcome)) return takeDetour(outcome, () => formElement.requestSubmit());
 			open = false;
 			if (outcome.kind === 'success') {
 				// The page's data is loaded again, but a new secret is kept out

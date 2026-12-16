@@ -93,13 +93,15 @@
 	// The users forms say what failed where the administrator is, with the
 	// reference of an unexpected error, and leave the page and its draft as
 	// they are; where no answer came, they say that the tool can't tell what
-	// came of it, and show the users as they now are, where they can.
+	// came of it, and show the users as they now are, where they can. Where the
+	// sign-in has ended, each is sent again once the administrator has signed
+	// in again.
 
 	/** Adds a user, and shows the link that they choose a password with. */
 	const adding: SubmitFunction = ({ formData }) => {
 		const sent = formData.get('name');
 		const name = typeof sent === 'string' ? sent.trim() : '';
-		return async ({ result, update }) => {
+		return async ({ result, update, formElement }) => {
 			const outcome = outcomeOfAction<{ given: GivenLink }>(result);
 			switch (outcome.kind) {
 				case 'success':
@@ -114,14 +116,14 @@
 					await noAnswerToUsersForm(m.add_user_no_answer({ name }));
 					break;
 				default:
-					await treat(outcome, m.add_user_failed());
+					await treat(outcome, m.add_user_failed(), () => formElement.requestSubmit());
 			}
 		};
 	};
 
 	/** Gives a user a new password link, and shows it. */
 	const givingNewLink: SubmitFunction = () => {
-		return async ({ result, update }) => {
+		return async ({ result, update, formElement }) => {
 			const outcome = outcomeOfAction<{ given: GivenLink }>(result);
 			switch (outcome.kind) {
 				case 'success':
@@ -134,7 +136,7 @@
 					break;
 				default:
 					// A link made without an answer was never shown, and another voids it.
-					await treat(outcome, m.new_link_failed());
+					await treat(outcome, m.new_link_failed(), () => formElement.requestSubmit());
 			}
 		};
 	};

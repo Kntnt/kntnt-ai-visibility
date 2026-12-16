@@ -27,7 +27,8 @@
 	 * why at its field; a day taken says so in a toast. Where sending fails,
 	 * the dialog stays open with the day typed, and says why below its title;
 	 * where it got no answer, the page is loaded again, and the dialog closes
-	 * if it shows everything sent again.
+	 * if it shows everything sent again. Where the sign-in has ended, it is
+	 * sent again, with the day typed, once the user has signed in again.
 	 */
 	let {
 		open = $bindable(false),
@@ -74,7 +75,7 @@
 		const from = fieldOf(formData, 'day');
 		const failed = m.send_again_failed({ name });
 		const lift = limitTime(controller, requestLimit);
-		return async ({ result, update }) => {
+		return async ({ result, update, formElement }) => {
 			lift();
 			sending = false;
 			const outcome = outcomeOfAction<{ sentAgain: string }, Refused>(result);
@@ -92,7 +93,9 @@
 				case 'no answer':
 					return unanswered(sentTo, name, from);
 				default:
-					if (isDetour(outcome)) return takeDetour(outcome);
+					if (isDetour(outcome)) {
+						return takeDetour(outcome, () => formElement.requestSubmit());
+					}
 					failure = { title: failed, text: messageOf(outcome) };
 			}
 		};
