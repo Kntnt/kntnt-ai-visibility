@@ -23,3 +23,9 @@ export const version: string = packageJson.version;
 export function release(): string {
 	return `Konzilo AI Visibility ${version}`;
 }
+
+/**
+ * The user agent that the deliveries and the release check are sent with. It
+ * names the tool but not the release that runs.
+ */
+export const userAgent = 'Konzilo-AI-Visibility';

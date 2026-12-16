@@ -12,6 +12,7 @@ import type { LookupFunction } from 'node:net';
 import { performance } from 'node:perf_hooks';
 import { Webhook } from 'standardwebhooks';
 import { deliveryTimeout } from '#lib/destinations.ts';
+import { userAgent } from '#lib/server/release.ts';
 import {
 	checkAddress,
 	type AddressProblem,
@@ -92,7 +93,7 @@ export async function send(
 	const sentAt = new Date();
 	const headers: OutgoingHttpHeaders = {
 		'content-type': 'application/json',
-		'user-agent': 'Konzilo-AI-Visibility',
+		'user-agent': userAgent,
 		'webhook-id': id,
 		'webhook-timestamp': String(Math.floor(sentAt.getTime() / 1000)),
 		'webhook-signature': webhook.sign(id, sentAt, body)

@@ -4,7 +4,7 @@
 // and a User-Agent that names the tool but not its release.
 import { repository } from '#lib/guides.ts';
 import { reasonOf } from '#lib/server/db/index.ts';
-import { version } from '#lib/server/release.ts';
+import { userAgent, version } from '#lib/server/release.ts';
 import { dueToAsk, newerRelease, noteAsking, noteLatestTag } from '#lib/server/releases.ts';
 import { count } from '#lib/server/words.ts';
 import { releaseQueue } from './queue.ts';
@@ -89,7 +89,7 @@ async function askGitHub(
 		const response = await gitHubFetch(latestReleaseAddress, {
 			headers: {
 				accept: 'application/vnd.github+json',
-				'user-agent': 'Konzilo-AI-Visibility',
+				'user-agent': userAgent,
 				'x-github-api-version': '2022-11-28'
 			},
 			signal: AbortSignal.any([signal, timeout])
