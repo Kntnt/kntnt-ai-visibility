@@ -256,7 +256,8 @@ describe('settings', () => {
 	it('refuses to run before the installation holds an organisation', async () => {
 		await expect(collection.command(settings)).rejects.toThrow(
 			new CommandError(
-				'This installation holds no organisation yet. Import its settings file first, with import <file>.'
+				'This installation holds no organisation yet. Import its settings file first, with import <file>, ' +
+					'or set the installation up with link, which can create the organisation too.'
 			)
 		);
 	});

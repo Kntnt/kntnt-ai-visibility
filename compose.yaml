@@ -53,6 +53,9 @@ services:
   # the key secret, which seals the keys entered there.
   app:
     <<: *tool
+    # Signals, such as the one to stop, reach Node through an init process,
+    # which Node as the container's first process would not answer.
+    init: true
     environment:
       <<: *public-address
       DATABASE_URL: *database-url
@@ -85,6 +88,8 @@ services:
   # the settings files read-only in /settings.
   worker:
     <<: *tool
+    # As the app's, so that the worker stops when told to, even as it starts.
+    init: true
     command: [node, src/worker/main.ts]
     environment:
       <<: *public-address
