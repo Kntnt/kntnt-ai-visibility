@@ -113,15 +113,29 @@ export function outcomeOfAction<Data = Record<string, unknown>, Refusal = Record
 			return { kind: 'redirect', location: result.location };
 		case 'error': {
 			const { error } = result;
-			const status = result.status ?? error.status;
-			if (status === 401) return { kind: 'sign-in ended' };
-			if (status === 403) return { kind: 'access refused' };
-			if (error.reference !== undefined) {
-				return { kind: 'unexpected error', reference: error.reference };
-			}
-			return result.status === undefined ? { kind: 'no answer' } : { kind: 'unexpected error' };
+			return (
+				outcomeOfToolError(result.status ?? error.status, error) ??
+				(result.status === undefined ? { kind: 'no answer' } : { kind: 'unexpected error' })
+			);
 		}
 	}
+}
+
+/**
+ * The outcome of an error that the tool answered with, where its status or
+ * its reference tells it: the sign-in ended, with 401; access refused, with
+ * 403; or an unexpected error, with its reference. Undefined where neither
+ * tells it.
+ */
+function outcomeOfToolError(
+	status: number | undefined,
+	error: App.Error
+): Extract<Common, { kind: 'sign-in ended' | 'access refused' | 'unexpected error' }> | undefined {
+	if (status === 401) return { kind: 'sign-in ended' };
+	if (status === 403) return { kind: 'access refused' };
+	if (error.reference !== undefined)
+		return { kind: 'unexpected error', reference: error.reference };
+	return undefined;
 }
 
 /**
@@ -236,10 +250,8 @@ function outcomeOfError(
 	error: App.Error | undefined
 ): Outcome<FetchedFile, RefusedFile> {
 	if (error === undefined) return { kind: 'no answer' };
-	if (status === 401) return { kind: 'sign-in ended' };
-	if (status === 403) return { kind: 'access refused' };
-	if (error.reference !== undefined)
-		return { kind: 'unexpected error', reference: error.reference };
+	const told = outcomeOfToolError(status, error);
+	if (told) return told;
 	if (status < 500) return { kind: 'refusal', status, data: { message: error.message } };
 	return { kind: 'unexpected error' };
 }
