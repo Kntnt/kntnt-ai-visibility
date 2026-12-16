@@ -30,8 +30,8 @@ export async function startAnalysis({ boss, log }: Pick<Services, 'boss' | 'log'
  * Analyses the answers that await analysis, as the analysis job: organisation
  * by organisation, the oldest first, in batches. When the analysis of an
  * organisation's answers fails, it is logged, its error is kept for `status`,
- * and the rest of them wait until the job runs next; the other organisations
- * go on. It stops between batches when the signal is aborted.
+ * with since when it has been failing, for `/health`, and the rest of them
+ * wait until the job runs next; the other organisations go on. It stops between batches when the signal is aborted.
  */
 export async function analyseAwaitingAnswers(
 	services: Services,
@@ -93,13 +93,17 @@ async function analyseBatch({ db }: Services, organisationId: string): Promise<n
 	});
 }
 
-/** Keeps the latest error of the organisation's analysis, for `status` to show. */
+/**
+ * Keeps the latest error of the organisation's analysis, for `status` to
+ * show, beside since when the analysis has been failing, which the first
+ * failure after a batch that succeeded sets, for `/health`.
+ */
 async function keepFailure({ db, clock }: Services, organisationId: string, error: string) {
 	const failedAt = new Date(clock.now());
 	try {
 		await db
 			.insert(analysisFailure)
-			.values({ organisationId, failedAt, error })
+			.values({ organisationId, failedAt, error, failingSince: failedAt })
 			.onConflictDoUpdate({ target: analysisFailure.organisationId, set: { failedAt, error } });
 	} catch {
 		// The error is logged already. That it cannot be kept either, as when the

@@ -1,8 +1,9 @@
 import { and, count, desc, eq, max, sql } from 'drizzle-orm';
 import { dayBefore } from '#lib/days.ts';
-import { dayIn, timeOfDayHasCome, type Clock } from './clock.ts';
+import { dayIn, timeIn, timeOfDayHasCome, type Clock } from './clock.ts';
 import { reasonOf, type Database } from './db/index.ts';
-import { call, changeRecord, organisation, run, schedule } from './db/schema.ts';
+import { analysisFailure, call, changeRecord, organisation, run, schedule } from './db/schema.ts';
+import { heartbeatLimit, heartbeatTime, readHeartbeat } from './heartbeat.ts';
 import type { Log } from './log.ts';
 import { count as countOf } from './words.ts';
 
@@ -20,6 +21,13 @@ const defaultThreshold = 10;
  * to it.
  */
 const planningGrace = 10 * 60_000;
+
+/**
+ * How long the analysis of an organisation's answers may have been failing
+ * before `/health` responds with 503: the answers are uncounted meanwhile,
+ * and the deliveries stand still.
+ */
+const analysisFailingLimit = 60 * 60_000;
 
 /** What `/health` works with. The app gives it the real ones; the tests give their own. */
 export interface HealthServices {
@@ -50,11 +58,30 @@ export async function health({ db, clock, env, log }: HealthServices): Promise<R
 
 	const now = new Date(clock.now());
 	let organisations: Awaited<ReturnType<typeof readOrganisations>>;
+	let heartbeat: Awaited<ReturnType<typeof readHeartbeat>>;
+	let analysisFailures: Awaited<ReturnType<typeof readAnalysisFailures>>;
 	try {
 		organisations = await readOrganisations(db);
+		heartbeat = await readHeartbeat(db, now);
+		analysisFailures = await readAnalysisFailures(db);
 	} catch (error) {
 		log.error('health', `The database cannot be reached: ${reasonOf(error)}`);
 		return unhealthy(['The database cannot be reached.']);
+	}
+
+	const reasons: string[] = [];
+	// The worker notes its heartbeat whether or not there is anything to plan,
+	// but an installation with nothing to collect may do without the worker.
+	const { notedAt } = heartbeat;
+	if (notedAt ? !heartbeat.fresh : organisations.length > 0) {
+		const limit = countOf(heartbeatLimit / 60_000, 'minute');
+		log.warn(
+			'health',
+			notedAt
+				? `The worker last began to plan at ${heartbeatTime(notedAt)}, more than ${limit} ago.`
+				: 'The worker has never begun to plan, while the installation has a schedule.'
+		);
+		reasons.push(`The worker has done nothing for ${limit}.`);
 	}
 
 	let missing = 0;
@@ -78,7 +105,6 @@ export async function health({ db, clock, env, log }: HealthServices): Promise<R
 		}
 	}
 
-	const reasons: string[] = [];
 	if (missing > 0)
 		reasons.push(`The day’s scheduled run is missing for ${countOf(missing, 'organisation')}.`);
 	if (failing > 0) {
@@ -86,6 +112,17 @@ export async function health({ db, clock, env, log }: HealthServices): Promise<R
 			`${threshold}% or more of the calls failed in the latest scheduled run of ${countOf(failing, 'organisation')}.`
 		);
 	}
+	let analysisFailing = 0;
+	for (const failure of analysisFailures) {
+		if (now.getTime() - failure.failingSince.getTime() >= analysisFailingLimit) {
+			analysisFailing++;
+			log.warn(
+				'health',
+				`The analysis of the answers for ${failure.slug} has failed since ${timeIn(failure.timeZone, failure.failingSince)} (${failure.timeZone}): ${failure.error}`
+			);
+		}
+	}
+	if (analysisFailing > 0) reasons.push('The analysis has failed for an hour.');
 	if (reasons.length > 0) return unhealthy(reasons);
 	return new Response('The collection is running.', { status: 200 });
 }
@@ -150,6 +187,22 @@ async function readOrganisations(db: Database) {
 		...org,
 		latestRun: latestRuns.find((r) => r.organisationId === org.id)
 	}));
+}
+
+/**
+ * The analysis's failure of every organisation whose analysis is failing,
+ * with the organisation's slug and time zone, for the log.
+ */
+function readAnalysisFailures(db: Database) {
+	return db
+		.select({
+			slug: organisation.slug,
+			timeZone: organisation.timeZone,
+			failingSince: analysisFailure.failingSince,
+			error: analysisFailure.error
+		})
+		.from(analysisFailure)
+		.innerJoin(organisation, eq(organisation.id, analysisFailure.organisationId));
 }
 
 const unhealthy = (reasons: string[]) => new Response(reasons.join('\n'), { status: 503 });

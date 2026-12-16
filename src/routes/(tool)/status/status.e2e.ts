@@ -256,10 +256,12 @@ test.beforeAll(async ({ app }) => {
 			if (c.status === 'done') await storeAnswer(db, calls[i].id, startedAt, c);
 		}
 	}
+	const failedAt = new Date(storedAt - analysisError.minutesAgo * 60_000);
 	await db.insert(analysisFailure).values({
 		organisationId,
-		failedAt: new Date(storedAt - analysisError.minutesAgo * 60_000),
-		error: analysisError.error
+		failedAt,
+		error: analysisError.error,
+		failingSince: failedAt
 	});
 });
 

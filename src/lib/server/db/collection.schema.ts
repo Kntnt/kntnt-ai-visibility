@@ -2,6 +2,7 @@
 import { sql } from 'drizzle-orm';
 import {
 	boolean,
+	check,
 	date,
 	index,
 	integer,
@@ -121,3 +122,20 @@ export const answer = pgTable('answer', {
 	/** Every response the provider gave for the answer, in order. */
 	rawResponses: jsonb().$type<unknown[]>().notNull()
 });
+
+/**
+ * The worker's heartbeat: the time the planner last began to plan, which it
+ * notes each minute before it plans anything, so that `/health` and the
+ * worker's health check can tell a worker that has stopped or hung. The
+ * installation has one, so the table holds one row at most, missing until the
+ * planner first plans.
+ */
+export const workerHeartbeat = pgTable(
+	'worker_heartbeat',
+	{
+		/** Always true, so that there is never a second row. */
+		id: boolean().primaryKey().default(true),
+		notedAt: timestamp({ withTimezone: true }).notNull()
+	},
+	(t) => [check('worker_heartbeat_one_row', sql`${t.id}`)]
+);
