@@ -119,7 +119,7 @@ hand_over() {
 # that sets it, without its quotes. Nothing where no line sets it.
 env_value() {
 	local line value
-	line="$(grep -E "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=" .env 2>/dev/null | tail -n 1)" || return 0
+	line="$(grep -E "^[[:space:]]*(export[[:space:]]+)?${1}[[:space:]]*=" .env 2>/dev/null | tail -n 1)" || return 0
 	value="${line#*=}"
 	value="${value#"${value%%[![:space:]]*}"}"
 	value="${value%"${value##*[![:space:]]}"}"
@@ -303,7 +303,7 @@ list_missing_variables() {
 	local name missing=''
 	for name in $(git show "v$version:.env.example" | sed -nE 's/^#?[[:space:]]*([A-Z][A-Z0-9_]*)=.*/\1/p' | awk '!seen[$0]++'); do
 		[[ $name != DATABASE_URL && $name != ORIGIN ]] || continue
-		grep -Eq "^[[:space:]]*#?[[:space:]]*(export[[:space:]]+)?$name[[:space:]]*=" .env || missing+="${missing:+, }$name"
+		grep -Eq "^[[:space:]]*#?[[:space:]]*(export[[:space:]]+)?${name}[[:space:]]*=" .env || missing+="${missing:+, }$name"
 	done
 	[[ -z $missing ]] || echo "The new release's .env.example has variables that .env lacks, which it explains: $missing."
 }
