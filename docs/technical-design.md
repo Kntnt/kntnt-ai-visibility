@@ -668,7 +668,7 @@ The project supplies a Docker image with everything the tool needs and a Compose
   - a password;
   - the values of a database query. A database error is logged by the driver's own message, not by the query that Drizzle wraps it in.
 - **A failure that repeats,** such as the database's errors while it is down, is logged at most once a minute for each kind, and the next line says how many times it repeated, so that it never fills the disk.
-- **A command's output,** such as what `status` prints or the file that `export` writes, is no log line, and stays as it is.
+- **A command's output,** such as what `status` prints or the file that `export` writes, is no log line, and stays as it is. So are its refusals, such as of a mistake in `.env` or of a database without its migrations, and its error, `Error: <message>`, which are what the command answers whoever ran it, on standard error: `src/worker/cli.ts` writes them itself, not through the log module, so that they carry no level and no part.
 - **Compose's log options** bound each service's log, with a size and a number of files for Docker's default driver, which whoever runs the tool can change with an override file.
 
 ## Prepared for SaaS
