@@ -66,6 +66,7 @@ The proposal is SvelteKit 3 with Svelte 5 on Node.js, with PostgreSQL as the onl
 | Signed deliveries | [standardwebhooks](https://github.com/standard-webhooks/standard-webhooks), under MIT | The package of the [Standard Webhooks](https://www.standardwebhooks.com) specification, whose libraries for many languages let a receiver check the signature without code of its own |
 | Printing | Print CSS, and [Paged.js](https://pagedjs.org) for the print preview | Every page is printed from the browser, with no PDF engine on the server. The preview lays the pages out from the same print CSS |
 | Validation, tests, code style | Zod, Vitest, Playwright, ESLint, Prettier, and axe-core for accessibility | The command-line tool's default choices |
+| The tests' checks of the documents | [Ajv](https://ajv.js.org), under MIT, and [github-slugger](https://github.com/Flet/github-slugger), under ISC | Ajv validates every delivery that the tests make against [the JSON Schema](#deliveries) of a delivery, and github-slugger gives the documents' headings their anchors as GitHub does, for the test of [the documents' links](#development) |
 | Package manager | pnpm | The most common in the Svelte world |
 | Web server | Caddy | The same web server as in Konzilo |
 | Operation | A Docker image, published on GitHub's container registry, run with Docker Compose together with PostgreSQL and Caddy | The same set-up locally and on a server of one's own |
@@ -193,7 +194,8 @@ A user downloads the answers, the figures or the daily counts from the Overview,
 - **The writers** know nothing of the files' content, so that every file comes in every format alike. Each takes what the file holds, its title, the columns and the rows, and the reader's language, which only Excel uses, so that the `export` command can ask for English. A column may hold detail rather than a value, as the answers' hits are, which JSON writes and CSV and Excel leave out. CSV and JSON stream, a page of rows at a time, so a file of any size takes little memory. Excel's writer makes its file as a whole: it reads every row first, holds the table in memory while it makes the file, and may refuse a table it can't hold, or one that would need more memory than its limit, so CSV or JSON suits a very large file.
   - **CSV** follows RFC 4180: comma-separated, a point for decimals, CRLF line endings, UTF-8, and a header row in English. Days are written `YYYY-MM-DD`, times in UTC, and numbers without thousands separators. csv-stringify writes it, as a stream.
   - **Excel** is an .xlsx file with one sheet for the table, named by the file's title, written by write-excel-file. Its headings are in the reader's language, numbers are stored as numbers, rates, the change and its bounds among them, are formatted as percentages and days are dates. A second sheet says what the file holds. A rate is a share formatted `0.0%`, which Excel writes with the reader's decimal mark, a time a date and time in the organisation's time zone, and a heading of a time names the zone, such as `time (Europe/London)`. A text longer than Excel allows, 32,767 characters, is cut and ends with ` […]`, and the second sheet notes how many were. A table longer than a sheet allows, 1,048,575 rows after the headings, is refused, with a message that says to choose a shorter period or CSV. write-excel-file makes the file as a whole, so the table is held in memory while it is made.
-    - **The writer's limit of memory:** as it reads the rows, the writer estimates the memory that the file will need, from its cells and the length of their text, and refuses the file once the estimate passes its limit, with a message that says to choose a shorter period, or CSV or JSON, as it refuses a table longer than a sheet. The limit is a constant in the writer, not a setting, set by measurement so that a file at the limit makes the app's memory grow by at most about 500 MB, and a server with 2 GB keeps running while it is made. It is set for one file, so two made at once can each use it.
+    - **The writer's limit of memory:** as it reads the rows, the writer estimates the memory that the file will need, from its cells and the length of their text, and refuses the file once the estimate passes its limit, with a message that says to choose a shorter period, or CSV or JSON, as it refuses a table longer than a sheet. The limit is a constant in the writer, not a setting, set by measurement so that a file at the limit makes the app's memory grow by at most about 500 MB, and a server with 2 GB keeps running while it is made. It is set for one file, so two made at once can each use it. A table longer than a sheet would pass it, so it is the limit of memory that refuses such a table now.
+    - **What fits:** the estimate weighs a row, an empty cell, a cell with a value and a character of text, and the weights were raised until every file at the limit, of eight kinds of table, made the heap grow by at most 500 MB, with a margin for the spread between runs. A measurement test, run on demand, makes those files, each in a Node process of its own, with the heap that Node gives itself on a server with 2 GB. On 15 December 2026 the heap grew by at most 386 MB, and in the app's image, in a container limited to 2 GB, by at most 381 MB. A typical measurement's file then holds about 5,600 answers, some 18 weeks, or about 80 days of daily counts, which [the guide to using the tool](using.md#what-fits-in-an-excel-file) gives.
   - **JSON** is one document, written as a stream, with keys in English. At its top it says what it holds: the format's version, now 1, the organisation, the file, the period, the comparison, the filters, when it was made, in UTC as ISO 8601, and the columns, each with its name, which is its heading in English, and what it holds. The rows follow, one per line, each an object keyed by the columns' names; where columns share a heading, the second is named such as `Area (2)`, the third `Area (3)`.
 - **File names** take the form `<slug>-<file>-<first day>-to-<last day>.<csv|xlsx|json>`, such as `example-daily-counts-2026-09-01-to-2026-11-30.csv`.
 - **The download** is a GET request under the Overview, `/download`. It takes the Overview's query string keys, the file and the format, as `file` and `format`, such as `/download?file=daily-counts&format=csv&from=2026-09-01&to=2026-11-30`, and every signed-in user may make it. A value the Overview would fall back from falls back the same way here, so the period ends yesterday at the latest. The response is an attachment, streamed, so that a large download starts at once and doesn't time out. A file that its format can't hold, or that passes the Excel writer's limit of memory, is refused with 422 and the writer's message, in the user's language, which SvelteKit gives as JSON to a fetch. A CSV or JSON download whose rows fail midway ends its stream with an error, so that the browser ends the download as failed rather than as a whole file, and the failure is logged with a reference.
@@ -309,7 +311,7 @@ All data belongs to an organisation, and the answers are the only source of the 
 
   A download takes the same keys, as [Exports](#exports) says, so that it holds what the Overview shows.
 - **The page header** links to Settings and Status for administrators, and to Destinations for administrators and integrators.
-- **The links to the guides:** **Help** in the user menu opens the guide to using the tool, and Destinations links to the guide to writing a receiver. Each links to the guide on GitHub at the tag of the release that runs, such as `v0.7.0`, through one constant that holds the repository's address, so that nobody reads about another release. A build between releases links to the last release's tag, which its version names. Neither link is printed.
+- **The links to the guides:** **Help** in the user menu opens the guide to using the tool, Destinations links to the guide to writing a receiver, and the pages that say the tool isn't set up, or that the installation must be split, link to their sections of the guide to running the tool. Each links to the guide on GitHub at the tag of the release that runs, such as `v0.7.0`, through one constant that holds the repository's address, so that nobody reads about another release. A build between releases links to the last release's tag, which its version names. No such link is printed.
 - **The warning about a failing destination** shows at the top of every page, to every user, as [Destinations and deliveries](#destinations-and-deliveries) says. The root layout's reading of it can't fail the page: if it fails, the page shows without the warning, and the failure is logged.
 
 - **Charts** are built with shadcn-svelte's chart component, on LayerChart. Each can show as a table, and be read a day at a time with the arrow keys. While any competitor's curve is shown, they draw neither the comparison's curve nor the own brand's band, and the value axis no longer makes room for the band, but the tooltip and the table still give the comparison's values and the own brand's interval.
@@ -342,16 +344,18 @@ All data belongs to an organisation, and the answers are the only source of the 
 
   Every page that makes requests of its own uses it, so that Settings, its users forms, Destinations, Status, the Download menu, the side sheet and the set-up and password pages behave alike.
 - **No page is replaced by an error page** when an action fails. The message shows where the user is, as a toast or inline, with the reference of an unexpected error, and what was typed stays, the draft in Settings among it, also when one of the users forms fails. A load that fails as the user arrives still gives the error page.
-- **The time limits** of the fetches:
+- **The time limits** of the requests:
   - a review and the check of the draft, 30 seconds;
   - a save, 10 minutes, since it may make test calls and recalculate;
-  - a test delivery, 45 seconds;
+  - a test delivery, 45 seconds, and Destinations' other actions, 30 seconds;
   - the answers behind a figure, 30 seconds;
-  - an Excel download, 10 minutes.
+  - an Excel download, 10 minutes;
+  - signing in again in the dialog, and opening a set-up or password link, 30 seconds;
+  - Status's update, 10 seconds, which is how often it updates.
 
-  A fetch that passes its limit is an outcome with no answer.
+  A request that passes its limit is an outcome with no answer. The forms of the Users section, changing one's own password and **Start a run** wait for their answer with no limit of their own.
 - **An outcome that isn't known,** where no answer came, is said to be so:
-  - **A save:** the page says that it can't yet tell whether the settings were saved. Once the tool can be reached, it reviews the draft again. If the review finds none of the draft's changes left to make, the page says that the settings were saved and clears the draft. Otherwise it says that nothing was saved and keeps the draft.
+  - **A save:** the page says that it can't yet tell whether the settings were saved, and asks the tool every three seconds, or at once when the browser is back online, until it can be reached. The app keeps the saves under way in its memory, and waits up to 20 seconds for one of the organisation's to end, since a save goes on when the connection to its page is lost. It then reviews the draft's edits against the settings as they are. If the review finds none of the draft's changes left to make, the page says that the settings were saved and clears the draft. Otherwise it says that nothing was saved, shows the new review and keeps the draft.
   - **A new secret:** the message says that the tool can't tell whether a new secret was made, and to show the secret to see which is in force.
   - **The other actions** in Destinations and Users: the page reloads its data and says what it now shows.
 - **Destinations' messages** say what happened: refused for the key secret, refused for access, the destination gone, only where the server says it is, or an unexpected error, with its reference. The test delivery and **Show the secret** say when they fail, the test delivery in the card and in the dialog alike, and a dialog keeps what was typed.
@@ -360,14 +364,14 @@ All data belongs to an organisation, and the answers are the only source of the 
 
 ### When the sign-in has ended
 
-- **The server tells the page.** A request made by a page's own script without a valid session gets 401, which the module for a request's outcome tells apart from any other refusal. A navigation still goes to sign-in, as before.
-- **The sign-in dialog:** the page then opens a dialog that says the sign-in has ended, and takes the email and password.
+- **The server tells the page.** A request made by a page's own script without a valid session gets 401, which the module for a request's outcome tells apart from any other refusal. Such a request is an enhanced form's, which SvelteKit marks, or a fetch that asks for no page, such as of a file. A navigation, a request for a page's data that following a link makes among them, still goes to sign-in, as before, and so does an action sent from a page without its script.
+- **The sign-in dialog:** the page then opens a dialog that says the sign-in has ended, and takes the email and password, with the user's own email filled in. The root layout holds it for every page that a user signed in sees, and one dialog serves every request that finds the sign-in ended meanwhile. Only signing in closes it.
   - It signs in through the same action and Better Auth handler as the sign-in page, under the same rate limiting and with the same message for a wrong email or password, so that it opens no way round them.
   - It keeps the page and its state: the draft, a dialog's fields, such as Destinations', and the section shown.
   - The background check of Settings' draft pauses while the dialog is open, so that no prompt appears unasked.
-- **After signing in again,** the page repeats the request that found the sign-in ended, such as the review.
+- **After signing in again,** the page repeats each request that found the sign-in ended, such as the review. Status's update is not repeated, since the next one covers it.
   - If the user who signed in may no longer make it, the page says so and keeps the draft in the tab.
-  - If another user signs in, the page asks before it reloads, since the draft is the first user's.
+  - If another user signs in, the dialog asks before it reloads the page, since the draft is the first user's: the first user signs in again, or the page is reloaded, with no question from the leave guard.
 - **The leave guard** asks only when the user leaves Settings themselves, never because a request found the sign-in ended.
 - **The draft** still lives only in the browser tab's memory, as [ADR 0003](adr/0003-save-the-settings-as-one-draft.md) says.
 
@@ -630,7 +634,7 @@ The project supplies a Docker image with everything the tool needs and a Compose
   - on the first line that `status` prints;
   - on the app's and the worker's start lines, such as `info worker: Kntnt AI Visibility 0.7.0 started`.
 
-  It shows nowhere else: not in `/health`, which anyone can reach, not to observers and integrators, and not in the printed report.
+  It is written nowhere else: not in `/health`, which anyone can reach, not to observers and integrators, and not in the printed report. Its version is in the addresses of [the links to the guides](#the-interface), though, which lead to the guides at the release's tag: every user signed in has them, and so does a visitor to the page that says the tool isn't set up, or that the installation must be split.
 
 ### Starting
 
