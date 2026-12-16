@@ -1,6 +1,6 @@
-// The worker's question to GitHub about the latest release, at most once in
-// 24 hours, in a job of its own, so that it holds up neither the planner nor
-// any other job. It sends GitHub nothing about the installation: no token,
+// The worker's release check, which asks GitHub for the latest release, at
+// most once in 24 hours, in a job of its own, so that it holds up neither the
+// planner nor any other job. It sends GitHub nothing about the installation: no token,
 // and a User-Agent that names the tool but not its release.
 import { repository } from '#lib/guides.ts';
 import { reasonOf } from '#lib/server/db/index.ts';
@@ -26,7 +26,7 @@ const defaultTimeout = 10_000;
  * is due to ask, as the planner does every minute. A failure is logged, so
  * that the planner's other work is done all the same.
  */
-export async function planReleaseQuestion(
+export async function planReleaseCheck(
 	services: Pick<Services, 'db' | 'boss' | 'clock' | 'log' | 'checkForReleases'>
 ): Promise<void> {
 	if (!services.checkForReleases) return;
@@ -45,9 +45,9 @@ export async function planReleaseQuestion(
 /**
  * Asks GitHub for the latest release, as the job of the release queue,
  * where the worker checks for releases and has not asked in 24 hours, and
- * stores its tag, where the answer can be read. The first time it learns of
- * a given release newer than the one that runs, it logs it. A failure to
- * reach GitHub, a time-out or an answer that can't be read is logged, and
+ * stores its tag, where the response can be read. The first time it learns
+ * of a given release newer than the one that runs, it logs it. A failure to
+ * reach GitHub, a time-out or a response that can't be read is logged, and
  * changes nothing stored but when it asked. Stopped while it asks, it gives up.
  */
 export async function askForLatestRelease(
@@ -60,33 +60,33 @@ export async function askForLatestRelease(
 	if (!services.checkForReleases) return;
 	const asking = await noteAsking(services.db, new Date(services.clock.now()));
 	if (!asking) return;
-	const answer = await askGitHub(services, signal);
-	if ('stopped' in answer) return;
-	if ('failure' in answer) {
+	const check = await askGitHub(services, signal);
+	if ('stopped' in check) return;
+	if ('failure' in check) {
 		services.log.info(
 			'releases',
-			`The latest release could not be learnt from GitHub: ${answer.failure}`
+			`The latest release could not be learnt from GitHub: ${check.failure}`
 		);
 		return;
 	}
-	await noteLatestTag(services.db, answer.tag);
-	const newer = newerRelease(answer.tag, version);
-	if (newer && answer.tag !== asking.tagBefore) {
+	await noteLatestTag(services.db, check.tag);
+	const newer = newerRelease(check.tag, version);
+	if (newer && check.tag !== asking.tagBefore) {
 		services.log.info('releases', `Release ${newer} is out; this installation runs ${version}.`);
 	}
 }
 
-/** What GitHub's answer came to: the latest release's tag, why it could not be learnt, or that the worker stopped meanwhile. */
-type Answer = { tag: string } | { failure: string } | { stopped: true };
+/** What a release check came to: the latest release's tag, why it could not be learnt, or that the worker stopped meanwhile. */
+type ReleaseCheck = { tag: string } | { failure: string } | { stopped: true };
 
-/** Asks GitHub for the latest release, within the time limit, and reads its tag from the answer. */
+/** Asks GitHub for the latest release, within the time limit, and reads its tag from the response. */
 async function askGitHub(
 	{
 		gitHubFetch = fetch,
 		releaseTimeout = defaultTimeout
 	}: Pick<Services, 'gitHubFetch' | 'releaseTimeout'>,
 	signal: AbortSignal
-): Promise<Answer> {
+): Promise<ReleaseCheck> {
 	const timeout = AbortSignal.timeout(releaseTimeout);
 	try {
 		const response = await gitHubFetch(latestReleaseAddress, {
@@ -111,8 +111,8 @@ async function askGitHub(
 	}
 }
 
-/** The tag of the release in GitHub's answer, or why it can't be read. */
-function tagIn(text: string): Answer {
+/** The tag of the release in GitHub's response, or why it can't be read. */
+function tagIn(text: string): ReleaseCheck {
 	let body: unknown;
 	try {
 		body = JSON.parse(text);

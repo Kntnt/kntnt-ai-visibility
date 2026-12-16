@@ -5,37 +5,37 @@ import packageJson from '../../package.json' with { type: 'json' };
 import { run } from './commands/run.ts';
 import { status } from './commands/status.ts';
 
-// The worker's question to GitHub about the latest release, at the
-// collection's seam: the worker runs in the test's process on the test's
-// clock, and asks a GitHub of the test's own, which answers as scripted, so
+// The worker's release check, which asks GitHub for the latest release, at
+// the collection's seam: the worker runs in the test's process on the test's
+// clock, and asks a GitHub of the test's own, which responds as scripted, so
 // that no test reaches GitHub.
 
-/** What GitHub answers a request with: an answer, or a failure of the network, by throwing. */
-type Answer = (signal: AbortSignal) => Promise<Response>;
+/** How GitHub responds to a request: with a response, or with a failure of the network, by throwing. */
+type Respond = (signal: AbortSignal) => Promise<Response>;
 
-/** An answer that names the release with the tag as the latest, as GitHub's API does. */
+/** A response that names the release with the tag as the latest, as GitHub's API does. */
 const latest =
-	(tag: string): Answer =>
+	(tag: string): Respond =>
 	() =>
 		Promise.resolve(Response.json({ tag_name: tag, name: tag, draft: false, prerelease: false }));
 
-/** GitHub, as a test gives it to the worker: it answers each request with the next answer given, and keeps the requests. */
-function fakeGitHub(...answers: Answer[]) {
+/** GitHub, as a test gives it to the worker: it responds to each request as the next given says, and keeps the requests. */
+function fakeGitHub(...responses: Respond[]) {
 	const requests: Request[] = [];
 	const fetch: typeof globalThis.fetch = (input, init) => {
 		const request = new Request(input, init);
 		requests.push(request);
-		const answer = answers.shift();
-		if (!answer) throw new Error(`GitHub was asked more often than the test said: ${request.url}`);
-		return answer(request.signal);
+		const respond = responses.shift();
+		if (!respond) throw new Error(`GitHub was asked more often than the test said: ${request.url}`);
+		return respond(request.signal);
 	};
-	return { requests, fetch, answers };
+	return { requests, fetch, responses };
 }
 
 /** The release that runs, by the version in package.json. */
 const running = packageJson.version;
 
-describe('the worker’s question to GitHub about the latest release', () => {
+describe('the worker’s release check', () => {
 	let collection: Collection;
 
 	/** Starts the collection at 06:00 on a Monday, the time of the example organisation's run, with GitHub as given. */
@@ -146,8 +146,8 @@ describe('the worker’s question to GitHub about the latest release', () => {
 		expect(collection.logged).toEqual([]);
 	});
 
-	/** An answer that never comes, until the request is given up. */
-	const silence: Answer = (signal) =>
+	/** A response that never comes, until the request is given up. */
+	const silence: Respond = (signal) =>
 		new Promise((_, reject) =>
 			signal.addEventListener('abort', () => reject(new Error('aborted', { cause: signal.reason })))
 		);
@@ -155,41 +155,41 @@ describe('the worker’s question to GitHub about the latest release', () => {
 	it.each([
 		{
 			failure: 'GitHub can’t be reached',
-			answer: (() =>
+			respond: (() =>
 				Promise.reject(
 					new TypeError('fetch failed', {
 						cause: new Error('getaddrinfo ENOTFOUND api.github.com')
 					})
-				)) satisfies Answer,
+				)) satisfies Respond,
 			reason: 'getaddrinfo ENOTFOUND api.github.com'
 		},
 		{
 			failure: 'GitHub doesn’t answer in time',
-			answer: silence,
+			respond: silence,
 			reason: 'no answer within 1 second'
 		},
 		{
 			failure: 'GitHub answers with an error',
-			answer: (() =>
+			respond: (() =>
 				Promise.resolve(
 					Response.json({ message: 'Server Error' }, { status: 503 })
-				)) satisfies Answer,
+				)) satisfies Respond,
 			reason: 'HTTP 503'
 		},
 		{
-			failure: 'the answer is no JSON',
-			answer: (() => Promise.resolve(new Response('<html>Unicorn!</html>'))) satisfies Answer,
+			failure: 'the response is no JSON',
+			respond: (() => Promise.resolve(new Response('<html>Unicorn!</html>'))) satisfies Respond,
 			reason: 'its answer is no JSON'
 		},
 		{
-			failure: 'the answer names no tag',
-			answer: (() => Promise.resolve(Response.json({ name: 'v99.1.0' }))) satisfies Answer,
+			failure: 'the response names no tag',
+			respond: (() => Promise.resolve(Response.json({ name: 'v99.1.0' }))) satisfies Respond,
 			reason: 'its answer has no tag_name'
 		}
 	])(
 		'where $failure, logs one line with the reason, changes nothing that status shows, and leaves /health as it was',
-		async ({ answer, reason }) => {
-			const github = fakeGitHub(latest('v99.0.0'), answer);
+		async ({ respond, reason }) => {
+			const github = fakeGitHub(latest('v99.0.0'), respond);
 			await start({ gitHubFetch: github.fetch, releaseTimeout: 1000 });
 			await collection.plan();
 			await collection.work();

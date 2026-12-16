@@ -22,7 +22,7 @@ import {
 	type DeliveryJob,
 	type NoteJob
 } from './queue.ts';
-import { askForLatestRelease, planReleaseQuestion } from './releases.ts';
+import { askForLatestRelease, planReleaseCheck } from './releases.ts';
 import type { Services } from './services.ts';
 
 /**
@@ -137,8 +137,8 @@ export async function startWorker(services: Services): Promise<Worker> {
 			// all the same, so that the deliveries wait for no failure of the
 			// collection's. Their own failure is logged, and is not the job's.
 			await planDeliveries(services);
-			// The question itself is a job of its own, which nothing waits for.
-			await planReleaseQuestion(services);
+			// The release check itself is a job of its own, which nothing waits for.
+			await planReleaseCheck(services);
 		}
 	});
 	await work(releaseQueue, 'releases', polling, (job) =>
