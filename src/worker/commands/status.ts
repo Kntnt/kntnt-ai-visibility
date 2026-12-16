@@ -1,5 +1,6 @@
 import { timeIn } from '#lib/server/clock.ts';
 import { release } from '#lib/server/release.ts';
+import { readNewerRelease } from '#lib/server/releases.ts';
 import {
 	monthIn,
 	readAnalysis,
@@ -9,7 +10,7 @@ import {
 	readUse
 } from '#lib/server/status.ts';
 import { agreeing, count } from '#lib/server/words.ts';
-import { findOrganisation, readOptions, type Command } from '../command.ts';
+import { findOrganisation, readOptions, type Command, type Context } from '../command.ts';
 
 /** How many of the latest runs `status` shows. */
 const latestRuns = 10;
@@ -23,11 +24,26 @@ const latestRuns = 10;
  * await analysis, and while the analysis keeps failing, its latest error; and
  * the month's calls, tokens and searches per provider, which is what the
  * providers charge for. Status, in the app, shows the same from the same
- * queries.
+ * queries. Where a release newer than the one that runs is out, as the
+ * worker last learnt from GitHub, it says so on its last line, with the
+ * address of the changelog at the new release's tag.
  */
-export const status: Command = async ({ db, clock, print }, args) => {
+export const status: Command = async (context, args) => {
 	const options = readOptions(args, 'status [--organisation <slug>]', {});
-	const organisation = await findOrganisation(db, options.organisation);
+	const organisation = await findOrganisation(context.db, options.organisation);
+	await printCollection(context, organisation);
+	// Last, so that the lines before it are as they were, for a script that reads them.
+	const newer = await readNewerRelease(context.db, context.checkForReleases ?? false);
+	if (newer) {
+		context.print(`Release ${newer.version} is out: ${newer.changelog} says what it changes.`);
+	}
+};
+
+/** Prints the release that runs, and how the organisation's collection is going. */
+async function printCollection(
+	{ db, clock, print }: Context,
+	organisation: Awaited<ReturnType<typeof findOrganisation>>
+): Promise<void> {
 	// First, so that the lines after it are as they were before it, for a script that reads them.
 	print(release());
 	print(`Organisation: ${organisation.name} (${organisation.slug})`);
@@ -111,4 +127,4 @@ export const status: Command = async ({ db, clock, print }, args) => {
 				`${count(u.outputTokens, 'output token')}, ${count(u.searches, 'search', 'searches')}.`
 		);
 	}
-};
+}

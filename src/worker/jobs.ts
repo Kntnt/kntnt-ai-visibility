@@ -17,10 +17,12 @@ import {
 	deliveryQueue,
 	noteQueue,
 	plannerQueue,
+	releaseQueue,
 	type CallJob,
 	type DeliveryJob,
 	type NoteJob
 } from './queue.ts';
+import { askForLatestRelease, planReleaseQuestion } from './releases.ts';
 import type { Services } from './services.ts';
 
 /**
@@ -67,6 +69,9 @@ export interface Worker {
  * sends a job for each destination with something to deliver, whether or not
  * the rest could be planned, and it works the deliveries of several
  * destinations at once, each destination's one at a time, taking turns.
+ * Where the worker checks for releases, the planner also sends the job that
+ * asks GitHub for the latest release, once 24 hours have passed since it last
+ * asked, and the worker works it in a queue of its own.
  * A job that fails is logged, and pg-boss then fails it, or runs it again,
  * as its queue's options say.
  */
@@ -132,8 +137,13 @@ export async function startWorker(services: Services): Promise<Worker> {
 			// all the same, so that the deliveries wait for no failure of the
 			// collection's. Their own failure is logged, and is not the job's.
 			await planDeliveries(services);
+			// The question itself is a job of its own, which nothing waits for.
+			await planReleaseQuestion(services);
 		}
 	});
+	await work(releaseQueue, 'releases', polling, (job) =>
+		askForLatestRelease(services, AbortSignal.any([job.signal, stopping.signal]))
+	);
 	await boss.schedule(plannerQueue, '* * * * *', null, { missed: 'once' });
 	await startAnalysis(services);
 
@@ -142,7 +152,8 @@ export async function startWorker(services: Services): Promise<Worker> {
 		plannerQueue,
 		analysisQueue,
 		noteQueue,
-		deliveryQueue
+		deliveryQueue,
+		releaseQueue
 	];
 	return {
 		async stop(timeout) {

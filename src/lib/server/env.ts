@@ -40,8 +40,9 @@ const exampleDatabase = 'postgres://postgres:password@localhost:5432/postgres';
  * which signs the sessions, and the public address, which the worker and
  * the commands need only for `link`, which says so itself. Where they are
  * set, the public address and the HTTPS port must be right, the key secret
- * long enough, and whether private destinations are allowed must be said
- * in a value that the tool takes.
+ * long enough, and whether private destinations are allowed, and whether
+ * the worker asks GitHub for newer releases, must be said in a value that
+ * the tool takes.
  */
 export function mistakesIn(env: Environment, starter: Starter): string[] {
 	const others =
@@ -51,7 +52,8 @@ export function mistakesIn(env: Environment, starter: Starter): string[] {
 					starter === 'app' ? authSecretMistake(env.BETTER_AUTH_SECRET) : undefined,
 					...publicAddressMistakes(env, starter),
 					keySecretMistake(env[keySecretVariable]),
-					allowPrivateMistake(env[allowPrivateVariable])
+					allowPrivateMistake(env[allowPrivateVariable]),
+					checkForReleasesMistake(env[checkForReleasesVariable])
 				];
 	return [databaseMistake(env.DATABASE_URL), ...others].filter((mistake) => mistake !== undefined);
 }
@@ -179,6 +181,29 @@ function allowPrivateMistake(value: string | undefined): string | undefined {
 	const given = value?.trim().toLowerCase();
 	if (!given || allowing.includes(given) || refusing.includes(given)) return undefined;
 	return `${allowPrivateVariable} is "${value}", which it doesn't take. Set it to true, 1 or yes to allow private destinations, or leave it out.`;
+}
+
+/**
+ * The environment variable that switches off the worker's daily question to
+ * GitHub about the latest release, and the notice of a newer one in Status
+ * and `status`.
+ */
+export const checkForReleasesVariable = 'AI_VISIBILITY_CHECK_FOR_RELEASES';
+
+/**
+ * Whether the worker asks GitHub for the latest release, and Status and
+ * `status` tell of a newer one: unless `false`, `0` or `no`, in any case,
+ * switches it off. Not set, it is on; the check of the environment refuses
+ * a value that is none of those it takes.
+ */
+export function checksForReleases(env: Environment): boolean {
+	return !refusing.includes(env[checkForReleasesVariable]?.trim().toLowerCase() ?? '');
+}
+
+function checkForReleasesMistake(value: string | undefined): string | undefined {
+	const given = value?.trim().toLowerCase();
+	if (!given || allowing.includes(given) || refusing.includes(given)) return undefined;
+	return `${checkForReleasesVariable} is "${value}", which it doesn't take. Set it to false, 0 or no to stop the worker asking GitHub for newer releases, or leave it out.`;
 }
 
 /**

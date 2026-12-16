@@ -34,6 +34,13 @@ export const noteQueue = 'note';
  */
 export const deliveryQueue = 'delivery';
 
+/**
+ * The queue of the question to GitHub about the latest release, which the
+ * planner sends at most once in 24 hours, so that the question holds up no
+ * other job. It holds at most one job waiting to start.
+ */
+export const releaseQueue = 'release';
+
 /** What the jobs in a call queue carry: the call, and which of its attempts the job makes, from 1. */
 export interface CallJob {
 	callId: string;
@@ -98,9 +105,16 @@ const noteQueueOptions = { retryLimit: 2 } satisfies Omit<Queue, 'name'>;
 const deliveryQueueOptions = { policy: 'stately', retryLimit: 0 } satisfies Omit<Queue, 'name'>;
 
 /**
+ * The question about the latest release is asked once, and a job that fails
+ * is not run again, since the planner sends another once 24 hours have passed.
+ */
+const releaseQueueOptions = { policy: 'stately', retryLimit: 0 } satisfies Omit<Queue, 'name'>;
+
+/**
  * Starts pg-boss, the job queue kept in the database, with a queue for the
  * calls to each provider, one for the planner, one for the analysis, one
- * for the notes of the model a provider reported and one for the deliveries.
+ * for the notes of the model a provider reported, one for the deliveries and
+ * one for the question about the latest release.
  * pg-boss installs its own tables, in the schema `pgboss`, if they are not
  * there yet. The worker's instance also looks after the queue; those of the
  * commands and the app only send to it. pg-boss's errors and warnings go to
@@ -130,5 +144,6 @@ export async function startBoss(
 	await boss.createQueue(analysisQueue, analysisQueueOptions);
 	await boss.createQueue(noteQueue, noteQueueOptions);
 	await boss.createQueue(deliveryQueue, deliveryQueueOptions);
+	await boss.createQueue(releaseQueue, releaseQueueOptions);
 	return boss;
 }

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A notice of a newer release. The worker asks GitHub once a day for the tool's latest release, and where it is newer than the one that runs, Status tells the administrators, beside the release that runs, "Release 0.9.0 is out. Ask whoever runs the server to upgrade the tool.", with a link to the changelog at its tag, and `status` says so on its last line, after the lines it printed before, as [Newer releases](docs/running.md#newer-releases) describes. Observers and integrators never see it, and neither `/health` nor the printed report names it. The worker sends GitHub no token and not the release that runs, and logs the first time it learns of a given newer release, and a failure to learn it, at `info` under `releases`. It needs to reach `api.github.com`; set `AI_VISIBILITY_CHECK_FOR_RELEASES="false"` in `.env` to switch it off. The tool refuses to start with a value of it other than `true`, `1` or `yes`, or `false`, `0` or `no`, in any case. The tool still never upgrades itself, as [ADR 0006](docs/adr/0006-upgrade-on-the-server-never-from-inside-the-tool.md) records.
+
 ### Fixed
 
 - For developers: a release builds the app once, on the runner's own platform, not again for arm64 under emulation, where the build of 0.7.0's image hung until it was run again. CI builds the image for amd64 and arm64 for every push, but publishes nothing, so that a change that breaks the build shows before a release is tagged, and a build that hangs fails after 30 minutes.

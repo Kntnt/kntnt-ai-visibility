@@ -15,7 +15,9 @@
 	/**
 	 * Status, for administrators: whether the collection works. It shows the
 	 * release that runs, which an administrator names when they report a
-	 * fault, the runs of the last 14 days, the calls still being tried in
+	 * fault, and beside it a newer release, where one is out, with a link to
+	 * its changelog, so that they ask whoever runs the server to upgrade the
+	 * tool. It shows the runs of the last 14 days, the calls still being tried in
 	 * them, while there are any, and those that failed, how the analysis is
 	 * going, this month's use per provider, and every change record, and
 	 * starts a run by hand. While a run is going, it updates
@@ -67,7 +69,24 @@
 	<h1 class="text-2xl font-semibold">{m.status()}</h1>
 	<StartRun toAsk={shown.status.runByHand} onasked={update} />
 </div>
-<p class="mt-2 text-sm text-secondary-foreground">{data.release}</p>
+<div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-secondary-foreground">
+	<p>{data.release}</p>
+	{#if data.newerRelease}
+		<p class="print:hidden">
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- the changelog, outside the tool -->
+			<a
+				class="underline"
+				href={data.newerRelease.changelog}
+				target="_blank"
+				rel="noopener noreferrer"
+			>
+				{m.status_newer_release({ version: data.newerRelease.version })}
+			</a>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{m.status_ask_to_upgrade()}
+		</p>
+	{/if}
+</div>
 <div role="status" class="print:hidden">
 	{#if failedAt}
 		<p class="mt-2 text-sm text-secondary-foreground">

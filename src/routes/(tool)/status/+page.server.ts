@@ -3,13 +3,16 @@ import { administratorOnly } from '#lib/server/access.ts';
 import { database, queue } from '#lib/server/app.ts';
 import { readChangeRecords } from '#lib/server/change-records.ts';
 import { systemClock } from '#lib/server/clock.ts';
+import { checksForReleases } from '#lib/server/env.ts';
 import { release } from '#lib/server/release.ts';
+import { readNewerRelease } from '#lib/server/releases.ts';
 import { readStatus, startRunFromStatus } from '#lib/server/status.ts';
 import { readChangeRecordsChoice } from '#lib/status/address.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
- * Status, for administrators: the release that runs, how the collection is
+ * Status, for administrators: the release that runs, with a newer one where
+ * the worker has learnt from GitHub that one is out, how the collection is
  * going, and the change records that the address chooses. An observer or an
  * integrator gets 403, from the page and from its actions. While a run is
  * going, the page asks for itself again every ten seconds, from its action
@@ -17,7 +20,11 @@ import type { Actions, PageServerLoad } from './$types';
  */
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const { organisation } = administratorOnly(locals);
-	return { release: release(), ...(await statusPage(organisation.id, url)) };
+	return {
+		release: release(),
+		newerRelease: await readNewerRelease(database(), checksForReleases(process.env)),
+		...(await statusPage(organisation.id, url))
+	};
 };
 
 /** What Status shows, as it is now, with the change records that the address chooses. */
