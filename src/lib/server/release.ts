@@ -5,12 +5,21 @@
 import packageJson from '../../../package.json' with { type: 'json' };
 
 /**
+ * The version of the release that runs, such as `0.7.0`, whose tag the links
+ * to the guides lead to (see `#lib/guides.ts`). A build between releases has
+ * the last release's version.
+ */
+export const version: string = packageJson.version;
+
+/**
  * The release that runs, such as `Kntnt AI Visibility 0.7.0`. It shows in
  * Status for administrators, on the first line that `status` prints and on
  * the app's and the worker's start lines, and nowhere else: not in `/health`,
  * which anyone can reach, since the repository is public and the release
- * tells which known faults an installation has.
+ * tells which known faults an installation has. Its version is in the links
+ * to the guides, which only a user signed in and the pages shown in place of
+ * the tool have.
  */
 export function release(): string {
-	return `Kntnt AI Visibility ${packageJson.version}`;
+	return `Kntnt AI Visibility ${version}`;
 }

@@ -12,6 +12,7 @@ import {
 } from '#test/browser/destinations.ts';
 import { expect, test, type App } from '#test/browser/test.ts';
 import { addTestUser, signIn } from '#test/browser/users.ts';
+import packageJson from '../../../../package.json' with { type: 'json' };
 
 // Destinations, as each role finds it: an administrator and an integrator
 // connect the destinations, and an observer is refused the page and its
@@ -41,7 +42,7 @@ async function stored(app: App, name: string): Promise<string> {
 	return added.id;
 }
 
-test('an integrator finds Destinations in the header, and adds, changes, switches off and removes a destination, but finds no Settings', async ({
+test('an integrator finds Destinations in the header, with its link to the guide to writing a receiver, and adds, changes, switches off and removes a destination, but finds no Settings', async ({
 	page,
 	app,
 	receiver
@@ -53,6 +54,14 @@ test('an integrator finds Destinations in the header, and adds, changes, switche
 	await destinationsTab(page).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Destinations');
 	await expect(destinationsTab(page)).toHaveAttribute('aria-current', 'page');
+	await expect(
+		page.getByRole('link', {
+			name: 'The guide to writing a receiver gives the format of the deliveries.'
+		})
+	).toHaveAttribute(
+		'href',
+		`https://github.com/Kntnt/kntnt-ai-visibility/blob/v${packageJson.version}/docs/receivers.md`
+	);
 	await page.waitForLoadState('networkidle');
 	await addDestination(page, { name: 'Warehouse', address: receiver.url });
 	await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();

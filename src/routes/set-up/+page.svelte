@@ -69,8 +69,8 @@
 		};
 	};
 
+	/** What the page shows of its link, in an installation that isn't set up yet. */
 	const view = $derived.by(() => {
-		if (data.setUp) return 'used';
 		if (form && 'invalidLink' in form) return 'invalid';
 		if (failure) return 'failed';
 		if (opened === undefined) return 'opening';
@@ -87,13 +87,13 @@
 	const errors = $derived<Record<string, string | undefined>>(form?.errors ?? {});
 </script>
 
-{#if view === 'used'}
+{#if data.setUp}
 	<EntryPage title={m.link_used_title()}>
 		<p>{m.link_used_text()}</p>
 		<Button href={resolve('/sign-in')} class="self-start">{m.sign_in()}</Button>
 	</EntryPage>
 {:else if view === 'no link'}
-	<NotSetUp />
+	<NotSetUp version={data.version} />
 {:else if view === 'invalid'}
 	<EntryPage title={m.link_invalid_title()}>
 		<p>{m.link_invalid_text()}</p>

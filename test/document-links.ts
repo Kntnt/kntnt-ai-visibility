@@ -39,6 +39,11 @@ export async function brokenLinks(root: string, documents: string[]): Promise<st
 	return broken;
 }
 
+/** The anchors of the headings of a Markdown document, by its path, as GitHub makes them. */
+export async function anchorsIn(path: string): Promise<Set<string>> {
+	return headings(await readFile(path, 'utf8'));
+}
+
 function parse(text: string): Root {
 	return fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
 }

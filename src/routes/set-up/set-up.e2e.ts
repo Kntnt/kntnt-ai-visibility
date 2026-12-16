@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { linkAddress, makeLink, setUpLinkLifetime } from '#lib/server/links.ts';
 import { setUpLink } from '#test/browser/commands.ts';
 import { expect, test, type App } from '#test/browser/test.ts';
+import packageJson from '../../../package.json' with { type: 'json' };
 
 // An installation with nothing in it, which each test sets up anew.
 test.use({ template: 'set-up', timezoneId: 'Europe/Stockholm' });
@@ -13,7 +14,7 @@ test.beforeEach(async ({ app }) => {
 	);
 });
 
-test('an installation with no administrator shows on every page how to make a set-up link', async ({
+test('an installation with no administrator shows on every page how to make a set-up link, with a link to the guide of the release that runs', async ({
 	page
 }) => {
 	for (const path of ['/', '/?p=28', '/sign-in', '/set-up']) {
@@ -27,7 +28,7 @@ test('an installation with no administrator shows on every page how to make a se
 			page.getByRole('link', { name: 'The guide to running the tool says more.' })
 		).toHaveAttribute(
 			'href',
-			'https://github.com/Kntnt/kntnt-ai-visibility/blob/main/docs/running.md#the-first-administrator'
+			`https://github.com/Kntnt/kntnt-ai-visibility/blob/v${packageJson.version}/docs/running.md#the-first-administrator`
 		);
 	}
 	await expect(page).toBeAccessible();

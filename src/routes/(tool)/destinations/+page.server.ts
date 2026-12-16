@@ -19,6 +19,7 @@ import {
 	type FirstDays
 } from '#lib/server/destinations.ts';
 import { field } from '#lib/server/forms.ts';
+import { version } from '#lib/server/release.ts';
 import {
 	addressProblemText,
 	type DestinationErrors,
@@ -38,11 +39,13 @@ import type { Actions, PageServerLoad } from './$types';
  * from a day and removes, each at once, outside Settings' draft, and makes no change record of; and each
  * destination's secret, which it shows only when asked for. An observer gets
  * 403 from the page and from each of its actions. Where an action got no
- * answer, the page asks for itself again from its action `update`.
+ * answer, the page asks for itself again from its action `update`. It links
+ * to the guide to writing a receiver of the release that runs, whose version
+ * it gives.
  */
-export const load: PageServerLoad = ({ locals }) => {
+export const load: PageServerLoad = async ({ locals }) => {
 	const { organisation } = administratorOrIntegrator(locals);
-	return destinationsPage(organisation.id);
+	return { ...(await destinationsPage(organisation.id)), version };
 };
 
 /** What Destinations shows, as it is now. */
