@@ -7,6 +7,7 @@ import { showSection } from '#test/browser/settings.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 import { administrator } from '#test/browser/templates.ts';
 import { addTestUser, signIn } from '#test/browser/users.ts';
+import { toasts } from '#test/browser/toasts.ts';
 
 // The example organisation, with its administrator signed in, and a few
 // answers from Claude, which `draft.ts` describes. Each test starts from the
@@ -477,11 +478,6 @@ test('at phone width, the sections, the bar and the review fit the screen, and p
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 	await expect(page).toBeAccessible();
 });
-
-/** The region of the page that holds its toasts. */
-function toasts(page: Page): Locator {
-	return page.getByRole('region', { name: /^(Notifications|Aviseringar)/ });
-}
 
 /** The name of the organisation, as it is held. */
 async function heldName(db: TestDatabase['db']): Promise<string> {

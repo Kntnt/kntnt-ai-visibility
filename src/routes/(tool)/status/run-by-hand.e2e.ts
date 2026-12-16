@@ -4,6 +4,7 @@ import { providerSetting, question, run } from '#lib/server/db/schema.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 import { addTestUser, signIn } from '#test/browser/users.ts';
 import { work } from '#test/browser/worker.ts';
+import { toasts } from '#test/browser/toasts.ts';
 
 // The example organisation, imported, with no runs, and its administrator
 // signed in: three active questions and two providers switched on, Claude
@@ -12,11 +13,6 @@ test.use({ template: 'run-by-hand' });
 
 /** When a run started, as Status shows it, such as "14 Dec 2026, 10:14", in either language. */
 const started = /^\d{1,2} \w+\.? \d{4},? \d{2}:\d{2}$/;
-
-/** The region of the page that holds its toasts. */
-function toasts(page: Page): Locator {
-	return page.getByRole('region', { name: /^(Notifications|Aviseringar)/ });
-}
 
 /** The cells of the newest run's row in Status's table of runs. */
 function newestRun(page: Page): Locator {

@@ -1,15 +1,12 @@
-import type { Page } from '@playwright/test';
 import { expect, test } from '#test/browser/signed-in.ts';
 import { day } from '#test/browser/too-large-for-excel.ts';
+import { toasts } from '#test/browser/toasts.ts';
 
 // The Download menu's refusal of an Excel file that would take more of the
 // server's memory than the tool allows, over the answers of one day that
 // test/browser/too-large-for-excel.ts describes, with the administrator
 // signed in, in Swedish.
 test.use({ template: 'too-large-for-excel', locale: 'sv-SE' });
-
-/** The region of the page that holds its toasts. */
-const toasts = (page: Page) => page.getByRole('region', { name: /^(Notifications|Aviseringar)/ });
 
 test('an Excel file that would take more of the server’s memory than the tool allows is refused, with a toast in the user’s language that says to choose a shorter period, CSV or JSON, once one has said that it is being made', async ({
 	page

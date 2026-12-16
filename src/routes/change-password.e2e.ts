@@ -2,6 +2,7 @@ import type { Browser, Locator, Page } from '@playwright/test';
 import { sql } from 'drizzle-orm';
 import { expect, newClientAddress, test, type App } from '#test/browser/test.ts';
 import { addTestUser, signIn, type TestUser } from '#test/browser/users.ts';
+import { toasts } from '#test/browser/toasts.ts';
 
 // The example organisation, with its administrator, to which tests add users with emails of their own.
 test.use({ template: 'users' });
@@ -26,11 +27,6 @@ async function change(dialog: Locator, current: string, chosen: string): Promise
 		.waitForResponse((response) => response.request().method() === 'POST');
 	await dialog.getByRole('button', { name: /^(Change password|Byt lösenord)$/ }).click();
 	await responded;
-}
-
-/** The region of the page that holds its toasts. */
-function toasts(page: Page): Locator {
-	return page.getByRole('region', { name: /^(Notifications|Aviseringar)/ });
 }
 
 /**

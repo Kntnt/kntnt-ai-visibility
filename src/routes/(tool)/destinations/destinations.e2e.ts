@@ -17,6 +17,7 @@ import { expect, test } from '#test/browser/signed-in.ts';
 import { startReceiver } from '#test/receiver.ts';
 import { sealSecret } from '../../../worker/destinations/secret.ts';
 import packageJson from '../../../../package.json' with { type: 'json' };
+import { toasts } from '#test/browser/toasts.ts';
 
 // Destinations, with the administrator of Example Ltd, in London, signed in,
 // a key secret set and a few answers, the first on `firstAnswerDay`, which
@@ -53,9 +54,6 @@ async function secretShown(
 	await expect(dialog.getByTestId('secret')).toHaveText(/^whsec_[A-Za-z0-9+/]{43}=$/);
 	return { dialog, secret: (await dialog.getByTestId('secret').textContent())!.trim() };
 }
-
-/** The region of the page that holds its toasts. */
-const toasts = (page: Page) => page.getByRole('region', { name: /^Notifications/ });
 
 /** Adds a destination at the receiver, as preselected, and closes the dialog that shows its secret, which it gives. */
 async function added(page: Page, name: string, address: string): Promise<string> {

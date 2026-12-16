@@ -13,6 +13,7 @@ import {
 import { expect, test } from '#test/browser/signed-in.ts';
 import type { App } from '#test/browser/test.ts';
 import { interval, percent } from '#test/browser/overview.ts';
+import { toasts } from '#test/browser/toasts.ts';
 
 // The competitors' curves in the Overview's charts, over the measurement of
 // two years that test/browser/measurement.ts describes, with the
@@ -64,7 +65,6 @@ const toggle = (page: Page, name: string) => group(page).getByRole('button', { n
 const chart = (page: Page, name: string) => page.getByRole('figure', { name });
 const curves = (figure: Locator | Page) => figure.locator('[data-mark="competitor"]');
 const labels = (figure: Locator) => figure.locator('[data-mark="label"]');
-const toasts = (page: Page) => page.getByRole('region', { name: /^(Notifications|Aviseringar)/ });
 const hiddenNote =
 	'The comparison curve and the 95% interval are hidden while competitors are shown.';
 const bandNote = 'The 95% interval is hidden while competitors are shown.';

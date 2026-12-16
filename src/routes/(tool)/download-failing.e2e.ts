@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { sql } from 'drizzle-orm';
 import { expect, test } from '#test/browser/signed-in.ts';
 import type { App } from '#test/browser/test.ts';
+import { toasts } from '#test/browser/toasts.ts';
 
 // Downloads from the Overview's Download menu that fail, over the measurement
 // that test/browser/measurement.ts describes, with the administrator signed
@@ -70,9 +71,6 @@ for (const format of ['CSV', 'JSON']) {
 		}
 	});
 }
-
-/** The region of the page that holds its toasts. */
-const toasts = (page: Page) => page.getByRole('region', { name: /^Notifications/ });
 
 test('an Excel download that gets no answer says so, and that the file could not be downloaded', async ({
 	page

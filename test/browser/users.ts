@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Page } from '@playwright/test';
+import type { Browser, Page } from '@playwright/test';
 import { hashPassword } from 'better-auth/crypto';
 import { organisation } from '#lib/server/db/schema.ts';
 import type { Role } from '#lib/server/installation.ts';
@@ -63,4 +63,21 @@ export async function sendSignIn(page: Page, email: string, password: string): P
 	);
 	await page.getByRole('button', { name: /^(Sign in|Logga in)$/ }).click();
 	await responded;
+}
+
+/**
+ * Ends the page's session, as signing out does in another browser that holds
+ * it, so that the page's next request comes without a valid session.
+ */
+export async function endSession(page: Page, browser: Browser, app: App): Promise<void> {
+	const other = await browser.newContext({
+		baseURL: app.url,
+		storageState: await page.context().storageState()
+	});
+	const signedOut = await other.request.post('/sign-in?/signOut', {
+		form: {},
+		headers: { origin: app.url }
+	});
+	expect(await signedOut.json()).toMatchObject({ type: 'redirect', location: '/sign-in' });
+	await other.close();
 }

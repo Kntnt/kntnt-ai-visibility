@@ -4,6 +4,7 @@ import { linkAddress, makeLink, setUpLinkLifetime } from '#lib/server/links.ts';
 import { setUpLink } from '#test/browser/commands.ts';
 import { expect, test, type App } from '#test/browser/test.ts';
 import packageJson from '../../../package.json' with { type: 'json' };
+import { toasts } from '#test/browser/toasts.ts';
 
 // An installation with nothing in it, which each test sets up anew.
 test.use({ template: 'set-up', timezoneId: 'Europe/Stockholm' });
@@ -250,9 +251,8 @@ test('a set-up that fails in the tool says so, with a reference, and keeps what 
 		await page.getByLabel('Organisation').fill('Example Ltd');
 		await page.getByRole('button', { name: 'Set up' }).click();
 
-		const toasts = page.getByRole('region', { name: /^Notifications/ });
-		await expect(toasts).toContainText('The tool could not be set up.');
-		await expect(toasts).toContainText(/Reference: [0-9A-F]{8}/);
+		await expect(toasts(page)).toContainText('The tool could not be set up.');
+		await expect(toasts(page)).toContainText(/Reference: [0-9A-F]{8}/);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Set up the tool');
 		await expect(page.getByLabel('Your name')).toHaveValue('Ada Lovelace');
 		await expect(page.getByLabel('Organisation')).toHaveValue('Example Ltd');

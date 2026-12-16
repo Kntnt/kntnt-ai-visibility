@@ -5,6 +5,7 @@ import { showSection } from '#test/browser/settings.ts';
 import { expect, newClientAddress, test, type App } from '#test/browser/test.ts';
 import { administrator } from '#test/browser/templates.ts';
 import { addTestUser, signIn, type TestUser } from '#test/browser/users.ts';
+import { toasts } from '#test/browser/toasts.ts';
 
 // The example organisation, with its administrator, to which tests add users with emails of their own.
 test.use({ template: 'users' });
@@ -59,11 +60,6 @@ async function roleInMenu(page: Page, user: TestUser): Promise<string> {
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('menu')).toHaveCount(0);
 	return text;
-}
-
-/** The region of the page that holds its toasts. */
-function toasts(page: Page): Locator {
-	return page.getByRole('region', { name: /^(Notifications|Aviseringar)/ });
 }
 
 /**

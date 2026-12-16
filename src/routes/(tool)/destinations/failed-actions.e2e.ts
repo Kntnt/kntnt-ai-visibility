@@ -16,6 +16,7 @@ import { expect, test } from '#test/browser/signed-in.ts';
 import type { App } from '#test/browser/test.ts';
 import type { Receiver } from '#test/receiver.ts';
 import { openSecret, sealSecret } from '../../../worker/destinations/secret.ts';
+import { toasts } from '#test/browser/toasts.ts';
 
 // Destinations' actions when they fail, with the administrator of Example
 // Ltd, in London, signed in, a key secret set and a few answers, the first
@@ -26,9 +27,6 @@ import { openSecret, sealSecret } from '../../../worker/destinations/secret.ts';
 test.use({ template: 'destinations', keySecret });
 
 test.beforeEach(async ({ app }) => putBack(app.database.db));
-
-/** The region of the page that holds its toasts. */
-const toasts = (page: Page) => page.getByRole('region', { name: /^(Notifications|Aviseringar)/ });
 
 /** The toast that says the text given, among those the page shows. */
 const toastSaying = (page: Page, text: string) =>
