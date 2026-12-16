@@ -56,12 +56,16 @@ export const handleError: HandleServerError = ({ kind, error, event }) => {
  * the address it is reached at, its public address, says.
  *
  * A redirect that a hook below throws, such as to sign-in, becomes its
- * response here, as SvelteKit would make it, so that it carries them too.
+ * response here, as SvelteKit would make it, so that it carries them too. A
+ * cookie that a hook set before it doesn't go with it, as when Better Auth
+ * deletes the cookie of a session that has ended, which it does again at
+ * sign-in.
+ *
  * What SvelteKit and its adapter give outside the hooks carries none: the
  * static files, which hold nothing the policy would refuse; SvelteKit's
  * refusal of a form sent from another site; and its response where the
- * hooks fail for a request for data or for JSON rather than for a page,
- * which `failSafely` leaves to it.
+ * hooks fail for a request other than for a page, which `failSafely` leaves
+ * to it.
  */
 const secure: Handle = async ({ event, resolve }) => {
 	const response = await resolve(event).catch((thrown: unknown) => {
