@@ -5,9 +5,9 @@ import type { AddressProblem } from '../worker/destinations/address.ts';
 import type { DeliveryFailure, SendOutcome } from '../worker/destinations/send.ts';
 
 // What Destinations' page and its actions share: who may connect the
-// destinations, the form that adds or changes a destination, and the words
-// of its verdicts and its failures; and how long a receiver has to answer,
-// which the sender and the words share.
+// destinations, the form that adds or changes a destination, why an action
+// is refused, and the words of its verdicts and its failures; and how long a
+// receiver has to answer, which the sender and the words share.
 
 /** Whether a user of the role connects the destinations, and sees Destinations: an administrator or an integrator, and not an observer. */
 export function connectsDestinations(role: Role | undefined): boolean {
@@ -49,6 +49,30 @@ export interface ShownSecret {
 	kind: 'shown' | 'new' | 'added';
 	name: string;
 	secret: string;
+}
+
+/**
+ * Why an action of Destinations was refused for the key secret: none is set,
+ * or it isn't the one that the destination's secret was stored with, as after
+ * it was changed. Either is for whoever runs the server.
+ */
+export type KeySecretRefusal = 'missing' | 'changed';
+
+/**
+ * What an action of Destinations gives where it refuses, beside the errors
+ * at a form's fields: the destination is gone, since someone else has
+ * removed it, or the key secret refused it.
+ */
+export interface DestinationRefusal {
+	gone?: boolean;
+	keySecret?: KeySecretRefusal;
+}
+
+/** What a refusal for the key secret says. */
+export function keySecretRefusalText(refusal: KeySecretRefusal): string {
+	return refusal === 'missing'
+		? m.destination_key_secret_missing()
+		: m.destination_key_secret_changed();
 }
 
 /** Why an address is refused, as its field says. */

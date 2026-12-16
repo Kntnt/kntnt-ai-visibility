@@ -92,7 +92,8 @@ test('an observer finds no Destinations in the header, and is refused the page a
 		'secret',
 		'newSecret',
 		'test',
-		'sendAgain'
+		'sendAgain',
+		'update'
 	]) {
 		const response = await page.request.post(`/destinations?/${action}`, {
 			form: {
@@ -110,6 +111,32 @@ test('an observer finds no Destinations in the header, and is refused the page a
 	expect(await storedDestinations(app.database.db)).toMatchObject([
 		{ name: 'Warehouse', switchedOn: true, nextDay: '2026-03-02', changedBy: { id: 'someone' } }
 	]);
+});
+
+test('an integrator made an observer while Destinations is open is told that their role doesn’t allow switching a destination off, which stays on', async ({
+	page,
+	app
+}) => {
+	await stored(app, 'Warehouse');
+	const grace = await addTestUser(app, { name: 'Grace Hopper', role: 'integrator', password });
+	await signIn(page, grace.email, password);
+	await page.goto('/destinations', { waitUntil: 'networkidle' });
+	await app.database.db.execute(
+		sql`update member set role = 'observer' where user_id = (select id from "user" where email = ${grace.email})`
+	);
+
+	const toggle = card(page, 'Warehouse').getByRole('switch', { name: 'Switched on: Warehouse' });
+	await toggle.click();
+
+	await expect(
+		page
+			.getByRole('region', { name: /^Notifications/ })
+			.getByRole('listitem')
+			.filter({ hasText: 'Warehouse could not be switched off.' })
+	).toContainText('Your role does not allow this. An administrator can change it.');
+	await expect(toggle).toBeChecked();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Destinations');
+	expect(await storedDestinations(app.database.db)).toMatchObject([{ switchedOn: true }]);
 });
 
 test('an administrator demoted to observer is refused Destinations at their next request', async ({

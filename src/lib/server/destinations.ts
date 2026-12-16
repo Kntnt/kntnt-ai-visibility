@@ -183,6 +183,17 @@ async function firstAnswerOf(db: Executor, organisationId: string): Promise<stri
 	return first;
 }
 
+/**
+ * What Destinations shows: the destinations, the days that a new one's first
+ * day can be, and whether a key secret is set, without which none can be
+ * added.
+ */
+export interface DestinationsPage {
+	destinations: ListedDestination[];
+	firstDays: FirstDays;
+	keySecret: boolean;
+}
+
 /** What a destination is saved with, beside its first day, which only adding it sets. */
 export interface DestinationValues {
 	name: string;

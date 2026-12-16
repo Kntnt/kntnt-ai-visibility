@@ -14,6 +14,7 @@ import {
 	sendTestDelivery,
 	switchDestination,
 	type Acting,
+	type DestinationsPage,
 	type DestinationValues,
 	type FirstDays
 } from '#lib/server/destinations.ts';
@@ -22,6 +23,7 @@ import {
 	addressProblemText,
 	type DestinationErrors,
 	type DestinationForm,
+	type DestinationRefusal,
 	type ShownSecret
 } from '#lib/destinations.ts';
 import { isDay } from '#lib/days.ts';
@@ -35,21 +37,41 @@ import type { Actions, PageServerLoad } from './$types';
  * the page adds, changes, switches off and on, tests, sends everything again
  * from a day and removes, each at once, outside Settings' draft, and makes no change record of; and each
  * destination's secret, which it shows only when asked for. An observer gets
- * 403 from the page and from each of its actions.
+ * 403 from the page and from each of its actions. Where an action got no
+ * answer, the page asks for itself again from its action `update`.
  */
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = ({ locals }) => {
 	const { organisation } = administratorOrIntegrator(locals);
+	return destinationsPage(organisation.id);
+};
+
+/** What Destinations shows, as it is now. */
+async function destinationsPage(organisationId: string): Promise<DestinationsPage> {
 	const db = database();
 	const { secret } = keySource();
 	return {
-		destinations: await listDestinations(db, organisation.id, secret, now()),
-		firstDays: await firstDaysOf(db, organisation.id, now()),
-		/** Whether a key secret is set, without which no destination can be added. */
+		destinations: await listDestinations(db, organisationId, secret, now()),
+		firstDays: await firstDaysOf(db, organisationId, now()),
 		keySecret: secret !== undefined
 	};
-};
+}
+
+/** A refusal of the destination's, as an action gives it: gone, or refused for the key secret. */
+const refused = (status: 404 | 409, refusal: DestinationRefusal) => fail(status, refusal);
+const gone = () => refused(404, { gone: true });
 
 export const actions: Actions = {
+	/**
+	 * An update of the page: what it shows, as it is now, which the page asks
+	 * for where an action got no answer, so that it can say what it now
+	 * shows. Unlike loading the page again, it lets the page keep what it
+	 * shows where it fails too.
+	 */
+	update: ({ locals }) => {
+		const { organisation } = administratorOrIntegrator(locals);
+		return destinationsPage(organisation.id);
+	},
+
 	/**
 	 * Adds a destination, switched on, with a secret that the tool makes,
 	 * which the page then shows. Its address is checked, and its first day
@@ -58,7 +80,7 @@ export const actions: Actions = {
 	add: async ({ locals, request }) => {
 		const acting = actingOn(locals);
 		const { secret: keySecret } = keySource();
-		if (keySecret === undefined) return fail(409, { noKeySecret: true });
+		if (keySecret === undefined) return refused(409, { keySecret: 'missing' });
 		const form = readForm(await request.formData());
 		const firstDays = await firstDaysOf(database(), acting.organisationId, acting.at);
 		const errors = await check(form);
@@ -97,7 +119,7 @@ export const actions: Actions = {
 			id,
 			values: valuesOf(form)
 		});
-		if (changed === 'gone') return fail(404, { gone: true });
+		if (changed === 'gone') return gone();
 		if (changed === 'name in use') {
 			const errors: DestinationErrors = { name: m.destination_error_name_in_use() };
 			return fail(400, { changing: { id, values: form, errors } });
@@ -115,7 +137,7 @@ export const actions: Actions = {
 			id: field(data, 'destination'),
 			on
 		});
-		if (switched === 'gone') return fail(404, { gone: true });
+		if (switched === 'gone') return gone();
 		return { switched: on };
 	},
 
@@ -128,8 +150,8 @@ export const actions: Actions = {
 		const acting = actingOn(locals);
 		const data = await request.formData();
 		const from = field(data, 'day').trim();
-		const refused = (error: string) => fail(400, { sendingAgain: { error } });
-		if (!isDay(from)) return refused(m.destination_error_first_day());
+		const dayRefused = (error: string) => fail(400, { sendingAgain: { error } });
+		if (!isDay(from)) return dayRefused(m.destination_error_first_day());
 		const sent = await sendEverythingAgain(database(), {
 			...acting,
 			id: field(data, 'destination'),
@@ -137,11 +159,11 @@ export const actions: Actions = {
 		});
 		switch (sent.status) {
 			case 'gone':
-				return fail(404, { gone: true });
+				return gone();
 			case 'too early':
-				return refused(m.destination_error_first_day_early({ day: formatDate(sent.earliest) }));
+				return dayRefused(m.destination_error_first_day_early({ day: formatDate(sent.earliest) }));
 			case 'too late':
-				return refused(m.send_again_error_late({ day: formatDate(sent.latest) }));
+				return dayRefused(m.send_again_error_late({ day: formatDate(sent.latest) }));
 			case 'set back':
 				return { sentAgain: from };
 		}
@@ -154,7 +176,7 @@ export const actions: Actions = {
 			organisationId: organisation.id,
 			id: field(await request.formData(), 'destination')
 		});
-		if (removed === 'gone') return fail(404, { gone: true });
+		if (removed === 'gone') return gone();
 		return { removed: true };
 	},
 
@@ -167,8 +189,10 @@ export const actions: Actions = {
 			id: field(data, 'destination'),
 			keySecret: keySource().secret
 		});
-		if (found.status === 'gone') return fail(404, { gone: true });
-		if (found.status === 'unreadable') return fail(409, { unreadable: true });
+		if (found.status === 'gone') return gone();
+		if (found.status === 'unreadable') {
+			return refused(409, { keySecret: keySource().secret === undefined ? 'missing' : 'changed' });
+		}
 		const shown: ShownSecret = { kind: 'shown', name: field(data, 'name'), secret: found.secret };
 		return { shown };
 	},
@@ -177,14 +201,14 @@ export const actions: Actions = {
 	newSecret: async ({ locals, request }) => {
 		const acting = actingOn(locals);
 		const { secret: keySecret } = keySource();
-		if (keySecret === undefined) return fail(409, { noKeySecret: true });
+		if (keySecret === undefined) return refused(409, { keySecret: 'missing' });
 		const data = await request.formData();
 		const made = await makeNewSecret(database(), {
 			...acting,
 			id: field(data, 'destination'),
 			keySecret
 		});
-		if (made.status === 'gone') return fail(404, { gone: true });
+		if (made.status === 'gone') return gone();
 		const shown: ShownSecret = { kind: 'new', name: field(data, 'name'), secret: made.secret };
 		return { shown };
 	},
@@ -206,7 +230,7 @@ export const actions: Actions = {
 			keySecret: keySource().secret,
 			allowPrivate: allowsPrivateDestinations(process.env)
 		});
-		if (sent === 'gone') return fail(404, { gone: true });
+		if (sent === 'gone') return gone();
 		return { tested: { id, sent } };
 	}
 };
