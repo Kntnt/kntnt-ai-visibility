@@ -7,6 +7,7 @@ import { publicAddress } from '#lib/server/env.ts';
 import { field } from '#lib/server/forms.ts';
 import { isRole, type Role } from '#lib/server/installation.ts';
 import { linkAddress } from '#lib/server/links.ts';
+import { savesEnded, whileSaving } from '#lib/server/saves-under-way.ts';
 import { readEdits } from '#lib/server/settings-edits.ts';
 import { addUser, changeRole, givePasswordLink, listUsers, removeUser } from '#lib/server/users.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -14,7 +15,7 @@ import { readKeyStatus } from '../../../worker/keys.ts';
 import { providers } from '../../../worker/providers.ts';
 import { readHeldSettings } from '../../../worker/settings/held.ts';
 import { readProviderStatus } from '../../../worker/settings/provider-status.ts';
-import { review } from '../../../worker/settings/review-and-save.ts';
+import { review, wereSaved } from '../../../worker/settings/review-and-save.ts';
 import { saveWithTestCalls } from '../../../worker/settings/test-calls.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -46,6 +47,12 @@ export const load: PageServerLoad = async ({ locals }) => {
 		keySecret: keySource().secret !== undefined
 	};
 };
+
+/**
+ * How long finding out whether a save was made waits for the saves under way,
+ * in milliseconds: well within the page's time limit of a review.
+ */
+const waitForSaves = 20_000;
 
 /** A password link that the page shows, for the administrator to pass on. */
 export interface GivenLink {
@@ -97,16 +104,38 @@ export const actions: Actions = {
 		const edits = readEdits(field(form, 'edits'));
 		const fingerprint = field(form, 'fingerprint');
 		if (!edits || !fingerprint) return fail(400, { unreadable: true });
-		const saved = await saveWithTestCalls(database(), {
+		const saved = await whileSaving(organisation.id, () =>
+			saveWithTestCalls(database(), {
+				organisationId: organisation.id,
+				edits,
+				providers,
+				keys: keySource(),
+				madeBy: { by: 'user', id: user.id, name: user.name },
+				at: new Date(systemClock.now()),
+				fingerprint
+			})
+		);
+		return { saved };
+	},
+
+	/**
+	 * Finds out whether the draft's edits, sent as for a review, were saved,
+	 * as the page asks after a save whose answer was lost, which may still be
+	 * under way: once no save of the organisation is, whether the review finds
+	 * none of their changes left to make, or else the review. Where a save is
+	 * still under way after a while, it says so, and the page asks again.
+	 */
+	wasSaved: async ({ locals, request }) => {
+		const { organisation } = administratorOnly(locals);
+		const edits = readEdits(field(await request.formData(), 'edits'));
+		if (!edits) return fail(400, { unreadable: true });
+		if (!(await savesEnded(organisation.id, waitForSaves))) return { underWay: true as const };
+		return wereSaved(database(), {
 			organisationId: organisation.id,
 			edits,
 			providers,
-			keys: keySource(),
-			madeBy: { by: 'user', id: user.id, name: user.name },
-			at: new Date(systemClock.now()),
-			fingerprint
+			keys: keySource()
 		});
-		return { saved };
 	},
 
 	/**
@@ -165,8 +194,10 @@ export const actions: Actions = {
 	/**
 	 * Gives a user another role, which takes effect at their next request. The
 	 * organisation keeps at least one administrator, so the last can't be
-	 * demoted. An administrator who demotes themselves goes to the Overview,
-	 * since Settings is no longer theirs.
+	 * demoted. It says whether an administrator demoted themselves, whom the
+	 * page then takes to the Overview, since Settings is no longer theirs. It
+	 * never redirects, so that a redirect, as to sign-in, never passes for a
+	 * change made.
 	 */
 	role: async ({ locals, request }) => {
 		const { organisation, user } = administratorOnly(locals);
@@ -182,8 +213,7 @@ export const actions: Actions = {
 		});
 		if (changed.status === 'user gone') return fail(404, { userGone: true });
 		if (changed.status === 'last administrator') return fail(409, { lastAdministrator: true });
-		if (userId === user.id && role !== 'administrator') redirect(303, '/');
-		return { changed: true };
+		return { changed: true, demotedThemselves: userId === user.id && role !== 'administrator' };
 	},
 
 	/**

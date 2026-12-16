@@ -281,6 +281,36 @@ for (const role of ['Observer', 'Integrator']) {
 	});
 }
 
+test('a change of role after the sign-in has ended says no change was made, and makes none', async ({
+	page,
+	app,
+	browser
+}) => {
+	const grace = await addTestUser(app, { name: 'Grace Hopper', password });
+	await openSettings(page);
+	// The administrator signs out in another browser, with the same session.
+	const other = await browser.newContext({
+		baseURL: app.url,
+		storageState: await page.context().storageState()
+	});
+	const signedOut = await other.request.post('/sign-in?/signOut', {
+		form: {},
+		headers: { origin: app.url }
+	});
+	expect(await signedOut.json()).toMatchObject({ type: 'redirect', location: '/sign-in' });
+	await other.close();
+
+	await roleOf(page, grace).selectOption({ label: 'Integrator' });
+
+	await expect(page).toHaveURL(/\/sign-in\?to=/);
+	await expect(toasts(page)).not.toContainText('is now');
+	const [{ role }] = await app.database.db
+		.select({ role: member.role })
+		.from(member)
+		.where(eq(member.userId, await idOf(app, grace.email)));
+	expect(role).toBe('observer');
+});
+
 test('removing a user asks first, and their next request goes to sign-in', async ({
 	page,
 	app,

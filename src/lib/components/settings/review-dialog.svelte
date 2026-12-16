@@ -1,16 +1,16 @@
 <script lang="ts">
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-	import { untrack } from 'svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { onDestroy, untrack } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { failureInWords } from '#lib/call-failures.ts';
 	import { changeInWords } from '#lib/change-records.ts';
 	import { formatNumber } from '#lib/format.ts';
+	import { isDetour, messageOf, reloadData, takeDetour } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Draft } from '#lib/settings/draft.svelte.ts';
-	import { reviewDraft, saveDraft } from '#lib/settings/requests.ts';
+	import { findOutWhetherSaved, reviewDraft, saveDraft } from '#lib/settings/requests.ts';
 	import { callsAMonthChanged, notMadeInWords, unrecordedInWords } from '#lib/settings/words.ts';
 	import type { Edit } from '#lib/settings/edits.ts';
 	import type { HitsWorkedOutAgain, Review } from '../../../worker/settings/review-and-save.ts';
@@ -31,6 +31,14 @@
 	 * is shown, to confirm again. Where a test call fails, nothing is saved,
 	 * and the review shows each provider's error and whether trying again may
 	 * help.
+	 *
+	 * A failure says what it is in the dialog, with the reference of an
+	 * unexpected error, and the draft stays; it says that nothing was saved
+	 * only where that is known. Where a save gets no answer, the dialog says
+	 * that it can't yet tell whether the settings were saved, and asks the
+	 * tool until it answers: once no save is under way, the settings were
+	 * saved, and the draft is cleared, if none of its changes are left to
+	 * make; otherwise nothing was saved, and the review as it is now is shown.
 	 */
 	let {
 		open = $bindable(false),
@@ -45,10 +53,19 @@
 
 	type Step =
 		| { step: 'reviewing' }
-		| { step: 'reviewed'; review: Review; changed: boolean; failed?: FailedTestCall[] }
+		| {
+				step: 'reviewed';
+				review: Review;
+				/** Why the review is shown again: the settings changed meanwhile, or a save with no answer wasn't made. */
+				because?: 'changed' | 'not saved';
+				failed?: FailedTestCall[];
+		  }
 		| { step: 'saving'; review: Review }
+		| { step: 'finding out' }
 		| { step: 'saved'; review: Review; hits: HitsWorkedOutAgain | null }
-		| { step: 'failed' };
+		| { step: 'found saved' }
+		/** What went wrong, in lines. */
+		| { step: 'failed'; said: string[] };
 
 	let step = $state<Step>({ step: 'reviewing' });
 
@@ -59,47 +76,159 @@
 		if (open) untrack(() => void start());
 	});
 
-	/** The latest review asked for, so that one asked for before, and closed meanwhile, shows nothing. */
+	/**
+	 * The latest request asked for, so that what one asked for before gives,
+	 * as a review closed meanwhile, shows nothing, and the dialog stops asking
+	 * once it is gone.
+	 */
 	let latest = 0;
+	onDestroy(() => latest++);
 
-	/** Reviews the draft as it is. */
+	/** How long the dialog waits before it asks again whether a save was made, in milliseconds, unless the browser is back online first. */
+	const askAgainAfter = 3_000;
+
+	/**
+	 * Reviews the draft as it is. Made again, as once the user has signed in
+	 * again, it reviews the draft as it is then.
+	 */
 	async function start() {
 		const asked = ++latest;
 		edits = $state.snapshot(draft.edits);
 		step = { step: 'reviewing' };
-		try {
-			const review = await reviewDraft(edits);
-			if (!review || asked !== latest) return;
-			draft.errors = review.errors;
-			step = { step: 'reviewed', review, changed: false };
-		} catch {
-			if (asked === latest) step = { step: 'failed' };
+		const outcome = await reviewDraft(edits);
+		if (asked !== latest) return;
+		switch (outcome.kind) {
+			case 'success':
+				draft.errors = outcome.data.review.errors;
+				step = { step: 'reviewed', review: outcome.data.review };
+				break;
+			case 'refusal':
+				// The edits couldn't be read, which only a fault in the tool causes.
+				step = failed(m.review_not_reviewed(), { kind: 'unexpected error' });
+				break;
+			default:
+				if (isDetour(outcome)) return takeDetour(outcome);
+				step = failed(m.review_not_reviewed(), outcome);
 		}
 	}
 
-	/** Saves the draft, as the review confirmed. */
+	/**
+	 * Saves the draft, as the review confirmed. Made again with the same
+	 * review, as once the user has signed in again, it sends the same edits.
+	 * Where the sign-in had ended, the server refused the save before it
+	 * saved anything, so it can be made again.
+	 */
 	async function confirm(review: Review) {
+		const asked = ++latest;
 		step = { step: 'saving', review };
-		try {
-			const saved = await saveDraft(edits, review.fingerprint);
-			if (!saved) return;
-			if (saved.saved) {
-				step = { step: 'saved', review: saved.review, hits: saved.hits };
-				draft.discard();
-			} else {
-				draft.errors = saved.review.errors;
-				step = {
-					step: 'reviewed',
-					review: saved.review,
-					changed: saved.because === 'changed',
-					failed: saved.because === 'test-calls' ? saved.failed : undefined
-				};
+		const outcome = await saveDraft(edits, review.fingerprint);
+		if (asked !== latest) return;
+		switch (outcome.kind) {
+			case 'success': {
+				const { saved } = outcome.data;
+				if (saved.saved) {
+					step = { step: 'saved', review: saved.review, hits: saved.hits };
+					draft.discard();
+				} else {
+					draft.errors = saved.review.errors;
+					step = {
+						step: 'reviewed',
+						review: saved.review,
+						because: saved.because === 'changed' ? 'changed' : undefined,
+						failed: saved.because === 'test-calls' ? saved.failed : undefined
+					};
+				}
+				// The page shows the settings as they now are, where the draft holds no change.
+				await reloadData();
+				break;
 			}
-			// The page shows the settings as they now are, where the draft holds no change.
-			await invalidateAll();
-		} catch {
-			step = { step: 'failed' };
+			case 'refusal':
+				// The edits couldn't be read, which only a fault in the tool causes.
+				step = failed(m.review_nothing_saved(), { kind: 'unexpected error' });
+				break;
+			case 'access refused':
+				step = failed(m.review_nothing_saved(), outcome);
+				break;
+			case 'unexpected error':
+				// The tool failed, but where, the page can't tell.
+				step = failed(undefined, outcome);
+				break;
+			case 'no answer':
+				await findOut();
+				break;
+			default:
+				step = { step: 'reviewed', review };
+				await takeDetour(outcome);
 		}
+	}
+
+	/**
+	 * Finds out whether the draft was saved, after a save that got no answer,
+	 * asking the tool until it answers, a few seconds apart, or at once when
+	 * the browser is back online. Made again, as once the user has signed in
+	 * again, it asks again.
+	 */
+	async function findOut() {
+		const asked = ++latest;
+		step = { step: 'finding out' };
+		for (;;) {
+			const outcome = await findOutWhetherSaved(edits);
+			if (asked !== latest) return;
+			switch (outcome.kind) {
+				case 'success': {
+					const found = outcome.data;
+					// A save is still under way, which the tool waits for before it can tell.
+					if ('underWay' in found) continue;
+					if (found.saved) {
+						step = { step: 'found saved' };
+						draft.discard();
+					} else {
+						draft.errors = found.review.errors;
+						step = { step: 'reviewed', review: found.review, because: 'not saved' };
+					}
+					await reloadData();
+					return;
+				}
+				case 'no answer':
+					await pause();
+					if (asked !== latest) return;
+					continue;
+				case 'refusal':
+					step = failed(m.review_cant_tell(), { kind: 'unexpected error' });
+					return;
+				case 'access refused':
+				case 'unexpected error':
+					step = failed(m.review_cant_tell(), outcome);
+					return;
+				default:
+					step = failed(m.review_cant_tell());
+					return takeDetour(outcome);
+			}
+		}
+	}
+
+	/** What the dialog says of a failure: what came of it, where that is known, and what every page says of the failure, if any. */
+	function failed(
+		what: string | undefined,
+		failure?: Parameters<typeof messageOf>[0]
+	): Extract<Step, { step: 'failed' }> {
+		return {
+			step: 'failed',
+			said: [...(what ? [what] : []), ...(failure ? [messageOf(failure)] : [])]
+		};
+	}
+
+	/** Waits a few seconds before the tool is asked again, or until the browser is back online. */
+	function pause(): Promise<void> {
+		return new Promise((resolve) => {
+			const done = () => {
+				clearTimeout(timer);
+				removeEventListener('online', done);
+				resolve();
+			};
+			const timer = setTimeout(done, askAgainAfter);
+			addEventListener('online', done);
+		});
 	}
 
 	/** What is slow or costly, in words, without an ending. */
@@ -128,7 +257,8 @@
 		return `${said} ${again}`;
 	}
 
-	const saving = $derived(step.step === 'saving');
+	/** Whether a save is under way, or the dialog finding out whether one was made: until it knows, it stays open. */
+	const saving = $derived(step.step === 'saving' || step.step === 'finding out');
 	const id = $props.id();
 </script>
 
@@ -136,7 +266,8 @@
 	bind:open={
 		() => open,
 		(opening) => {
-			// A save under way runs to its end, so the dialog stays open until it has.
+			// A save under way runs to its end, so the dialog stays open until it
+			// has, and until it knows whether one with no answer was made.
 			if (!saving) open = opening;
 		}
 	}
@@ -159,7 +290,21 @@
 					{m.review_working_out()}
 				</p>
 			{:else if step.step === 'failed'}
-				<p class="text-destructive">{m.review_failed()}</p>
+				<div class="flex flex-col gap-1 rounded-md border border-destructive px-3 py-2">
+					{#each step.said as line (line)}
+						<p class="text-destructive">{line}</p>
+					{/each}
+				</div>
+			{:else if step.step === 'finding out'}
+				<p class="flex items-center gap-2">
+					<LoaderCircle
+						class="size-4 shrink-0 animate-spin motion-reduce:animate-none"
+						aria-hidden="true"
+					/>
+					{m.review_finding_out()}
+				</p>
+			{:else if step.step === 'found saved'}
+				<p class="font-medium">{m.review_found_saved()}</p>
 			{:else if step.step === 'saving'}
 				<ul class="flex flex-col gap-1">
 					{#each [m.review_saving(), ...slow(step.review)] as line (line)}
@@ -180,8 +325,10 @@
 				{/if}
 			{:else}
 				{@const review = step.review}
-				{#if step.changed}
-					<p class="rounded-md border border-input bg-muted px-3 py-2">{m.review_changed()}</p>
+				{#if step.because}
+					<p class="rounded-md border border-input bg-muted px-3 py-2">
+						{step.because === 'changed' ? m.review_changed() : m.review_not_saved()}
+					</p>
 				{/if}
 				{#if step.failed}
 					<section
@@ -243,7 +390,7 @@
 		</div>
 
 		<Dialog.Footer>
-			{#if step.step === 'saved' || step.step === 'failed'}
+			{#if step.step === 'saved' || step.step === 'found saved' || step.step === 'failed'}
 				<Dialog.Close>
 					{#snippet child({ props })}
 						<Button {...props}>{m.close()}</Button>
