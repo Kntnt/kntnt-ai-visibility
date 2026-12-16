@@ -1,8 +1,9 @@
 import { once } from 'node:events';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { fetchFile, messageOf, outcomeOfAction, sendToAction } from './outcome.ts';
+import { fetchFile, limitTime, messageOf, outcomeOfAction, sendToAction } from './outcome.ts';
 
 // The results that SvelteKit gives an enhanced form's callback, as it gives
 // them: an error that the action's own response carries has the status of
@@ -302,6 +303,30 @@ describe('the outcome of a fetch of a file', () => {
 		const sent = Date.now();
 		expect(await fetchFile(`${address}/silent`, 100)).toEqual({ kind: 'no answer' });
 		expect(Date.now() - sent).toBeLessThan(1000);
+	});
+});
+
+describe('the time limit of an enhanced form’s request', () => {
+	test('aborts the request once it has passed, as timed out, which SvelteKit gives the form’s callback as no answer', async () => {
+		const controller = new AbortController();
+		limitTime(controller, 100);
+
+		const error: unknown = await fetch(`${address}/silent`, { signal: controller.signal }).catch(
+			(error: unknown) => error
+		);
+
+		// SvelteKit skips the callback of a request aborted otherwise, as an AbortError.
+		expect((error as Error).name).toBe('TimeoutError');
+	});
+
+	test('leaves the request alone once it is lifted, as when the answer has come', async () => {
+		const controller = new AbortController();
+		const lift = limitTime(controller, 100);
+
+		lift();
+		await sleep(200);
+
+		expect(controller.signal.aborted).toBe(false);
 	});
 });
 
