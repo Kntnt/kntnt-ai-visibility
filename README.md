@@ -64,7 +64,7 @@ docker compose exec worker node src/worker/cli.ts link
 
 ## Documentation
 
-- **[Running the tool](docs/running.md),** for whoever installs and runs it: the requirements, the installation, the environment, the commands, the users, a shared web server, backups, upgrading and health.
+- **[Running the tool](docs/running.md),** for whoever installs and runs it: the requirements, the server's size and the cost, a walk from an empty server to the first run, the installation, the environment, the commands, the users, a shared web server, backups, upgrading, health, the log and troubleshooting.
 - **[Using the tool](docs/using.md),** for its users: what it measures, setting it up in Settings or a settings file, the roles, the Overview, Status, the downloads, Destinations, printing and the frequently asked questions.
 - **[Writing a receiver](docs/receivers.md),** for whoever writes a program that takes the tool's deliveries into a store of the organisation's own: a delivery, its kinds, its signature, replacing a day and the versions.
 - **[Developing the tool](docs/developing.md),** for whoever works on its code: the checks, the browser tests, the layout of the code, making a release and the technical documents.
