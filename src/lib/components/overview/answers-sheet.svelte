@@ -4,7 +4,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { formatNumber } from '#lib/format.ts';
-	import { isDetour, sendToAction, takeDetour } from '#lib/outcome.ts';
+	import { isDetour, messageOf, sendToAction, takeDetour } from '#lib/outcome.ts';
 	import type { OverviewQuery } from '#lib/overview/address.ts';
 	import {
 		answersAction,
@@ -42,7 +42,12 @@
 	let shown: { figure: OpenedFigure; count: number; answers: AnswerShown[] } | undefined =
 		$state.raw();
 	let loading = $state(false);
-	let failed = $state(false);
+	/**
+	 * Why the latest page of the answers could not be loaded, as every page
+	 * says it, such as with an error's reference, or nothing more where the
+	 * tool refused it, until one is asked for again.
+	 */
+	let failure: string | undefined = $state();
 	/** The latest request, so that the answers of an earlier figure never show for a later one. */
 	let latest = 0;
 	let closeButton: HTMLButtonElement | null = $state(null);
@@ -75,7 +80,7 @@
 		const request = ++latest;
 		const { figure } = shown!;
 		loading = true;
-		failed = false;
+		failure = undefined;
 		// As an object type, which an action's data must be, rather than an interface.
 		const outcome = await sendToAction<Pick<AnswersShown, keyof AnswersShown>, undefined>(
 			answersAction(query),
@@ -94,7 +99,7 @@
 			return true;
 		}
 		if (isDetour(outcome)) return (await takeDetour(outcome, () => load(page))) ?? false;
-		failed = true;
+		failure = outcome.kind === 'refusal' ? '' : messageOf(outcome);
 		return false;
 	}
 
@@ -177,9 +182,10 @@
 						<AnswerItem {answer} {timeZone} />
 					{/each}
 				</ol>
-				{#if failed}
+				{#if failure !== undefined}
 					<p role="alert" class="mt-3 flex flex-wrap items-center gap-3 text-sm">
 						{m.sheet_failed()}
+						{failure}
 						<Button
 							variant="outline"
 							size="sm"
