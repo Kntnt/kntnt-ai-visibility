@@ -264,15 +264,18 @@ after_failed_switch() {
 }
 
 # Backs the database up to backups/, readable by its owner alone, into the
-# file that `backup` names.
+# file that `backup` names. The dump goes into a file of its own, named in
+# `partial`, until it is whole, so that on_exit removes a backup that fails
+# or is cut short.
 back_up() {
 	backup="backups/before-$version-$(date +%Y-%m-%d-%H%M).dump"
 	[[ ! -e $backup ]] || backup="backups/before-$version-$(date +%Y-%m-%d-%H%M%S).dump"
 	echo "Backing the database up to $backup."
-	if ! { mkdir -p -m 700 backups && (umask 077 && bin/backup >"$backup"); }; then
-		rm -f "$backup"
+	partial="$backup.part"
+	if ! { mkdir -p -m 700 backups && (umask 077 && bin/backup >"$partial") && mv "$partial" "$backup"; }; then
 		finish 3 'The backup failed, so nothing is changed.'
 	fi
+	partial=''
 }
 
 # Deletes every backup that bin/upgrade made but the latest.
@@ -459,12 +462,13 @@ on_exit() {
 			code=3
 		fi
 	fi
+	[[ -z $partial ]] || rm -f "$partial"
 	rm -rf "$scratch"
 	exit "$code"
 }
 
 upgrade() {
-	outcome='' switching=false backup='' named='' scratch='' failure=''
+	outcome='' switching=false backup='' partial='' named='' scratch='' failure=''
 	exec >&2
 	trap on_exit EXIT
 	trap 'exit 130' INT TERM HUP

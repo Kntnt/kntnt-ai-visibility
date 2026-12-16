@@ -415,6 +415,16 @@ describe('bin/upgrade', () => {
 			await expectNothingChanged();
 		});
 
+		it('exits with 3 while it backs the database up, leaving no backup', async () => {
+			const { output, code } = await installation.upgradeKilledAt('exec', '--roll-back', '0.9.0');
+
+			expect(output).toContain(
+				'An unexpected failure stopped the upgrade, with nothing changed.\n'
+			);
+			expect(code).toBe(3);
+			await expectNothingChanged();
+		});
+
 		it('exits with 3 before the switch begins, with nothing changed', async () => {
 			const { output, code } = await installation.upgradeKilledAt(
 				'image inspect',
