@@ -1,6 +1,7 @@
 // The check of the fixed first line of each release's Upgrading section in
 // CHANGELOG.md, which bin/upgrade reads to know whether a release asks for
 // steps of whoever runs the server.
+import { isHigher } from '#lib/server/releases.ts';
 
 /** The two fixed first lines of a release's Upgrading section. */
 export const upgradingLines = [
@@ -16,7 +17,7 @@ export const upgradingLines = [
 export function upgradingMistakes(changelog: string, after: string): string[] {
 	const mistakes: string[] = [];
 	for (const { version, upgrading } of releasesIn(changelog)) {
-		if (!isLater(version, after)) continue;
+		if (!isHigher(version, after)) continue;
 		if (upgrading === undefined) {
 			mistakes.push(`${version} has no Upgrading section`);
 		} else if (!upgradingLines.includes(upgrading)) {
@@ -53,13 +54,4 @@ function releasesIn(changelog: string): { version: string; upgrading?: string }[
 		}
 	}
 	return releases;
-}
-
-/** Whether a version of three numbers, such as `0.10.0`, is later than another, such as `0.9.0`. */
-function isLater(version: string, than: string): boolean {
-	const [a, b] = [version, than].map((v) => v.split('.').map(Number));
-	for (let i = 0; i < 3; i++) {
-		if (a[i] !== b[i]) return a[i] > b[i];
-	}
-	return false;
 }

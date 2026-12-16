@@ -380,27 +380,24 @@ check() {
 # whoever runs the server, oldest first, a line each. A release asks for
 # them unless the first line of its Upgrading section says that it doesn't.
 releases_asking_for_steps() {
-	git show "v$version:CHANGELOG.md" | awk -v old="$old" -v new="$version" '
-		function later(a, b, x, y, i) {
-			split(a, x, ".")
-			split(b, y, ".")
-			for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) return x[i] + 0 > y[i] + 0
-			return 0
-		}
+	local release
+	git show "v$version:CHANGELOG.md" | awk '
 		/^## \[[0-9]+\.[0-9]+\.[0-9]+\]/ {
 			release = substr($0, 5, index($0, "]") - 5)
-			counts = later(release, old) && !later(release, new)
-			if (counts) { releases[++n] = release; asks[release] = 1 }
+			releases[++n] = release
+			asks[release] = 1
 			upgrading = 0
 			next
 		}
-		/^#/ { upgrading = counts && $0 == "### Upgrading"; next }
+		/^#/ { upgrading = n && $0 == "### Upgrading"; next }
 		upgrading && NF {
 			if ($0 == "No step of your own is needed.") asks[release] = 0
 			upgrading = 0
 		}
 		END { for (i = n; i >= 1; i--) if (asks[releases[i]]) print releases[i] }
-	'
+	' | while read -r release; do
+		if is_higher "$release" "$old" && ! is_higher "$release" "$version"; then echo "$release"; fi
+	done
 }
 
 # Lists the releases that ask for steps of your own, and asks whether they

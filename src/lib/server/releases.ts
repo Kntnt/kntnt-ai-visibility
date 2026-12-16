@@ -74,18 +74,27 @@ function numbersOf(version: string): bigint[] | undefined {
 }
 
 /**
+ * Whether a version, such as `0.10.0`, is higher than another, such as
+ * `0.9.0`, compared number by number; never where either is not three
+ * numbers with no leading zeros.
+ */
+export function isHigher(version: string, than: string): boolean {
+	const numbers = numbersOf(version);
+	const others = numbersOf(than);
+	if (!numbers || !others) return false;
+	for (const [i, number] of numbers.entries()) {
+		if (number !== others[i]) return number > others[i];
+	}
+	return false;
+}
+
+/**
  * The version of the release that the tag names, such as `0.9.0` for
  * `v0.9.0`, where it is higher than the version that runs, compared number
  * by number, so that 0.10.0 is higher than 0.9.0; none where the tag names
  * the release that runs or a lower one, or is not `v` and three numbers.
  */
 export function newerRelease(tag: string, running: string): string | undefined {
-	if (!tag.startsWith('v')) return undefined;
-	const latest = numbersOf(tag.slice(1));
-	const runs = numbersOf(running);
-	if (!latest || !runs) return undefined;
-	for (const [i, number] of latest.entries()) {
-		if (number !== runs[i]) return number > runs[i] ? tag.slice(1) : undefined;
-	}
-	return undefined;
+	const named = tag.startsWith('v') ? tag.slice(1) : undefined;
+	return named !== undefined && isHigher(named, running) ? named : undefined;
 }

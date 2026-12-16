@@ -266,6 +266,16 @@ describe('bin/upgrade', () => {
 			);
 			expect(code).toBe(0);
 		});
+
+		it('lists none up to the release that runs', async () => {
+			await installation.upgrade('--roll-back', '--steps-taken', '0.9.0');
+
+			const { output, code } = await installation.upgrade('--roll-back', '0.10.0');
+
+			expect(output).not.toContain('steps');
+			expect(code).toBe(0);
+			expect((await installation.docker()).running).toBe('0.10.0');
+		});
 	});
 
 	it('asks nothing where no release after the one that runs asks for steps', async () => {
