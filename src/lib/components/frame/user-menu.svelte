@@ -2,7 +2,7 @@
 	import * as Avatar from '#lib/components/ui/avatar/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import { guideAddress } from '#lib/guides.ts';
+	import { guideAddress, guides } from '#lib/guides.ts';
 	import { languages } from '#lib/language.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, locales, setLocale, toLocale } from '#lib/paraglide/runtime.js';
@@ -73,7 +73,7 @@
 				<!-- eslint-disable svelte/no-navigation-without-resolve -- the guide, outside the tool -->
 				<a
 					{...props}
-					href={guideAddress('using', version)}
+					href={guideAddress(guides.using, version)}
 					target="_blank"
 					rel="noopener noreferrer"
 				>

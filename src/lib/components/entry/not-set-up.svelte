@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { guideAddress } from '#lib/guides.ts';
+	import { guideAddress, guides } from '#lib/guides.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Command from './command.svelte';
 	import EntryPage from './entry-page.svelte';
@@ -16,8 +16,10 @@
 	<p>{m.not_set_up_text()}</p>
 	<Command command={m.link_command()} />
 	<p>
-		<a class="underline" href={guideAddress('running', version, 'the-first-administrator')}>
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- the guide, outside the tool -->
+		<a class="underline" href={guideAddress(guides.firstAdministrator, version)}>
 			{m.running_guide_says_more()}
 		</a>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	</p>
 </EntryPage>

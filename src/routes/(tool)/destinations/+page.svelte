@@ -9,7 +9,7 @@
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { ShownSecret } from '#lib/destinations.ts';
-	import { guideAddress } from '#lib/guides.ts';
+	import { guideAddress, guides } from '#lib/guides.ts';
 	import { isDetour, sendToAction, takeDetour } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { DestinationsPage, ListedDestination } from '#lib/server/destinations.ts';
@@ -105,7 +105,7 @@
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- the guide, outside the tool -->
 		<a
 			class="underline"
-			href={guideAddress('receivers', data.version)}
+			href={guideAddress(guides.receivers, data.version)}
 			target="_blank"
 			rel="noopener noreferrer"
 		>

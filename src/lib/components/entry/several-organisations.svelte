@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { guideAddress } from '#lib/guides.ts';
+	import { guideAddress, guides } from '#lib/guides.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import EntryPage from './entry-page.svelte';
 
@@ -14,8 +14,10 @@
 <EntryPage title={m.several_organisations_title()}>
 	<p>{m.several_organisations_text()}</p>
 	<p>
-		<a class="underline" href={guideAddress('running', version, 'splitting-an-installation')}>
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- the guide, outside the tool -->
+		<a class="underline" href={guideAddress(guides.splitting, version)}>
 			{m.running_guide_says_how()}
 		</a>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	</p>
 </EntryPage>
