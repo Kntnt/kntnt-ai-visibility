@@ -9,7 +9,8 @@ import { getLocale } from '#lib/paraglide/runtime.js';
 // How a page treats the outcome of a request that its own script makes,
 // whether an enhanced form's action or a fetch, so that every page treats
 // them alike. A page sorts what came back into an outcome, with
-// `outcomeOfAction` for an enhanced form or `sendToAction` for a fetch, does
+// `outcomeOfAction` for an enhanced form, `sendToAction` for a fetch to an
+// action, or `fetchFile` for a file from an endpoint, such as a download, does
 // what it does of its own with a success, a refusal and, where it can tell
 // what no answer means, no answer, and leaves the rest to `treat`:
 //
@@ -108,6 +109,75 @@ export async function sendToAction<
 		return { kind: 'no answer' };
 	}
 	return outcomeOfAction<Data, Refusal>(resultOf(response, text));
+}
+
+/** A file that a fetch gave: its bytes, and the name that the tool gives it, if it gives one. */
+export interface FetchedFile {
+	file: Blob;
+	name?: string;
+}
+
+/** A file refused, as with 422 where it is too large: the tool's message, which says why. */
+export interface RefusedFile {
+	message: string;
+}
+
+/**
+ * Fetches a file from an endpoint at the address, such as an Excel
+ * download, and gives the outcome. A file is a success only once all of it
+ * has come, so that one that breaks off, or hasn't come whole within the
+ * time limit, in milliseconds, is no answer. A request that the tool sends
+ * to sign-in came without a valid session.
+ */
+export async function fetchFile(
+	address: string,
+	limit: number
+): Promise<Outcome<FetchedFile, RefusedFile>> {
+	try {
+		const response = await fetch(address, {
+			cache: 'no-store',
+			signal: AbortSignal.timeout(limit)
+		});
+		if (response.redirected) {
+			const { pathname } = new URL(response.url);
+			return pathname === resolve('/sign-in')
+				? { kind: 'sign-in ended' }
+				: { kind: 'redirect', location: response.url };
+		}
+		if (response.ok) {
+			const name = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '');
+			return { kind: 'success', data: { file: await response.blob(), name: name?.[1] } };
+		}
+		return outcomeOfError(response.status, await errorIn(response));
+	} catch {
+		return { kind: 'no answer' };
+	}
+}
+
+/** The tool's error in the response, such as `{ message: 'Not Found' }`, or none where another server answered. */
+async function errorIn(response: Response): Promise<App.Error | undefined> {
+	try {
+		const parsed: unknown = JSON.parse(await response.text());
+		return isError(parsed) ? parsed : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * The outcome of a request of a file that the tool, or a server in front of
+ * it, refused with the status, as the tool's error says, if it was the tool.
+ */
+function outcomeOfError(
+	status: number,
+	error: App.Error | undefined
+): Outcome<FetchedFile, RefusedFile> {
+	if (error === undefined) return { kind: 'no answer' };
+	if (status === 401) return { kind: 'sign-in ended' };
+	if (status === 403) return { kind: 'access refused' };
+	if (error.reference !== undefined) return { kind: 'unexpected error', reference: error.reference };
+	if (status < 500) return { kind: 'refusal', status, data: { message: error.message } };
+	return { kind: 'unexpected error' };
 }
 
 /**

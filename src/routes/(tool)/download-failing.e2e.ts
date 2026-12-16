@@ -70,3 +70,48 @@ for (const format of ['CSV', 'JSON']) {
 		}
 	});
 }
+
+/** The region of the page that holds its toasts. */
+const toasts = (page: Page) => page.getByRole('region', { name: /^Notifications/ });
+
+test('an Excel download that gets no answer says so, and that the file could not be downloaded', async ({
+	page
+}) => {
+	await openTheQuarter(page);
+	await page.route(/\/download\?.*format=xlsx/, (route) => route.abort('internetdisconnected'));
+	let downloads = 0;
+	page.on('download', () => downloads++);
+
+	await (await downloadItem(page, 'Answers', 'Excel')).click();
+
+	await expect(toasts(page)).toContainText('The file could not be downloaded.');
+	await expect(toasts(page)).toContainText(
+		'The tool did not answer. Check the connection, and try again.'
+	);
+	await expect(toasts(page)).not.toContainText('Making the Excel file…');
+	expect(downloads).toBe(0);
+});
+
+test('an Excel download that fails in the tool says so, with a reference that stands in the log', async ({
+	page,
+	app
+}) => {
+	await openTheQuarter(page);
+	await app.database.db.execute(sql`alter table hit rename to hit_elsewhere`);
+	try {
+		await (await downloadItem(page, 'Answers', 'Excel')).click();
+
+		await expect(toasts(page)).toContainText('The file could not be downloaded.');
+		const shown = page.getByText(/Reference: [0-9A-F]{8}/);
+		await expect(shown).toBeVisible();
+		await expect(toasts(page)).not.toContainText('Making the Excel file…');
+		const reference = /Reference: ([0-9A-F]{8})/.exec((await shown.textContent())!)![1];
+		await expect
+			.poll(() => app.logged())
+			.toContain(
+				`error app [${reference}]: GET /(tool)/download, role administrator: relation "hit" does not exist`
+			);
+	} finally {
+		await app.database.db.execute(sql`alter table hit_elsewhere rename to hit`);
+	}
+});

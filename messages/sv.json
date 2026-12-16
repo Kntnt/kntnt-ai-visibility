@@ -742,7 +742,7 @@
 	"download_excel": "Excel",
 	"download_json": "JSON",
 	"download_making": "Gör Excel-filen…",
-	"download_failed": "Filen kunde inte laddas ner. Försök igen.",
+	"download_failed": "Filen kunde inte laddas ner.",
 	"excel_about": "Om filen",
 	"excel_organisation": "Organisation",
 	"excel_file": "Fil",
