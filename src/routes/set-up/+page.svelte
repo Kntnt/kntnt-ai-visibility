@@ -1,14 +1,17 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { deserialize, enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import Command from '#lib/components/entry/command.svelte';
 	import EntryPage from '#lib/components/entry/entry-page.svelte';
 	import FormField from '#lib/components/entry/form-field.svelte';
+	import LinkFailed from '#lib/components/entry/link-failed.svelte';
 	import NotSetUp from '#lib/components/entry/not-set-up.svelte';
+	import { openLink } from '#lib/components/entry/open-link.ts';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import { outcomeOfAction, treat, type Failure } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shortestPassword } from '#lib/passwords.ts';
 	import type { SetUpLink } from '#lib/server/set-up.ts';
@@ -20,6 +23,8 @@
 	let token = $state('');
 	/** What the link leads to, once the server has said; undefined until then. */
 	let opened = $state<SetUpLink | 'no link'>();
+	/** Why the server could not say what the link leads to, if it could not. */
+	let failure = $state<Failure>();
 	/** Every time zone, the browser's among them, which is chosen at first. */
 	let timeZones = $state<string[]>([]);
 	let timeZone = $state('');
@@ -35,21 +40,39 @@
 			opened = 'no link';
 			return;
 		}
-		const body = new FormData();
-		body.set('token', token);
-		const response = await fetch('?/open', {
-			method: 'POST',
-			body,
-			headers: { 'x-sveltekit-action': 'true' }
-		});
-		const result = deserialize(await response.text());
-		opened =
-			result.type === 'success' ? (result.data as { link: SetUpLink }).link : { status: 'invalid' };
+		await open();
 	});
+
+	/** Asks the server what the link leads to, showing that it is opening it until it has said, or why it could not. */
+	async function open() {
+		failure = undefined;
+		const opening = await openLink<SetUpLink>(token);
+		if (opening && 'link' in opening) opened = opening.link;
+		else if (opening) failure = opening.failure;
+	}
+
+	/**
+	 * Sets the tool up, as SvelteKit's enhanced form does, or, where that
+	 * fails, says why in a toast, and keeps what was typed.
+	 */
+	const settingUp: SubmitFunction = () => {
+		return async ({ result, update }) => {
+			const outcome = outcomeOfAction(result);
+			switch (outcome.kind) {
+				case 'success':
+				case 'refusal':
+				case 'redirect':
+					return update();
+				default:
+					return treat(outcome, m.set_up_failed());
+			}
+		};
+	};
 
 	const view = $derived.by(() => {
 		if (data.setUp) return 'used';
 		if (form && 'invalidLink' in form) return 'invalid';
+		if (failure) return 'failed';
 		if (opened === undefined) return 'opening';
 		if (opened === 'no link') return 'no link';
 		return opened.status;
@@ -76,6 +99,8 @@
 		<p>{m.link_invalid_text()}</p>
 		<Command command={m.link_command()} />
 	</EntryPage>
+{:else if view === 'failed' && failure}
+	<LinkFailed {failure} ontryagain={open} />
 {:else if view === 'opening'}
 	<EntryPage title={m.set_up_title()}>
 		<p role="status">{m.link_opening()}</p>
@@ -83,7 +108,7 @@
 {:else}
 	<EntryPage title={m.set_up_title()}>
 		<p>{m.set_up_text()}</p>
-		<form method="POST" action="?/setUp" novalidate use:enhance>
+		<form method="POST" action="?/setUp" novalidate use:enhance={settingUp}>
 			<input type="hidden" name="token" value={token} />
 			<Field.Group>
 				<FormField

@@ -11,6 +11,7 @@
 		exportFormats,
 		type ExportFormat
 	} from '#lib/exports.ts';
+	import { fetchFile, treat } from '#lib/outcome.ts';
 	import type { OverviewChoice } from '#lib/overview/address.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -21,7 +22,8 @@
 	 * the browser downloads as the server streams it. An Excel file is made
 	 * as a whole before it is sent, and may be refused, so it is fetched,
 	 * with a toast while it is made, and then saved, or the toast says why
-	 * it was refused. Like every button, the menu isn't printed.
+	 * it was refused, or what came of it otherwise, as with every request of
+	 * a page's own. Like every button, the menu isn't printed.
 	 */
 	let { choice }: { choice: OverviewChoice } = $props();
 
@@ -31,6 +33,9 @@
 		json: m.download_json
 	};
 
+	/** How long an Excel file may take to make and to come, in milliseconds. */
+	const excelLimit = 10 * 60_000;
+
 	/**
 	 * Fetches the file from the address, and saves it under the name the
 	 * server gives it; or, where the server refuses it, says why in a toast,
@@ -38,23 +43,23 @@
 	 */
 	async function fetchAndSave(address: string) {
 		const making = toast.loading(m.download_making());
-		try {
-			const response = await fetch(address);
-			// A redirect, as to sign-in, leads to a page and not to the file.
-			if (!response.ok || response.redirected) {
-				const refusal =
-					response.status === 422
-						? ((await response.json()) as { message?: string }).message
-						: undefined;
-				toast(refusal ?? m.download_failed(), { id: making });
-				return;
-			}
-			const disposition = response.headers.get('content-disposition') ?? '';
-			const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? 'download.xlsx';
-			save(await response.blob(), name);
-			toast.dismiss(making);
-		} catch {
-			toast(m.download_failed(), { id: making });
+		const outcome = await fetchFile(address, excelLimit);
+		switch (outcome.kind) {
+			case 'success':
+				save(outcome.data.file, outcome.data.name ?? 'download.xlsx');
+				toast.dismiss(making);
+				break;
+			case 'refusal':
+				// Too large for Excel, as 422 says, with the message that says what
+				// to choose instead; or another refusal, such as of a group removed
+				// since the page was loaded.
+				toast(outcome.status === 422 ? outcome.data.message : m.download_failed(), {
+					id: making
+				});
+				break;
+			default:
+				toast.dismiss(making);
+				await treat(outcome, m.download_failed());
 		}
 	}
 
