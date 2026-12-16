@@ -183,6 +183,8 @@
 	"delivery_warning_link": "See why in Destinations",
 	"status_running": "A run is going, so this page updates itself every ten seconds.",
 	"status_update_failed": "Couldn’t update at {time}. Trying again.",
+	"status_newer_release": "Release {version} is out.",
+	"status_ask_to_upgrade": "Ask whoever runs the server to upgrade the tool.",
 	"status_runs": "Runs",
 	"status_runs_intro": "The runs of the last 14 days, newest first, with times in {timeZone}.",
 	"status_runs_caption": "The runs of the last 14 days",

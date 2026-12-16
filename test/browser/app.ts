@@ -3,7 +3,11 @@ import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, type AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { allowPrivateVariable, keySecretVariable } from '../../src/lib/server/env.ts';
+import {
+	allowPrivateVariable,
+	checkForReleasesVariable,
+	keySecretVariable
+} from '../../src/lib/server/env.ts';
 import { addressVariable, keyVariable, providers } from '../../src/worker/providers.ts';
 import { startCaddy, type RunningCaddy } from './caddy.ts';
 
@@ -33,11 +37,17 @@ export interface ProvidersOfApp {
 	keySecret?: string;
 }
 
-/** How the app is run: behind Caddy or not, and whether it allows private destinations, which the tests' fake receiver needs. */
+/**
+ * How the app is run: behind Caddy or not, whether it allows private
+ * destinations, which the tests' fake receiver needs, and whether it tells
+ * of a newer release.
+ */
 export interface AppOptions {
 	behindCaddy?: boolean;
 	/** By default it does, as `.env` allows them with `AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS`. */
 	allowPrivateDestinations?: boolean;
+	/** By default it does, as when `.env` leaves out `AI_VISIBILITY_CHECK_FOR_RELEASES`. */
+	checkForReleases?: boolean;
 }
 
 /**
@@ -54,13 +64,16 @@ export async function startApp(
 	build: string,
 	databaseUrl: string,
 	reaching: ProvidersOfApp,
-	{ behindCaddy = false, allowPrivateDestinations = true }: AppOptions = {}
+	{ behindCaddy = false, allowPrivateDestinations = true, checkForReleases = true }: AppOptions = {}
 ): Promise<RunningApp> {
 	for (let attempt = 1; ; attempt++) {
 		const port = await freePort();
 		const caddy = behindCaddy ? await startCaddy(port) : undefined;
 		try {
-			return await startAppOn(port, build, databaseUrl, reaching, allowPrivateDestinations, caddy);
+			return await startAppOn(port, build, databaseUrl, reaching, caddy, {
+				allowPrivateDestinations,
+				checkForReleases
+			});
 		} catch (error) {
 			await caddy?.stop();
 			if (!(error instanceof PortTaken) || attempt === attempts) throw error;
@@ -80,8 +93,11 @@ async function startAppOn(
 	build: string,
 	databaseUrl: string,
 	reaching: ProvidersOfApp,
-	allowPrivateDestinations: boolean,
-	caddy: RunningCaddy | undefined
+	caddy: RunningCaddy | undefined,
+	{
+		allowPrivateDestinations,
+		checkForReleases
+	}: Required<Pick<AppOptions, 'allowPrivateDestinations' | 'checkForReleases'>>
 ): Promise<RunningApp> {
 	const url = caddy?.url ?? `http://127.0.0.1:${port}`;
 	const app = spawn(process.execPath, [server, build], {
@@ -89,6 +105,8 @@ async function startAppOn(
 			...withoutApiKeys(process.env),
 			...providersEnvironment(reaching),
 			...(allowPrivateDestinations ? { [allowPrivateVariable]: 'true' } : {}),
+			// Given either way, whatever the environment the tests run in holds.
+			[checkForReleasesVariable]: String(checkForReleases),
 			DATABASE_URL: databaseUrl,
 			HOST: '127.0.0.1',
 			PORT: String(port),

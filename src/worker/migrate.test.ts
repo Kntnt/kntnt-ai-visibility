@@ -127,6 +127,16 @@ const filledBy060 = `
 	values ('org-example', '2027-01-04 09:40Z', 'refused by the database');
 `;
 
+/** The last migration of release 0.7.0. */
+const release070 = '0024_health';
+
+/** What a database of 0.7.0 holds once its worker has planned: an organisation, and the worker's heartbeat. */
+const filledBy070 = `
+	insert into organisation (id, name, slug, created_at, time_zone)
+	values ('org-example', 'Example Ltd', 'example', '2027-01-01 00:00', 'Europe/London');
+	insert into worker_heartbeat (noted_at) values ('2027-01-04 06:00Z');
+`;
+
 describe('the migrations', () => {
 	let database: TestDatabase | undefined;
 	let collection: Collection | undefined;
@@ -356,6 +366,38 @@ describe('the migrations', () => {
 			cause: { code: '23001', message: 'An answer cannot be removed once it is stored.' }
 		});
 		expect(await everyAnswer(database)).toEqual(answersBefore);
+	});
+
+	it('upgrade a database of 0.7.0 with no latest release learnt yet, keeping the worker’s heartbeat, so that the worker asks GitHub when it first plans', async () => {
+		database = await createTestDatabaseAt(inject('postgresUrl'), release070);
+		await database.db.$client.unsafe(filledBy070);
+
+		await migrate(database.url);
+
+		const { db } = database;
+		expect(await db.select().from(tables.latestRelease)).toEqual([]);
+		expect(await db.select().from(tables.workerHeartbeat)).toEqual([
+			{ id: true, notedAt: new Date('2027-01-04T06:00:00Z') }
+		]);
+
+		const asked: string[] = [];
+		collection = await startCollection({
+			now: '2027-01-04T06:01:00Z',
+			database,
+			checkForReleases: true,
+			gitHubFetch: (address) => {
+				asked.push(new Request(address).url);
+				return Promise.resolve(Response.json({ tag_name: 'v99.0.0' }));
+			}
+		});
+		await collection.plan();
+		await collection.work();
+		expect(asked).toEqual([
+			'https://api.github.com/repos/Kntnt/kntnt-ai-visibility/releases/latest'
+		]);
+		expect(await db.select({ tag: tables.latestRelease.tag }).from(tables.latestRelease)).toEqual([
+			{ tag: 'v99.0.0' }
+		]);
 	});
 });
 

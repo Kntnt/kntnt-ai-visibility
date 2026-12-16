@@ -222,6 +222,8 @@ AI_VISIBILITY_HTTPS_PORT=127.0.0.1:$https_port
 AI_VISIBILITY_SETTINGS=$work/settings
 POSTGRES_PASSWORD=$(openssl rand -hex 16)
 BETTER_AUTH_SECRET=$(openssl rand -base64 32)
+# The worker asks GitHub for no release, since no test reaches GitHub.
+AI_VISIBILITY_CHECK_FOR_RELEASES=false
 EOF
 
 step "Building the image of the installation's release"

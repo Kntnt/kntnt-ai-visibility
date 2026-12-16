@@ -139,3 +139,26 @@ export const workerHeartbeat = pgTable(
 	},
 	(t) => [check('worker_heartbeat_one_row', sql`${t.id}`)]
 );
+
+/**
+ * The latest release of the tool, as the worker last learnt it from GitHub,
+ * and when it last asked, so that it asks at most once in 24 hours, also
+ * across its restarts. Status and `status` tell administrators of it where
+ * it is newer than the release that runs. The installation has one, so the
+ * table holds one row at most, missing until the worker first asks.
+ */
+export const latestRelease = pgTable(
+	'latest_release',
+	{
+		/** Always true, so that there is never a second row. */
+		id: boolean().primaryKey().default(true),
+		/** When the worker last asked GitHub, whatever came of it. */
+		askedAt: timestamp({ withTimezone: true }).notNull(),
+		/**
+		 * The latest release's tag, as the last answer that could be read gave
+		 * it, such as `v0.9.0`, whatever its form; none until an answer could be read.
+		 */
+		tag: text()
+	},
+	(t) => [check('latest_release_one_row', sql`${t.id}`)]
+);

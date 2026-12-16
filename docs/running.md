@@ -166,6 +166,7 @@ docker compose up -d
 | `AI_VISIBILITY_CLAUDE_API_KEY`, `AI_VISIBILITY_CHATGPT_API_KEY`, `AI_VISIBILITY_GEMINI_API_KEY` | The API key of each provider you switch on, unless it is entered in Settings. A key here wins over one entered there |
 | `AI_VISIBILITY_KEY_SECRET` | The key secret, at least 32 random characters, such as from `openssl rand -base64 32`, which encrypts the API keys entered in Settings and the destinations' secrets, as [The key secret](#the-key-secret) describes |
 | `AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS` | `true`, `1` or `yes`, in any case, allows a destination with an `http://` address, or one in the server's own network, such as `localhost` or `192.168.1.20`, for testing against a receiver of your own or running one beside the tool. Leave it out otherwise, or set `false`, `0` or `no`, so that a destination can't reach the server's internal services. The tool refuses to start with any other value |
+| `AI_VISIBILITY_CHECK_FOR_RELEASES` | `false`, `0` or `no`, in any case, stops the worker asking GitHub once a day for the latest release, and Status and `status` telling of a newer one, as [Newer releases](#newer-releases) describes. Leave it out, or set `true`, `1` or `yes`, to keep it on. The tool refuses to start with any other value |
 | `AI_VISIBILITY_HEALTH_THRESHOLD` | The share of failed calls, in per cent, at which `/health` fails, 10 when not set |
 | `DATABASE_URL`, `ORIGIN` | Only in development, outside Docker, as described under [Setting up](developing.md#setting-up) in the guide to developing the tool |
 
@@ -263,7 +264,8 @@ status [--organisation <slug>]
 - the calls that failed in those runs, each with its question, its provider, its number of attempts and its last error;
 - the calls still being tried in those runs, where there are any, under `The calls still being tried in these runs:`, each with its question, its provider, its number of attempts so far and its latest error. Such a call has not failed;
 - how many of the organisation's answers await analysis, and while the analysis keeps failing, its latest error and when it came;
-- the month's use per provider, the month being the organisation's: the calls of the month's runs, and the input tokens, output tokens and searches they used in all their attempts, also those that failed, as the providers charge for them.
+- the month's use per provider, the month being the organisation's: the calls of the month's runs, and the input tokens, output tokens and searches they used in all their attempts, also those that failed, as the providers charge for them;
+- last, where a newer release is out, a line that says so, with the address of its changelog, such as `Release 0.9.0 is out: https://github.com/Kntnt/kntnt-ai-visibility/blob/v0.9.0/CHANGELOG.md says what it changes.`, as [Newer releases](#newer-releases) describes. It comes after all the others, so that a script that reads them finds them where they were.
 
 Status shows the same in the interface, for the runs of the last 14 days, as [Status](using.md#status) describes.
 
@@ -418,6 +420,15 @@ restic dump latest ai-visibility.dump | bin/restore
 ```
 
 Run the backup on a schedule, such as every night with cron. **Test a restore now and then,** on another machine with the tool installed as above, with `localhost` as its address and neither API keys nor the key secret in its `.env`, so that it asks no provider and delivers nothing: the keys entered in Settings and the destinations' secrets can't be read there, so its calls and its deliveries fail. `status` then shows whether the latest runs are there.
+
+## Newer releases
+
+The worker asks GitHub once a day for the tool's latest release, and where it is newer than the one that runs, Status tells the administrators, beside the release that runs: "Release 0.9.0 is out. Ask whoever runs the server to upgrade the tool.", with a link to `CHANGELOG.md` at the new release's tag, which holds the notes of every release between. `status` says the same on its last line, with the changelog's address. The tool never upgrades itself: you upgrade it on the server, as [Upgrading](#upgrading) describes.
+
+- **What it sends.** It asks `https://api.github.com/repos/Kntnt/kntnt-ai-visibility/releases/latest`, which leaves out drafts and pre-releases, at most once in 24 hours, also when the worker starts again, with no token, and with a `User-Agent` that names the tool but not the release that runs. It waits 10 seconds for an answer. The browser never asks GitHub, so it learns nothing of the users.
+- **What the log says.** The worker logs `info releases: Release 0.9.0 is out; this installation runs 0.8.0.` the first time it learns of a given newer release, and nothing when it learns of the same one again. Where it can't reach GitHub, gets no answer in time, or can't read the answer, it logs one line with the reason, such as `info releases: The latest release could not be learnt from GitHub: HTTP 503`, and Status and `status` go on showing what the last answer said. It asks again a day later.
+- **Switching it off.** Set `AI_VISIBILITY_CHECK_FOR_RELEASES="false"` in `.env`, and start the tool again with `docker compose up -d`. The worker then never asks GitHub, and neither Status nor `status` tells of a newer release, not even one learnt before. Watch the [releases page](https://github.com/Kntnt/kntnt-ai-visibility/releases) yourself instead.
+- **Nowhere else.** Observers and integrators never see it, and neither `/health` nor the printed report names it.
 
 ## Upgrading
 
@@ -601,6 +612,7 @@ error app [7F3A9C2D]: POST /(tool)/status?/start, role administrator: getaddrinf
   | `deliveries` | Every failed delivery, with its day, kind, destination and organisation, and why |
   | `queue` | The job queue's own errors and warnings, such as while the database is down |
   | `health` | Every reason that `/health` gives, with the organisation |
+  | `releases` | The first time the worker learns of a given newer release, and every failure to learn the latest release from GitHub, as [Newer releases](#newer-releases) describes |
 
 - **Reading it.** `docker compose logs` shows it, a service at a time or several:
 
@@ -653,6 +665,7 @@ Find what you see below: when the tool doesn't start, in the browser, in `/healt
 | `error app: AI_VISIBILITY_ADDRESS is "https://visibility.example.com"; it needs the host name alone, such as visibility.example.com.` | Give the host name alone, with no `https://` and no path |
 | `error app: AI_VISIBILITY_HTTPS_PORT is "…"; it needs a port, such as 443, or 127.0.0.1:8443 to keep it to the machine.` | Give a port, from 1 to 65535, with the host's IP before it or not |
 | `error app: AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS is "maybe", which it doesn't take. Set it to true, 1 or yes to allow private destinations, or leave it out.` | Set `true`, `1` or `yes`, or `false`, `0` or `no`, in any case, or leave the variable out |
+| `error app: AI_VISIBILITY_CHECK_FOR_RELEASES is "never", which it doesn't take. Set it to false, 0 or no to stop the worker asking GitHub for newer releases, or leave it out.` | Set `false`, `0` or `no`, or `true`, `1` or `yes`, in any case, or leave the variable out |
 | `error app: DATABASE_URL is no address of a PostgreSQL database, such as postgres://postgres:password@localhost:5432/postgres. Where Compose makes it, give POSTGRES_PASSWORD letters and digits only.` | `POSTGRES_PASSWORD` holds a character that breaks the database's address, such as `@`, `/` or `#`. A database already made keeps its password, so change it there too, as for the password refused below |
 | `error worker: The database at postgres:5432 can't be reached: getaddrinfo ENOTFOUND postgres.` | PostgreSQL isn't running. `docker compose ps postgres` and `docker compose logs --tail 50 postgres` say why, such as a full disk, and `docker compose up -d` starts it |
 | `error worker: The database at postgres:5432 can't be reached: password authentication failed for user "postgres".` | `POSTGRES_PASSWORD` was changed in `.env` after the database was made, which keeps the password it was made with. Put the old one back, or give the database the new one with `docker compose exec postgres psql --username postgres --command "alter user postgres password '<the new password>'"`. `migrate` refuses first, with the same line after `error migrate:`, and neither the app nor the worker starts |

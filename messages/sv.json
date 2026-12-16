@@ -183,6 +183,8 @@
 	"delivery_warning_link": "Se varför i Destinationer",
 	"status_running": "En körning pågår, så sidan uppdaterar sig själv var tionde sekund.",
 	"status_update_failed": "Det gick inte att uppdatera kl. {time}. Försöker igen.",
+	"status_newer_release": "Version {version} finns.",
+	"status_ask_to_upgrade": "Be den som driver servern att uppgradera verktyget.",
 	"status_runs": "Körningar",
 	"status_runs_intro": "Körningarna de senaste 14 dagarna, den senaste först, med tider i {timeZone}.",
 	"status_runs_caption": "Körningarna de senaste 14 dagarna",

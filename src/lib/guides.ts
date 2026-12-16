@@ -38,3 +38,13 @@ export const guides = {
 export function guideAddress({ guide, heading }: Place, version: string): string {
 	return `${repository}/blob/v${version}/docs/${guide}.md${heading ? `#${heading}` : ''}`;
 }
+
+/**
+ * The address of the changelog at the tag of the release whose version is
+ * given, such as
+ * `https://github.com/Kntnt/kntnt-ai-visibility/blob/v0.9.0/CHANGELOG.md`,
+ * which holds the notes of that release and of every one before it.
+ */
+export function changelogAddress(version: string): string {
+	return `${repository}/blob/v${version}/CHANGELOG.md`;
+}

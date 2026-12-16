@@ -22,7 +22,8 @@ describe('the worker', () => {
 
 	it('starts from the sources, reaches the database, names its release and stops when told to', async () => {
 		const worker = spawn(process.execPath, [main], {
-			env: { ...process.env, DATABASE_URL: database.url }
+			// Asking GitHub for no release, since no test reaches GitHub.
+			env: { ...process.env, DATABASE_URL: database.url, AI_VISIBILITY_CHECK_FOR_RELEASES: 'false' }
 		});
 		let output = '';
 		worker.stderr.on('data', (chunk) => (output += chunk));
