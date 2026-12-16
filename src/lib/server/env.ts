@@ -6,8 +6,11 @@ import { log } from './log.ts';
 /** The environment, as `process.env` gives it. */
 export type Environment = Record<string, string | undefined>;
 
-/** What starts with the environment: the app, the worker or a command, each of which needs its own variables. */
-export type Starter = 'app' | 'worker' | 'command';
+/**
+ * What starts with the environment: the app, the worker, a command or
+ * `migrate`, each of which needs its own variables.
+ */
+export type Starter = 'app' | 'worker' | 'command' | 'migrate';
 
 /** The environment variable that holds the key secret, which seals the API keys and the destinations' secrets. */
 export const keySecretVariable = 'AI_VISIBILITY_KEY_SECRET';
@@ -32,7 +35,8 @@ const exampleDatabase = 'postgres://postgres:password@localhost:5432/postgres';
  * holds a secret or the database's address, which holds its password. An
  * empty variable, as Compose gives one that is not set, is not set.
  *
- * Each needs the database's address. The app needs `BETTER_AUTH_SECRET`,
+ * Each needs the database's address, which is all that `migrate` needs. The
+ * app needs `BETTER_AUTH_SECRET`,
  * which signs the sessions, and the public address, which the worker and
  * the commands need only for `link`, which says so itself. Where they are
  * set, the public address and the HTTPS port must be right, the key secret
@@ -40,13 +44,16 @@ const exampleDatabase = 'postgres://postgres:password@localhost:5432/postgres';
  * in a value that the tool takes.
  */
 export function mistakesIn(env: Environment, starter: Starter): string[] {
-	return [
-		databaseMistake(env.DATABASE_URL),
-		starter === 'app' ? authSecretMistake(env.BETTER_AUTH_SECRET) : undefined,
-		...publicAddressMistakes(env, starter),
-		keySecretMistake(env[keySecretVariable]),
-		allowPrivateMistake(env[allowPrivateVariable])
-	].filter((mistake) => mistake !== undefined);
+	const others =
+		starter === 'migrate'
+			? []
+			: [
+					starter === 'app' ? authSecretMistake(env.BETTER_AUTH_SECRET) : undefined,
+					...publicAddressMistakes(env, starter),
+					keySecretMistake(env[keySecretVariable]),
+					allowPrivateMistake(env[allowPrivateVariable])
+				];
+	return [databaseMistake(env.DATABASE_URL), ...others].filter((mistake) => mistake !== undefined);
 }
 
 function databaseMistake(url: string | undefined): string | undefined {
@@ -175,10 +182,10 @@ function allowPrivateMistake(value: string | undefined): string | undefined {
 }
 
 /**
- * Refuses to start the app or the worker where its environment has a
- * mistake: logs each mistake, and exits with an error, with no stack trace.
+ * Refuses to start the app, the worker or `migrate` where its environment has
+ * a mistake: logs each mistake, and exits with an error, with no stack trace.
  */
-export async function refuseMistakes(starter: 'app' | 'worker'): Promise<void> {
+export async function refuseMistakes(starter: Exclude<Starter, 'command'>): Promise<void> {
 	const mistakes = mistakesIn(process.env, starter);
 	if (mistakes.length === 0) return;
 	for (const mistake of mistakes) log.error(starter, mistake);

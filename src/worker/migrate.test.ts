@@ -1,11 +1,13 @@
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { asc, eq } from 'drizzle-orm';
 import { afterEach, describe, expect, inject, it } from 'vitest';
 import { changeInWords } from '#lib/change-records.ts';
 import { recordedChange, recordedChangeColumns } from '#lib/server/change-records.ts';
-import { migrate } from '#lib/server/db/migrate.ts';
+import { databaseProblem, migrate } from '#lib/server/db/migrate.ts';
 import * as tables from '#lib/server/db/schema.ts';
 import { startCollection, type Collection } from '#test/collection.ts';
-import { createTestDatabaseAt, type TestDatabase } from '#test/database.ts';
+import { createTestDatabaseAt, lastMigrationBut, type TestDatabase } from '#test/database.ts';
 import { answer } from '#test/fake-provider.ts';
 import { run } from './commands/run.ts';
 import { proposedPattern } from './settings/file.ts';
@@ -356,6 +358,81 @@ describe('the migrations', () => {
 		expect(await everyAnswer(database)).toEqual(answersBefore);
 	});
 });
+
+describe('migrate, as the migrate service runs it', () => {
+	let database: TestDatabase | undefined;
+
+	afterEach(async () => {
+		await database?.drop();
+		database = undefined;
+	});
+
+	it('applies the migrations that the database lacks, says so and exits with 0', async () => {
+		database = await createTestDatabaseAt(inject('postgresUrl'), await lastMigrationBut(1));
+
+		const { output, code } = await runMigrate({ DATABASE_URL: database.url });
+
+		expect(output).toBe('info migrate: The database is migrated.\n');
+		expect(code).toBe(0);
+		expect(await databaseProblem(database.url)).toBeUndefined();
+	});
+
+	it('refuses, in one line without the password, where the database refuses its password', async () => {
+		const wrong = new URL(inject('postgresUrl'));
+		wrong.password = 'never-shown';
+
+		const { output, code } = await runMigrate({ DATABASE_URL: wrong.href });
+
+		expect(output).toBe(
+			`error migrate: The database at ${wrong.host} can't be reached: password authentication failed for user "${wrong.username}".\n`
+		);
+		expect(code).toBe(1);
+	});
+
+	it("refuses, in one line, where the database can't be reached", async () => {
+		const { output, code } = await runMigrate({
+			DATABASE_URL: 'postgres://postgres:never-shown@127.0.0.1:1/postgres'
+		});
+
+		expect(output).toBe(
+			"error migrate: The database at 127.0.0.1:1 can't be reached: connect ECONNREFUSED 127.0.0.1:1.\n"
+		);
+		expect(code).toBe(1);
+	});
+
+	it("refuses, in one line, where the database's address isn't set", async () => {
+		const { output, code } = await runMigrate({});
+
+		expect(output).toBe(
+			"error migrate: DATABASE_URL is not set. Set it to the database's address, such as postgres://postgres:password@localhost:5432/postgres.\n"
+		);
+		expect(code).toBe(1);
+	});
+});
+
+/**
+ * Runs `migrate` from the sources, as the migrate service does, with the
+ * variables given and none of those that the tool reads from the environment
+ * that the tests run in, and gives what it wrote to standard output and
+ * standard error, and its exit code.
+ */
+async function runMigrate(
+	variables: Record<string, string>
+): Promise<{ output: string; code: number | null }> {
+	const others = Object.entries(process.env).filter(
+		([name]) =>
+			!name.startsWith('AI_VISIBILITY_') &&
+			!['DATABASE_URL', 'ORIGIN', 'BETTER_AUTH_SECRET'].includes(name)
+	);
+	const migrate = spawn(process.execPath, [fileURLToPath(new URL('migrate.ts', import.meta.url))], {
+		env: { ...Object.fromEntries(others), ...variables }
+	});
+	let output = '';
+	migrate.stdout.on('data', (chunk) => (output += chunk));
+	migrate.stderr.on('data', (chunk) => (output += chunk));
+	const code = await new Promise<number | null>((resolve) => migrate.once('close', resolve));
+	return { output, code };
+}
 
 /** The answers stored, as the database holds them, every column of each. */
 async function everyAnswer(database: TestDatabase) {

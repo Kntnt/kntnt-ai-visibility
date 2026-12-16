@@ -19,6 +19,40 @@ export async function migrate(url: string): Promise<void> {
 }
 
 /**
+ * Applies the migrations, as `migrate` does, or says why it couldn't, in one
+ * line for whoever runs the tool: that the database can't be reached, as
+ * `databaseProblem` says it, or the database's reason that a migration
+ * failed, never the query.
+ */
+export async function migrationFailure(url: string): Promise<string | undefined> {
+	const db = connect(url);
+	try {
+		try {
+			await db.$client`select 1`;
+		} catch (error) {
+			return cantBeReached(url, error);
+		}
+		try {
+			await runMigrations(db, { migrationsFolder });
+		} catch (error) {
+			return `A migration failed: ${reasonOf(error)}`;
+		}
+		return undefined;
+	} finally {
+		await db.$client.end();
+	}
+}
+
+/**
+ * That the database at the address can't be reached, by the driver's reason
+ * and the host, which name no password, such as where it doesn't run or
+ * refuses the password.
+ */
+function cantBeReached(url: string, error: unknown): string {
+	return `The database at ${databaseHost(url)} can't be reached: ${reasonOf(error).replace(/\.$/, '')}.`;
+}
+
+/**
  * Why the worker or a command can't start on the database at the address,
  * in one line for whoever runs the tool, or nothing where it can:
  *
@@ -44,8 +78,7 @@ export async function databaseProblem(url: string): Promise<string | undefined> 
 				).map((row) => Number(row.at))
 			: [];
 	} catch (error) {
-		// The driver's reason names no password, nor does the host.
-		return `The database at ${databaseHost(url)} can't be reached: ${reasonOf(error).replace(/\.$/, '')}.`;
+		return cantBeReached(url, error);
 	} finally {
 		await sql.end();
 	}
