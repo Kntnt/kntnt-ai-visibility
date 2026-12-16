@@ -22,8 +22,16 @@
 	const overviewQuery = $derived(page.data.overviewQuery ?? lastOverviewQuery);
 </script>
 
-<Header organisation={data.organisation} user={data.user} {overviewQuery} />
-<DeliveryWarning warning={data.deliveryWarning} role={data.user?.role} />
+<!-- The hook has sent a visitor without a session to sign-in. -->
+{#if data.user}
+	<Header
+		organisation={data.organisation}
+		user={data.user}
+		version={data.version}
+		{overviewQuery}
+	/>
+	<DeliveryWarning warning={data.deliveryWarning} role={data.user.role} />
+{/if}
 
 <main class="mx-auto max-w-[1320px] px-4 py-6 print:p-0">
 	{@render children()}
