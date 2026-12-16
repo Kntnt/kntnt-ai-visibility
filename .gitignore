@@ -15,9 +15,11 @@ Thumbs.db
 .env.*
 !.env.example
 
-# An installation's settings files and its own Compose override
+# An installation's settings files, its own Compose override, and the backup
+# that bin/upgrade keeps
 /settings/
 /compose.override.yaml
+/backups/
 
 # Dependencies
 node_modules
