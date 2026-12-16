@@ -8,8 +8,8 @@
 # new release apply. That backs the database up to backups/, checks the new
 # release out, sets its version in .env, starts it, and checks that status
 # names its version. Where the switch fails, it offers to go back to the
-# release that ran, with the backup. The guide to running the tool, under Upgrading, says
-# more.
+# release that ran, with the backup. The guide to running the tool, under
+# Upgrading, says more.
 #
 # The options, which keep their names from one release to the next, since an
 # earlier release's bin/upgrade passes them on:

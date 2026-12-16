@@ -17,8 +17,8 @@ export interface FakeDockerState {
 	running: string;
 	/**
 	 * The release that `status` names on its first line in each version's
-	 * image, such as `Konzilo AI Visibility 0.8.5`, where it is not the product
-	 * and the version itself.
+	 * image, such as `Konzilo AI Visibility 0.8.5` or `An Earlier Name 0.8.0`,
+	 * where it is not `Konzilo AI Visibility` and the version itself.
 	 */
 	names?: Record<string, string>;
 	/** What the database holds. */
