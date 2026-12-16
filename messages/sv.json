@@ -1,7 +1,7 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
-	"product": "Kntnt AI Visibility",
-	"page_title": "{page} · Kntnt AI Visibility",
+	"product": "Konzilo AI Visibility",
+	"page_title": "{page} · Konzilo AI Visibility",
 	"link_command": "docker compose exec worker node src/worker/cli.ts link",
 	"running_guide_says_more": "Läs mer i guiden om att driva verktyget.",
 	"not_set_up_title": "Verktyget är inte konfigurerat än",

@@ -27,7 +27,7 @@ describe('status', () => {
 		await collection.command(status);
 
 		expect(collection.output.slice(0, 2)).toEqual([
-			`Kntnt AI Visibility ${packageJson.version}`,
+			`Konzilo AI Visibility ${packageJson.version}`,
 			'Organisation: Example Ltd (example)'
 		]);
 		expect(section('The latest runs, with times in Asia/Tokyo:')).toEqual([
@@ -272,7 +272,7 @@ describe('status', () => {
 		await collection.command(status);
 
 		expect(collection.output).toEqual([
-			`Kntnt AI Visibility ${packageJson.version}`,
+			`Konzilo AI Visibility ${packageJson.version}`,
 			'Organisation: Example Ltd (example)',
 			'No runs yet.'
 		]);
@@ -288,7 +288,7 @@ describe('status, in an installation that holds no organisation yet', () => {
 	it('names the release first all the same, for bin/upgrade, before it fails', async () => {
 		await expect(collection.command(status)).rejects.toThrow('holds no organisation yet');
 
-		expect(collection.output).toEqual([`Kntnt AI Visibility ${packageJson.version}`]);
+		expect(collection.output).toEqual([`Konzilo AI Visibility ${packageJson.version}`]);
 	});
 });
 

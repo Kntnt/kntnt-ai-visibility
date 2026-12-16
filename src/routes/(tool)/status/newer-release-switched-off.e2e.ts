@@ -18,7 +18,7 @@ test('Status tells of no newer release, even one learnt before it was switched o
 	await page.goto('/status');
 
 	await expect(
-		page.getByText(`Kntnt AI Visibility ${packageJson.version}`, { exact: true })
+		page.getByText(`Konzilo AI Visibility ${packageJson.version}`, { exact: true })
 	).toBeVisible();
 	await expect(page.locator('body')).not.toContainText('99.0.0');
 });

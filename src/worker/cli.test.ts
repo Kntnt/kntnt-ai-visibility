@@ -54,7 +54,7 @@ describe('the command line', () => {
 
 		expect(result.stderr).toBe('');
 		expect(result.stdout).toBe(
-			`Kntnt AI Visibility ${packageJson.version}\n` +
+			`Konzilo AI Visibility ${packageJson.version}\n` +
 				'Organisation: Example Ltd (example)\nNo runs yet.\n'
 		);
 		expect(result.status).toBe(0);

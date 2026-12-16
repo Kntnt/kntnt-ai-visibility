@@ -37,7 +37,7 @@ test('an administrator is told of a newer release beside the release that runs, 
 	await page.goto('/status');
 
 	await expect(
-		page.getByText(`Kntnt AI Visibility ${packageJson.version}`, { exact: true })
+		page.getByText(`Konzilo AI Visibility ${packageJson.version}`, { exact: true })
 	).toBeVisible();
 	const told = notice(
 		page,

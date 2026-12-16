@@ -294,7 +294,7 @@ describe('the worker’s release check', () => {
 			await collection.command(status);
 
 			expect(collection.output).toEqual([
-				`Kntnt AI Visibility ${running}`,
+				`Konzilo AI Visibility ${running}`,
 				'Organisation: Example Ltd (example)',
 				'No runs yet.',
 				notice

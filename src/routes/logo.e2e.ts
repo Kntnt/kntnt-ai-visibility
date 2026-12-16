@@ -21,7 +21,7 @@ test("the tab shows the tool's own icon, as SVG, as ICO and for a phone's home s
 		: head.endsWith(';base64')
 			? Buffer.from(data, 'base64').toString()
 			: decodeURIComponent(data);
-	expect(drawn).toContain('<title>Kntnt AI Visibility</title>');
+	expect(drawn).toContain('<title>Konzilo AI Visibility</title>');
 	expect(drawn).not.toMatch(/svelte/i);
 
 	const ico = await page.locator('head link[rel="icon"][sizes="32x32"]').getAttribute('href');

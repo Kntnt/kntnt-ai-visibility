@@ -139,7 +139,7 @@ describe('/health', () => {
 		expect(responses.map(({ status }) => status)).toEqual([200, 503]);
 		for (const { text } of responses) {
 			expect(text).not.toContain(packageJson.version);
-			expect(text).not.toContain('Kntnt AI Visibility');
+			expect(text).not.toContain('Konzilo AI Visibility');
 		}
 	});
 
