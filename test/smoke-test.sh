@@ -43,11 +43,10 @@ upstream="$work/upstream"
 installation="$work/installation"
 
 # The releases of the test's own, and their images, as a release publishes them.
-repository=ghcr.io/kntnt/kntnt-ai-visibility
+image=ghcr.io/kntnt/kntnt-ai-visibility
 old="9999.$$.0"
 new="9999.$$.1"
 broken="9999.$$.2"
-image="$repository:$old"
 # The release that the installation runs, as it names itself.
 release="Kntnt AI Visibility $old"
 
@@ -181,7 +180,7 @@ cleanup() {
 	if [[ -f $installation/.env ]]; then
 		(cd "$installation" && docker compose down --volumes --remove-orphans >/dev/null 2>&1) || true
 	fi
-	docker image rm "$repository:$old" "$repository:$new" "$repository:$broken" >/dev/null 2>&1 || true
+	docker image rm "$image:$old" "$image:$new" "$image:$broken" >/dev/null 2>&1 || true
 	rm -rf "$work"
 }
 trap cleanup EXIT
@@ -227,15 +226,15 @@ AI_VISIBILITY_CHECK_FOR_RELEASES=false
 EOF
 
 step "Building the image of the installation's release"
-git -C "$upstream" archive "v$old" | docker build --tag "$image" - || fail 'the image did not build'
+git -C "$upstream" archive "v$old" | docker build --tag "$image:$old" - || fail 'the image did not build'
 
 step 'Starting the stack'
 docker compose up --detach --wait --wait-timeout 300 || fail 'the stack did not start'
 
 step 'migrate, app and worker run the image of the version in .env'
 for service in migrate app worker; do
-	[[ $(docker compose ps --all --format '{{.Image}}' "$service") == "$image" ]] ||
-		fail "$service does not run $image"
+	[[ $(docker compose ps --all --format '{{.Image}}' "$service") == "$image:$old" ]] ||
+		fail "$service does not run $image:$old"
 done
 
 step 'migrate applied the migrations and exited'
@@ -404,8 +403,8 @@ status="$(cli status 2>&1)" || fail "status failed after the restore: $status"
 	fail "status printed after the restore: $status"
 
 step 'Building the image of a newer release, and of one whose migrate fails, which runs the same'
-git -C "$upstream" archive "v$new" | docker build --tag "$repository:$new" - || fail 'the newer image did not build'
-docker tag "$repository:$new" "$repository:$broken"
+git -C "$upstream" archive "v$new" | docker build --tag "$image:$new" - || fail 'the newer image did not build'
+docker tag "$image:$new" "$image:$broken"
 before="$(data)" || fail 'the data could not be read'
 
 step 'bin/upgrade stops, changing nothing, without a terminal, where a release between asks for steps and --steps-taken is not given'
@@ -423,8 +422,8 @@ status="$(cli status 2>&1)" || fail "status failed after the upgrade: $status"
 [[ $status == "Kntnt AI Visibility $new"$'\nOrganisation: Example Ltd (example)\n'* ]] ||
 	fail "status printed after the upgrade: $status"
 for service in migrate app worker; do
-	[[ $(docker compose ps --all --format '{{.Image}}' "$service") == "$repository:$new" ]] ||
-		fail "$service does not run $repository:$new after the upgrade"
+	[[ $(docker compose ps --all --format '{{.Image}}' "$service") == "$image:$new" ]] ||
+		fail "$service does not run $image:$new after the upgrade"
 done
 [[ $(git describe --tags --exact-match) == "v$new" ]] || fail 'the checkout is not at the newer release'
 grep -qx "AI_VISIBILITY_VERSION=\"$new\"" .env || fail ".env does not name the newer release: $(grep AI_VISIBILITY_VERSION .env)"
@@ -442,8 +441,8 @@ upgrade --roll-back "$broken"
 status="$(cli status 2>&1)" || fail "status failed after going back: $status"
 [[ $status == "Kntnt AI Visibility $new"$'\n'* ]] || fail "status printed after going back: $status"
 for service in migrate app worker; do
-	[[ $(docker compose ps --all --format '{{.Image}}' "$service") == "$repository:$new" ]] ||
-		fail "$service does not run $repository:$new after going back"
+	[[ $(docker compose ps --all --format '{{.Image}}' "$service") == "$image:$new" ]] ||
+		fail "$service does not run $image:$new after going back"
 done
 [[ $(git describe --tags --exact-match) == "v$new" ]] || fail 'the checkout is not back at the newer release'
 grep -qx "AI_VISIBILITY_VERSION=\"$new\"" .env || fail ".env does not name the newer release again: $(grep AI_VISIBILITY_VERSION .env)"
