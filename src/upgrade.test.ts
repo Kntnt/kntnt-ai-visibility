@@ -413,10 +413,24 @@ describe('bin/upgrade', () => {
 			expect(code).toBe(5);
 		});
 
+		it('goes back to a release that names itself otherwise, by the version that status names, with exit code 4', async () => {
+			await installation.setDocker({ names: { '0.8.0': 'An Earlier Name 0.8.0' } });
+
+			const { output, code } = await installation.upgrade('--roll-back', '0.9.0');
+
+			expect(output).toContain(
+				'Went back to 0.8.0, which runs with the data as before the upgrade, from backups/'
+			);
+			expect(code).toBe(4);
+			const docker = await installation.docker();
+			expect(docker.running).toBe('0.8.0');
+			expect(docker.database).toBe('the answers');
+		});
+
 		it('where status names another release than the new one', async () => {
 			await installation.setDocker({
 				failing: [],
-				names: { '0.9.0': '0.8.5' },
+				names: { '0.9.0': 'Kntnt AI Visibility 0.8.5' },
 				logged: { '0.9.0': { worker: ['warn planner: The day’s run is late.'] } }
 			});
 
@@ -554,6 +568,18 @@ describe('bin/upgrade', () => {
 		expect(await installation.backups()).toEqual([
 			{ name: backupBefore('0.9.0'), holds: 'PGDMP the answers', mode: 0o600 }
 		]);
+	});
+
+	it('takes a new release that names itself otherwise as running, by the version that status names, with exit code 0', async () => {
+		await installation.release('0.9.0');
+		await installation.setDocker({ names: { '0.9.0': 'A Later Name 0.9.0' } });
+
+		const { output, code } = await installation.upgrade('--roll-back', '0.9.0');
+
+		expect(output).toContain('A Later Name 0.9.0 runs.');
+		expect(code).toBe(0);
+		expect((await installation.docker()).running).toBe('0.9.0');
+		expect(await installation.checkout()).toBe('v0.9.0');
 	});
 
 	it('runs the new release’s own bin/upgrade, from outside the checkout, with the options given, and exits as it does', async () => {

@@ -15,7 +15,11 @@ export interface FakeDockerState {
 	pullable: string[];
 	/** The version of the release that runs, by the image of its services. */
 	running: string;
-	/** The release that `status` names in each version's image, where it is not the version itself. */
+	/**
+	 * The release that `status` names on its first line in each version's
+	 * image, such as `Kntnt AI Visibility 0.8.5`, where it is not the product
+	 * and the version itself.
+	 */
 	names?: Record<string, string>;
 	/** What the database holds. */
 	database: string;
@@ -159,7 +163,7 @@ function exec(): number {
 	}
 	if (service === 'postgres') return 0;
 	if (service === 'worker' && program === 'node src/worker/cli.ts status') {
-		console.log(`Kntnt AI Visibility ${state.names?.[state.running] ?? state.running}`);
+		console.log(state.names?.[state.running] ?? `Kntnt AI Visibility ${state.running}`);
 		console.log('Organisation: Example Ltd (example)');
 		return 0;
 	}
