@@ -15,7 +15,7 @@ There are two kinds, and they differ in whose the work is afterwards.
 
 A receiver takes the tool's deliveries over HTTP and writes them to a store, such as a data warehouse, as [the guide to writing a receiver](docs/receivers.md) describes. It talks to the tool only through the deliveries and holds none of its code, so it is a program of its own. It is yours: you choose its licence, its name and where it is published, and Kntnt asks for no rights in it and for no agreement.
 
-For its name, [`TRADEMARKS.md`](TRADEMARKS.md) holds: *for Konzilo AI Visibility* is free to say, and Konzilo AI Visibility in the receiver's own name takes permission.
+For its name, [`TRADEMARKS.md`](TRADEMARKS.md) holds: Konzilo is Kntnt's trademark, so *for Konzilo AI Visibility* is free to say, but Konzilo in the receiver's own name takes permission.
 
 If a receiver needs something the deliveries do not carry, open an issue and say what it would take. A change to the delivery format is a contribution to the core, and a welcome one.
 
