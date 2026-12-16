@@ -5,6 +5,7 @@ import { passwordProblem } from '#lib/passwords.ts';
 import { isTimeZone, systemClock } from '#lib/server/clock.ts';
 import { field } from '#lib/server/forms.ts';
 import { readInstallation } from '#lib/server/installation.ts';
+import { version } from '#lib/server/release.ts';
 import { openSetUpLink, setUp } from '#lib/server/set-up.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -12,11 +13,14 @@ import type { Actions, PageServerLoad } from './$types';
 /**
  * The page that a set-up link opens. The hook lets a visitor through to it in
  * an installation with no administrator, and in one that is set up, where it
- * says that the link has been used.
+ * says that the link has been used. In the first, it gives the version of the
+ * release, whose guide to running the tool the page links to where it has no
+ * link to open.
  */
-export const load: PageServerLoad = async () => ({
-	setUp: (await readInstallation(database())).state === 'ready'
-});
+export const load: PageServerLoad = async () =>
+	(await readInstallation(database())).state === 'ready'
+		? { setUp: true as const }
+		: { setUp: false as const, version };
 
 /** The fields of the set-up form, as sent, so that the page can show them again. */
 interface SetUpValues {
