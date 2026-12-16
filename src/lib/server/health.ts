@@ -3,9 +3,9 @@ import { dayBefore } from '#lib/days.ts';
 import { dayIn, timeIn, timeOfDayHasCome, type Clock } from './clock.ts';
 import { reasonOf, type Database } from './db/index.ts';
 import { analysisFailure, call, changeRecord, organisation, run, schedule } from './db/schema.ts';
-import { heartbeatLimit, heartbeatTime, readHeartbeat } from './heartbeat.ts';
+import { heartbeatLimitInWords, readHeartbeat, staleHeartbeat } from './heartbeat.ts';
 import type { Log } from './log.ts';
-import { stillBeingTried } from './status.ts';
+import { stillBeingTried, triedAtLeast } from './status.ts';
 import { count as countOf } from './words.ts';
 
 /**
@@ -22,13 +22,6 @@ const defaultThreshold = 10;
  * to it.
  */
 const planningGrace = 10 * 60_000;
-
-/**
- * How long after its run started a call still being tried counts as failed:
- * by then a provider that keeps failing has been down for a while, though the
- * call may be tried until midnight.
- */
-const stillTriedLimit = 2 * 60 * 60_000;
 
 /**
  * How long the analysis of an organisation's answers may have been failing
@@ -88,14 +81,13 @@ export async function health({ db, clock, env, log }: HealthServices): Promise<R
 	// but an installation with nothing to collect may do without the worker.
 	const { notedAt } = heartbeat;
 	if (notedAt ? !heartbeat.fresh : organisations.length > 0) {
-		const limit = countOf(heartbeatLimit / 60_000, 'minute');
 		log.warn(
 			'health',
 			notedAt
-				? `The worker last began to plan at ${heartbeatTime(notedAt)}, more than ${limit} ago.`
+				? staleHeartbeat(notedAt)
 				: 'The worker has never begun to plan, while the installation has a schedule.'
 		);
-		reasons.push(`The worker has done nothing for ${limit}.`);
+		reasons.push(`The worker has done nothing for ${heartbeatLimitInWords}.`);
 	}
 
 	let missing = 0;
@@ -114,7 +106,7 @@ export async function health({ db, clock, env, log }: HealthServices): Promise<R
 			failing++;
 			const stillTried =
 				latest.stillTried > 0
-					? `, counting ${latest.stillTried} still being tried ${countOf(stillTriedLimit / 3_600_000, 'hour')} after the run started`
+					? `, counting ${latest.stillTried} still being tried ${countOf(triedAtLeast / 3_600_000, 'hour')} after the run started`
 					: '';
 			log.warn(
 				'health',
@@ -189,7 +181,7 @@ async function readOrganisations(db: Database, now: Date) {
 	// A call still being tried, of a run that started long enough ago, counts as failed.
 	const stillTried = and(
 		stillBeingTried,
-		lte(run.startedAt, new Date(now.getTime() - stillTriedLimit))
+		lte(run.startedAt, new Date(now.getTime() - triedAtLeast))
 	);
 	const latestRuns = await db
 		.selectDistinctOn([run.organisationId], {

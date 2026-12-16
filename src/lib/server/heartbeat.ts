@@ -4,9 +4,13 @@
 import { timeIn } from './clock.ts';
 import type { Executor } from './db/index.ts';
 import { workerHeartbeat } from './db/schema.ts';
+import { count } from './words.ts';
 
 /** How old the heartbeat may be before the worker counts as having done nothing. */
-export const heartbeatLimit = 5 * 60_000;
+const heartbeatLimit = 5 * 60_000;
+
+/** The limit in words, "5 minutes". */
+export const heartbeatLimitInWords = count(heartbeatLimit / 60_000, 'minute');
 
 /** Notes the heartbeat at this time, in place of the one noted before. */
 export async function noteHeartbeat(db: Executor, at: Date): Promise<void> {
@@ -31,3 +35,10 @@ export async function readHeartbeat(
 
 /** The heartbeat as the log and the health check say it, such as "2027-01-04 06:00 UTC". */
 export const heartbeatTime = (notedAt: Date) => `${timeIn('UTC', notedAt)} UTC`;
+
+/**
+ * What the log says of a heartbeat older than the limit, such as "The worker
+ * last began to plan at 2027-01-04 06:00 UTC, more than 5 minutes ago."
+ */
+export const staleHeartbeat = (notedAt: Date) =>
+	`The worker last began to plan at ${heartbeatTime(notedAt)}, more than ${heartbeatLimitInWords} ago.`;

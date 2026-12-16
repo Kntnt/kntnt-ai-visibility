@@ -8,9 +8,8 @@
 import { systemClock } from '#lib/server/clock.ts';
 import { connect, reasonOf } from '#lib/server/db/index.ts';
 import { requireEnv } from '#lib/server/env.ts';
-import { heartbeatLimit, heartbeatTime, readHeartbeat } from '#lib/server/heartbeat.ts';
+import { heartbeatTime, readHeartbeat, staleHeartbeat } from '#lib/server/heartbeat.ts';
 import { log } from '#lib/server/log.ts';
-import { count } from '#lib/server/words.ts';
 
 const db = connect(requireEnv('DATABASE_URL'));
 try {
@@ -20,11 +19,7 @@ try {
 	} else if (fresh) {
 		log.info('worker', `The worker last began to plan at ${heartbeatTime(notedAt)}.`);
 	} else {
-		const limit = count(heartbeatLimit / 60_000, 'minute');
-		log.warn(
-			'worker',
-			`The worker last began to plan at ${heartbeatTime(notedAt)}, more than ${limit} ago.`
-		);
+		log.warn('worker', staleHeartbeat(notedAt));
 	}
 	process.exitCode = fresh ? 0 : 1;
 } catch (error) {

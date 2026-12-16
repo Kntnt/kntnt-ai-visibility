@@ -90,10 +90,18 @@ export interface FailedCall {
 }
 
 /**
+ * How long after its run started a call is tried, at least, however late in
+ * the day the run started: two hours. `/health` counts a call still being
+ * tried after them as failed, since a provider that keeps failing has by
+ * then been down for a while, though the call may be tried until midnight.
+ */
+export const triedAtLeast = 2 * 60 * 60_000;
+
+/**
  * A call still being tried: one that has failed at least once, and waits for
  * another attempt or is making it; not one that waits for its first attempt,
- * or is making it. `/health` counts one as failed two hours after its run
- * started.
+ * or is making it. `/health` counts one as failed once `triedAtLeast` has
+ * passed since its run started.
  */
 export const stillBeingTried = or(
 	and(eq(call.status, 'waiting'), gt(call.attempts, 0)),
