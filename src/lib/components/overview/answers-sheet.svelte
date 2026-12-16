@@ -4,7 +4,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { formatNumber } from '#lib/format.ts';
-	import { isDetour, messageOf, sendToAction, takeDetour } from '#lib/outcome.ts';
+	import { isDetour, messageOf, sendToAction, takeDetour, timeLimits } from '#lib/outcome.ts';
 	import type { OverviewQuery } from '#lib/overview/address.ts';
 	import {
 		answersAction,
@@ -68,9 +68,6 @@
 		citation: m.sheet_title_citation
 	};
 
-	/** How long a page of the answers may take before it has no answer, in milliseconds. */
-	const answersLimit = 30_000;
-
 	/**
 	 * Loads a page of the answers, and adds them to those shown, leaving out
 	 * any shown already. Where the sign-in has ended, it loads it once the
@@ -85,7 +82,7 @@
 		const outcome = await sendToAction<Pick<AnswersShown, keyof AnswersShown>, undefined>(
 			answersAction(query),
 			answersForm(figure, page),
-			answersLimit
+			timeLimits.answers
 		);
 		if (request !== latest) return false;
 		loading = false;

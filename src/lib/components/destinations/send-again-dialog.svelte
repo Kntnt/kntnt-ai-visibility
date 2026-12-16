@@ -9,10 +9,17 @@
 	import { isDay } from '#lib/days.ts';
 	import type { DestinationRefusal } from '#lib/destinations.ts';
 	import { formatDate } from '#lib/format.ts';
-	import { isDetour, limitTime, messageOf, outcomeOfAction, takeDetour } from '#lib/outcome.ts';
+	import {
+		isDetour,
+		limitTime,
+		messageOf,
+		outcomeOfAction,
+		takeDetour,
+		timeLimits
+	} from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ListedDestination } from '#lib/server/destinations.ts';
-	import { failureText, fieldOf, requestLimit, type Reload } from './requests.ts';
+	import { failureText, fieldOf, type Reload } from './requests.ts';
 
 	/** What the action that sends everything again gives when it refuses the day. */
 	interface Refused extends DestinationRefusal {
@@ -74,7 +81,7 @@
 		const { id: sentTo, name } = destination!;
 		const from = fieldOf(formData, 'day');
 		const failed = m.send_again_failed({ name });
-		const lift = limitTime(controller, requestLimit);
+		const lift = limitTime(controller, timeLimits.destinations);
 		return async ({ result, formElement }) => {
 			lift();
 			sending = false;

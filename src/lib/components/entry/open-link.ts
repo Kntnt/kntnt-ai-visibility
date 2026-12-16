@@ -1,7 +1,4 @@
-import { isDetour, sendToAction, takeDetour, type Failure } from '#lib/outcome.ts';
-
-/** How long the tool may take to say what a link leads to, in milliseconds. */
-const openingLimit = 30_000;
+import { isDetour, sendToAction, takeDetour, timeLimits, type Failure } from '#lib/outcome.ts';
 
 /**
  * Asks the `open` action of the link's page what the link with the token
@@ -14,7 +11,7 @@ export async function openLink<Link>(
 ): Promise<{ link: Link } | { failure: Failure } | undefined> {
 	const form = new FormData();
 	form.set('token', token);
-	const outcome = await sendToAction<{ link: Link }>('?/open', form, openingLimit);
+	const outcome = await sendToAction<{ link: Link }>('?/open', form, timeLimits.openLink);
 	if (outcome.kind === 'success') return { link: outcome.data.link };
 	if (isDetour(outcome)) {
 		await takeDetour(outcome);

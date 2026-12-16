@@ -46,6 +46,40 @@ export type Outcome<Data = Record<string, unknown>, Refusal = Record<string, unk
 	/** No answer came: the network failed, the time limit passed, or a server in front of the tool answered in its place. */
 	| { kind: 'no answer' };
 
+/**
+ * How long each request that a page's script makes may take, in
+ * milliseconds, before its outcome is no answer: the one place that sets
+ * them, which the technical design lists.
+ */
+export const timeLimits = {
+	/** A review of Settings' draft, the background check of the draft, and asking whether a save whose answer was lost was saved. */
+	review: 30_000,
+	/** A save of Settings' draft, which may make test calls and work the hits out again. */
+	save: 10 * 60_000,
+	/** A form of Settings' Users section: adding a user, a new password link, a change of role and removing a user. */
+	usersForm: 30_000,
+	/** Changing one's own password. */
+	changePassword: 30_000,
+	/** A test delivery, which the receiver has 30 seconds to answer. */
+	testDelivery: 45_000,
+	/** Destinations' other actions, loading the page again among them. */
+	destinations: 30_000,
+	/** **Start a run** in Status. */
+	startRun: 30_000,
+	/** Status's update, which is also how often it updates while a run is going. */
+	statusUpdate: 10_000,
+	/** A page of the answers behind a figure. */
+	answers: 30_000,
+	/** An Excel download, which the server makes whole before it sends it. */
+	excelDownload: 10 * 60_000,
+	/** Signing in again in the dialog. */
+	signInAgain: 30_000,
+	/** Opening a set-up or password link. */
+	openLink: 30_000,
+	/** The check, before the page's data is loaded again, that the tool can be reached. */
+	reloadCheck: 30_000
+} as const;
+
 /** An outcome that every page treats alike, whatever it asked: all but a success and a refusal. */
 export type Common = Exclude<Outcome<unknown, unknown>, { kind: 'success' } | { kind: 'refusal' }>;
 
@@ -99,7 +133,7 @@ export function outcomeOfAction<Data = Record<string, unknown>, Refusal = Record
  * callback.) Gives what lifts the limit, for the callback to call first.
  *
  *     const saving: SubmitFunction = ({ controller }) => {
- *         const lift = limitTime(controller, 30_000);
+ *         const lift = limitTime(controller, timeLimits.usersForm);
  *         return async ({ result }) => {
  *             lift();
  *             const outcome = outcomeOfAction(result);
@@ -327,9 +361,6 @@ export async function signInAgain(): Promise<boolean> {
 	return false;
 }
 
-/** How long the check that the page's data loads may take, in milliseconds. */
-const reloadLimit = 30_000;
-
 /**
  * Loads the page's data again, as `refreshAll` does, once a request for the
  * page has shown that the tool can be reached and loads it: where it can't,
@@ -345,7 +376,7 @@ export async function reloadData(): Promise<boolean> {
 			method: 'HEAD',
 			cache: 'no-store',
 			redirect: 'manual',
-			signal: AbortSignal.timeout(reloadLimit)
+			signal: AbortSignal.timeout(timeLimits.reloadCheck)
 		});
 	} catch {
 		return false;

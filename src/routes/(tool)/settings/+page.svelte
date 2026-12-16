@@ -22,7 +22,7 @@
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
-	import { outcomeOfAction, treat } from '#lib/outcome.ts';
+	import { limitTime, outcomeOfAction, timeLimits, treat } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Draft, provideDraft } from '#lib/settings/draft.svelte.ts';
 	import {
@@ -98,10 +98,12 @@
 	// in again.
 
 	/** Adds a user, and shows the link that they choose a password with. */
-	const adding: SubmitFunction = ({ formData }) => {
+	const adding: SubmitFunction = ({ controller, formData }) => {
 		const sent = formData.get('name');
 		const name = typeof sent === 'string' ? sent.trim() : '';
+		const lift = limitTime(controller, timeLimits.usersForm);
 		return async ({ result, update, formElement }) => {
+			lift();
 			const outcome = outcomeOfAction<{ given: GivenLink }>(result);
 			switch (outcome.kind) {
 				case 'success':
@@ -122,10 +124,12 @@
 	};
 
 	/** Gives a user a new password link, and shows it. */
-	const givingNewLink: SubmitFunction = ({ formData }) => {
+	const givingNewLink: SubmitFunction = ({ controller, formData }) => {
 		const id = formData.get('user');
 		const name = data.users.find((user) => user.id === id)?.name ?? '';
+		const lift = limitTime(controller, timeLimits.usersForm);
 		return async ({ result, update, formElement }) => {
+			lift();
 			const outcome = outcomeOfAction<{ given: GivenLink }>(result);
 			switch (outcome.kind) {
 				case 'success':

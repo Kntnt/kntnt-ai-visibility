@@ -344,16 +344,18 @@ All data belongs to an organisation, and the answers are the only source of the 
 
   Every page that makes requests of its own uses it, so that Settings, its users forms, Destinations, Status, the Download menu, the side sheet and the set-up and password pages behave alike.
 - **No page is replaced by an error page** when an action fails. The message shows where the user is, as a toast or inline, with the reference of an unexpected error, and what was typed stays, the draft in Settings among it, also when one of the users forms fails. Nor is it where the page's data can't be loaded again after an action that succeeded: Settings loads it only once a request has shown that the tool can be reached, and Destinations and Status from an action of their own, and the page otherwise stays as it is. A load that fails as the user arrives still gives the error page.
-- **The time limits** of the requests:
-  - a review and the check of the draft, 30 seconds;
+- **The time limits** of the requests, in one table, `timeLimits` in `src/lib/outcome.ts`, which every page takes them from:
+  - a review, the check of the draft, and asking whether a save whose answer was lost was saved, 30 seconds;
   - a save, 10 minutes, since it may make test calls and recalculate;
-  - a test delivery, 45 seconds, and Destinations' other actions, 30 seconds;
+  - the forms of the Users section, and changing one's own password, 30 seconds;
+  - a test delivery, 45 seconds, and Destinations' other actions, loading the page again among them, 30 seconds;
+  - **Start a run**, 30 seconds, and Status's update, 10 seconds, which is how often it updates;
   - the answers behind a figure, 30 seconds;
   - an Excel download, 10 minutes;
   - signing in again in the dialog, and opening a set-up or password link, 30 seconds;
-  - Status's update, 10 seconds, which is how often it updates.
+  - the check, before a page's data is loaded again, that the tool can be reached, 30 seconds.
 
-  A request that passes its limit is an outcome with no answer. The forms of the Users section, changing one's own password and **Start a run** wait for their answer with no limit of their own.
+  A request that passes its limit is an outcome with no answer.
 - **An outcome that isn't known,** where no answer came, is said to be so:
   - **A save:** the page says that it can't yet tell whether the settings were saved, and asks the tool every three seconds, or at once when the browser is back online, until it can be reached. The app keeps the saves under way in its memory, and waits up to 20 seconds for one of the organisation's to end, since a save goes on when the connection to its page is lost. It then reviews the draft's edits against the settings as they are. If the review finds none of the draft's changes left to make, the page says that the settings were saved and clears the draft. Otherwise it says that nothing was saved, shows the new review and keeps the draft.
   - **A new secret:** the message says that the tool can't tell whether a new secret was made, and to show the secret to see which is in force.

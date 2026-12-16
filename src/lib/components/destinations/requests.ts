@@ -20,12 +20,6 @@ import type { DestinationsPage } from '#lib/server/destinations.ts';
 // sign-in has ended, an action is sent again once the user has signed in
 // again, from its card or its dialog, which keeps what was typed.
 
-/** How long a test delivery may take, as the receiver has 30 seconds to answer it, in milliseconds. */
-export const testDeliveryLimit = 45_000;
-
-/** How long Destinations' other requests may take, in milliseconds. */
-export const requestLimit = 30_000;
-
 /**
  * Loads Destinations again from its action `update`, and gives what it now
  * shows, or nothing where that failed too, and the page then shows what it

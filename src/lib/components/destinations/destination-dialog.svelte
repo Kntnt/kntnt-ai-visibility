@@ -17,18 +17,13 @@
 		messageOf,
 		outcomeOfAction,
 		sendToAction,
-		takeDetour
+		takeDetour,
+		timeLimits
 	} from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { DestinationsPage, FirstDays, ListedDestination } from '#lib/server/destinations.ts';
 	import DestinationFields from './destination-fields.svelte';
-	import {
-		failureText,
-		fieldOf,
-		requestLimit,
-		testDeliveryLimit,
-		type Reload
-	} from './requests.ts';
+	import { failureText, fieldOf, type Reload } from './requests.ts';
 	import { TestDelivery, type Tested } from './test-delivery.svelte.ts';
 
 	/** What the actions that add and change a destination give when they refuse it. */
@@ -108,7 +103,7 @@
 		const failed = destination ? m.destination_save_failed() : m.destination_add_failed();
 		const sent = sentOf(formData);
 		const known = new Set(destinations.map(({ id }) => id));
-		const lift = limitTime(controller, requestLimit);
+		const lift = limitTime(controller, timeLimits.destinations);
 		return async ({ result, formElement }) => {
 			lift();
 			sending = false;
@@ -233,7 +228,7 @@
 		const outcome = await sendToAction<Tested, DestinationRefusal>(
 			'?/test',
 			new FormData(form),
-			testDeliveryLimit
+			timeLimits.testDelivery
 		);
 		testDelivery.end(outcome);
 		if (outcome.kind === 'refusal' && outcome.data.gone) await gone();

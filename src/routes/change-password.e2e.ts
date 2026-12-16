@@ -137,6 +137,34 @@ test('a change of password that fails says so in the dialog, which keeps what wa
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
 });
 
+test('a change of password that the tool doesn’t answer within 30 seconds says that it can’t tell whether it was made', async ({
+	page,
+	app
+}) => {
+	const grace = await addTestUser(app, { name: 'Grace Hopper', password });
+	await page.clock.install();
+	await signIn(page, grace.email, password);
+	const dialog = await openChangePassword(page, grace);
+	await dialog.getByLabel('Current password').fill(password);
+	await dialog.getByLabel('New password').fill(newPassword);
+	// The tool never answers.
+	await page.route(
+		(url) => url.search === '?/changePassword',
+		() => {}
+	);
+
+	await dialog.getByRole('button', { name: 'Change password' }).click();
+	await page.clock.runFor(29_000);
+	await expect(dialog).not.toContainText('The tool did not answer');
+	await page.clock.runFor(1_000);
+
+	await expect(dialog).toContainText(
+		'The tool did not answer, so it can’t tell whether the password was changed.'
+	);
+	await expect(dialog.getByLabel('New password')).toHaveValue(newPassword);
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('Cancel leaves the password as it was', async ({ page, app }) => {
 	const grace = await addTestUser(app, { name: 'Grace Hopper', password });
 	await signIn(page, grace.email, password);

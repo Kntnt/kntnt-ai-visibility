@@ -724,6 +724,35 @@ test('a users form whose answer is lost says that the tool can’t tell what cam
 	await expect(bar(page)).toContainText('1 change is not saved');
 });
 
+test('a users form that the tool doesn’t answer within 30 seconds says that it can’t tell what came of it, and keeps the draft', async ({
+	page
+}) => {
+	await page.clock.install();
+	await openSettings(page);
+	await section(page, 'Organisation').getByLabel('Name', { exact: true }).fill('Example Group');
+	await showSection(page, 'Users');
+	const adding = page.getByRole('region', { name: 'Add a user' });
+	await adding.getByLabel('Name').fill('Grace Hopper');
+	await adding.getByLabel('Email').fill('grace-unanswered@example.com');
+	// The tool never answers.
+	await page.route(
+		(url) => url.search === '?/add',
+		() => {}
+	);
+
+	await adding.getByRole('button', { name: 'Add user' }).click();
+	const toast = toasts(page).getByRole('listitem').filter({
+		hasText: 'The tool did not answer, so it can’t tell whether Grace Hopper was added.'
+	});
+	await page.clock.runFor(29_000);
+	await expect(toast).toHaveCount(0);
+	await page.clock.runFor(1_000);
+
+	await expect(toast).toBeVisible();
+	await expect(bar(page)).toContainText('1 change is not saved');
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('a new password link whose answer is lost says that it can’t be shown, and shows the users as they now are', async ({
 	page,
 	app

@@ -118,6 +118,31 @@ test('a run asked for without an answer says that the tool can’t tell whether 
 	}
 });
 
+test('a run that the tool doesn’t answer within 30 seconds says that it can’t tell whether it started', async ({
+	page
+}) => {
+	await page.clock.install();
+	await page.goto('/status', { waitUntil: 'networkidle' });
+	// The tool never answers.
+	await page.route(
+		(url) => url.search === '?/start',
+		() => {}
+	);
+	await page.getByRole('button', { name: 'Start a run' }).click();
+	const confirmation = page.getByRole('dialog', { name: 'Start a run?' });
+	await confirmation.getByRole('button', { name: 'Start a run' }).click();
+
+	await page.clock.runFor(29_000);
+	await expect(confirmation).toBeVisible();
+	await page.clock.runFor(1_000);
+
+	await expect(toasts(page)).toContainText(
+		'The tool did not answer, so it can’t tell whether the run started.'
+	);
+	await expect(confirmation).toBeHidden();
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('an update that fails, as when the network is cut, keeps the page as it is, says so, and tries again at the next', async ({
 	page,
 	context,

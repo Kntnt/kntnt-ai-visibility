@@ -5,12 +5,11 @@
 	import DestinationDialog from '#lib/components/destinations/destination-dialog.svelte';
 	import SecretDialog from '#lib/components/destinations/secret-dialog.svelte';
 	import SendAgainDialog from '#lib/components/destinations/send-again-dialog.svelte';
-	import { requestLimit } from '#lib/components/destinations/requests.ts';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { ShownSecret } from '#lib/destinations.ts';
 	import { guideAddress, guides } from '#lib/guides.ts';
-	import { isDetour, sendToAction, takeDetour } from '#lib/outcome.ts';
+	import { isDetour, sendToAction, takeDetour, timeLimits } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { DestinationsPage, ListedDestination } from '#lib/server/destinations.ts';
 	import type { PageProps } from './$types';
@@ -44,7 +43,7 @@
 		const outcome = await sendToAction<DestinationsPage, never>(
 			`${resolve('/(tool)/destinations')}?/update`,
 			new FormData(),
-			requestLimit
+			timeLimits.destinations
 		);
 		if (outcome.kind === 'success') return (shown = outcome.data);
 		if (isDetour(outcome)) return takeDetour(outcome, reload);

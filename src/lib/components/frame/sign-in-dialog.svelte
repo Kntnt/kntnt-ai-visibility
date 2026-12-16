@@ -6,7 +6,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import { limitTime, messageOf, outcomeOfAction } from '#lib/outcome.ts';
+	import { limitTime, messageOf, outcomeOfAction, timeLimits } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { signingInAgain } from '#lib/sign-in-again.svelte.ts';
 
@@ -25,9 +25,6 @@
 	 * user signs in again.
 	 */
 	let { user }: { user: { name: string; email: string } } = $props();
-
-	/** How long signing in may take before it has no answer, in milliseconds. */
-	const signInLimit = 30_000;
 
 	/** What the dialog shows: the form, or the question that another user's sign-in asks. */
 	let step = $state<'form' | 'another user'>('form');
@@ -57,7 +54,7 @@
 		refused = undefined;
 		failure = undefined;
 		sending = true;
-		const lift = limitTime(controller, signInLimit);
+		const lift = limitTime(controller, timeLimits.signInAgain);
 		return ({ result }) => {
 			lift();
 			sending = false;

@@ -6,7 +6,7 @@
 	import StartRun from '#lib/components/status/start-run.svelte';
 	import Use from '#lib/components/status/use.svelte';
 	import { formatTime } from '#lib/format.ts';
-	import { isDetour, sendToAction, takeDetour } from '#lib/outcome.ts';
+	import { isDetour, sendToAction, takeDetour, timeLimits } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { statusUpdate } from '#lib/status/address.ts';
 	import type { PageProps } from './$types';
@@ -30,8 +30,8 @@
 	let failedAt = $state<Date>();
 	const running = $derived(shown.status.running);
 
-	/** How often the page updates itself while a run is going, and how long an update may take, in milliseconds. */
-	const updateEvery = 10_000;
+	/** How often the page updates itself while a run is going, which is as long as an update may take. */
+	const updateEvery = timeLimits.statusUpdate;
 
 	$effect(() => {
 		if (!running) return;
@@ -44,7 +44,7 @@
 		const outcome = await sendToAction<StatusPage, never>(
 			statusUpdate(shown.changeRecords.choice),
 			new FormData(),
-			updateEvery
+			timeLimits.statusUpdate
 		);
 		if (outcome.kind === 'success') {
 			shown = outcome.data;

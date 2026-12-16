@@ -4,9 +4,9 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import type { DestinationRefusal, ShownSecret } from '#lib/destinations.ts';
-	import { isDetour, limitTime, outcomeOfAction, takeDetour } from '#lib/outcome.ts';
+	import { isDetour, limitTime, outcomeOfAction, takeDetour, timeLimits } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { reloadAndSay, requestLimit, treatFailure, type Reload } from './requests.ts';
+	import { reloadAndSay, treatFailure, type Reload } from './requests.ts';
 
 	/**
 	 * The dialog that asks before a destination is removed, or given a new
@@ -41,7 +41,7 @@
 		const { id, name } = destination ?? { id: '', name: '' };
 		const removing = asking === 'remove';
 		const failed = removing ? m.destination_remove_failed({ name }) : m.new_secret_failed({ name });
-		const lift = limitTime(controller, requestLimit);
+		const lift = limitTime(controller, timeLimits.destinations);
 		return async ({ result, formElement }) => {
 			lift();
 			sending = false;
