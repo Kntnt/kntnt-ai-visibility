@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { createLog } from './log.ts';
-import { logUnexpectedError, type FailedRequest } from './unexpected-errors.ts';
+import { errorForPage, logUnexpectedError, type FailedRequest } from './unexpected-errors.ts';
 
 /** A log that keeps the lines it writes. */
 function testLog() {
@@ -92,5 +92,12 @@ describe('an unexpected error in a request', () => {
 		expect(logUnexpectedError(request, new Error('a'), log)).not.toBe(
 			logUnexpectedError(request, new Error('a'), log)
 		);
+	});
+});
+
+test('the page gets the reference, and a message that gives it in English and Swedish, for the static fallback page, which knows no language', () => {
+	expect(errorForPage('7F3A9C2D')).toEqual({
+		message: 'Reference: 7F3A9C2D · Referens: 7F3A9C2D',
+		reference: '7F3A9C2D'
 	});
 });

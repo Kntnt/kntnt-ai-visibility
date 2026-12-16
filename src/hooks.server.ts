@@ -15,7 +15,7 @@ import { log } from '#lib/server/log.ts';
 import { release } from '#lib/server/release.ts';
 import { secured } from '#lib/server/security.ts';
 import { fromScript, refusedForSignIn } from '#lib/server/sign-in-ended.ts';
-import { logUnexpectedError } from '#lib/server/unexpected-errors.ts';
+import { errorForPage, logUnexpectedError } from '#lib/server/unexpected-errors.ts';
 import { membershipOf } from '#lib/server/users.ts';
 import { languages } from '#lib/language.ts';
 import { chosenTheme, themeCookie } from '#lib/theme.ts';
@@ -39,15 +39,13 @@ export const init: ServerInit = async () => {
 /**
  * Gives an unexpected error, such as one thrown where a page is loaded or a
  * form is sent, a reference, and logs it with the reference. The page gets
- * the generic message and the reference, which its error page, or the
- * message of a failed action, shows, and never the error itself. The message
- * carries the reference too, for SvelteKit's static fallback page, which is
- * given only the message.
+ * the reference, which its error page, or the message of a failed action,
+ * shows, and never the error itself, and a message that carries the
+ * reference in both languages, for SvelteKit's static fallback page.
  */
 export const handleError: HandleServerError = ({ kind, error, event }) => {
 	if (kind !== 'unknown') return;
-	const reference = logUnexpectedError(event, error);
-	return { message: `Internal Error. Reference: ${reference}`, reference };
+	return errorForPage(logUnexpectedError(event, error));
 };
 
 /**

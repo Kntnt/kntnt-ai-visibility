@@ -330,7 +330,7 @@ All data belongs to an organisation, and the answers are the only source of the 
 
 - **SvelteKit's `handleError` hook** gives every unexpected error a reference of eight characters, letters and digits. It logs a line with the reference, the method, the route, the user's role, or none, and the error's message and stack, without the values of a database query. It gives the page the generic message and the reference, never the error itself.
 - **The page shows the reference,** as "Reference: 7F3A9C2D": the error pages, the messages of failed actions and the hook's own failure page alike, in both languages, so that the user has something to quote and whoever runs the tool finds the line.
-- **SvelteKit's static fallback page,** shown when even the error page can't be drawn, is the tool's own. It holds its text in British English and Swedish, and the reference where SvelteKit gives it one, without the app's style sheet.
+- **SvelteKit's static fallback page,** shown when even the error page can't be drawn, is the tool's own. It holds its text in British English and Swedish, and the reference where SvelteKit gives it one, in both, as "Reference: 7F3A9C2D · Referens: 7F3A9C2D", which the message of an unexpected error carries for it, without the app's style sheet.
 
 ### A request's outcome
 

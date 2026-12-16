@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { RequestEvent } from '@sveltejs/kit';
+import { m } from '#lib/paraglide/messages.js';
 import { reasonOf } from './db/index.ts';
 import { log as appLog, type Log } from './log.ts';
 
@@ -30,6 +31,20 @@ export function logUnexpectedError(
 	const message = `${request.method} ${where}, role ${role}: ${reasonOf(error)}`;
 	log.error('app', message + framesOf(error), { reference });
 	return reference;
+}
+
+/**
+ * What the page is given of an unexpected error: its reference, which the
+ * error page and the message of a failed action show, and never the error
+ * itself. The message carries the reference in English and Swedish, such as
+ * "Reference: 7F3A9C2D · Referens: 7F3A9C2D", for SvelteKit's static
+ * fallback page, which is given only the message and knows no language.
+ */
+export function errorForPage(reference: string): { message: string; reference: string } {
+	const inEach = (['en', 'sv'] as const).map((locale) =>
+		m.error_reference({ reference }, { locale })
+	);
+	return { message: inEach.join(' · '), reference };
 }
 
 /** A new reference, eight letters and digits, such as `7F3A9C2D`. */
