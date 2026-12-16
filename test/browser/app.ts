@@ -125,7 +125,7 @@ async function startAppOn(
 		app.stdout.on('data', (text: string) => {
 			output += text;
 			// The app's web server says so once it listens.
-			if (output.includes('info app: Kntnt AI Visibility')) resolve();
+			if (output.includes('info app: Konzilo AI Visibility')) resolve();
 		});
 	});
 	const exited = once(app, 'exit').then(() => {

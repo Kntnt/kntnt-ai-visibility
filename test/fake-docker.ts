@@ -9,14 +9,18 @@ import { join } from 'node:path';
 
 /** An installation, as the fake keeps it. */
 export interface FakeDockerState {
-	/** The images that Docker has, such as `ghcr.io/kntnt/kntnt-ai-visibility:0.8.0`. */
+	/** The images that Docker has, such as `ghcr.io/konzilo/konzilo-ai-visibility:0.8.0`. */
 	images: string[];
 	/** The images that can be pulled. */
 	pullable: string[];
 	/** The version of the release that runs, by the image of its services. */
 	running: string;
-	/** The release that `status` names in each version's image, where it is not the version itself. */
-	names?: Record<string, string>;
+	/**
+	 * The first line that `status` prints in each version's image, such as
+	 * `Konzilo AI Visibility 0.8.5` or `An Earlier Name 0.8.0`, where it is not
+	 * `Konzilo AI Visibility` and the version itself.
+	 */
+	firstLines?: Record<string, string>;
 	/** What the database holds. */
 	database: string;
 	/** The mistakes that each version's check of the environment finds, for each service. */
@@ -37,7 +41,7 @@ export interface FakeDockerState {
 	calls: string[];
 }
 
-const image = 'ghcr.io/kntnt/kntnt-ai-visibility';
+const image = 'ghcr.io/konzilo/konzilo-ai-visibility';
 const stateFile = process.env.FAKE_DOCKER!;
 const state = JSON.parse(readFileSync(stateFile, 'utf8')) as FakeDockerState;
 const args = process.argv.slice(2);
@@ -159,7 +163,7 @@ function exec(): number {
 	}
 	if (service === 'postgres') return 0;
 	if (service === 'worker' && program === 'node src/worker/cli.ts status') {
-		console.log(`Kntnt AI Visibility ${state.names?.[state.running] ?? state.running}`);
+		console.log(state.firstLines?.[state.running] ?? `Konzilo AI Visibility ${state.running}`);
 		console.log('Organisation: Example Ltd (example)');
 		return 0;
 	}

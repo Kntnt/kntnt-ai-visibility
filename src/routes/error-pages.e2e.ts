@@ -78,7 +78,7 @@ test('an address that leads nowhere gives a page that says so, and leads to sign
 	const response = await page.goto('/no-such-page');
 
 	expect(response?.status()).toBe(404);
-	await expect(page).toHaveTitle('Page not found · Kntnt AI Visibility');
+	await expect(page).toHaveTitle('Page not found · Konzilo AI Visibility');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page not found');
 	await expect(page.getByRole('main')).toContainText('No page of the tool has this address.');
 	await expect(page.getByRole('main')).toContainText('Error 404');
@@ -100,7 +100,7 @@ test('a user signed in sees an address that leads nowhere with the header, and a
 	expect(response?.status()).toBe(404);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page not found');
 	const header = page.getByRole('banner');
-	await expect(header).toContainText('Kntnt AI Visibility');
+	await expect(header).toContainText('Konzilo AI Visibility');
 	await expect(header).toContainText('Example Ltd');
 	await expect(header.getByRole('link', { name: 'Overview' })).not.toHaveAttribute('aria-current');
 	await expect(header.getByRole('button', { name: administrator.name })).toBeVisible();
@@ -117,7 +117,7 @@ test('an observer who asks for Settings is refused, with the header', async ({ p
 	const response = await page.goto('/settings');
 
 	expect(response?.status()).toBe(403);
-	await expect(page).toHaveTitle('Access refused · Kntnt AI Visibility');
+	await expect(page).toHaveTitle('Access refused · Konzilo AI Visibility');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Access refused');
 	await expect(page.getByRole('main')).toContainText(
 		'Your role does not give you access to this page. An administrator can change it.'
@@ -179,7 +179,7 @@ test('an error in the tool shows a user signed in the page with the header, and 
 
 		expect(response?.status()).toBe(500);
 		expect(await response?.text()).not.toContain('does not exist');
-		await expect(page).toHaveTitle('Something went wrong · Kntnt AI Visibility');
+		await expect(page).toHaveTitle('Something went wrong · Konzilo AI Visibility');
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Something went wrong');
 		await expect(page.getByRole('main')).toContainText('Error 500');
 		const errorId = await errorIdOn(page);
@@ -214,7 +214,7 @@ test('where the tool cannot read who is signed in, every page says that somethin
 		expect(response?.status()).toBe(500);
 		expect(await response?.text()).not.toContain('does not exist');
 		await expect(page.locator('html')).toHaveAttribute('lang', 'en-GB');
-		await expect(page).toHaveTitle('Something went wrong · Kntnt AI Visibility');
+		await expect(page).toHaveTitle('Something went wrong · Konzilo AI Visibility');
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Something went wrong');
 		await expect(page.getByRole('main')).toContainText(
 			'The tool could not show this page. Try again in a while, and if it happens again, tell whoever runs the server.'
@@ -248,7 +248,7 @@ test('where the tool cannot read who is signed in, the page prints with the tool
 		await page.emulateMedia({ media: 'print' });
 
 		await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-		await expect(header).toContainText('Kntnt AI Visibility');
+		await expect(header).toContainText('Konzilo AI Visibility');
 		await expect(header).toContainText('Something went wrong');
 		await expect(footer).toContainText(
 			'The tool measures what the providers’ APIs answer. A person using the ChatGPT, Claude or Gemini apps may get another answer.'
@@ -305,7 +305,7 @@ test.describe('in Swedish', () => {
 
 		expect(response?.status()).toBe(404);
 		await expect(page.locator('html')).toHaveAttribute('lang', 'sv-SE');
-		await expect(page).toHaveTitle('Sidan finns inte · Kntnt AI Visibility');
+		await expect(page).toHaveTitle('Sidan finns inte · Konzilo AI Visibility');
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sidan finns inte');
 		await expect(page.getByRole('main')).toContainText(
 			'Ingen sida i verktyget har den här adressen.'
@@ -395,7 +395,7 @@ test.describe('in Swedish', () => {
 			await expect(page.locator('html')).toHaveAttribute('lang', 'sv-SE');
 			await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 			await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(34, 34, 38)');
-			await expect(page).toHaveTitle('Något gick fel · Kntnt AI Visibility');
+			await expect(page).toHaveTitle('Något gick fel · Konzilo AI Visibility');
 			await expect(page.getByRole('heading', { level: 1 })).toHaveText('Något gick fel');
 			await expect(page.getByRole('main')).toContainText('Felkod 500');
 			await errorIdOn(page, 'Fel-ID');

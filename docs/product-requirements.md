@@ -1,17 +1,17 @@
-# Kntnt AI Visibility – product requirements
+# Konzilo AI Visibility – product requirements
 
 Version 0.12 · 15 December 2026 · Thomas Barregren
 
-This document says what the first version of Kntnt AI Visibility is to do, for whom and why. [The technical design](technical-design.md) says how it is built, and [the glossary](../GLOSSARY.md) defines the words both use. The document sets out goals and direction. Whoever builds the tool may choose how to work, and may depart from it where the project's actual state requires.
+This document says what the first version of Konzilo AI Visibility is to do, for whom and why. [The technical design](technical-design.md) says how it is built, and [the glossary](../GLOSSARY.md) defines the words both use. The document sets out goals and direction. Whoever builds the tool may choose how to work, and may depart from it where the project's actual state requires.
 
 ## Purpose and background
 
-Kntnt AI Visibility regularly puts questions to AI assistants and measures how often a brand and its website appear in the answers. The purpose is to give a company a recurring measure of its visibility in those answers. To start with, the AI assistants are Claude, Gemini and ChatGPT, which the tool reaches through their APIs and calls providers. Others can be added.
+Konzilo AI Visibility regularly puts questions to AI assistants and measures how often a brand and its website appear in the answers. The purpose is to give a company a recurring measure of its visibility in those answers. To start with, the AI assistants are Claude, Gemini and ChatGPT, which the tool reaches through their APIs and calls providers. Others can be added.
 
 - **First use:** Kntnt measures for its customers, from 1 January 2027, in an installation for each.
 - **In time:** a paid SaaS service for many customers.
 - **Form:** an open-source web app.
-- **Name:** Kntnt AI Visibility.
+- **Name:** Konzilo AI Visibility.
 
 ## How the tool works
 

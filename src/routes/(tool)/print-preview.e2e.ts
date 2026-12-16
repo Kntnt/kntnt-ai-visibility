@@ -55,7 +55,7 @@ test('the Print button shows the Overview’s pages full-screen, each with the t
 	for (let i = 0; i < count; i++) {
 		const shown = pages.nth(i);
 		await expect(shown).toHaveAccessibleName(`Page ${i + 1} of ${count}`);
-		await expect(shown).toContainText('Kntnt AI Visibility · Example Ltd');
+		await expect(shown).toContainText('Konzilo AI Visibility · Example Ltd');
 		await expect(shown).toContainText('Overview');
 		await expect(shown).toContainText(
 			'The tool measures what the providers’ APIs answer. A person using the ChatGPT, Claude or Gemini apps may get another answer.'
@@ -223,7 +223,7 @@ test('the preview’s Print prints its pages, each on a sheet of A4 without marg
 	for (const [i, { width, height, text }] of pages.entries()) {
 		expect(Math.abs(width - a4.width)).toBeLessThan(2);
 		expect(Math.abs(height - a4.height)).toBeLessThan(2);
-		expect(text).toContain('Kntnt AI Visibility · Example Ltd');
+		expect(text).toContain('Konzilo AI Visibility · Example Ltd');
 		expect(text).toContain(`Page ${i + 1} of ${count}`);
 		expect(text).toContain('Printed 13 Dec 2026');
 		expect(text).toContain(firstLines[i]);

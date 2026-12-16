@@ -1,4 +1,4 @@
-# Kntnt AI Visibility
+# Konzilo AI Visibility
 
 ## Ground rules
 - This file, what it points to and the code win over a README or any other document that disagrees, unless the user says otherwise.

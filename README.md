@@ -1,4 +1,4 @@
-# Kntnt AI Visibility
+# Konzilo AI Visibility
 
 A web app that puts the same questions to Claude, Gemini and ChatGPT, week after week, and measures how often their answers mention your brand and your competitors, and how often they cite your websites and theirs. You run it yourself, with your own API keys. It keeps every answer word for word, so that every metric can be traced to the answers behind it and worked out again.
 
@@ -8,7 +8,7 @@ A web app that puts the same questions to Claude, Gemini and ChatGPT, week after
 
 ## Description
 
-Kntnt AI Visibility asks a fixed set of questions through the providers' APIs on a schedule, stores each answer as it came, and finds in the answers the mentions of the brands you track and the citations of their domains. It reports the share of answers that hold such a hit over a period you choose, compared with the same dates a year earlier or with the period before.
+Konzilo AI Visibility asks a fixed set of questions through the providers' APIs on a schedule, stores each answer as it came, and finds in the answers the mentions of the brands you track and the citations of their domains. It reports the share of answers that hold such a hit over a period you choose, compared with the same dates a year earlier or with the period before.
 
 ### Key features
 
@@ -49,8 +49,8 @@ The tool turns the answers into a share that can be followed over time. It asks 
 The tool runs with Docker and Compose, on a server with a domain name that points to it or on your own machine, as [Requirements](docs/running.md#requirements) says. `<version>` is the release to install, such as `0.7.0`:
 
 ```bash
-git clone --branch v<version> https://github.com/Kntnt/kntnt-ai-visibility.git
-cd kntnt-ai-visibility
+git clone --branch v<version> https://github.com/konzilo/konzilo-ai-visibility.git
+cd konzilo-ai-visibility
 cp .env.example .env    # and fill it in, as The environment describes
 mkdir settings          # the folder of the settings files
 docker compose up -d
@@ -75,22 +75,22 @@ Contributions are welcome, and [`CONTRIBUTING.md`](CONTRIBUTING.md) says how. A 
 
 ## Acknowledgements
 
-Kntnt AI Visibility is built on SvelteKit, shadcn-svelte, Drizzle ORM, Better Auth, pg-boss and the AI SDK, runs beside PostgreSQL and Caddy, and uses many libraries. [`ACKNOWLEDGEMENTS.md`](ACKNOWLEDGEMENTS.md) names them, with thanks, and says how their licences fit.
+Konzilo AI Visibility is built on SvelteKit, shadcn-svelte, Drizzle ORM, Better Auth, pg-boss and the AI SDK, runs beside PostgreSQL and Caddy, and uses many libraries. [`ACKNOWLEDGEMENTS.md`](ACKNOWLEDGEMENTS.md) names them, with thanks, and says how their licences fit.
 
 ## Licence
 
 Copyright (C) 2026 Kntnt Sweden AB
 
-Kntnt AI Visibility is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+Konzilo AI Visibility is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
 
-Kntnt AI Visibility is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+Konzilo AI Visibility is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
 
 [`LICENSE`](LICENSE) holds the licence's text. Its identifier is `AGPL-3.0-or-later`. Whoever runs a changed version of the tool for others over a network must offer them its source, as the licence's section 13 says.
 
 ## Name
 
-The licence covers the code, not the name. The name Kntnt AI Visibility is a trademark of Kntnt Sweden AB. Anyone may say truthfully that they use, build on or host Kntnt AI Visibility; other uses of the name take Kntnt's permission, as [`TRADEMARKS.md`](TRADEMARKS.md) says.
+The licence covers the code, not the trademark. Konzilo is a trademark of Kntnt Sweden AB, and every use of it, alone or in a name such as Konzilo AI Visibility, is protected. Anyone may say truthfully that they use, build on or host Konzilo AI Visibility; other uses of Konzilo take Kntnt's permission, as [`TRADEMARKS.md`](TRADEMARKS.md) says.
 
 ## Changelog
 
-All notable changes are recorded in [`CHANGELOG.md`](CHANGELOG.md), which follows [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/). Each release is also on the [GitHub releases page](https://github.com/Kntnt/kntnt-ai-visibility/releases).
+All notable changes are recorded in [`CHANGELOG.md`](CHANGELOG.md), which follows [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/). Each release is also on the [GitHub releases page](https://github.com/konzilo/konzilo-ai-visibility/releases).

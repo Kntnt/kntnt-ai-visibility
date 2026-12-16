@@ -7,9 +7,9 @@
 # bin/upgrade, as git holds it at the release's tag, so that the checks of the
 # new release apply. That backs the database up to backups/, checks the new
 # release out, sets its version in .env, starts it, and checks that status
-# names it. Where the switch fails, it offers to go back to the release that
-# ran, with the backup. The guide to running the tool, under Upgrading, says
-# more.
+# names its version. Where the switch fails, it offers to go back to the
+# release that ran, with the backup. The guide to running the tool, under
+# Upgrading, says more.
 #
 # The options, which keep their names from one release to the next, since an
 # earlier release's bin/upgrade passes them on:
@@ -48,8 +48,8 @@ usage='bin/upgrade [--roll-back | --no-roll-back] [--steps-taken] <version>'
 
 # The image of each release, which compose.yaml runs, and the repository
 # on GitHub, where the releases and their changelogs are.
-image=ghcr.io/kntnt/kntnt-ai-visibility
-repository=https://github.com/Kntnt/kntnt-ai-visibility
+image=ghcr.io/konzilo/konzilo-ai-visibility
+repository=https://github.com/konzilo/konzilo-ai-visibility
 
 # Reads the options into version, roll_back and steps_taken, and exits with 2
 # on wrong use.
@@ -181,11 +181,12 @@ set_version() {
 		}
 }
 
-# Whether the first line that status prints names the release, which it
-# keeps in `named`.
+# Whether the first line that status prints, which it keeps in `named`, ends
+# with the release's version. Only the version counts, not the product's name
+# before it, which differs in a release under another name.
 runs() {
 	named="$(docker compose exec -T worker node src/worker/cli.ts status </dev/null 2>/dev/null | head -n 1)" || true
-	[[ $named == "Kntnt AI Visibility $1" ]]
+	[[ ${named##* } == "$1" ]]
 }
 
 # Switches to the release: checks it out, sets its version in .env, starts

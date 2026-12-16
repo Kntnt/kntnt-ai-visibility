@@ -26,7 +26,7 @@ const commands: [string, Command, (organisation: string) => string[], string][] 
 	[
 		'status',
 		status,
-		(o) => [`Kntnt AI Visibility ${packageJson.version}`, `Organisation: ${o}`],
+		(o) => [`Konzilo AI Visibility ${packageJson.version}`, `Organisation: ${o}`],
 		'status [--organisation <slug>]'
 	],
 	[
@@ -115,7 +115,7 @@ describe.each(commands)('%s', (_, command, firstLines, usage) => {
 			);
 			// status names the release first even so, for bin/upgrade.
 			expect(collection.output).toEqual(
-				command === status ? [`Kntnt AI Visibility ${packageJson.version}`] : []
+				command === status ? [`Konzilo AI Visibility ${packageJson.version}`] : []
 			);
 		});
 

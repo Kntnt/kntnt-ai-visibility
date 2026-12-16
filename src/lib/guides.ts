@@ -2,7 +2,7 @@
 // the release that runs, so that nobody reads about another release.
 
 /** The repository's address on GitHub, which every link to a guide leads into. */
-export const repository = 'https://github.com/Kntnt/kntnt-ai-visibility';
+export const repository = 'https://github.com/konzilo/konzilo-ai-visibility';
 
 /**
  * A place in a guide: the guide, by its name in `docs/`, and a heading of
@@ -32,7 +32,7 @@ export const guides = {
 /**
  * The address of a place in a guide at the tag of the release whose version
  * is given, such as
- * `https://github.com/Kntnt/kntnt-ai-visibility/blob/v0.7.0/docs/using.md`.
+ * `https://github.com/konzilo/konzilo-ai-visibility/blob/v0.7.0/docs/using.md`.
  * The server gives the version to the pages that link to a guide.
  */
 export function guideAddress({ guide, heading }: Place, version: string): string {
@@ -42,7 +42,7 @@ export function guideAddress({ guide, heading }: Place, version: string): string
 /**
  * The address of the changelog at the tag of the release whose version is
  * given, such as
- * `https://github.com/Kntnt/kntnt-ai-visibility/blob/v0.9.0/CHANGELOG.md`,
+ * `https://github.com/konzilo/konzilo-ai-visibility/blob/v0.9.0/CHANGELOG.md`,
  * which holds the notes of that release and of every one before it.
  */
 export function changelogAddress(version: string): string {

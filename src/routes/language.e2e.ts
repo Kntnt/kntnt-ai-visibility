@@ -24,7 +24,7 @@ for (const locale of ['sv-SE', 'sv', 'sv-FI']) {
 
 			await expect(page).toHaveURL(`${app.url}/sign-in`);
 			await expect(page.locator('html')).toHaveAttribute('lang', 'sv-SE');
-			await expect(page).toHaveTitle('Logga in · Kntnt AI Visibility');
+			await expect(page).toHaveTitle('Logga in · Konzilo AI Visibility');
 			await expect(page.getByRole('heading', { level: 1 })).toHaveText('Logga in');
 			await expect(
 				page.getByText('Har du glömt lösenordet? Be en administratör om en ny länk.')
@@ -51,7 +51,7 @@ for (const [browser, options] of [
 
 			await expect(page).toHaveURL(`${app.url}/sign-in`);
 			await expect(page.locator('html')).toHaveAttribute('lang', 'en-GB');
-			await expect(page).toHaveTitle('Sign in · Kntnt AI Visibility');
+			await expect(page).toHaveTitle('Sign in · Konzilo AI Visibility');
 			await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
 		});
 	});

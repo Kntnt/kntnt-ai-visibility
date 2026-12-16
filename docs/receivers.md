@@ -28,7 +28,7 @@ A delivery is a POST request to the destination's address, with a JSON body in U
 | `webhook-timestamp` | When it was sent, in seconds since 1 January 1970, in UTC |
 | `webhook-signature` | The signature of the id, the timestamp and the body, made with the destination's secret, as `v1,` followed by the signature in base64 |
 | `content-type` | `application/json` |
-| `user-agent` | `Kntnt-AI-Visibility` |
+| `user-agent` | `Konzilo-AI-Visibility` |
 
 Here is a day delivered to a destination at `https://receiver.example.com/deliveries` that gets the answers, with the body indented to be read. The organisation, Example Ltd, puts one question to Claude every day, and that morning added the name variant Example to its own brand:
 
@@ -36,7 +36,7 @@ Here is a day delivered to a destination at `https://receiver.example.com/delive
 POST /deliveries HTTP/1.1
 Host: receiver.example.com
 content-type: application/json
-user-agent: Kntnt-AI-Visibility
+user-agent: Konzilo-AI-Visibility
 webhook-id: 55459bee-051f-4412-8ae0-53992efd67b7
 webhook-timestamp: 1799109000
 webhook-signature: v1,QLDkqcE+Ae1C4I2+s5yXPfHGF/byY7Y2ylKlgLcDNt4=

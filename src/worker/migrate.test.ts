@@ -393,7 +393,7 @@ describe('the migrations', () => {
 		await collection.plan();
 		await collection.work();
 		expect(asked).toEqual([
-			'https://api.github.com/repos/Kntnt/kntnt-ai-visibility/releases/latest'
+			'https://api.github.com/repos/konzilo/konzilo-ai-visibility/releases/latest'
 		]);
 		expect(await db.select({ tag: tables.latestRelease.tag }).from(tables.latestRelease)).toEqual([
 			{ tag: 'v99.0.0' }

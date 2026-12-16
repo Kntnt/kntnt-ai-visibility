@@ -13,7 +13,7 @@ test('a visitor without a session is sent to sign-in, and afterwards to the page
 
 	await expect(page).toHaveURL(`${app.url}/sign-in?to=${encodeURIComponent('/?p=28')}`);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
-	await expect(page.getByRole('main')).toContainText('Kntnt AI Visibility');
+	await expect(page.getByRole('main')).toContainText('Konzilo AI Visibility');
 	await expect(page.getByRole('main')).toContainText('Example Ltd');
 	await expect(
 		page.getByText('Forgot your password? Ask an administrator for a new link.')
@@ -113,7 +113,7 @@ test('the frame holds the product, the organisation, the Overview tab and the us
 	await sendSignIn(page, administrator.email, administrator.password);
 
 	const header = page.getByRole('banner');
-	await expect(header).toContainText('Kntnt AI Visibility');
+	await expect(header).toContainText('Konzilo AI Visibility');
 	await expect(header).toContainText('Example Ltd');
 	await expect(header.getByRole('link', { name: 'Overview' })).toHaveAttribute(
 		'aria-current',

@@ -18,7 +18,7 @@ test('every page says that the installation holds several organisations and must
 		await expect(guide).toBeVisible();
 		await expect(guide).toHaveAttribute(
 			'href',
-			`https://github.com/Kntnt/kntnt-ai-visibility/blob/v${packageJson.version}/docs/running.md#splitting-an-installation`
+			`https://github.com/konzilo/konzilo-ai-visibility/blob/v${packageJson.version}/docs/running.md#splitting-an-installation`
 		);
 	}
 	await expect(page).toBeAccessible();

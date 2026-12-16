@@ -41,7 +41,7 @@ describe('the worker', () => {
 		const code = await exited;
 
 		expect(output).toBe(
-			`info worker: Kntnt AI Visibility ${packageJson.version} started\n` +
+			`info worker: Konzilo AI Visibility ${packageJson.version} started\n` +
 				'info worker: The worker has stopped.\n'
 		);
 		expect(code).toBe(0);
