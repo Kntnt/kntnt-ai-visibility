@@ -1,4 +1,4 @@
-# Contributing to Kntnt AI Visibility
+# Contributing to Konzilo AI Visibility
 
 Contributions are welcome, of every kind: a bug you report, an idea, a correction to a document, a translation, a test, a fix, a feature, or a receiver of your own.
 
@@ -8,14 +8,14 @@ There are two kinds, and they differ in whose the work is afterwards.
 |---|---|---|
 | What it is | A program of its own, in a repository of its own, that receives the tool's deliveries | A change to the files of this repository |
 | Whose it is | Yours alone | Yours, with a licence to Kntnt Sweden AB |
-| Its licence | Any you choose | Kntnt AI Visibility's, when it is released |
+| Its licence | Any you choose | Konzilo AI Visibility's, when it is released |
 | What you agree to | Nothing | The contributor agreement, once |
 
 ## Receivers
 
 A receiver takes the tool's deliveries over HTTP and writes them to a store, such as a data warehouse, as [the guide to writing a receiver](docs/receivers.md) describes. It talks to the tool only through the deliveries and holds none of its code, so it is a program of its own. It is yours: you choose its licence, its name and where it is published, and Kntnt asks for no rights in it and for no agreement.
 
-For its name, [`TRADEMARKS.md`](TRADEMARKS.md) holds: *for Kntnt AI Visibility* is free to say, and Kntnt AI Visibility in the receiver's own name takes permission.
+For its name, [`TRADEMARKS.md`](TRADEMARKS.md) holds: *for Konzilo AI Visibility* is free to say, and Konzilo AI Visibility in the receiver's own name takes permission.
 
 If a receiver needs something the deliveries do not carry, open an issue and say what it would take. A change to the delivery format is a contribution to the core, and a welcome one.
 
@@ -23,9 +23,9 @@ If a receiver needs something the deliveries do not carry, open an issue and say
 
 Everything that is to become part of this repository is a contribution to the core: a pull request, a patch, or code or text in an issue that is meant to be used.
 
-You keep the copyright in what you contribute. Before it goes in, you agree once to [the contributor agreement](CONTRIBUTOR-AGREEMENT.md). It gives Kntnt Sweden AB a licence to release your contribution with Kntnt AI Visibility and to license it on other terms. It is of the same kind as the Apache Software Foundation's agreement.
+You keep the copyright in what you contribute. Before it goes in, you agree once to [the contributor agreement](CONTRIBUTOR-AGREEMENT.md). It gives Kntnt Sweden AB a licence to release your contribution with Konzilo AI Visibility and to license it on other terms. It is of the same kind as the Apache Software Foundation's agreement.
 
-The reason is this. Kntnt AI Visibility is released under the AGPL. Kntnt wrote it, and can therefore change those terms or license the tool otherwise. A contribution taken in under the AGPL alone would end that for the whole tool, since no part of it could move without that contribution's author. The agreement keeps the tool's terms in one hand.
+The reason is this. Konzilo AI Visibility is released under the AGPL. Kntnt wrote it, and can therefore change those terms or license the tool otherwise. A contribution taken in under the AGPL alone would end that for the whole tool, since no part of it could move without that contribution's author. The agreement keeps the tool's terms in one hand.
 
 It takes nothing from you. Your contribution stays yours to use as you like. What has been released under the AGPL stays available under it, since a release cannot be taken back.
 
@@ -46,7 +46,7 @@ Work by Kntnt's own people is Kntnt's, and needs no line.
 
 ## Before you start
 
-- For anything larger than a fix, open an [issue](https://github.com/Kntnt/kntnt-ai-visibility/issues) first, so that the work fits where the tool is going. Search the existing issues before you open one.
+- For anything larger than a fix, open an [issue](https://github.com/konzilo/konzilo-ai-visibility/issues) first, so that the work fits where the tool is going. Search the existing issues before you open one.
 - Use the words as [`GLOSSARY.md`](GLOSSARY.md) defines them, in code, comments and documentation alike.
 - What people read is written in British English: the interface's source texts, the README, the documentation, the decision records, the changelog and the glossary. Code, comments and commit messages may use ordinary programming English, and a name that comes from a library keeps its spelling.
 - Every source text of the interface is written in British English, in `messages/en.json`, and has a Swedish translation in `messages/sv.json`, which uses the Swedish terms that the glossary gives. A test fails where a text lacks its translation. Numbers and dates are written with the functions in [`src/lib/format.ts`](src/lib/format.ts), which write them as the language does.
