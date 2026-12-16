@@ -39,6 +39,16 @@ describe('secured', () => {
 		expect(response.headers.has('strict-transport-security')).toBe(false);
 	});
 
+	it('gives the headers to a response whose own can’t be changed, as one that fetch gives', () => {
+		const response = secured(Response.redirect('https://visibility.example.com/', 303), {
+			https: true
+		});
+
+		expect(response.status).toBe(303);
+		expect(response.headers.get('location')).toBe('https://visibility.example.com/');
+		expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+	});
+
 	it('keeps the status, the other headers and the body', async () => {
 		const response = secured(
 			new Response('a body', { status: 422, headers: { 'content-type': 'text/plain' } }),

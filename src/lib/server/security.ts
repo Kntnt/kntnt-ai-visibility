@@ -36,7 +36,10 @@ const keywords = new Set(['self', 'none', 'unsafe-inline']);
 /** The policy as a header gives it, as SvelteKit writes it. */
 const policyHeader = Object.entries(policy)
 	.map(([directive, sources]) =>
-		[directive, ...(sources as string[]).map((s) => (keywords.has(s) ? `'${s}'` : s))].join(' ')
+		[
+			directive,
+			...(sources as string[]).map((source) => (keywords.has(source) ? `'${source}'` : source))
+		].join(' ')
 	)
 	.join('; ');
 
@@ -58,10 +61,21 @@ const httpsOnlyFor = 365 * 24 * 60 * 60;
  *   HTTPS alone for a year, so that a sign-in is never sent in the clear.
  */
 export function secured(response: Response, { https }: { https: boolean }): Response {
-	const { headers } = response;
+	try {
+		give(response.headers, https);
+		return response;
+	} catch {
+		// Its headers can't be changed, as those of a response that `fetch` gives can't.
+		const copy = new Response(response.body, response);
+		give(copy.headers, https);
+		return copy;
+	}
+}
+
+/** Gives the headers the tool's security headers, as `secured` says. */
+function give(headers: Headers, https: boolean): void {
 	if (!headers.has('content-security-policy')) headers.set('content-security-policy', policyHeader);
 	headers.set('x-content-type-options', 'nosniff');
 	headers.set('referrer-policy', 'same-origin');
 	if (https) headers.set('strict-transport-security', `max-age=${httpsOnlyFor}`);
-	return response;
 }
