@@ -303,7 +303,7 @@ Anyone can reach `/health`, so it names neither an organisation nor the release,
 
 ## Newer releases
 
-The tool tells administrators when a newer release is out, so that nobody has to watch the releases page, but it never upgrades itself and has no button that does: whoever runs the server upgrades it there, as [ADR 0006](adr/0006-upgrade-on-the-server-never-from-inside-the-tool.md) says.
+The tool tells administrators when a newer release is out, so that nobody has to watch the releases page, but it never upgrades itself and has no button that does: whoever runs the server upgrades it there, as [ADR 0006](adr/0006-upgrade-on-the-server-never-from-inside-the-tool.md) says, with `bin/upgrade <version>`, which runs the new release's checks and changes nothing where one fails, asks whether the steps that the releases between ask for are taken, backs up, switches, and offers to go back where the switch fails, as [Upgrading](running.md#upgrading) in the guide to running the tool describes.
 
 - **The worker asks GitHub** for the latest release of the tool's repository at most once a day, also across restarts, and stores what it learns, where the app reads it. It sends GitHub no token and not the release that runs, and the question holds up no other work. The browser never asks GitHub.
 - **Only a newer release counts:** its tag is `v` and three numbers, such as `v0.9.0`, higher than the release that runs, number by number, so that 0.10.0 is newer than 0.9.0. GitHub's latest release leaves out drafts and pre-releases.
