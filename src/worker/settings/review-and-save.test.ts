@@ -1283,9 +1283,7 @@ describe('the settings module', () => {
 			const after = await whetherSaved(asked);
 
 			expect(before.saved).toBe(false);
-			expect(before).toMatchObject({
-				review: { unrecorded: expect.arrayContaining([{ change: 'order' }]) }
-			});
+			expect(!before.saved && before.review.unrecorded).toContainEqual({ change: 'order' });
 			expect(after).toEqual({ saved: true });
 		});
 
@@ -1305,7 +1303,9 @@ describe('the settings module', () => {
 
 		it('with a key entered left to make unless it is the key stored', async () => {
 			await setUp();
-			const entered: Edit[] = [{ edit: 'api-key', provider: 'claude', key: ' sk-ant-first-1234\n' }];
+			const entered: Edit[] = [
+				{ edit: 'api-key', provider: 'claude', key: ' sk-ant-first-1234\n' }
+			];
 			const another: Edit[] = [{ edit: 'api-key', provider: 'claude', key: 'sk-ant-second-1234' }];
 			await saveWithKeys(entered);
 

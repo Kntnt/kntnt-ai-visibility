@@ -1,6 +1,6 @@
 import { toast } from 'svelte-sonner';
 import { deserialize, type ActionResult } from '$app/forms';
-import { goto } from '$app/navigation';
+import { goto, refreshAll } from '$app/navigation';
 import { resolve } from '$app/paths';
 import type { Language } from '#lib/language.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -196,4 +196,30 @@ export function signInAgain(): Promise<void> {
 	const here = location.pathname + location.search;
 	// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved, with the page to return to.
 	return goto(`${resolve('/sign-in')}?to=${encodeURIComponent(here)}`);
+}
+
+/** How long the check that the page's data loads may take, in milliseconds. */
+const reloadLimit = 30_000;
+
+/**
+ * Loads the page's data again, as `refreshAll` does, once a request for the
+ * page has shown that the tool can be reached and loads it: where it can't,
+ * SvelteKit would put an error page in the page's place, and what was typed,
+ * such as Settings' draft, would be lost. Gives whether it loaded the data;
+ * where it didn't, the page stays as it is.
+ */
+export async function reloadData(): Promise<boolean> {
+	try {
+		const response = await fetch(location.href, {
+			method: 'HEAD',
+			cache: 'no-store',
+			redirect: 'manual',
+			signal: AbortSignal.timeout(reloadLimit)
+		});
+		if (!response.ok) return false;
+	} catch {
+		return false;
+	}
+	await refreshAll();
+	return true;
 }
