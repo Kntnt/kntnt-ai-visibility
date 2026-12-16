@@ -122,6 +122,13 @@ export const templates = {
 	 */
 	'run-by-hand': importExampleWithAdministrator,
 	/**
+	 * As `administrator`, for the tests of the security headers and cookies
+	 * behind Caddy, whose sign-ins all come from Caddy's address, which
+	 * Better Auth's rate limiting counts together: apart from sign-in's tests
+	 * behind Caddy, which use up its limit.
+	 */
+	'security-behind-caddy': importExampleWithAdministrator,
+	/**
 	 * As `administrator`, with a few answers that `draft.ts` describes, for
 	 * the tests of changing the settings in Settings, which save them.
 	 */

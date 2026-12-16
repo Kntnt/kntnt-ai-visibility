@@ -1,4 +1,4 @@
-import { isHttpError, isRedirect, redirect } from '@sveltejs/kit';
+import { isHttpError, isRedirect, redirect, type Redirect, type RequestEvent } from '@sveltejs/kit';
 import {
 	sequence,
 	type Handle,
@@ -13,6 +13,7 @@ import { failurePage } from '#lib/server/failure-page.ts';
 import { readInstallation, type Organisation, type Role } from '#lib/server/installation.ts';
 import { log } from '#lib/server/log.ts';
 import { release } from '#lib/server/release.ts';
+import { secured } from '#lib/server/security.ts';
 import { logUnexpectedError } from '#lib/server/unexpected-errors.ts';
 import { membershipOf } from '#lib/server/users.ts';
 import { languages } from '#lib/language.ts';
@@ -47,6 +48,47 @@ export const handleError: HandleServerError = ({ kind, error, event }) => {
 	const reference = logUnexpectedError(event, error);
 	return { message: `Internal Error. Reference: ${reference}`, reference };
 };
+
+/**
+ * Gives every response that the hooks give the tool's security headers, the
+ * hook's own failure page among them, with the policy where SvelteKit hasn't
+ * given it one, and HTTPS alone where the tool is served over HTTPS, which
+ * the address it is reached at, its public address, says.
+ *
+ * A redirect that a hook below throws, such as to sign-in, becomes its
+ * response here, as SvelteKit would make it, so that it carries them too. A
+ * cookie that a hook set before it doesn't go with it, as when Better Auth
+ * deletes the cookie of a session that has ended, which it does again at
+ * sign-in.
+ *
+ * What SvelteKit and its adapter give outside the hooks carries none: the
+ * static files, which hold nothing the policy would refuse; SvelteKit's
+ * refusal of a form sent from another site; and its response where the
+ * hooks fail for a request other than for a page, which `failSafely` leaves
+ * to it.
+ */
+const secure: Handle = async ({ event, resolve }) => {
+	const response = await resolve(event).catch((thrown: unknown) => {
+		if (isRedirect(thrown)) return redirection(event, thrown);
+		throw thrown;
+	});
+	return secured(response, { https: event.url.protocol === 'https:' });
+};
+
+/**
+ * The response to a redirect, as SvelteKit makes it of one thrown in a hook:
+ * the redirect as data, for a request for a page's data or from an enhanced
+ * form, whose script follows it, and the redirect itself for anything else.
+ */
+function redirection(event: RequestEvent, { status, location }: Redirect): Response {
+	if (event.isDataRequest || event.request.headers.get('x-sveltekit-action') === 'true') {
+		return Response.json(
+			{ type: 'redirect', status, location },
+			{ headers: { 'cache-control': 'private, no-store' } }
+		);
+	}
+	return new Response(null, { status, headers: { location } });
+}
 
 /**
  * Responds to a request for a page with an error page of the tool's own, 500,
@@ -159,4 +201,4 @@ const translation: Handle = ({ event, resolve }) =>
 		);
 	});
 
-export const handle = sequence(failSafely, theme, guard, translation);
+export const handle = sequence(secure, failSafely, theme, guard, translation);

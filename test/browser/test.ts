@@ -1,6 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
-import { expect as playwrightExpect, test as playwrightTest, type Page } from '@playwright/test';
+import {
+	expect as playwrightExpect,
+	test as playwrightTest,
+	type BrowserContext,
+	type Page
+} from '@playwright/test';
 import { themeAttribute } from '#lib/theme.ts';
 import { createTestDatabase, type TestDatabase } from '../database.ts';
 import { startReceiver, type Receiver } from '../receiver.ts';
@@ -61,9 +66,16 @@ export interface App {
  * A test file whose app is to refuse them says so at its top:
  *
  *     test.use({ allowPrivateDestinations: false });
+ *
+ * A test fails where a page that it visits, in its own browser context or
+ * one it makes with `browser.newContext()`, reports a violation of the
+ * Content Security Policy, so that the policy is proven against every page
+ * that the tests visit. A test of the policy itself reads the violations
+ * from `policyViolations`, each as a line that names the directive, and
+ * empties it.
  */
 export const test = playwrightTest.extend<
-	{ receiver: Receiver },
+	{ receiver: Receiver; policyViolations: string[] },
 	{
 		template: Template;
 		behindCaddy: boolean;
@@ -100,14 +112,67 @@ export const test = playwrightTest.extend<
 		await receiver.stop();
 	},
 	baseURL: async ({ app }, use) => use(app.url),
-	context: async ({ context, extraHTTPHeaders }, use) => {
+	context: async ({ context, extraHTTPHeaders, policyViolations }, use) => {
+		await watchPolicy(context, policyViolations);
 		await context.setExtraHTTPHeaders({
 			...extraHTTPHeaders,
 			'X-Forwarded-For': newClientAddress()
 		});
 		await use(context);
-	}
+	},
+	policyViolations: [
+		async ({ browser }, use) => {
+			const violations: string[] = [];
+			// Watches the contexts that the test makes itself too, besides its
+			// own, which `context` watches, should it be made before this.
+			// eslint-disable-next-line @typescript-eslint/unbound-method -- called on the browser, and put back as it was.
+			const newContext = browser.newContext;
+			browser.newContext = async (options) => {
+				const context = await newContext.call(browser, options);
+				await watchPolicy(context, violations);
+				return context;
+			};
+			try {
+				await use(violations);
+			} finally {
+				browser.newContext = newContext;
+			}
+			playwrightExpect(violations, 'The pages broke the Content Security Policy.').toEqual([]);
+		},
+		{ auto: true }
+	]
 });
+
+/** The browser contexts whose pages report violations of the Content Security Policy already. */
+const watched = new WeakSet<BrowserContext>();
+
+/**
+ * Has every page of the context, and every frame in it, report each
+ * violation of the Content Security Policy, as the browser reports it to
+ * the page, into the list: which directive blocked what, where, on which
+ * page.
+ */
+async function watchPolicy(context: BrowserContext, violations: string[]): Promise<void> {
+	if (watched.has(context)) return;
+	watched.add(context);
+	await context.exposeBinding('reportPolicyViolation', (_source, violation: string) => {
+		violations.push(violation);
+	});
+	await context.addInitScript(() => {
+		document.addEventListener(
+			'securitypolicyviolation',
+			(event) => {
+				const blocked = event.blockedURI || 'inline';
+				const at = event.sourceFile ? ` at ${event.sourceFile}:${event.lineNumber}` : '';
+				const page = window as unknown as { reportPolicyViolation(text: string): Promise<void> };
+				void page.reportPolicyViolation(
+					`${event.effectiveDirective} blocked ${blocked}${at} on ${location.href}`
+				);
+			},
+			true
+		);
+	});
+}
 
 /** An address for a client of a test's own, picked at random among the private ones, 10.0.0.0/8. */
 export function newClientAddress(): string {

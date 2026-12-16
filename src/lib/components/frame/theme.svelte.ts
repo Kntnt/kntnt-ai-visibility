@@ -14,11 +14,16 @@ export class ThemeChoice {
 		this.current = theme;
 	}
 
-	/** Draws the page in the theme, and keeps it in this browser's cookie for a year. */
+	/**
+	 * Draws the page in the theme, and keeps it in this browser's cookie for a
+	 * year, which the browser sends to the tool alone, and over HTTPS alone
+	 * where the tool is served so, as the language's cookie is.
+	 */
 	choose(theme: Theme): void {
 		this.current = theme;
 		document.documentElement.setAttribute(themeAttribute, theme);
-		document.cookie = `${themeCookie}=${theme}; Path=/; Max-Age=${themeLifetime}; SameSite=Lax`;
+		const secure = location.protocol === 'https:' ? '; Secure' : '';
+		document.cookie = `${themeCookie}=${theme}; Path=/; Max-Age=${themeLifetime}; SameSite=Lax${secure}`;
 	}
 }
 
