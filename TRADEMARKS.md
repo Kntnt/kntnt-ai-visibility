@@ -2,7 +2,7 @@
 
 Konzilo AI Visibility's code is free software under the GNU Affero General Public License, version 3 or any later version ([`LICENSE`](LICENSE)). Anyone may use it, change it, share it and host it for others, on that licence's terms.
 
-The names are not part of that. Konzilo and Konzilo AI Visibility are trademarks of Kntnt Sweden AB, of Gothenburg, Sweden, the company that develops the tool and is called Kntnt here. The licence grants no right to them (its section 7(e)). This policy says how they may be used. Where it says *the name*, it means either.
+The trademark is not part of that. Konzilo is a trademark of Kntnt Sweden AB, of Gothenburg, Sweden, the company that develops the tool and is called Kntnt here. The licence grants no right to it (its section 7(e)). This policy covers every use of it, alone or in a name, the tool's name Konzilo AI Visibility among them, and says how it may be used.
 
 ## What the name is for
 
@@ -17,7 +17,7 @@ So the code is free for all, and the name is for what Kntnt releases and for tho
 
 Both hold on four conditions:
 
-1. The name is written as text and spelled Konzilo AI Visibility, or Konzilo.
+1. The name is written as text and spelled Konzilo AI Visibility.
 2. Your own name comes first and stands out more. *Example Analytics, for Konzilo AI Visibility* is fine; *Konzilo AI Visibility Hosting* is not.
 3. Nothing suggests that Kntnt makes, runs, approves or stands behind what you offer. Where it could be taken that way, say that it does not.
 4. What you say is true of what you offer. If it runs or contains a changed version, say *based on Konzilo AI Visibility*.
@@ -26,7 +26,7 @@ Both hold on four conditions:
 
 Kntnt's written permission is needed for:
 
-- Konzilo or Konzilo AI Visibility, or a name easily taken for either, in the name of a company, a product, a service, a domain or an account;
+- Konzilo in any form, alone or with other words, as in Konzilo AI Visibility, or a name easily taken for it, in the name of a company, a product, a service, a domain or an account;
 - a word that claims a standing with Kntnt, such as *official*, *certified*, *authorised*, *approved* or *partner*;
 - calling a changed version Konzilo AI Visibility;
 - goods that carry the name.
