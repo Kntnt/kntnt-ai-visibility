@@ -4,7 +4,7 @@
 import { isHigher } from '#lib/server/releases.ts';
 
 /** The two fixed first lines of a release's Upgrading section. */
-export const upgradingLines = [
+const upgradingLines = [
 	'No step of your own is needed.',
 	'This release asks for steps of your own, below.'
 ];
