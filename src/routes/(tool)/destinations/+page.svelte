@@ -9,6 +9,7 @@
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { ShownSecret } from '#lib/destinations.ts';
+	import { guideAddress } from '#lib/guides.ts';
 	import { isDetour, sendToAction, takeDetour } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { DestinationsPage, ListedDestination } from '#lib/server/destinations.ts';
@@ -21,7 +22,9 @@
 	 * removes, each at once, outside Settings' draft. A destination's secret
 	 * is shown only when asked for, in a dialog, which never prints. Without a key secret, no destination can be added,
 	 * and the page says why. Each action says what happened; where one got
-	 * no answer, the page loads itself again, and says what it now shows.
+	 * no answer, the page loads itself again, and says what it now shows. It
+	 * links to the guide to writing a receiver of the release that runs, in a
+	 * tab of its own, and doesn't print the link.
 	 */
 	let { data }: PageProps = $props();
 
@@ -98,6 +101,18 @@
 		</Button>
 	</div>
 	<p class="text-secondary-foreground">{m.destinations_intro()}</p>
+	<p class="print:hidden">
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- the guide, outside the tool -->
+		<a
+			class="underline"
+			href={guideAddress('receivers', data.version)}
+			target="_blank"
+			rel="noopener noreferrer"
+		>
+			{m.destinations_receivers_guide()}
+		</a>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	</p>
 
 	{#if !shown.keySecret}
 		<Alert.Root class="print:hidden">
