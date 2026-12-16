@@ -6,6 +6,8 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import {
 		newDestination,
+		readDestinationForm,
+		valuesOfDestinationForm,
 		type DestinationErrors,
 		type DestinationForm,
 		type DestinationRefusal,
@@ -21,9 +23,14 @@
 		timeLimits
 	} from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { DestinationsPage, FirstDays, ListedDestination } from '#lib/server/destinations.ts';
+	import type {
+		DestinationsPage,
+		DestinationValues,
+		FirstDays,
+		ListedDestination
+	} from '#lib/server/destinations.ts';
 	import DestinationFields from './destination-fields.svelte';
-	import { failureText, fieldOf, type Reload } from './requests.ts';
+	import { failureText, type Reload } from './requests.ts';
 	import { TestDelivery, type Tested } from './test-delivery.svelte.ts';
 
 	/** What the actions that add and change a destination give when they refuse it. */
@@ -101,7 +108,8 @@
 		failure = undefined;
 		sending = true;
 		const failed = destination ? m.destination_save_failed() : m.destination_add_failed();
-		const sent = sentOf(formData);
+		// What the form saves, as the action reads it, so that the page can tell whether it was saved.
+		const sent = valuesOfDestinationForm(readDestinationForm(formData));
 		const known = new Set(destinations.map(({ id }) => id));
 		const lift = limitTime(controller, timeLimits.destinations);
 		return async ({ result, formElement }) => {
@@ -138,16 +146,6 @@
 		};
 	};
 
-	/** What the form sent saves, as the action reads it, so that the page can tell whether it was saved. */
-	function sentOf(form: FormData) {
-		return {
-			name: fieldOf(form, 'name'),
-			address: fieldOf(form, 'address'),
-			getsAnswers: fieldOf(form, 'answers') === 'on',
-			getsRevisions: fieldOf(form, 'revisions') !== 'keep'
-		};
-	}
-
 	/**
 	 * Where saving got no answer, loads the page again: if it shows the
 	 * destination added, or changed as it was sent, the dialog closes and
@@ -156,7 +154,7 @@
 	 * the page can't be loaded either, that the tool did not answer.
 	 */
 	async function unanswered(
-		sent: ReturnType<typeof sentOf>,
+		sent: DestinationValues,
 		known: Set<string>,
 		failed: string
 	): Promise<void> {
@@ -185,7 +183,7 @@
 	}
 
 	/** Whether a destination is saved as the form sent it. */
-	function savedAsSent(now: ListedDestination, sent: ReturnType<typeof sentOf>): boolean {
+	function savedAsSent(now: ListedDestination, sent: DestinationValues): boolean {
 		return (
 			now.name === sent.name &&
 			now.address === sent.address &&

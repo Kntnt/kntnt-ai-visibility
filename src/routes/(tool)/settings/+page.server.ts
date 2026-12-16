@@ -4,7 +4,7 @@ import { administratorOnly } from '#lib/server/access.ts';
 import { auth, database, keySource } from '#lib/server/app.ts';
 import { systemClock } from '#lib/server/clock.ts';
 import { publicAddress } from '#lib/server/env.ts';
-import { field } from '#lib/server/forms.ts';
+import { field } from '#lib/forms.ts';
 import { isRole, type Role } from '#lib/server/installation.ts';
 import { linkAddress } from '#lib/server/links.ts';
 import { savesEnded, whileSaving } from '#lib/server/saves-under-way.ts';

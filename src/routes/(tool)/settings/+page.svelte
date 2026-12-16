@@ -23,6 +23,7 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { limitTime, outcomeOfAction, timeLimits, treat } from '#lib/outcome.ts';
+	import { field } from '#lib/forms.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Draft, provideDraft } from '#lib/settings/draft.svelte.ts';
 	import {
@@ -99,8 +100,7 @@
 
 	/** Adds a user, and shows the link that they choose a password with. */
 	const adding: SubmitFunction = ({ controller, formData }) => {
-		const sent = formData.get('name');
-		const name = typeof sent === 'string' ? sent.trim() : '';
+		const name = field(formData, 'name').trim();
 		const lift = limitTime(controller, timeLimits.usersForm);
 		return async ({ result, update, formElement }) => {
 			lift();

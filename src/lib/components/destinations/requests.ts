@@ -30,12 +30,6 @@ export type Reload = () => Promise<DestinationsPage | undefined>;
 /** A refusal of an action of Destinations', other than at a form's fields. */
 export type Refused = Extract<Outcome<unknown, DestinationRefusal>, { kind: 'refusal' }>;
 
-/** The text of a field of a form that a page sends, trimmed, as the action reads it, or '' where there is none. */
-export function fieldOf(form: FormData, name: string): string {
-	const value = form.get(name);
-	return typeof value === 'string' ? value.trim() : '';
-}
-
 /**
  * What a failure says, below the title that says what failed: the
  * destination gone, or refused for the key secret, as the server said; or

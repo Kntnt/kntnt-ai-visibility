@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { auth, database, signInAfterwards } from '#lib/server/app.ts';
 import { passwordProblem } from '#lib/passwords.ts';
 import { isTimeZone, systemClock } from '#lib/server/clock.ts';
-import { field } from '#lib/server/forms.ts';
+import { field } from '#lib/forms.ts';
 import { readInstallation } from '#lib/server/installation.ts';
 import { version } from '#lib/server/release.ts';
 import { openSetUpLink, setUp } from '#lib/server/set-up.ts';
