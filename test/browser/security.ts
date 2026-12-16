@@ -13,8 +13,10 @@ export interface Answered {
 /**
  * A response of each kind that the tool gives, by what it is: pages with and
  * without a session, the redirect to sign-in, a page's data, an action's
- * result, an endpoint's, the error page and the hook's own failure page.
- * Signs the template's administrator in on the page.
+ * result, an endpoint's, a static file, SvelteKit's refusal of a form sent
+ * from another site, the error page, the hook's own failure page and
+ * SvelteKit's own response where the hooks fail for a page's data. Signs the
+ * template's administrator in on the page.
  */
 export async function responsesOfEachKind(page: Page, app: App): Promise<Record<string, Answered>> {
 	const responses: Record<string, Answered> = {};
@@ -37,11 +39,18 @@ export async function responsesOfEachKind(page: Page, app: App): Promise<Record<
 		form: { current: 'not the password', new: 'short' }
 	});
 	responses['an endpoint’s'] = await page.request.get('/health');
+	responses['a static file'] = await page.request.get('/robots.txt');
+	responses['the refusal of a form sent from another site'] = await page.request.post(
+		'/sign-in?/signIn',
+		{ headers: { origin: 'https://elsewhere.example' }, form: { email: '', password: '' } }
+	);
 	await visit('the error page', '/an-address-that-leads-nowhere');
 	// Without `member`, the tool can't tell who is signed in.
 	await app.database.db.execute(sql`alter table member rename to member_elsewhere`);
 	try {
 		await visit('the hook’s own failure page', '/');
+		responses['SvelteKit’s response where the hooks fail for a page’s data'] =
+			await page.request.get('/status/__data.json?x-sveltekit-invalidated=01');
 	} finally {
 		await app.database.db.execute(sql`alter table member_elsewhere rename to member`);
 	}

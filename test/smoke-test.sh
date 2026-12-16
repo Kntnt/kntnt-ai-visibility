@@ -209,6 +209,18 @@ for _ in $(seq 30); do
 done
 [[ $health == 'The collection is running.' ]] || fail "/health responded: $health"
 
+step 'Caddy passes on the security headers that the app gives a static file'
+headers="$(curl --silent --show-error --fail --cacert "$work/root.crt" --head "https://localhost:$https_port/robots.txt" 2>&1)" ||
+	fail "/robots.txt responded: $headers"
+for header in 'x-content-type-options: nosniff' 'referrer-policy: same-origin' 'strict-transport-security: max-age=31536000'; do
+	grep --quiet --ignore-case --fixed-strings "$header" <<<"$headers" ||
+		fail "/robots.txt came without $header: $headers"
+done
+
+step 'Every line that the app has written begins with its level and the app'
+unmarked="$(docker compose logs --no-log-prefix app | grep -Ev '^(info|warn|error) app( \[[0-9A-Z]{8}\])?: ')" &&
+	fail "the app wrote lines without a level: $unmarked"
+
 step 'The worker imports the example settings file from the mounted folder'
 imported="$(cli import /settings/settings.example.toml 2>&1)" || fail "import failed: $imported"
 [[ $imported == 'Changes to the settings of Example Ltd (example):'* ]] ||

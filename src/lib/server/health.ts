@@ -1,10 +1,11 @@
-import { and, count, desc, eq, gt, lte, max, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, lte, max, or, sql } from 'drizzle-orm';
 import { dayBefore } from '#lib/days.ts';
 import { dayIn, timeIn, timeOfDayHasCome, type Clock } from './clock.ts';
 import { reasonOf, type Database } from './db/index.ts';
 import { analysisFailure, call, changeRecord, organisation, run, schedule } from './db/schema.ts';
-import { heartbeatLimit, heartbeatTime, readHeartbeat } from './heartbeat.ts';
+import { heartbeatLimitInWords, readHeartbeat, staleHeartbeat } from './heartbeat.ts';
 import type { Log } from './log.ts';
+import { stillBeingTried, triedAtLeast } from './status.ts';
 import { count as countOf } from './words.ts';
 
 /**
@@ -21,13 +22,6 @@ const defaultThreshold = 10;
  * to it.
  */
 const planningGrace = 10 * 60_000;
-
-/**
- * How long after its run started a call still being tried counts as failed:
- * by then a provider that keeps failing has been down for a while, though the
- * call may be tried until midnight.
- */
-const stillTriedLimit = 2 * 60 * 60_000;
 
 /**
  * How long the analysis of an organisation's answers may have been failing
@@ -60,6 +54,10 @@ export async function health({ db, clock, env, log }: HealthServices): Promise<R
 	// A threshold that is not a share would silence the alarm, so it sounds it.
 	const threshold = Number(env.AI_VISIBILITY_HEALTH_THRESHOLD || defaultThreshold);
 	if (!(threshold > 0 && threshold <= 100)) {
+		log.warn(
+			'health',
+			`AI_VISIBILITY_HEALTH_THRESHOLD is "${env.AI_VISIBILITY_HEALTH_THRESHOLD}"; it needs a number of per cent over 0 and at most 100, such as 10.`
+		);
 		return unhealthy([
 			'AI_VISIBILITY_HEALTH_THRESHOLD must be a number of per cent over 0 and at most 100, such as 10.'
 		]);
@@ -83,14 +81,13 @@ export async function health({ db, clock, env, log }: HealthServices): Promise<R
 	// but an installation with nothing to collect may do without the worker.
 	const { notedAt } = heartbeat;
 	if (notedAt ? !heartbeat.fresh : organisations.length > 0) {
-		const limit = countOf(heartbeatLimit / 60_000, 'minute');
 		log.warn(
 			'health',
 			notedAt
-				? `The worker last began to plan at ${heartbeatTime(notedAt)}, more than ${limit} ago.`
+				? staleHeartbeat(notedAt)
 				: 'The worker has never begun to plan, while the installation has a schedule.'
 		);
-		reasons.push(`The worker has done nothing for ${limit}.`);
+		reasons.push(`The worker has done nothing for ${heartbeatLimitInWords}.`);
 	}
 
 	let missing = 0;
@@ -109,7 +106,7 @@ export async function health({ db, clock, env, log }: HealthServices): Promise<R
 			failing++;
 			const stillTried =
 				latest.stillTried > 0
-					? `, counting ${latest.stillTried} still being tried ${countOf(stillTriedLimit / 3_600_000, 'hour')} after the run started`
+					? `, counting ${latest.stillTried} still being tried ${countOf(triedAtLeast / 3_600_000, 'hour')} after the run started`
 					: '';
 			log.warn(
 				'health',
@@ -181,15 +178,10 @@ async function readOrganisations(db: Database, now: Date) {
 			and(eq(changeRecord.organisationId, organisation.id), eq(changeRecord.kind, 'schedule'))
 		)
 		.groupBy(organisation.id, schedule.timeOfDay);
-	// A call that has failed at least once, and waits for another attempt or
-	// is being tried again; not one that waits for its first attempt, or is
-	// making it. One of a run that started long enough ago counts as failed.
+	// A call still being tried, of a run that started long enough ago, counts as failed.
 	const stillTried = and(
-		or(
-			and(eq(call.status, 'waiting'), gt(call.attempts, 0)),
-			and(eq(call.status, 'running'), gt(call.attempts, 1))
-		),
-		lte(run.startedAt, new Date(now.getTime() - stillTriedLimit))
+		stillBeingTried,
+		lte(run.startedAt, new Date(now.getTime() - triedAtLeast))
 	);
 	const latestRuns = await db
 		.selectDistinctOn([run.organisationId], {

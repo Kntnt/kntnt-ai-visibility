@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { allowsPrivateDestinations, checkAddress, type Resolve } from './address.ts';
+import { allowsPrivateDestinations } from '#lib/server/env.ts';
+import { checkAddress, type Resolve } from './address.ts';
 
 // A destination's address, as it is checked when it is saved and at each
 // delivery: https, with no user name or password, and a host that resolves to

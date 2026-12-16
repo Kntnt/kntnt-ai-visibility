@@ -1,13 +1,12 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import type { DestinationRefusal, ShownSecret } from '#lib/destinations.ts';
-	import { isDetour, limitTime, outcomeOfAction, takeDetour } from '#lib/outcome.ts';
+	import { isDetour, limitTime, outcomeOfAction, takeDetour, timeLimits } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { reloadAndSay, requestLimit, treatFailure, type Reload } from './requests.ts';
+	import { reloadAndSay, treatFailure, type Reload } from './requests.ts';
 
 	/**
 	 * The dialog that asks before a destination is removed, or given a new
@@ -42,7 +41,7 @@
 		const { id, name } = destination ?? { id: '', name: '' };
 		const removing = asking === 'remove';
 		const failed = removing ? m.destination_remove_failed({ name }) : m.new_secret_failed({ name });
-		const lift = limitTime(controller, requestLimit);
+		const lift = limitTime(controller, timeLimits.destinations);
 		return async ({ result, formElement }) => {
 			lift();
 			sending = false;
@@ -52,8 +51,9 @@
 			open = false;
 			if (outcome.kind === 'success') {
 				// The page's data is loaded again, but a new secret is kept out
-				// of its form, which would hold it after the dialog has closed.
-				await invalidateAll();
+				// of its form, which would hold it after the dialog has closed;
+				// where it can't be, the page stays as it is.
+				await reload();
 				const { shown } = outcome.data;
 				if (shown) onsecret(shown);
 				else toast(m.destination_removed({ name }));

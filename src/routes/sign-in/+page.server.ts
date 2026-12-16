@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { auth, throughHandler } from '#lib/server/app.ts';
-import { field } from '#lib/server/forms.ts';
+import { field } from '#lib/forms.ts';
 import { returnPath } from '#lib/server/return-path.ts';
 import { signInEnded } from '#lib/server/sign-in-ended.ts';
 import { passwordProblem } from '#lib/passwords.ts';

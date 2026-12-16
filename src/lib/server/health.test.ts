@@ -261,14 +261,18 @@ describe('/health', () => {
 		});
 
 		it.each(['ten', '10%', '0', '-5', '101'])(
-			'and responds with 503 when AI_VISIBILITY_HEALTH_THRESHOLD is %s, so that a mistake never silences it',
+			'and responds with 503 when AI_VISIBILITY_HEALTH_THRESHOLD is %s, so that a mistake never silences it, and logs the value',
 			async (threshold) => {
 				await at('2027-01-04T06:00:00Z');
+				collection.logged.length = 0;
 
 				expect(await collection.health({ AI_VISIBILITY_HEALTH_THRESHOLD: threshold })).toEqual({
 					status: 503,
 					text: 'AI_VISIBILITY_HEALTH_THRESHOLD must be a number of per cent over 0 and at most 100, such as 10.'
 				});
+				expect(collection.logged).toEqual([
+					`warn health: AI_VISIBILITY_HEALTH_THRESHOLD is "${threshold}"; it needs a number of per cent over 0 and at most 100, such as 10.`
+				]);
 			}
 		);
 

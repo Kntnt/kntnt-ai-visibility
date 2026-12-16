@@ -9,10 +9,18 @@
 	import { isDay } from '#lib/days.ts';
 	import type { DestinationRefusal } from '#lib/destinations.ts';
 	import { formatDate } from '#lib/format.ts';
-	import { isDetour, limitTime, messageOf, outcomeOfAction, takeDetour } from '#lib/outcome.ts';
+	import {
+		isDetour,
+		limitTime,
+		messageOf,
+		outcomeOfAction,
+		takeDetour,
+		timeLimits
+	} from '#lib/outcome.ts';
+	import { field } from '#lib/forms.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ListedDestination } from '#lib/server/destinations.ts';
-	import { failureText, fieldOf, requestLimit, type Reload } from './requests.ts';
+	import { failureText, type Reload } from './requests.ts';
 
 	/** What the action that sends everything again gives when it refuses the day. */
 	interface Refused extends DestinationRefusal {
@@ -72,17 +80,18 @@
 		failure = undefined;
 		sending = true;
 		const { id: sentTo, name } = destination!;
-		const from = fieldOf(formData, 'day');
+		const from = field(formData, 'day').trim();
 		const failed = m.send_again_failed({ name });
-		const lift = limitTime(controller, requestLimit);
-		return async ({ result, update, formElement }) => {
+		const lift = limitTime(controller, timeLimits.destinations);
+		return async ({ result, formElement }) => {
 			lift();
 			sending = false;
 			const outcome = outcomeOfAction<{ sentAgain: string }, Refused>(result);
 			switch (outcome.kind) {
 				case 'success':
 					open = false;
-					await update();
+					// Where the page can't be loaded again, it stays as it is.
+					await reload();
 					toast(m.sent_again({ name, day: formatDate(outcome.data.sentAgain) }));
 					return;
 				case 'refusal':

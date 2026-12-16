@@ -22,7 +22,8 @@
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
-	import { outcomeOfAction, treat } from '#lib/outcome.ts';
+	import { limitTime, outcomeOfAction, timeLimits, treat } from '#lib/outcome.ts';
+	import { field } from '#lib/forms.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Draft, provideDraft } from '#lib/settings/draft.svelte.ts';
 	import {
@@ -31,7 +32,7 @@
 		sectionsWithErrors,
 		type Section
 	} from '#lib/settings/sections.ts';
-	import { noAnswerToUsersForm } from '#lib/settings/users-forms.ts';
+	import { noAnswerToUsersForm, showDone } from '#lib/settings/users-forms.ts';
 	import type { GivenLink } from './+page.server.ts';
 	import type { PageProps } from './$types';
 
@@ -98,14 +99,15 @@
 	// in again.
 
 	/** Adds a user, and shows the link that they choose a password with. */
-	const adding: SubmitFunction = ({ formData }) => {
-		const sent = formData.get('name');
-		const name = typeof sent === 'string' ? sent.trim() : '';
+	const adding: SubmitFunction = ({ controller, formData }) => {
+		const name = field(formData, 'name').trim();
+		const lift = limitTime(controller, timeLimits.usersForm);
 		return async ({ result, update, formElement }) => {
+			lift();
 			const outcome = outcomeOfAction<{ given: GivenLink }>(result);
 			switch (outcome.kind) {
 				case 'success':
-					await update();
+					await showDone(update);
 					show(outcome.data.given);
 					break;
 				case 'refusal':
@@ -122,20 +124,27 @@
 	};
 
 	/** Gives a user a new password link, and shows it. */
-	const givingNewLink: SubmitFunction = () => {
+	const givingNewLink: SubmitFunction = ({ controller, formData }) => {
+		const id = formData.get('user');
+		const name = data.users.find((user) => user.id === id)?.name ?? '';
+		const lift = limitTime(controller, timeLimits.usersForm);
 		return async ({ result, update, formElement }) => {
+			lift();
 			const outcome = outcomeOfAction<{ given: GivenLink }>(result);
 			switch (outcome.kind) {
 				case 'success':
-					await update();
+					await showDone(update);
 					show(outcome.data.given);
 					break;
 				case 'refusal':
 					await update();
 					toast(m.user_gone());
 					break;
-				default:
+				case 'no answer':
 					// A link made without an answer was never shown, and another voids it.
+					await noAnswerToUsersForm(m.new_link_no_answer({ name }));
+					break;
+				default:
 					await treat(outcome, m.new_link_failed(), () => formElement.requestSubmit());
 			}
 		};

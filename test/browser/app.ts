@@ -2,8 +2,8 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, type AddressInfo } from 'node:net';
-import { allowPrivateVariable } from '../../src/worker/destinations/address.ts';
-import { keySecretVariable } from '../../src/worker/keys.ts';
+import { fileURLToPath } from 'node:url';
+import { allowPrivateVariable, keySecretVariable } from '../../src/lib/server/env.ts';
 import { addressVariable, keyVariable, providers } from '../../src/worker/providers.ts';
 import { startCaddy, type RunningCaddy } from './caddy.ts';
 
@@ -16,6 +16,9 @@ export interface RunningApp {
 	/** Stops it. */
 	stop(): Promise<void>;
 }
+
+/** The app's web server, which runs the build it is given, as the image runs it. */
+const server = fileURLToPath(new URL('../../src/server.ts', import.meta.url));
 
 /** How many ports to try, should another process take a free port before the app does. */
 const attempts = 5;
@@ -81,7 +84,7 @@ async function startAppOn(
 	caddy: RunningCaddy | undefined
 ): Promise<RunningApp> {
 	const url = caddy?.url ?? `http://127.0.0.1:${port}`;
-	const app = spawn(process.execPath, [build], {
+	const app = spawn(process.execPath, [server, build], {
 		env: {
 			...withoutApiKeys(process.env),
 			...providersEnvironment(reaching),
@@ -103,8 +106,8 @@ async function startAppOn(
 	const listening = new Promise<void>((resolve) => {
 		app.stdout.on('data', (text: string) => {
 			output += text;
-			// adapter-node says so once the server listens.
-			if (output.includes('Listening on')) resolve();
+			// The app's web server says so once it listens.
+			if (output.includes('info app: Kntnt AI Visibility')) resolve();
 		});
 	});
 	const exited = once(app, 'exit').then(() => {

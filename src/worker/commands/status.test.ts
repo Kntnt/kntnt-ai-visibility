@@ -65,6 +65,46 @@ describe('status', () => {
 		]);
 	});
 
+	it('lists the calls still being tried in those runs, with their attempts so far and latest error, but not one waiting for its first attempt', async () => {
+		const { claude, chatgpt } = collection.providers;
+		claude.gives(
+			'Which accounting firm is best?',
+			failure('Overloaded.', { retryable: true }),
+			failure('Overloaded again.', { retryable: true })
+		);
+		chatgpt.gives(
+			'Who runs payroll for a café?',
+			failure('Rate limited.', { retryable: true }),
+			answer()
+		);
+		await collection.command(run);
+		await collection.work();
+		// The second attempts: Claude's fails again, ChatGPT's succeeds.
+		await collection.clock.setTime(Date.parse('2027-01-05T09:30:00Z') + 8 * 60_000);
+		await collection.work();
+		// A run whose calls wait for their first attempt.
+		await collection.clock.setTime('2027-01-06T14:05:00Z');
+		await collection.command(run);
+		collection.output.length = 0;
+
+		await collection.command(status);
+
+		expect(section('The calls still being tried in these runs:')).toEqual([
+			'  2027-01-05 18:30, claude, "Which accounting firm is best?", 2 attempts so far, latest error: Overloaded again.'
+		]);
+		expect(collection.output).toContain('No calls failed in these runs.');
+	});
+
+	it('lists no calls still being tried where none is', async () => {
+		await collection.command(run);
+		await collection.work();
+		collection.output.length = 0;
+
+		await collection.command(status);
+
+		expect(collection.output.join('\n')).not.toContain('still being tried');
+	});
+
 	it('says when no call failed in those runs', async () => {
 		await collection.command(run);
 		await collection.work();

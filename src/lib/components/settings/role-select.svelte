@@ -5,10 +5,10 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
-	import { outcomeOfAction, treat } from '#lib/outcome.ts';
+	import { limitTime, outcomeOfAction, timeLimits, treat } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Role } from '#lib/server/installation.ts';
-	import { noAnswerToUsersForm } from '#lib/settings/users-forms.ts';
+	import { noAnswerToUsersForm, showDone } from '#lib/settings/users-forms.ts';
 
 	/**
 	 * The select of a user's role, in their row of the users' table. Choosing
@@ -40,10 +40,12 @@
 		observer: m.now_observer
 	};
 
-	const changing: SubmitFunction = () => {
+	const changing: SubmitFunction = ({ controller }) => {
 		const { name } = user;
 		const role = chosen;
+		const lift = limitTime(controller, timeLimits.usersForm);
 		return async ({ result, update, formElement }) => {
+			lift();
 			const outcome = outcomeOfAction<
 				{ changed: true; demotedThemselves: boolean },
 				{ lastAdministrator?: true }
@@ -52,7 +54,7 @@
 				case 'success':
 					toast(given[role]({ name }));
 					if (outcome.data.demotedThemselves) await goto(resolve('/(tool)'));
-					else await update();
+					else await showDone(update);
 					break;
 				case 'refusal':
 					chosen = user.role;

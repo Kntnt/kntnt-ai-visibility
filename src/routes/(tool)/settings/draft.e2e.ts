@@ -1,11 +1,13 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Route } from '@playwright/test';
 import { sql } from 'drizzle-orm';
 import { changeRecord, organisation } from '#lib/server/db/schema.ts';
 import type { TestDatabase } from '#test/database.ts';
 import { answers, held, putBack } from '#test/browser/draft.ts';
 import { showSection } from '#test/browser/settings.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
+import { administrator } from '#test/browser/templates.ts';
 import { addTestUser, signIn } from '#test/browser/users.ts';
+import { toasts } from '#test/browser/toasts.ts';
 
 // The example organisation, with its administrator signed in, and a few
 // answers from Claude, which `draft.ts` describes. Each test starts from the
@@ -477,11 +479,6 @@ test('at phone width, the sections, the bar and the review fit the screen, and p
 	await expect(page).toBeAccessible();
 });
 
-/** The region of the page that holds its toasts. */
-function toasts(page: Page): Locator {
-	return page.getByRole('region', { name: /^(Notifications|Aviseringar)/ });
-}
-
 /** The name of the organisation, as it is held. */
 async function heldName(db: TestDatabase['db']): Promise<string> {
 	const [{ name }] = await db.select({ name: organisation.name }).from(organisation);
@@ -720,6 +717,94 @@ test('a users form whose answer is lost says that the tool can’t tell what cam
 	}
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
 	await expect(adding.getByLabel('Name')).toHaveValue('Alan Turing');
+	await expect(bar(page)).toContainText('1 change is not saved');
+});
+
+test('a users form that the tool doesn’t answer within 30 seconds says that it can’t tell what came of it, and keeps the draft', async ({
+	page
+}) => {
+	await page.clock.install();
+	await openSettings(page);
+	await section(page, 'Organisation').getByLabel('Name', { exact: true }).fill('Example Group');
+	await showSection(page, 'Users');
+	const adding = page.getByRole('region', { name: 'Add a user' });
+	await adding.getByLabel('Name').fill('Grace Hopper');
+	await adding.getByLabel('Email').fill('grace-unanswered@example.com');
+	// The tool never answers.
+	await page.route(
+		(url) => url.search === '?/add',
+		() => {}
+	);
+
+	await adding.getByRole('button', { name: 'Add user' }).click();
+	const toast = toasts(page).getByRole('listitem').filter({
+		hasText: 'The tool did not answer, so it can’t tell whether Grace Hopper was added.'
+	});
+	await page.clock.runFor(29_000);
+	await expect(toast).toHaveCount(0);
+	await page.clock.runFor(1_000);
+
+	await expect(toast).toBeVisible();
+	await expect(bar(page)).toContainText('1 change is not saved');
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('a new password link whose answer is lost says that it can’t be shown, and shows the users as they now are', async ({
+	page,
+	app
+}) => {
+	await openSettings(page);
+	await section(page, 'Organisation').getByLabel('Name', { exact: true }).fill('Example Group');
+	const users = await showSection(page, 'Users');
+	// Added elsewhere meanwhile, so that the page shows it only once loaded again.
+	const grace = await addTestUser(app, { name: 'Grace Hopper' });
+
+	await page.route(
+		(url) => url.search === '?/newLink',
+		async (route) => {
+			await route.fetch();
+			await route.abort('connectionreset');
+		},
+		{ times: 1 }
+	);
+	await users.getByRole('button', { name: `New password link for ${administrator.name}` }).click();
+
+	const toast = toasts(page)
+		.getByRole('listitem')
+		.filter({
+			hasText: `The tool did not answer, so the new password link for ${administrator.name} can’t be shown. Ask for another, which voids any made meanwhile.`
+		});
+	await expect(toast).toContainText('The users are now shown as they are.');
+	await expect(users.getByRole('row').filter({ hasText: grace.email })).toBeVisible();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(bar(page)).toContainText('1 change is not saved');
+});
+
+test('a users form that succeeds, after which the page can’t be loaded again, keeps the page and its draft', async ({
+	page
+}) => {
+	await openSettings(page);
+	await section(page, 'Organisation').getByLabel('Name', { exact: true }).fill('Example Group');
+	await showSection(page, 'Users');
+	const adding = page.getByRole('region', { name: 'Add a user' });
+	await adding.getByLabel('Name').fill('Alan Turing');
+	await adding.getByLabel('Email').fill('alan-kept@example.com');
+	// Every request that would load the page's data again fails, as a network
+	// that fails just after the action had its answer would.
+	const reload = (route: Route) =>
+		route.request().method() === 'HEAD' ||
+		new URL(route.request().url()).pathname.endsWith('/__data.json')
+			? route.abort('connectionfailed')
+			: route.fallback();
+	await page.route('**/*', reload);
+	try {
+		await adding.getByRole('button', { name: 'Add user' }).click();
+
+		await expect(page.getByRole('dialog', { name: 'Alan Turing is added' })).toBeVisible();
+	} finally {
+		await page.unroute('**/*', reload);
+	}
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
 	await expect(bar(page)).toContainText('1 change is not saved');
 });
 

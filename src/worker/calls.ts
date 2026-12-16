@@ -4,6 +4,7 @@ import { recordChanges } from '#lib/server/change-records.ts';
 import { timeIn } from '#lib/server/clock.ts';
 import { reasonOf, type Executor } from '#lib/server/db/index.ts';
 import { answer, call, organisation, providerSetting, run } from '#lib/server/db/schema.ts';
+import { triedAtLeast } from '#lib/server/status.ts';
 import { count } from '#lib/server/words.ts';
 import { startAnalysis } from './analysis.ts';
 import { keyForCall, storedColumns, storedKeyOf } from './keys.ts';
@@ -27,15 +28,15 @@ const pauseAfter = (attempts: number) => Math.min(firstPause * 2 ** (attempts - 
 /**
  * The call's deadline, by which its next attempt must start for it to be
  * tried again: the later of midnight at the end of its run's day, in the
- * organisation's time zone, and two hours after the run started. So a
- * provider that is down for a few hours costs no answers once it is back
- * that day, a run late in the evening is still tried for two hours, and the
- * day becomes complete soon after midnight. To be selected with the call's
- * run and organisation joined.
+ * organisation's time zone, and `triedAtLeast`, two hours, after the run
+ * started. So a provider that is down for a few hours costs no answers once
+ * it is back that day, a run late in the evening is still tried for two
+ * hours, and the day becomes complete soon after midnight. To be selected
+ * with the call's run and organisation joined.
  */
 const deadlineOfCall = sql<Date>`greatest(
 	(${run.day} + 1)::timestamp at time zone ${organisation.timeZone},
-	${run.startedAt} + interval '2 hours'
+	${run.startedAt} + make_interval(secs => ${triedAtLeast / 1000})
 )`.mapWith(run.startedAt);
 
 /**

@@ -6,7 +6,14 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import { isDetour, messageOf, outcomeOfAction, takeDetour } from '#lib/outcome.ts';
+	import {
+		isDetour,
+		limitTime,
+		messageOf,
+		outcomeOfAction,
+		takeDetour,
+		timeLimits
+	} from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shortestPassword } from '#lib/passwords.ts';
 
@@ -31,8 +38,10 @@
 		failure = undefined;
 	}
 
-	const changing: SubmitFunction = () => {
+	const changing: SubmitFunction = ({ controller }) => {
+		const lift = limitTime(controller, timeLimits.changePassword);
 		return async ({ result, formElement }) => {
+			lift();
 			const outcome = outcomeOfAction<
 				{ changed: true },
 				{ errors?: typeof errors; tooMany?: true }

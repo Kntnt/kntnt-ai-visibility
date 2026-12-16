@@ -1,7 +1,8 @@
 // The security headers that the tool sends itself, so that they hold behind
 // any web server in front of it, Caddy or a shared one: the Content Security
 // Policy, which SvelteKit sends with each page it draws (vite.config.ts), and
-// the headers that the hook sends with every response (hooks.server.ts).
+// the headers that the app's web server sends with every response
+// (src/server.ts).
 // Vite's configuration imports this module, so it imports nothing of the app.
 import type { Config } from '@sveltejs/kit/vite';
 
@@ -47,12 +48,13 @@ const policyHeader = Object.entries(policy)
 const httpsOnlyFor = 365 * 24 * 60 * 60;
 
 /**
- * The response, with the tool's security headers, which the hook gives
- * every response it returns:
+ * The tool's security headers, which the app's web server gives every
+ * response (src/server.ts):
  *
- * - the policy, unless SvelteKit has given the response its own, with the
- *   nonces of a page's scripts, so that the pages that SvelteKit doesn't
- *   draw, such as the hook's own failure page, have it too;
+ * - the policy, which the one that SvelteKit gives a page that it draws,
+ *   with the nonces of the page's scripts, replaces, so that the responses
+ *   that SvelteKit doesn't draw, such as the hook's own failure page, have it
+ *   too;
  * - that the browser mustn't guess the type of what it gets, but take the
  *   type the response gives;
  * - that the browser sends the page's address, as the referrer, to the tool
@@ -60,22 +62,11 @@ const httpsOnlyFor = 365 * 24 * 60 * 60;
  * - where the tool is served over HTTPS, that the browser reaches it over
  *   HTTPS alone for a year, so that a sign-in is never sent in the clear.
  */
-export function secured(response: Response, { https }: { https: boolean }): Response {
-	try {
-		give(response.headers, https);
-		return response;
-	} catch {
-		// Its headers can't be changed, as those of a response that `fetch` gives can't.
-		const copy = new Response(response.body, response);
-		give(copy.headers, https);
-		return copy;
-	}
-}
-
-/** Gives the headers the tool's security headers, as `secured` says. */
-function give(headers: Headers, https: boolean): void {
-	if (!headers.has('content-security-policy')) headers.set('content-security-policy', policyHeader);
-	headers.set('x-content-type-options', 'nosniff');
-	headers.set('referrer-policy', 'same-origin');
-	if (https) headers.set('strict-transport-security', `max-age=${httpsOnlyFor}`);
+export function securityHeaders({ https }: { https: boolean }): Record<string, string> {
+	return {
+		'content-security-policy': policyHeader,
+		'x-content-type-options': 'nosniff',
+		'referrer-policy': 'same-origin',
+		...(https ? { 'strict-transport-security': `max-age=${httpsOnlyFor}` } : {})
+	};
 }

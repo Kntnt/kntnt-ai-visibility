@@ -2,7 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { auth, database, signInAfterwards } from '#lib/server/app.ts';
 import { passwordProblem } from '#lib/passwords.ts';
 import { systemClock } from '#lib/server/clock.ts';
-import { field } from '#lib/server/forms.ts';
+import { field } from '#lib/forms.ts';
 import { openPasswordLink, setPassword } from '#lib/server/users.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Actions } from './$types';

@@ -76,7 +76,7 @@ interface ScenarioRun {
  * earlier month.
  */
 const scenario = {
-	/** Started by hand a quarter of an hour ago, with a call waiting and one being made. */
+	/** Started by hand a quarter of an hour ago, with a call waiting for its first attempt and one being tried again. */
 	going: {
 		hoursAgo: 0.25,
 		trigger: 'hand',
@@ -348,7 +348,7 @@ const updatesStatus = (request: Request) => {
 	return pathname === '/status' && searchParams.has('/update');
 };
 
-test('an administrator finds Status after Settings, with the runs, the failed calls, the analysis and this month’s use', async ({
+test('an administrator finds Status after Settings, with the runs, the calls still being tried, the failed calls, the analysis and this month’s use', async ({
 	page
 }) => {
 	await page.goto('/');
@@ -380,6 +380,21 @@ test('an administrator finds Status after Settings, with the runs, the failed ca
 		[when(scenario.going), 'By hand', 'Running', '1', '0', '2'],
 		[when(scenario.twoDaysAgo), 'By the schedule', 'Complete', '2', '2', '0'],
 		[when(scenario.thirteenDaysAgo), 'By the schedule', 'Complete', '2', '0', '0']
+	]);
+
+	const stillTried = part(page, 'Calls still being tried');
+	await expect(stillTried).toContainText(
+		'The calls of the last 14 days that have failed so far and are being tried again, newest first, with the error of their latest attempt.'
+	);
+	await expect(stillTried.getByRole('columnheader')).toHaveText([
+		'Run started',
+		'Provider',
+		'Question',
+		'Attempts',
+		'Latest error'
+	]);
+	await expectRows(stillTried, [
+		[when(scenario.going), 'Claude', york, '2', 'HTTP 529: Overloaded.']
 	]);
 
 	const failed = part(page, 'Failed calls');
@@ -478,6 +493,39 @@ test('while a run is going, the page updates itself every ten seconds, and stops
 	}
 });
 
+test('a call waiting for another attempt shows with its attempts and latest error, and the calls still being tried go once none is', async ({
+	page,
+	app
+}) => {
+	const { db } = app.database;
+	const { going } = scenario;
+	const [, waiting, beingMade] = stored.going.calls;
+	try {
+		await db
+			.update(call)
+			.set({ status: 'waiting', attempts: 3, lastError: 'HTTP 503: Service unavailable.' })
+			.where(eq(call.id, waiting));
+		await page.goto('/status');
+
+		await expectRows(part(page, 'Calls still being tried'), [
+			[when(going), 'ChatGPT', leeds, '3', 'HTTP 503: Service unavailable.'],
+			[when(going), 'Claude', york, '2', 'HTTP 529: Overloaded.']
+		]);
+
+		await db.update(call).set({ status: 'done' }).where(eq(call.id, beingMade));
+		await db.update(call).set(stateOf(going.calls[1])).where(eq(call.id, waiting));
+		await page.reload();
+
+		await expect(part(page, 'Failed calls')).toBeVisible();
+		await expect(part(page, 'Calls still being tried')).toHaveCount(0);
+	} finally {
+		// As the scenario has it, for the tests after this one.
+		for (const [i, id] of stored.going.calls.entries()) {
+			await db.update(call).set(stateOf(going.calls[i])).where(eq(call.id, id));
+		}
+	}
+});
+
 test('at phone width, the tables scroll sideways inside their cards, and the page passes the accessibility check', async ({
 	page
 }) => {
@@ -524,6 +572,21 @@ test.describe('in Swedish', () => {
 			[when(scenario.going, 'sv'), 'Manuellt', 'Pågår', '1', '0', '2'],
 			[when(scenario.twoDaysAgo, 'sv'), 'Enligt schemat', 'Klar', '2', '2', '0'],
 			[when(scenario.thirteenDaysAgo, 'sv'), 'Enligt schemat', 'Klar', '2', '0', '0']
+		]);
+
+		const stillTried = part(page, 'Anrop som görs om');
+		await expect(stillTried).toContainText(
+			'Anropen de senaste 14 dagarna som har misslyckats hittills och görs om, de senaste först, med felet från deras senaste försök.'
+		);
+		await expect(stillTried.getByRole('columnheader')).toHaveText([
+			'Körning startad',
+			'Leverantör',
+			'Fråga',
+			'Försök',
+			'Senaste fel'
+		]);
+		await expectRows(stillTried, [
+			[when(scenario.going, 'sv'), 'Claude', york, '2', 'HTTP 529: Overloaded.']
 		]);
 
 		const failed = part(page, 'Misslyckade anrop');

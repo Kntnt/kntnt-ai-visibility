@@ -11,8 +11,6 @@ import { keySecretMistake, keySecretVariable } from '#lib/server/env.ts';
 import { keyVariable, ownFailure, type Failure } from './providers.ts';
 import { lastFour } from '#lib/api-keys.ts';
 
-export { keySecretVariable };
-
 /**
  * Where the API keys come from beside the database: the environment, with
  * the key of each provider in `.env`, and the key secret, if one is set.
@@ -155,6 +153,36 @@ export async function lookUpKey(
 			)
 		);
 	return keyForCall(source, provider, row ? storedKeyOf(row) : null);
+}
+
+/**
+ * Those of the organisation's providers, of the keys given by the settings'
+ * name for each provider, whose stored key is the one given, as the key
+ * secret opens it.
+ */
+export async function providersWithKeyStored(
+	db: Executor,
+	organisationId: string,
+	source: KeySource,
+	keys: Record<string, string>
+): Promise<Set<string>> {
+	if (Object.keys(keys).length === 0) return new Set();
+	const rows = await db
+		.select({ provider: providerSetting.provider, ...storedColumns })
+		.from(providerSetting)
+		.where(eq(providerSetting.organisationId, organisationId));
+	return new Set(
+		rows
+			.filter(({ provider, ...columns }) => {
+				const key = storedKeyOf(columns);
+				return (
+					provider in keys &&
+					key !== null &&
+					openKey(source.secret, provider, key.sealed) === keys[provider]
+				);
+			})
+			.map(({ provider }) => provider)
+	);
 }
 
 /**

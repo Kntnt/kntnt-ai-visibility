@@ -7,10 +7,6 @@
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
 
-// Whether the environment allows http and private addresses for the
-// destinations, which the check of the environment knows the values of.
-export { allowPrivateVariable, allowsPrivateDestinations } from '#lib/server/env.ts';
-
 /** An IP address that a host resolved to. */
 export interface ResolvedAddress {
 	address: string;

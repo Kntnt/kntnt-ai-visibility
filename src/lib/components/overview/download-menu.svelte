@@ -11,7 +11,7 @@
 		exportFormats,
 		type ExportFormat
 	} from '#lib/exports.ts';
-	import { fetchFile, treat } from '#lib/outcome.ts';
+	import { fetchFile, timeLimits, treat } from '#lib/outcome.ts';
 	import type { OverviewChoice } from '#lib/overview/address.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -34,9 +34,6 @@
 		json: m.download_json
 	};
 
-	/** How long an Excel file may take to make and to come, in milliseconds. */
-	const excelLimit = 10 * 60_000;
-
 	/**
 	 * Fetches the file from the address, and saves it under the name the
 	 * server gives it; or, where the server refuses it, says why in a toast,
@@ -44,7 +41,7 @@
 	 */
 	async function fetchAndSave(address: string) {
 		const making = toast.loading(m.download_making());
-		const outcome = await fetchFile(address, excelLimit);
+		const outcome = await fetchFile(address, timeLimits.excelDownload);
 		switch (outcome.kind) {
 			case 'success':
 				save(outcome.data.file, outcome.data.name ?? 'download.xlsx');

@@ -1,6 +1,13 @@
 import { timeIn } from '#lib/server/clock.ts';
 import { release } from '#lib/server/release.ts';
-import { monthIn, readAnalysis, readFailedCalls, readRuns, readUse } from '#lib/server/status.ts';
+import {
+	monthIn,
+	readAnalysis,
+	readCallsStillTried,
+	readFailedCalls,
+	readRuns,
+	readUse
+} from '#lib/server/status.ts';
 import { agreeing, count } from '#lib/server/words.ts';
 import { findOrganisation, readOptions, type Command } from '../command.ts';
 
@@ -11,7 +18,8 @@ const latestRuns = 10;
  * `status [--organisation <slug>]`: names the release that runs, on its first
  * line, and shows how the collection of the installation's organisation is
  * going: its latest runs, when and how each started, its status, and how its
- * calls went; the calls that failed in them, and why; how many of its answers
+ * calls went; the calls that failed in them, and why; those still being tried,
+ * where there are any, with their attempts so far; how many of its answers
  * await analysis, and while the analysis keeps failing, its latest error; and
  * the month's calls, tokens and searches per provider, which is what the
  * providers charge for. Status, in the app, shows the same from the same
@@ -50,6 +58,21 @@ export const status: Command = async ({ db, clock, print }, args) => {
 			print(
 				`  ${timeIn(organisation.timeZone, f.startedAt)}, ${f.provider}, "${f.question}", ` +
 					`failed after ${count(f.attempts, 'attempt')}: ${f.lastError}`
+			);
+		}
+	}
+
+	// Only where there are any, so that the lines are otherwise as they were.
+	const stillTried = await readCallsStillTried(
+		db,
+		runs.map((r) => r.id)
+	);
+	if (stillTried.length > 0) {
+		print('The calls still being tried in these runs:');
+		for (const c of stillTried) {
+			print(
+				`  ${timeIn(organisation.timeZone, c.startedAt)}, ${c.provider}, "${c.question}", ` +
+					`${count(c.attempts, 'attempt')} so far, latest error: ${c.lastError}`
 			);
 		}
 	}

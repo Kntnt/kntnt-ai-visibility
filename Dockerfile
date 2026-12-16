@@ -29,7 +29,8 @@ COPY src/lib src/lib
 # commands put change records into words.
 COPY --from=build /app/src/lib/paraglide src/lib/paraglide
 COPY src/worker src/worker
+# The app's web server, round the handler that the build holds.
+COPY src/server.ts src/server.ts
 USER node
 # The app; compose.yaml gives the worker and the migrations their own commands.
-# origin.ts gives SvelteKit the installation's public address before it starts.
-CMD ["node", "--import", "./src/lib/server/origin.ts", "build"]
+CMD ["node", "src/server.ts"]

@@ -6,6 +6,7 @@ import { passwordLink } from '#test/browser/commands.ts';
 import { expect, newClientAddress, test, type App } from '#test/browser/test.ts';
 import { addTestUser, sendSignIn, signIn } from '#test/browser/users.ts';
 import { administrator } from '#test/browser/templates.ts';
+import { toasts } from '#test/browser/toasts.ts';
 
 // The example organisation, with its administrator, to which each test adds users of its own.
 test.use({ template: 'users', timezoneId: 'Europe/Stockholm' });
@@ -108,7 +109,10 @@ test('a new password replaces the old one, and signs the user out everywhere els
 	browser
 }) => {
 	const grace = await addTestUser(app, { name: 'Grace Hopper', password: 'the old password' });
-	const elsewhere = await browser.newContext({ baseURL: app.url });
+	const elsewhere = await browser.newContext({
+		baseURL: app.url,
+		extraHTTPHeaders: { 'X-Forwarded-For': newClientAddress() }
+	});
 	const other = await elsewhere.newPage();
 	await signIn(other, grace.email, 'the old password');
 
@@ -316,9 +320,8 @@ test('a password that fails to be saved in the tool says so, with a reference, a
 		await page.getByLabel('The same again').fill('a password long enough');
 		await page.getByRole('button', { name: 'Save and sign in' }).click();
 
-		const toasts = page.getByRole('region', { name: /^Notifications/ });
-		await expect(toasts).toContainText('The password could not be saved.');
-		await expect(toasts).toContainText(/Reference: [0-9A-F]{8}/);
+		await expect(toasts(page)).toContainText('The password could not be saved.');
+		await expect(toasts(page)).toContainText(/Reference: [0-9A-F]{8}/);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Choose a password');
 		await expect(page.getByLabel('The same again')).toHaveValue('a password long enough');
 	} finally {

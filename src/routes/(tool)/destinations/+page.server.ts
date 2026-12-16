@@ -15,13 +15,14 @@ import {
 	switchDestination,
 	type Acting,
 	type DestinationsPage,
-	type DestinationValues,
 	type FirstDays
 } from '#lib/server/destinations.ts';
-import { field } from '#lib/server/forms.ts';
+import { field } from '#lib/forms.ts';
 import { version } from '#lib/server/release.ts';
 import {
 	addressProblemText,
+	readDestinationForm,
+	valuesOfDestinationForm,
 	type DestinationErrors,
 	type DestinationForm,
 	type DestinationRefusal,
@@ -30,7 +31,8 @@ import {
 import { isDay } from '#lib/days.ts';
 import { formatDate } from '#lib/format.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { allowsPrivateDestinations, checkAddress } from '../../../worker/destinations/address.ts';
+import { allowsPrivateDestinations } from '#lib/server/env.ts';
+import { checkAddress } from '../../../worker/destinations/address.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -84,7 +86,7 @@ export const actions: Actions = {
 		const acting = actingOn(locals);
 		const { secret: keySecret } = keySource();
 		if (keySecret === undefined) return refused(409, { keySecret: 'missing' });
-		const form = readForm(await request.formData());
+		const form = readDestinationForm(await request.formData());
 		const firstDays = await firstDaysOf(database(), acting.organisationId, acting.at);
 		const errors = await check(form);
 		const firstDay = chosenFirstDay(form, firstDays);
@@ -95,7 +97,7 @@ export const actions: Actions = {
 
 		const added = await addDestination(database(), {
 			...acting,
-			values: valuesOf(form),
+			values: valuesOfDestinationForm(form),
 			firstDay: firstDay.day,
 			keySecret
 		});
@@ -112,7 +114,7 @@ export const actions: Actions = {
 		const acting = actingOn(locals);
 		const data = await request.formData();
 		const id = field(data, 'destination');
-		const form = readForm(data);
+		const form = readDestinationForm(data);
 		const errors = await check(form);
 		if (Object.keys(errors).length > 0)
 			return fail(400, { changing: { id, values: form, errors } });
@@ -120,7 +122,7 @@ export const actions: Actions = {
 		const changed = await changeDestination(database(), {
 			...acting,
 			id,
-			values: valuesOf(form)
+			values: valuesOfDestinationForm(form)
 		});
 		if (changed === 'gone') return gone();
 		if (changed === 'name in use') {
@@ -246,19 +248,6 @@ function actingOn(locals: App.Locals): Acting {
 	return { organisationId: organisation.id, by: { id: user.id, name: user.name }, at: now() };
 }
 
-/** The form that adds or changes a destination, as sent. */
-function readForm(data: FormData): DestinationForm {
-	const firstDay = field(data, 'firstDay');
-	return {
-		name: field(data, 'name').trim(),
-		address: field(data, 'address').trim(),
-		firstDay: firstDay === 'chosen' || firstDay === 'first-answer' ? firstDay : 'today',
-		day: field(data, 'day').trim(),
-		answers: field(data, 'answers') === 'on',
-		revisions: field(data, 'revisions') === 'keep' ? 'keep' : 'send'
-	};
-}
-
 /** The errors at the fields of the name and the address, whose host is resolved to check it. */
 async function check(form: DestinationForm): Promise<DestinationErrors> {
 	const errors: DestinationErrors = {};
@@ -288,13 +277,4 @@ function chosenFirstDay(
 	if (firstAnswer === null && form.day < today)
 		return { error: m.destination_error_first_day_past() };
 	return { day: form.day };
-}
-
-function valuesOf(form: DestinationForm): DestinationValues {
-	return {
-		name: form.name,
-		address: form.address,
-		getsAnswers: form.answers,
-		getsRevisions: form.revisions === 'send'
-	};
 }

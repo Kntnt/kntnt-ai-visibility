@@ -13,16 +13,10 @@
 		type ShownSecret
 	} from '#lib/destinations.ts';
 	import { formatDate, formatDateTime, formatNumber } from '#lib/format.ts';
-	import { isDetour, limitTime, outcomeOfAction, takeDetour } from '#lib/outcome.ts';
+	import { isDetour, limitTime, outcomeOfAction, takeDetour, timeLimits } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ListedDestination } from '#lib/server/destinations.ts';
-	import {
-		reloadAndSay,
-		requestLimit,
-		testDeliveryLimit,
-		treatFailure,
-		type Reload
-	} from './requests.ts';
+	import { reloadAndSay, treatFailure, type Reload } from './requests.ts';
 	import { TestDelivery, type Tested } from './test-delivery.svelte.ts';
 
 	/**
@@ -87,14 +81,15 @@
 		const failed = on
 			? m.destination_switch_on_failed({ name })
 			: m.destination_switch_off_failed({ name });
-		const lift = limitTime(controller, requestLimit);
-		return async ({ result, update, formElement }) => {
+		const lift = limitTime(controller, timeLimits.destinations);
+		return async ({ result, formElement }) => {
 			lift();
 			const outcome = outcomeOfAction<{ switched: boolean }, DestinationRefusal>(result);
 			// The switch shows what was asked for while it is asked for again.
 			if (isDetour(outcome)) return takeDetour(outcome, () => formElement.requestSubmit());
 			if (outcome.kind === 'success') {
-				await update();
+				// Where the page can't be loaded again, it stays as it is.
+				await reload();
 				toast(on ? m.destination_now_on({ name }) : m.destination_now_off({ name }));
 				return;
 			}
@@ -112,7 +107,7 @@
 
 	const sendingTest: SubmitFunction = ({ controller }) => {
 		testDelivery.start();
-		const lift = limitTime(controller, testDeliveryLimit);
+		const lift = limitTime(controller, timeLimits.testDelivery);
 		return async ({ result, formElement }) => {
 			lift();
 			const outcome = outcomeOfAction<Tested, DestinationRefusal>(result);
@@ -129,7 +124,7 @@
 
 	const showingSecret: SubmitFunction = ({ controller }) => {
 		const failed = m.show_secret_failed({ name: destination.name });
-		const lift = limitTime(controller, requestLimit);
+		const lift = limitTime(controller, timeLimits.destinations);
 		return async ({ result, formElement }) => {
 			lift();
 			const outcome = outcomeOfAction<{ shown: ShownSecret }, DestinationRefusal>(result);

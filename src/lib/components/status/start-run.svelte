@@ -4,7 +4,14 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
-	import { isDetour, outcomeOfAction, takeDetour, treat } from '#lib/outcome.ts';
+	import {
+		isDetour,
+		limitTime,
+		outcomeOfAction,
+		takeDetour,
+		timeLimits,
+		treat
+	} from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Status } from '#lib/server/status.ts';
 
@@ -43,9 +50,11 @@
 	let confirming = $state(false);
 	let sending = $state(false);
 
-	const starting: SubmitFunction = () => {
+	const starting: SubmitFunction = ({ controller }) => {
 		sending = true;
+		const lift = limitTime(controller, timeLimits.startRun);
 		return async ({ result, formElement }) => {
+			lift();
 			sending = false;
 			const outcome = outcomeOfAction<{ calls: number }, { toAsk: Status['runByHand'] }>(result);
 			if (outcome.kind === 'sign-in ended') {

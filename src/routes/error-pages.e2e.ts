@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { sql } from 'drizzle-orm';
-import { expect, test, type App } from '#test/browser/test.ts';
+import { expect, newClientAddress, test, type App } from '#test/browser/test.ts';
 import { administrator } from '#test/browser/templates.ts';
 import { addTestUser, signIn, signInTheAdministrator } from '#test/browser/users.ts';
 
@@ -150,6 +150,15 @@ test('an error in the tool gives a page that says so, and nothing of the error',
 		await expect(page.getByRole('main')).toContainText('Error 500');
 		await expect(page.locator('body')).not.toContainText(fault);
 		await expect(page).toBeAccessible();
+		// Logged once, by the database's own reason, never by the query, which
+		// would give away the session's token.
+		const reference = await referenceOn(page);
+		await expect
+			.poll(() => loggedWith(app, reference)[0])
+			.toBe(`POST /sign-in?/signIn, role none: ${fault}`);
+		expect(app.logged()).not.toContain('Failed query');
+		expect(app.logged()).not.toContain('Better Auth');
+		expect(app.logged()).not.toContain('SERVER_ERROR');
 	} finally {
 		await putRight();
 	}
@@ -341,7 +350,8 @@ test.describe('in Swedish', () => {
 		const context = await browser.newContext({
 			baseURL: app.url,
 			locale: 'sv-SE',
-			javaScriptEnabled: false
+			javaScriptEnabled: false,
+			extraHTTPHeaders: { 'X-Forwarded-For': newClientAddress() }
 		});
 		const page = await context.newPage();
 		await page.goto('/sign-in');

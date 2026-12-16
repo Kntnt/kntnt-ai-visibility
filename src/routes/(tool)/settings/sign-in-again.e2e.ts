@@ -1,10 +1,10 @@
-import type { Browser, Locator, Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { eq } from 'drizzle-orm';
 import { member, user } from '#lib/server/db/schema.ts';
 import { held, putBack } from '#test/browser/draft.ts';
 import { expect, newClientAddress, test, type App } from '#test/browser/test.ts';
 import { administrator } from '#test/browser/templates.ts';
-import { addTestUser, signIn } from '#test/browser/users.ts';
+import { addTestUser, endSession, signIn } from '#test/browser/users.ts';
 
 // Settings when the sign-in has ended, as after the administrator changed
 // their password on their phone: the example organisation, with its
@@ -55,23 +55,6 @@ async function changeName(page: Page): Promise<void> {
 	await nameField(page).fill('Example Group');
 	await expect(bar(page)).toContainText('1 change is not saved');
 	await checked;
-}
-
-/**
- * Ends the page's session, as signing out does in another browser that holds
- * it, so that the page's next request comes without a valid session.
- */
-async function endSession(page: Page, browser: Browser, app: App): Promise<void> {
-	const other = await browser.newContext({
-		baseURL: app.url,
-		storageState: await page.context().storageState()
-	});
-	const signedOut = await other.request.post('/sign-in?/signOut', {
-		form: {},
-		headers: { origin: app.url }
-	});
-	expect(await signedOut.json()).toMatchObject({ type: 'redirect', location: '/sign-in' });
-	await other.close();
 }
 
 /**

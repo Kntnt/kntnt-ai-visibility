@@ -1,5 +1,7 @@
+import { field } from '#lib/forms.ts';
 import { formatDuration, formatNumber } from '#lib/format.ts';
 import { m } from '#lib/paraglide/messages.js';
+import type { DestinationValues } from '#lib/server/destinations.ts';
 import type { Role } from '#lib/server/installation.ts';
 import type { AddressProblem } from '../worker/destinations/address.ts';
 import type { DeliveryFailure, SendOutcome } from '../worker/destinations/send.ts';
@@ -29,6 +31,33 @@ export interface DestinationForm {
 	day: string;
 	answers: boolean;
 	revisions: 'send' | 'keep';
+}
+
+/**
+ * The form that adds or changes a destination, as sent, with its texts
+ * trimmed, as the action reads it, and the page too, to tell whether a form
+ * whose answer was lost was saved.
+ */
+export function readDestinationForm(data: FormData): DestinationForm {
+	const firstDay = field(data, 'firstDay');
+	return {
+		name: field(data, 'name').trim(),
+		address: field(data, 'address').trim(),
+		firstDay: firstDay === 'chosen' || firstDay === 'first-answer' ? firstDay : 'today',
+		day: field(data, 'day').trim(),
+		answers: field(data, 'answers') === 'on',
+		revisions: field(data, 'revisions') === 'keep' ? 'keep' : 'send'
+	};
+}
+
+/** What the form saves of a destination, as the tool keeps it. */
+export function valuesOfDestinationForm(form: DestinationForm): DestinationValues {
+	return {
+		name: form.name,
+		address: form.address,
+		getsAnswers: form.answers,
+		getsRevisions: form.revisions === 'send'
+	};
 }
 
 /** The form of a destination to add: its first day today, with the answers and the revisions. */

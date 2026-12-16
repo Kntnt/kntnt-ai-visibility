@@ -4,6 +4,7 @@ import { providerSetting, question, run } from '#lib/server/db/schema.ts';
 import { expect, test } from '#test/browser/signed-in.ts';
 import { addTestUser, signIn } from '#test/browser/users.ts';
 import { work } from '#test/browser/worker.ts';
+import { toasts } from '#test/browser/toasts.ts';
 
 // The example organisation, imported, with no runs, and its administrator
 // signed in: three active questions and two providers switched on, Claude
@@ -12,11 +13,6 @@ test.use({ template: 'run-by-hand' });
 
 /** When a run started, as Status shows it, such as "14 Dec 2026, 10:14", in either language. */
 const started = /^\d{1,2} \w+\.? \d{4},? \d{2}:\d{2}$/;
-
-/** The region of the page that holds its toasts. */
-function toasts(page: Page): Locator {
-	return page.getByRole('region', { name: /^(Notifications|Aviseringar)/ });
-}
 
 /** The cells of the newest run's row in Status's table of runs. */
 function newestRun(page: Page): Locator {
@@ -116,6 +112,31 @@ test('a run asked for without an answer says that the tool can’t tell whether 
 	} finally {
 		await context.setOffline(false);
 	}
+});
+
+test('a run that the tool doesn’t answer within 30 seconds says that it can’t tell whether it started', async ({
+	page
+}) => {
+	await page.clock.install();
+	await page.goto('/status', { waitUntil: 'networkidle' });
+	// The tool never answers.
+	await page.route(
+		(url) => url.search === '?/start',
+		() => {}
+	);
+	await page.getByRole('button', { name: 'Start a run' }).click();
+	const confirmation = page.getByRole('dialog', { name: 'Start a run?' });
+	await confirmation.getByRole('button', { name: 'Start a run' }).click();
+
+	await page.clock.runFor(29_000);
+	await expect(confirmation).toBeVisible();
+	await page.clock.runFor(1_000);
+
+	await expect(toasts(page)).toContainText(
+		'The tool did not answer, so it can’t tell whether the run started.'
+	);
+	await expect(confirmation).toBeHidden();
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('an update that fails, as when the network is cut, keeps the page as it is, says so, and tries again at the next', async ({

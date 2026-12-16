@@ -4,6 +4,8 @@ import {
 	responsesOfEachKind
 } from '#test/browser/security.ts';
 import { expect, test } from '#test/browser/test.ts';
+import { signInTheAdministrator } from '#test/browser/users.ts';
+import { sql } from 'drizzle-orm';
 
 // The example organisation, set up with one administrator.
 test.use({ template: 'administrator' });
@@ -14,7 +16,12 @@ test('every kind of response carries the policy and the other security headers, 
 }) => {
 	const responses = await responsesOfEachKind(page, app);
 
-	expect(Object.keys(responses)).toHaveLength(10);
+	expect(Object.keys(responses)).toHaveLength(13);
+	expect(responses['a static file'].status()).toBe(200);
+	expect(responses['the refusal of a form sent from another site'].status()).toBe(403);
+	expect(responses['SvelteKit’s response where the hooks fail for a page’s data'].status()).toBe(
+		500
+	);
 	for (const [kind, response] of Object.entries(responses)) {
 		expectSecurityHeaders(kind, response, false);
 	}
@@ -48,6 +55,24 @@ test('a visitor without a session is sent to sign-in from a page and its data, a
 	expect(fetched.status()).toBe(401);
 	expect(await fetched.json()).toEqual({ message: 'Unauthorized' });
 	expect(fetched.headers()['cache-control']).toBe('private, no-store');
+});
+
+test('a session that has ended has its cookie deleted with the redirect to sign-in', async ({
+	page,
+	app
+}) => {
+	await signInTheAdministrator(page);
+	// Ended, as by an administrator removing the user.
+	await app.database.db.execute(sql`delete from session`);
+
+	const response = await page.request.get('/settings', {
+		headers: { accept: 'text/html' },
+		maxRedirects: 0
+	});
+
+	expect(response.status()).toBe(303);
+	expect(response.headers()['location']).toBe('/sign-in?to=%2Fsettings');
+	expect(response.headers()['set-cookie']).toMatch(/^better-auth\.session_token=;.*Max-Age=0/m);
 });
 
 test('a script put into a page, as one in an answer that got past the sanitiser would be, does not run, and the page reports it', async ({

@@ -148,7 +148,7 @@ docker compose up -d
 - **Only Caddy can be reached from outside.** No other container has ports on the host.
 - **Pinned images.** The tool's image is that of the version in `.env`. It is built on an image of Node.js pinned by digest, with the packages pinned to exact versions, and the images of PostgreSQL and Caddy are pinned by digest too, so that every installation of a version runs the same thing.
 - **Hardened containers.** Every container has a read-only file system with a temporary `/tmp`, drops every capability and cannot gain new privileges. The app and the worker run under an init process, so that they stop at once when told to.
-- **Security headers.** The app sends its own, so that they hold whatever web server stands in front of it: a Content Security Policy that lets no script run but the tool's own and no other site frame its pages, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, and, where the public address is HTTPS, `Strict-Transport-Security`, which has a browser that has opened the tool reach its address over HTTPS alone for a year. The theme's and the language's cookies go to the tool alone, and over HTTPS alone where it is served so. The static files, such as the pages' scripts and the logo, which the app's server serves before the tool's own code, go without the headers.
+- **Security headers.** The app sends its own, so that they hold whatever web server stands in front of it: a Content Security Policy that lets no script run but the tool's own and no other site frame its pages, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, and, where the public address is HTTPS, `Strict-Transport-Security`, which has a browser that has opened the tool reach its address over HTTPS alone for a year. The theme's and the language's cookies go to the tool alone, and over HTTPS alone where it is served so. Every response carries the headers, the static files, such as the pages' scripts and the logo, among them.
 - **Logs.** Docker keeps each service's log, which `docker compose logs` shows, such as `docker compose logs -f worker` for the worker's, with the calls that failed, as [The log](#the-log) describes.
 
 ## The environment
@@ -260,7 +260,8 @@ status [--organisation <slug>]
 `status` prints:
 
 - the organisation's ten latest runs, newest first: when each started, in the organisation's time zone; whether it was started by hand or by the schedule; whether it is running or complete; and how many of its calls succeeded, failed or are still waiting;
-- the calls that failed in those runs, each with its question, its provider, its number of attempts and its last error. A call waiting for a retry has not failed;
+- the calls that failed in those runs, each with its question, its provider, its number of attempts and its last error;
+- the calls still being tried in those runs, where there are any, under `The calls still being tried in these runs:`, each with its question, its provider, its number of attempts so far and its latest error. Such a call has not failed;
 - how many of the organisation's answers await analysis, and while the analysis keeps failing, its latest error and when it came;
 - the month's use per provider, the month being the organisation's: the calls of the month's runs, and the input tokens, output tokens and searches they used in all their attempts, also those that failed, as the providers charge for them.
 
@@ -515,7 +516,7 @@ It answers 200, with `The collection is running.`, when the worker is alive and 
 - **Failed calls:** under 10% of the calls in its latest scheduled run failed. A call that is still being tried two hours after its run started counts as failed, though it may be tried until midnight, so that a provider's outage sets off the alarm while it lasts; one that waits for its first attempt doesn't. `AI_VISIBILITY_HEALTH_THRESHOLD` in the environment sets another share, in per cent, such as `5`.
 - **The analysis:** the analysis of its answers has not been failing for an hour or more, which would leave the new answers uncounted and the deliveries standing still.
 
-Otherwise it answers 503, with a line for each reason, which the app's log gives again in more detail, such as which organisation, all but the threshold's:
+Otherwise it answers 503, with a line for each reason, which the app's log gives again in more detail, such as which organisation, or the threshold's value:
 
 | `/health` answers | Since |
 | --- | --- |
@@ -583,7 +584,7 @@ error app [7F3A9C2D]: POST /(tool)/status?/start, role administrator: getaddrinf
           max-file: '10'
   ```
 
-- **No secret.** No line that the tool writes holds an API key, a destination's secret, a session, set-up or password token, a password, or the values of a database query: a database's error is logged by the database's own reason. A log can be shared when you ask for help. Lines that the tool doesn't write itself come as their makers write them: the app's web server's `Listening on http://0.0.0.0:3000`; the warnings of Better Auth, the library that signs users in, such as one when the database fails during a sign-in, which gives the query that failed but none of its values; the error of a migration that fails, which gives the migration's SQL; and the logs of PostgreSQL and Caddy. Caddy logs no requests.
+- **No secret.** No line that the tool writes holds an API key, a destination's secret, a session, set-up or password token, a password, or the values of a database query: a database's error is logged by the database's own reason. A log can be shared when you ask for help. Every line of the app, the worker and `migrate` begins with its level, those of Better Auth, the library that signs users in, among them. The logs of PostgreSQL and Caddy come as they write them. Caddy logs no requests.
 
 ## Troubleshooting
 
@@ -615,17 +616,17 @@ Find what you see below: when the tool doesn't start, in the browser, in `/healt
 | `error app: AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS is "maybe", which it doesn't take. Set it to true, 1 or yes to allow private destinations, or leave it out.` | Set `true`, `1` or `yes`, or `false`, `0` or `no`, in any case, or leave the variable out |
 | `error app: DATABASE_URL is no address of a PostgreSQL database, such as postgres://postgres:password@localhost:5432/postgres. Where Compose makes it, give POSTGRES_PASSWORD letters and digits only.` | `POSTGRES_PASSWORD` holds a character that breaks the database's address, such as `@`, `/` or `#`. A database already made keeps its password, so change it there too, as for the password refused below |
 | `error worker: The database at postgres:5432 can't be reached: getaddrinfo ENOTFOUND postgres.` | PostgreSQL isn't running. `docker compose ps postgres` and `docker compose logs --tail 50 postgres` say why, such as a full disk, and `docker compose up -d` starts it |
-| `error worker: The database at postgres:5432 can't be reached: password authentication failed for user "postgres".` | `POSTGRES_PASSWORD` was changed in `.env` after the database was made, which keeps the password it was made with. Put the old one back, or give the database the new one with `docker compose exec postgres psql --username postgres --command "alter user postgres password '<the new password>'"`. `migrate` fails the same way, with a stack trace that ends in the same reason |
+| `error worker: The database at postgres:5432 can't be reached: password authentication failed for user "postgres".` | `POSTGRES_PASSWORD` was changed in `.env` after the database was made, which keeps the password it was made with. Put the old one back, or give the database the new one with `docker compose exec postgres psql --username postgres --command "alter user postgres password '<the new password>'"`. `migrate` refuses first, with the same line after `error migrate:`, and neither the app nor the worker starts |
 | `error worker: The database lacks migrations of this release. Run docker compose up, which runs migrate first.` | The worker was started without `migrate`, such as with `docker compose up --no-deps worker`. Run `docker compose up -d` |
 | `error worker: The database is migrated by a later release than this one. Run that release, or restore the backup made before it.` | The release went back without its backup, or a backup of a later release was restored. Run the later release again, or restore a backup made with this one, as [Upgrading](#upgrading) describes |
 
-The app checks only `.env` when it starts. The worker and the commands also check that the database can be reached, and that it has the migrations of their release and none of a later one.
+The app checks only `.env` when it starts. The worker and the commands also check that the database can be reached, and that it has the migrations of their release and none of a later one. `migrate`, which runs before both, checks `DATABASE_URL` and that the database can be reached, with the same lines after `error migrate:`, and where it refuses, `docker compose up` ends with `service "migrate" didn't complete successfully: exit 1`, and neither the app nor the worker starts.
 
 #### A migration fails
 
-`docker compose up` ends with `service "migrate" didn't complete successfully: exit 1`, and neither `app` nor `worker` starts. `docker compose logs migrate` shows a stack trace that begins with `DrizzleQueryError: Failed query:` and the statement that failed, and gives the database's reason further down, after `cause:`, such as `relation "worker_heartbeat" already exists`.
+`docker compose up` ends with `service "migrate" didn't complete successfully: exit 1`, and neither `app` nor `worker` starts. `docker compose logs migrate` shows one line, `error migrate: A migration failed:` and the database's reason, such as `relation "worker_heartbeat" already exists`.
 
-- **Cause:** the database refused a migration: it is not as the release expects it, as when it has been changed by hand, or it can't write, as when its disk is full. A password that the database refuses fails `migrate` the same way, as the table above describes.
+- **Cause:** the database refused a migration: it is not as the release expects it, as when it has been changed by hand, or it can't write, as when its disk is full. A database that can't be reached, or that refuses the password, gives `error migrate: The database at postgres:5432 can't be reached:` and the reason instead, as the table above describes.
 - **What to do:** `migrate` applies a release's migrations in one transaction, so the database is still as it was. Where the reason is the disk or the password, put that right and run `docker compose up -d` again. Otherwise go back to the release you came from, with the backup made before the upgrade, as [Upgrading](#upgrading) describes, and report the failure in the project's issues, with the lines that `docker compose logs migrate` shows.
 
 #### The browser can't reach the tool, or warns about its certificate
@@ -720,7 +721,7 @@ The log says `error health: The database cannot be reached:` and the reason, and
 
 #### The threshold is no share
 
-`/health` says `AI_VISIBILITY_HEALTH_THRESHOLD must be a number of per cent over 0 and at most 100, such as 10.` Set it to such a number in `.env`, or leave it out for 10, and run `docker compose up -d`.
+`/health` says `AI_VISIBILITY_HEALTH_THRESHOLD must be a number of per cent over 0 and at most 100, such as 10.`, and the log `warn health: AI_VISIBILITY_HEALTH_THRESHOLD is "10%"; it needs a number of per cent over 0 and at most 100, such as 10.`, with the value it was given. Set it to such a number in `.env`, or leave it out for 10, and run `docker compose up -d`.
 
 ### In Status and Settings
 
@@ -736,7 +737,7 @@ Status shows no run for a day, or `status` says `No runs yet.`, or a run has no 
 
 #### Calls that fail
 
-Status, under Failed calls, and `status` give each call that failed with the error of its latest attempt. The log's `calls` lines give every attempt that failed, also of the calls still being tried, and the review of a save in Settings gives the error of the provider's test call. `check` prints the error after `Failed, and retrying will not help:` or `Failed, and a later attempt may succeed:`.
+Status, under Failed calls, and `status` give each call that failed with the error of its latest attempt, and, under Calls still being tried, each call that will be tried again with the error of its latest attempt so far. The log's `calls` lines give every attempt that failed, also of the calls still being tried, and the review of a save in Settings gives the error of the provider's test call. `check` prints the error after `Failed, and retrying will not help:` or `Failed, and a later attempt may succeed:`.
 
 A failure that trying again may mend, such as an outage, is tried again, after pauses of 8, 16 and 32 minutes and then an hour, until midnight in the organisation's time zone, and for at least two hours from its run's start. A failure that trying again can't mend, such as a refused key, fails the call at once. A failed call gives no answer, counts in no metric and isn't made up.
 

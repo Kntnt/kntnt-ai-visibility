@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import {
 		newDestination,
+		readDestinationForm,
+		valuesOfDestinationForm,
 		type DestinationErrors,
 		type DestinationForm,
 		type DestinationRefusal,
@@ -18,18 +19,18 @@
 		messageOf,
 		outcomeOfAction,
 		sendToAction,
-		takeDetour
+		takeDetour,
+		timeLimits
 	} from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { DestinationsPage, FirstDays, ListedDestination } from '#lib/server/destinations.ts';
+	import type {
+		DestinationsPage,
+		DestinationValues,
+		FirstDays,
+		ListedDestination
+	} from '#lib/server/destinations.ts';
 	import DestinationFields from './destination-fields.svelte';
-	import {
-		failureText,
-		fieldOf,
-		requestLimit,
-		testDeliveryLimit,
-		type Reload
-	} from './requests.ts';
+	import { failureText, type Reload } from './requests.ts';
 	import { TestDelivery, type Tested } from './test-delivery.svelte.ts';
 
 	/** What the actions that add and change a destination give when they refuse it. */
@@ -107,9 +108,10 @@
 		failure = undefined;
 		sending = true;
 		const failed = destination ? m.destination_save_failed() : m.destination_add_failed();
-		const sent = sentOf(formData);
+		// What the form saves, as the action reads it, so that the page can tell whether it was saved.
+		const sent = valuesOfDestinationForm(readDestinationForm(formData));
 		const known = new Set(destinations.map(({ id }) => id));
-		const lift = limitTime(controller, requestLimit);
+		const lift = limitTime(controller, timeLimits.destinations);
 		return async ({ result, formElement }) => {
 			lift();
 			sending = false;
@@ -119,8 +121,8 @@
 					open = false;
 					// The page's data is loaded again, but the secret of a destination
 					// added is kept out of its form, which would hold it after its
-					// dialog has closed.
-					await invalidateAll();
+					// dialog has closed; where it can't be, the page stays as it is.
+					await reload();
 					const { shown, saved = '' } = outcome.data;
 					if (shown) onadded(shown);
 					else toast(m.destination_saved({ name: saved }));
@@ -144,16 +146,6 @@
 		};
 	};
 
-	/** What the form sent saves, as the action reads it, so that the page can tell whether it was saved. */
-	function sentOf(form: FormData) {
-		return {
-			name: fieldOf(form, 'name'),
-			address: fieldOf(form, 'address'),
-			getsAnswers: fieldOf(form, 'answers') === 'on',
-			getsRevisions: fieldOf(form, 'revisions') !== 'keep'
-		};
-	}
-
 	/**
 	 * Where saving got no answer, loads the page again: if it shows the
 	 * destination added, or changed as it was sent, the dialog closes and
@@ -162,7 +154,7 @@
 	 * the page can't be loaded either, that the tool did not answer.
 	 */
 	async function unanswered(
-		sent: ReturnType<typeof sentOf>,
+		sent: DestinationValues,
 		known: Set<string>,
 		failed: string
 	): Promise<void> {
@@ -191,7 +183,7 @@
 	}
 
 	/** Whether a destination is saved as the form sent it. */
-	function savedAsSent(now: ListedDestination, sent: ReturnType<typeof sentOf>): boolean {
+	function savedAsSent(now: ListedDestination, sent: DestinationValues): boolean {
 		return (
 			now.name === sent.name &&
 			now.address === sent.address &&
@@ -234,7 +226,7 @@
 		const outcome = await sendToAction<Tested, DestinationRefusal>(
 			'?/test',
 			new FormData(form),
-			testDeliveryLimit
+			timeLimits.testDelivery
 		);
 		testDelivery.end(outcome);
 		if (outcome.kind === 'refusal' && outcome.data.gone) await gone();

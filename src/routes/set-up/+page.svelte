@@ -1,17 +1,16 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { enhance, type SubmitFunction } from '$app/forms';
+	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import Command from '#lib/components/entry/command.svelte';
 	import EntryPage from '#lib/components/entry/entry-page.svelte';
 	import FormField from '#lib/components/entry/form-field.svelte';
 	import LinkFailed from '#lib/components/entry/link-failed.svelte';
 	import NotSetUp from '#lib/components/entry/not-set-up.svelte';
-	import { openLink } from '#lib/components/entry/open-link.ts';
+	import { OpenedLink, sendingLinkForm } from '#lib/components/entry/link-page.svelte.ts';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
-	import { outcomeOfAction, treat, type Failure } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shortestPassword } from '#lib/passwords.ts';
 	import type { SetUpLink } from '#lib/server/set-up.ts';
@@ -21,10 +20,9 @@
 
 	/** The token of the link, which only the browser sees, in its fragment. */
 	let token = $state('');
-	/** What the link leads to, once the server has said; undefined until then. */
-	let opened = $state<SetUpLink | 'no link'>();
-	/** Why the server could not say what the link leads to, if it could not. */
-	let failure = $state<Failure>();
+	/** Whether the address holds no link. */
+	let noLink = $state(false);
+	const opening = new OpenedLink<SetUpLink>();
 	/** Every time zone, the browser's among them, which is chosen at first. */
 	let timeZones = $state<string[]>([]);
 	let timeZone = $state('');
@@ -36,51 +34,23 @@
 		timeZone = own;
 
 		token = location.hash.slice(1);
-		if (!token) {
-			opened = 'no link';
-			return;
-		}
-		await open();
+		if (token) await opening.open(token);
+		else noLink = true;
 	});
 
-	/** Asks the server what the link leads to, showing that it is opening it until it has said, or why it could not. */
-	async function open() {
-		failure = undefined;
-		const opening = await openLink<SetUpLink>(token);
-		if (opening && 'link' in opening) opened = opening.link;
-		else if (opening) failure = opening.failure;
-	}
-
-	/**
-	 * Sets the tool up, as SvelteKit's enhanced form does, or, where that
-	 * fails, says why in a toast, and keeps what was typed.
-	 */
-	const settingUp: SubmitFunction = () => {
-		return async ({ result, update }) => {
-			const outcome = outcomeOfAction(result);
-			switch (outcome.kind) {
-				case 'success':
-				case 'refusal':
-				case 'redirect':
-					return update();
-				default:
-					return treat(outcome, m.set_up_failed());
-			}
-		};
-	};
+	/** Sets the tool up, or says why it could not in a toast, and keeps what was typed. */
+	const settingUp = sendingLinkForm(m.set_up_failed);
 
 	/** What the page shows of its link, in an installation that isn't set up yet. */
 	const view = $derived.by(() => {
 		if (form && 'invalidLink' in form) return 'invalid';
-		if (failure) return 'failed';
-		if (opened === undefined) return 'opening';
-		if (opened === 'no link') return 'no link';
-		return opened.status;
+		if (opening.failure) return 'failed';
+		if (noLink) return 'no link';
+		if (opening.link === undefined) return 'opening';
+		return opening.link.status;
 	});
 	const asksForOrganisation = $derived(
-		(opened !== undefined && opened !== 'no link' && opened.status === 'valid'
-			? !opened.organisation
-			: false) ||
+		(opening.link?.status === 'valid' && !opening.link.organisation) ||
 			(form !== null && 'organisationNeeded' in form)
 	);
 	const values = $derived(form?.values);
@@ -99,8 +69,8 @@
 		<p>{m.link_invalid_text()}</p>
 		<Command command={m.link_command()} />
 	</EntryPage>
-{:else if view === 'failed' && failure}
-	<LinkFailed {failure} ontryagain={open} />
+{:else if view === 'failed' && opening.failure}
+	<LinkFailed failure={opening.failure} ontryagain={() => opening.open(token)} />
 {:else if view === 'opening'}
 	<EntryPage title={m.set_up_title()}>
 		<p role="status">{m.link_opening()}</p>

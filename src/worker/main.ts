@@ -4,11 +4,15 @@
 import { systemClock } from '#lib/server/clock.ts';
 import { connect } from '#lib/server/db/index.ts';
 import { databaseProblem } from '#lib/server/db/migrate.ts';
-import { exitOnceWritten, refuseMistakes, requireEnv } from '#lib/server/env.ts';
+import {
+	allowsPrivateDestinations,
+	exitOnceWritten,
+	refuseMistakes,
+	requireEnv
+} from '#lib/server/env.ts';
 import { log } from '#lib/server/log.ts';
 import { release } from '#lib/server/release.ts';
 import { attemptTimeout } from './calls.ts';
-import { allowsPrivateDestinations } from './destinations/address.ts';
 import { startWorker } from './jobs.ts';
 import { keySourceFrom } from './keys.ts';
 import { providers } from './providers.ts';

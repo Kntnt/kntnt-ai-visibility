@@ -20,12 +20,6 @@ import type { DestinationsPage } from '#lib/server/destinations.ts';
 // sign-in has ended, an action is sent again once the user has signed in
 // again, from its card or its dialog, which keeps what was typed.
 
-/** How long a test delivery may take, as the receiver has 30 seconds to answer it, in milliseconds. */
-export const testDeliveryLimit = 45_000;
-
-/** How long Destinations' other requests may take, in milliseconds. */
-export const requestLimit = 30_000;
-
 /**
  * Loads Destinations again from its action `update`, and gives what it now
  * shows, or nothing where that failed too, and the page then shows what it
@@ -35,12 +29,6 @@ export type Reload = () => Promise<DestinationsPage | undefined>;
 
 /** A refusal of an action of Destinations', other than at a form's fields. */
 export type Refused = Extract<Outcome<unknown, DestinationRefusal>, { kind: 'refusal' }>;
-
-/** The text of a field of a form that a page sends, trimmed, as the action reads it, or '' where there is none. */
-export function fieldOf(form: FormData, name: string): string {
-	const value = form.get(name);
-	return typeof value === 'string' ? value.trim() : '';
-}
 
 /**
  * What a failure says, below the title that says what failed: the

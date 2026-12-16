@@ -5,10 +5,14 @@ import type { PgBoss } from 'pg-boss';
 import { systemClock } from '#lib/server/clock.ts';
 import { connect, reasonOf, type Database } from '#lib/server/db/index.ts';
 import { databaseProblem } from '#lib/server/db/migrate.ts';
-import { mistakesIn, publicAddress, requireEnv } from '#lib/server/env.ts';
+import {
+	allowsPrivateDestinations,
+	mistakesIn,
+	publicAddress,
+	requireEnv
+} from '#lib/server/env.ts';
 import { log } from '#lib/server/log.ts';
 import { attemptTimeout } from './calls.ts';
-import { allowsPrivateDestinations } from './destinations/address.ts';
 import { CommandError, type Command } from './command.ts';
 import { check } from './commands/check.ts';
 import { exportCommand } from './commands/export.ts';

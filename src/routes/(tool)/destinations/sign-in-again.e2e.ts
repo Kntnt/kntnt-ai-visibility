@@ -1,4 +1,4 @@
-import type { Browser, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { addDestination as storeDestination } from '#lib/server/destinations.ts';
 import {
 	card,
@@ -9,9 +9,9 @@ import {
 	putBack,
 	storedDestinations
 } from '#test/browser/destinations.ts';
-import { expect, test, type App } from '#test/browser/test.ts';
+import { expect, test } from '#test/browser/test.ts';
 import { administrator } from '#test/browser/templates.ts';
-import { signIn } from '#test/browser/users.ts';
+import { endSession, signIn } from '#test/browser/users.ts';
 
 // Destinations when the sign-in has ended, with the administrator of Example
 // Ltd, a key secret set and a few answers, which `destinations.ts` describes.
@@ -25,19 +25,6 @@ test.beforeEach(async ({ app }) => putBack(app.database.db));
 async function openDestinations(page: Page): Promise<void> {
 	await signIn(page, administrator.email, administrator.password);
 	await page.goto('/destinations', { waitUntil: 'networkidle' });
-}
-
-/**
- * Ends the page's session, as signing out does in another browser that holds
- * it, so that the page's next request comes without a valid session.
- */
-async function endSession(page: Page, browser: Browser, app: App): Promise<void> {
-	const other = await browser.newContext({
-		baseURL: app.url,
-		storageState: await page.context().storageState()
-	});
-	await other.request.post('/sign-in?/signOut', { form: {}, headers: { origin: app.url } });
-	await other.close();
 }
 
 /** Signs in again as the administrator in the dialog that the page shows. */
