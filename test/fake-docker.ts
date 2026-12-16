@@ -16,11 +16,11 @@ export interface FakeDockerState {
 	/** The version of the release that runs, by the image of its services. */
 	running: string;
 	/**
-	 * The release that `status` names on its first line in each version's
-	 * image, such as `Konzilo AI Visibility 0.8.5` or `An Earlier Name 0.8.0`,
-	 * where it is not `Konzilo AI Visibility` and the version itself.
+	 * The first line that `status` prints in each version's image, such as
+	 * `Konzilo AI Visibility 0.8.5` or `An Earlier Name 0.8.0`, where it is not
+	 * `Konzilo AI Visibility` and the version itself.
 	 */
-	names?: Record<string, string>;
+	firstLines?: Record<string, string>;
 	/** What the database holds. */
 	database: string;
 	/** The mistakes that each version's check of the environment finds, for each service. */
@@ -163,7 +163,7 @@ function exec(): number {
 	}
 	if (service === 'postgres') return 0;
 	if (service === 'worker' && program === 'node src/worker/cli.ts status') {
-		console.log(state.names?.[state.running] ?? `Konzilo AI Visibility ${state.running}`);
+		console.log(state.firstLines?.[state.running] ?? `Konzilo AI Visibility ${state.running}`);
 		console.log('Organisation: Example Ltd (example)');
 		return 0;
 	}
