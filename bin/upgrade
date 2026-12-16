@@ -1,0 +1,237 @@
+#!/usr/bin/env bash
+# Upgrades the installation to a newer release, run in its folder on the host:
+#
+#   bin/upgrade [--roll-back | --no-roll-back] [--steps-taken] <version>
+#
+# such as bin/upgrade 0.9.0. It fetches the tags and runs the new release's own
+# bin/upgrade, as git holds it at the release's tag, so that the checks of the
+# new release apply. That backs the database up to backups/, checks the new
+# release out, sets its version in .env, starts it, and checks that status
+# names it. Where the switch fails, it offers to go back to the release that
+# ran, with the backup. The guide to running the tool, under Upgrading, says
+# more.
+#
+# The options, which keep their names from one release to the next, since an
+# earlier release's bin/upgrade passes them on:
+#
+#   --roll-back      where the switch fails, go back without asking
+#   --no-roll-back   where the switch fails, don't go back, and don't ask
+#
+# The exit codes:
+#
+#   0  done, and the new release runs
+#   2  wrong use, such as an unknown option, with nothing changed
+#   3  stopped before anything changed
+#   4  the switch failed and it went back, so the release that ran runs
+#   5  stopped halfway: the switch failed and it didn't go back, or going back failed
+#
+# An unexpected failure exits with 3 before the switch begins, and with 5 after.
+#
+# An earlier release's bin/upgrade runs this one from a copy outside the
+# checkout, so that checking another release out never changes the script
+# that runs, with AI_VISIBILITY_UPGRADE_FOLDER naming the installation's
+# folder, which also says that the tags are fetched.
+
+set -euo pipefail
+
+usage='bin/upgrade [--roll-back | --no-roll-back] [--steps-taken] <version>'
+
+# The image of each release, which compose.yaml runs.
+image=ghcr.io/kntnt/kntnt-ai-visibility
+
+# Reads the options into version, roll_back and steps_taken, and exits with 2
+# on wrong use.
+read_options() {
+	version='' roll_back='' steps_taken=false
+	local arg
+	for arg in "$@"; do
+		case $arg in
+		--roll-back | --no-roll-back)
+			[[ -z $roll_back || $roll_back == "$arg" ]] || wrong_use 'Give --roll-back or --no-roll-back, not both.'
+			roll_back=$arg
+			;;
+		--steps-taken) steps_taken=true ;;
+		-*) wrong_use "There is no option $arg." ;;
+		*)
+			[[ -z $version ]] || wrong_use 'Give one version.'
+			version=$arg
+			;;
+		esac
+	done
+	[[ -n $version ]] || wrong_use 'Give the version to upgrade to, such as 0.9.0.'
+}
+
+wrong_use() {
+	echo "$1 Run it as $usage" >&2
+	exit 2
+}
+
+# Whether the text is a version of three numbers, such as 0.9.0.
+is_version() {
+	[[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+}
+
+# Whether a version is higher than another, both of three numbers.
+is_higher() {
+	local a b i
+	IFS=. read -r -a a <<<"$1"
+	IFS=. read -r -a b <<<"$2"
+	for i in 0 1 2; do
+		if ((10#${a[i]} != 10#${b[i]})); then
+			((10#${a[i]} > 10#${b[i]}))
+			return
+		fi
+	done
+	return 1
+}
+
+# Fetches the tags, and runs the bin/upgrade of the release to upgrade to,
+# from a copy, or this one where that release has none, and exits as it does.
+hand_over() {
+	local root scratch code=0
+	root="$(cd "$(dirname "$0")/.." && pwd)"
+	cd "$root"
+	read_options "$@"
+	scratch="$(mktemp -d)" || exit 3
+	if is_version "$version"; then
+		git fetch --quiet --tags || echo 'git fetch --tags failed, so only the tags that are here count.' >&2
+	fi
+	if ! is_version "$version" || ! git show "v$version:bin/upgrade" >"$scratch/upgrade" 2>/dev/null; then
+		cat "$0" >"$scratch/upgrade" || exit 3
+	fi
+	# A signal to stop reaches the bin/upgrade that runs, which says what it has done.
+	trap ':' INT TERM HUP
+	AI_VISIBILITY_UPGRADE_FOLDER="$root" bash "$scratch/upgrade" "$@" || code=$?
+	rm -rf "$scratch"
+	case $code in
+	0 | 2 | 3 | 4 | 5) exit "$code" ;;
+	*) exit 5 ;;
+	esac
+}
+
+# The value of a variable in .env, as Compose reads it: from the last line
+# that sets it, without its quotes. Nothing where no line sets it.
+env_value() {
+	local line value
+	line="$(grep -E "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=" .env | tail -n 1)" || return 0
+	value="${line#*=}"
+	value="${value#"${value%%[![:space:]]*}"}"
+	value="${value%"${value##*[![:space:]]}"}"
+	if [[ $value == \"*\" || $value == \'*\' ]]; then
+		value="${value:1:${#value}-2}"
+	else
+		value="${value%%[[:space:]]#*}"
+	fi
+	printf '%s' "$value"
+}
+
+# Sets AI_VISIBILITY_VERSION in .env to the version, and leaves the rest as
+# it was. The new .env takes the old one's place only once it is written.
+set_version() {
+	cp -p .env .env.upgrading &&
+		awk -v version="$1" '
+			/^[[:space:]]*(export[[:space:]]+)?AI_VISIBILITY_VERSION[[:space:]]*=/ {
+				print "AI_VISIBILITY_VERSION=\"" version "\""
+				next
+			}
+			{ print }
+		' .env >.env.upgrading &&
+		mv -f .env.upgrading .env
+}
+
+# Whether the first line that status prints names the release, which it
+# keeps in `named`.
+runs() {
+	named="$(docker compose exec -T worker node src/worker/cli.ts status </dev/null 2>/dev/null | head -n 1)" || true
+	[[ $named == "Kntnt AI Visibility $1" ]]
+}
+
+# Switches to the release: checks it out, sets its version in .env, starts
+# it and checks that it runs.
+switch_to() {
+	git checkout --quiet "v$1" &&
+		set_version "$1" &&
+		docker compose up --detach --wait &&
+		runs "$1"
+}
+
+# Backs the database up to backups/, readable by its owner alone, into the
+# file that `backup` names.
+back_up() {
+	backup="backups/before-$version-$(date +%Y-%m-%d-%H%M).dump"
+	[[ ! -e $backup ]] || backup="backups/before-$version-$(date +%Y-%m-%d-%H%M%S).dump"
+	echo "Backing the database up to $backup."
+	if ! { mkdir -p -m 700 backups && (umask 077 && bin/backup >"$backup"); }; then
+		rm -f "$backup"
+		finish 3 'The backup failed, so nothing is changed.'
+	fi
+}
+
+# Deletes every backup that bin/upgrade made but the latest.
+keep_latest_backup() {
+	local file
+	for file in backups/before-*.dump; do
+		if [[ -e $file && $file != "$backup" ]]; then
+			rm -f "$file" || echo "$file could not be deleted." >&2
+		fi
+	done
+}
+
+# Exits with 3 where the upgrade can't start, with a line that says what to do.
+refuse_to_start() {
+	is_version "$version" ||
+		finish 3 "$version is no version of three numbers. Give the version of the release to upgrade to, such as 0.9.0."
+	is_version "$old" ||
+		finish 3 "AI_VISIBILITY_VERSION in .env is \"$old\", which is no release's version, such as 0.8.0. Set it to the version of the release that runs, which the checkout's tag names, and run bin/upgrade again."
+	is_higher "$version" "$old" ||
+		finish 3 "$version is not higher than $old, the version that runs, as AI_VISIBILITY_VERSION in .env says. Going back to an earlier release is a restore of the backup made before the upgrade, as Upgrading in the guide to running the tool says."
+	if [[ $(git rev-parse --verify --quiet "refs/tags/v$old^{commit}") != "$(git rev-parse HEAD)" ]]; then
+		finish 3 ".env names $old, in AI_VISIBILITY_VERSION, but the checkout is at $(git describe --tags --exact-match 2>/dev/null || echo "no release's tag"), as after an upgrade by hand left halfway. Make them name the release that runs, as Upgrading in the guide to running the tool says, and run bin/upgrade again."
+	fi
+	[[ -t 0 || -n $roll_back ]] ||
+		finish 3 'Standard input is no terminal, so nobody can be asked whether to go back where the switch fails. Say it with --roll-back or --no-roll-back.'
+}
+
+# Says how it went, and exits with the code.
+finish() {
+	outcome=$1
+	[[ -z ${2-} ]] || echo "$2" >&2
+	exit "$1"
+}
+
+# Where the script exits without saying how it went, it failed unexpectedly.
+on_exit() {
+	local code=$?
+	if [[ -z $outcome ]]; then
+		if $switching; then
+			echo "An unexpected failure stopped the upgrade halfway." >&2
+			code=5
+		else
+			echo "An unexpected failure stopped the upgrade, with nothing changed." >&2
+			code=3
+		fi
+	fi
+	exit "$code"
+}
+
+upgrade() {
+	outcome='' switching=false backup='' named=''
+	trap on_exit EXIT
+	trap 'exit 130' INT TERM HUP
+	cd "$AI_VISIBILITY_UPGRADE_FOLDER"
+	read_options "$@"
+	old="$(env_value AI_VISIBILITY_VERSION)"
+	refuse_to_start
+
+	back_up
+	echo "Switching from $old to $version."
+	switching=true
+	if switch_to "$version"; then
+		keep_latest_backup
+		finish 0 "$named runs. The backup made before the upgrade is $backup."
+	fi
+	finish 5 "The switch to $version failed."
+}
+
+# On one line, so that bash has read the whole script before it runs any of it.
+if [[ -z ${AI_VISIBILITY_UPGRADE_FOLDER-} ]]; then hand_over "$@"; else upgrade "$@"; fi; exit
