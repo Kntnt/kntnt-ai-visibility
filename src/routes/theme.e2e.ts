@@ -21,6 +21,12 @@ test('the theme button on sign-in switches to Dark, and the choice holds on the 
 
 	await expect(page.locator('body')).toHaveCSS('background-color', background.dark);
 	await expect(page.getByRole('button', { name: 'Theme: Dark' })).toBeVisible();
+	// Sent to the tool alone, over HTTP too where the tool is served so.
+	expect((await context.cookies()).find(({ name }) => name === 'kav-theme')).toMatchObject({
+		value: 'dark',
+		sameSite: 'Lax',
+		secure: false
+	});
 
 	const next = await context.newPage();
 	await next.goto('/sign-in');

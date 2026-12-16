@@ -34,6 +34,12 @@ export default defineConfig({
 			// browser's preferred, else British English; addresses carry none. The
 			// `prepare` script in package.json repeats it.
 			strategy: ['cookie', 'preferredLanguage', 'baseLocale'],
+			// The browser sends the language's cookie to the tool alone, and over
+			// HTTPS alone where the tool is served so, as the theme's cookie is.
+			// Only the page sets it, so the `prepare` script, whose messages the
+			// worker, the commands and the type check use, needn't repeat it.
+			cookieSameSite: 'lax',
+			cookieSecure: 'auto',
 			// A file per message, as the `prepare` script writes them, and never
 			// Vite's virtual modules, so that the worker and the commands, which
 			// Node runs from the sources, can put change records into words.
