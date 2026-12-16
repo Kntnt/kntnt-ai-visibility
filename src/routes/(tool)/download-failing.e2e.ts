@@ -23,10 +23,10 @@ async function downloadItem(page: Page, file: string, format: string) {
 }
 
 /**
- * The lines that the app has logged with a reference since it had logged so
+ * The lines that the app has logged with an error ID since it had logged so
  * many characters, each without its prefix, as `error app [7F3A9C2D]: `.
  */
-function loggedWithReferences(app: App, since: number): string[] {
+function loggedWithErrorIds(app: App, since: number): string[] {
 	const lines = app
 		.logged()
 		.slice(since)
@@ -35,7 +35,7 @@ function loggedWithReferences(app: App, since: number): string[] {
 }
 
 for (const format of ['CSV', 'JSON']) {
-	test(`a ${format} download whose rows fail midway ends as a failed download in the browser, and the failure is logged with a reference`, async ({
+	test(`a ${format} download whose rows fail midway ends as a failed download in the browser, and the failure is logged with an error ID`, async ({
 		page,
 		app
 	}) => {
@@ -62,7 +62,7 @@ for (const format of ['CSV', 'JSON']) {
 
 			expect(await download.failure()).not.toBeNull();
 			await expect
-				.poll(() => loggedWithReferences(app, since))
+				.poll(() => loggedWithErrorIds(app, since))
 				.toContain('GET /(tool)/download, role administrator: relation "hit" does not exist');
 		} finally {
 			end();
@@ -90,7 +90,7 @@ test('an Excel download that gets no answer says so, and that the file could not
 	expect(downloads).toBe(0);
 });
 
-test('an Excel download that fails in the tool says so, with a reference that stands in the log', async ({
+test('an Excel download that fails in the tool says so, with an error ID that stands in the log', async ({
 	page,
 	app
 }) => {
@@ -100,14 +100,14 @@ test('an Excel download that fails in the tool says so, with a reference that st
 		await (await downloadItem(page, 'Answers', 'Excel')).click();
 
 		await expect(toasts(page)).toContainText('The file could not be downloaded.');
-		const shown = page.getByText(/Reference: [0-9A-F]{8}/);
+		const shown = page.getByText(/Error ID: [0-9A-F]{8}/);
 		await expect(shown).toBeVisible();
 		await expect(toasts(page)).not.toContainText('Making the Excel file…');
-		const reference = /Reference: ([0-9A-F]{8})/.exec((await shown.textContent())!)![1];
+		const errorId = /Error ID: ([0-9A-F]{8})/.exec((await shown.textContent())!)![1];
 		await expect
 			.poll(() => app.logged())
 			.toContain(
-				`error app [${reference}]: GET /(tool)/download, role administrator: relation "hit" does not exist`
+				`error app [${errorId}]: GET /(tool)/download, role administrator: relation "hit" does not exist`
 			);
 	} finally {
 		await app.database.db.execute(sql`alter table hit_elsewhere rename to hit`);

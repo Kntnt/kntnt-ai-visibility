@@ -7,7 +7,7 @@
 	/**
 	 * What a link's page shows where the tool could not say what the link
 	 * leads to, rather than that it no longer works: an unexpected error, with
-	 * its reference, or no answer, and a button that tries again.
+	 * its error ID, or no answer, and a button that tries again.
 	 */
 	let {
 		failure,

@@ -110,10 +110,10 @@ async function faulty(
 	}
 }
 
-/** The reference that a message gives, such as `7F3A9C2D`. */
-async function referenceIn(message: Locator): Promise<string> {
-	const found = /Reference: ([0-9A-F]{8})/.exec((await message.textContent()) ?? '');
-	if (!found) throw new Error('The message gives no reference.');
+/** The error ID that a message gives, such as `7F3A9C2D`. */
+async function errorIdIn(message: Locator): Promise<string> {
+	const found = /Error ID: ([0-9A-F]{8})/.exec((await message.textContent()) ?? '');
+	if (!found) throw new Error('The message gives no error ID.');
 	return found[1];
 }
 
@@ -261,7 +261,7 @@ test('a new secret whose answer is lost says that the tool can’t tell whether 
 	expect(openSecret(keySecret, id, sealedSecret)).toBe(secret);
 });
 
-test('removing says what happened: a fault in the tool, with its reference, and never that the destination is gone; an answer lost; and a destination gone', async ({
+test('removing says what happened: a fault in the tool, with its error ID, and never that the destination is gone; an answer lost; and a destination gone', async ({
 	page,
 	app,
 	receiver
@@ -285,11 +285,11 @@ test('removing says what happened: a fault in the tool, with its reference, and 
 
 		const failed = toastSaying(page, 'Warehouse could not be removed.');
 		await expect(failed).toContainText(unexpected);
-		const reference = await referenceIn(failed);
+		const errorId = await errorIdIn(failed);
 		await expect
 			.poll(() => app.logged())
 			.toContain(
-				`error app [${reference}]: POST /(tool)/destinations?/remove, role administrator: a fault inside the tool`
+				`error app [${errorId}]: POST /(tool)/destinations?/remove, role administrator: a fault inside the tool`
 			);
 	});
 	await expect(toasts(page)).not.toContainText(gone);
@@ -310,7 +310,7 @@ test('removing says what happened: a fault in the tool, with its reference, and 
 	expect(await storedDestinations(db)).toEqual([]);
 });
 
-test('switching says what happened: a fault in the tool, with its reference, an answer lost, and a destination gone', async ({
+test('switching says what happened: a fault in the tool, with its error ID, an answer lost, and a destination gone', async ({
 	page,
 	app,
 	receiver
@@ -326,7 +326,7 @@ test('switching says what happened: a fault in the tool, with its reference, an 
 
 		const failed = toastSaying(page, 'Warehouse could not be switched off.');
 		await expect(failed).toContainText(unexpected);
-		await expect(failed).toContainText(/Reference: [0-9A-F]{8}/);
+		await expect(failed).toContainText(/Error ID: [0-9A-F]{8}/);
 		await expect(toggle).toBeChecked();
 	});
 	await expect(toasts(page)).not.toContainText(gone);
@@ -377,7 +377,7 @@ test('sending everything again says what happened, and its dialog keeps the day 
 		const failed = dialog.getByRole('alert');
 		await expect(failed).toContainText('Everything could not be sent again to Warehouse.');
 		await expect(failed).toContainText(unexpected);
-		await expect(failed).toContainText(/Reference: [0-9A-F]{8}/);
+		await expect(failed).toContainText(/Error ID: [0-9A-F]{8}/);
 	});
 	await expect(dialog.getByLabel('From the day')).toHaveValue(firstAnswerDay);
 	await expect(page).toBeAccessible();
@@ -419,7 +419,7 @@ async function expectTyped(dialog: Locator, address: string): Promise<void> {
 	await expect(dialog.getByRole('radio', { name: typed.revisions })).toBeChecked();
 }
 
-test('a dialog whose save fails keeps what was typed, and says why: no answer where the network is cut, and a fault in the tool, with its reference', async ({
+test('a dialog whose save fails keeps what was typed, and says why: no answer where the network is cut, and a fault in the tool, with its error ID', async ({
 	page,
 	app,
 	receiver
@@ -444,7 +444,7 @@ test('a dialog whose save fails keeps what was typed, and says why: no answer wh
 		await adding.getByRole('button', { name: 'Add destination' }).click();
 
 		await expect(adding.getByRole('alert')).toContainText(unexpected);
-		await expect(adding.getByRole('alert')).toContainText(/Reference: [0-9A-F]{8}/);
+		await expect(adding.getByRole('alert')).toContainText(/Error ID: [0-9A-F]{8}/);
 	});
 	await expectTyped(adding, address);
 	expect(await storedDestinations(app.database.db)).toEqual([]);
@@ -457,7 +457,7 @@ test('a dialog whose save fails keeps what was typed, and says why: no answer wh
 	]);
 });
 
-test('a change that fails in the tool keeps what was typed, and says why, with its reference', async ({
+test('a change that fails in the tool keeps what was typed, and says why, with its error ID', async ({
 	page,
 	app,
 	receiver
@@ -478,11 +478,11 @@ test('a change that fails in the tool keeps what was typed, and says why, with i
 		const failed = changing.getByRole('alert');
 		await expect(failed).toContainText('The destination could not be saved.');
 		await expect(failed).toContainText(unexpected);
-		const reference = await referenceIn(failed);
+		const errorId = await errorIdIn(failed);
 		await expect
 			.poll(() => app.logged())
 			.toContain(
-				`error app [${reference}]: POST /(tool)/destinations?/change, role administrator: a fault inside the tool`
+				`error app [${errorId}]: POST /(tool)/destinations?/change, role administrator: a fault inside the tool`
 			);
 	});
 

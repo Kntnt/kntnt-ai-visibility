@@ -239,9 +239,9 @@ async function hideLinks(app: App): Promise<() => Promise<void>> {
 	};
 }
 
-/** The reference that the page shows, as "Reference: 7F3A9C2D". */
-async function referenceOn(page: Page): Promise<string> {
-	const shown = /Reference: ([0-9A-F]{8})/;
+/** The error ID that the page shows, as "Error ID: 7F3A9C2D". */
+async function errorIdOn(page: Page): Promise<string> {
+	const shown = /Error ID: ([0-9A-F]{8})/;
 	const line = page.getByText(shown);
 	await expect(line).toBeVisible();
 	return shown.exec((await line.textContent())!)![1];
@@ -250,7 +250,7 @@ async function referenceOn(page: Page): Promise<string> {
 /** The address of the request with which the page opens its link. */
 const opening = /\/set-password\?\/open$/;
 
-test('a password link that the tool fails to open says so, with a reference that stands in the log, and not that the link no longer works', async ({
+test('a password link that the tool fails to open says so, with an error ID that stands in the log, and not that the link no longer works', async ({
 	page,
 	app
 }) => {
@@ -268,11 +268,11 @@ test('a password link that the tool fails to open says so, with a reference that
 				'Something went wrong in the tool. Try again, and if it happens again, tell whoever runs the server.'
 			)
 		).toBeVisible();
-		const reference = await referenceOn(page);
+		const errorId = await errorIdOn(page);
 		await expect
 			.poll(() => app.logged())
 			.toContain(
-				`error app [${reference}]: POST /set-password?/open, role none: relation "link" does not exist`
+				`error app [${errorId}]: POST /set-password?/open, role none: relation "link" does not exist`
 			);
 		await expect(page).toBeAccessible();
 	} finally {
@@ -307,7 +307,7 @@ test('a password link that gets no answer says so, rather than that it is openin
 	await expect(page.getByText(`For ${grace.email}.`)).toBeVisible();
 });
 
-test('a password that fails to be saved in the tool says so, with a reference, and keeps what was typed', async ({
+test('a password that fails to be saved in the tool says so, with an error ID, and keeps what was typed', async ({
 	page,
 	app
 }) => {
@@ -321,7 +321,7 @@ test('a password that fails to be saved in the tool says so, with a reference, a
 		await page.getByRole('button', { name: 'Save and sign in' }).click();
 
 		await expect(toasts(page)).toContainText('The password could not be saved.');
-		await expect(toasts(page)).toContainText(/Reference: [0-9A-F]{8}/);
+		await expect(toasts(page)).toContainText(/Error ID: [0-9A-F]{8}/);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Choose a password');
 		await expect(page.getByLabel('The same again')).toHaveValue('a password long enough');
 	} finally {

@@ -32,7 +32,7 @@
 	 * and the review shows each provider's error and whether trying again may
 	 * help.
 	 *
-	 * A failure says what it is in the dialog, with the reference of an
+	 * A failure says what it is in the dialog, with the error ID of an
 	 * unexpected error, and the draft stays; it says that nothing was saved
 	 * only where that is known. Where the sign-in has ended, the review, the
 	 * save or the finding out is made again once the user has signed in

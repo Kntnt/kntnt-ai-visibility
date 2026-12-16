@@ -29,11 +29,11 @@ function requestTo(
 }
 
 describe('an unexpected error in a request', () => {
-	test('is logged with a new reference, the method, the route with the action, the role and the error’s message, and then its stack', () => {
+	test('is logged with a new error ID, the method, the route with the action, the role and the error’s message, and then its stack', () => {
 		const { log, lines } = testLog();
 		const error = new Error('The queue is gone.');
 
-		const reference = logUnexpectedError(
+		const errorId = logUnexpectedError(
 			requestTo('/status?/start', {
 				method: 'POST',
 				route: '/(tool)/status',
@@ -43,26 +43,24 @@ describe('an unexpected error in a request', () => {
 			log
 		);
 
-		expect(reference).toMatch(/^[0-9A-Z]{8}$/);
+		expect(errorId).toMatch(/^[0-9A-Z]{8}$/);
 		expect(lines[0]).toBe(
-			`error app [${reference}]: POST /(tool)/status?/start, role administrator: The queue is gone.`
+			`error app [${errorId}]: POST /(tool)/status?/start, role administrator: The queue is gone.`
 		);
 		expect(lines.length).toBeGreaterThan(1);
-		for (const line of lines.slice(1)) expect(line).toMatch(`error app [${reference}]:     at `);
+		for (const line of lines.slice(1)) expect(line).toMatch(`error app [${errorId}]:     at `);
 	});
 
 	test('is logged with the path where no route was found, and role none where no one is signed in', () => {
 		const { log, lines } = testLog();
 
-		const reference = logUnexpectedError(
+		const errorId = logUnexpectedError(
 			requestTo('/nowhere', { route: null }),
 			new Error('The database is gone.'),
 			log
 		);
 
-		expect(lines[0]).toBe(
-			`error app [${reference}]: GET /nowhere, role none: The database is gone.`
-		);
+		expect(lines[0]).toBe(`error app [${errorId}]: GET /nowhere, role none: The database is gone.`);
 	});
 
 	test('of the database is logged by the driver’s reason, never by the query and its values', () => {
@@ -85,7 +83,7 @@ describe('an unexpected error in a request', () => {
 		expect(lines.join('\n')).not.toMatch(/Failed query|insert into|ada@example\.com/);
 	});
 
-	test('gets a reference of its own each time', () => {
+	test('gets an error ID of its own each time', () => {
 		const { log } = testLog();
 		const request = requestTo('/', { route: '/(tool)' });
 
@@ -95,9 +93,9 @@ describe('an unexpected error in a request', () => {
 	});
 });
 
-test('the page gets the reference, and a message that gives it in English and Swedish, for the static fallback page, which knows no language', () => {
+test('the page gets the error ID, and a message that gives it in English and Swedish, for the static fallback page, which knows no language', () => {
 	expect(errorForPage('7F3A9C2D')).toEqual({
-		message: 'Reference: 7F3A9C2D · Referens: 7F3A9C2D',
-		reference: '7F3A9C2D'
+		message: 'Error ID: 7F3A9C2D · Fel-ID: 7F3A9C2D',
+		errorId: '7F3A9C2D'
 	});
 });

@@ -15,8 +15,8 @@
 	 * the header, the warning of failing deliveries, and a way back to the Overview; anyone else sees it as sign-in
 	 * is shown, with a way to sign in. It never shows the error's message,
 	 * which only the server's log holds, so it says nothing of the tool's
-	 * internals; an unexpected error shows the reference that its log line
-	 * carries, as "Reference: 7F3A9C2D".
+	 * internals; an unexpected error shows the error ID that its log line
+	 * carries, as "Error ID: 7F3A9C2D".
 	 */
 	const data = $derived(page.data as LayoutData);
 	const status = $derived(page.status);
@@ -33,9 +33,9 @@
 {#snippet explanation()}
 	<p>{error.text}</p>
 	<p class="text-sm text-muted-foreground">{m.error_code({ status })}</p>
-	{#if page.error?.reference}
+	{#if page.error?.errorId}
 		<p class="text-sm text-muted-foreground">
-			{m.error_reference({ reference: page.error.reference })}
+			{m.error_id({ errorId: page.error.errorId })}
 		</p>
 	{/if}
 {/snippet}

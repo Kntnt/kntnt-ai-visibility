@@ -55,22 +55,22 @@ describe('the outcome of an enhanced form’s action', () => {
 		).toEqual({ kind: 'access refused' });
 	});
 
-	test('is an unexpected error, with the reference that the server gave it', () => {
-		const error = { status: 500, message: 'Internal Error. Reference: 7F3A9C2D' };
+	test('is an unexpected error, with the error ID that the server gave it', () => {
+		const error = { status: 500, message: 'Internal Error. Error ID: 7F3A9C2D' };
 		expect(
-			outcomeOfAction({ type: 'error', status: 500, error: { ...error, reference: '7F3A9C2D' } })
-		).toEqual({ kind: 'unexpected error', reference: '7F3A9C2D' });
+			outcomeOfAction({ type: 'error', status: 500, error: { ...error, errorId: '7F3A9C2D' } })
+		).toEqual({ kind: 'unexpected error', errorId: '7F3A9C2D' });
 	});
 
-	test('is an unexpected error, with the reference, where the tool failed before the action', () => {
-		const error = { status: 500, message: 'Internal Error. Reference: 7F3A9C2D' };
-		expect(outcomeOfAction({ type: 'error', error: { ...error, reference: '7F3A9C2D' } })).toEqual({
+	test('is an unexpected error, with the error ID, where the tool failed before the action', () => {
+		const error = { status: 500, message: 'Internal Error. Error ID: 7F3A9C2D' };
+		expect(outcomeOfAction({ type: 'error', error: { ...error, errorId: '7F3A9C2D' } })).toEqual({
 			kind: 'unexpected error',
-			reference: '7F3A9C2D'
+			errorId: '7F3A9C2D'
 		});
 	});
 
-	test('is an unexpected error, with no reference, where the action’s response has none', () => {
+	test('is an unexpected error, with no error ID, where the action’s response has none', () => {
 		expect(
 			outcomeOfAction({
 				type: 'error',
@@ -132,7 +132,7 @@ const answers: Record<
 		status: 500,
 		body: JSON.stringify({
 			type: 'error',
-			error: { status: 500, message: 'Internal Error. Reference: 7F3A9C2D', reference: '7F3A9C2D' }
+			error: { status: 500, message: 'Internal Error. Error ID: 7F3A9C2D', errorId: '7F3A9C2D' }
 		})
 	},
 	'/bad-gateway': { status: 502, type: 'text/html', body: '<h1>502 Bad Gateway</h1>' },
@@ -152,7 +152,7 @@ const answers: Record<
 	'/file-refused': { status: 403, body: JSON.stringify({ message: 'Forbidden' }) },
 	'/file-failed': {
 		status: 500,
-		body: JSON.stringify({ message: 'Internal Error. Reference: 7F3A9C2D', reference: '7F3A9C2D' })
+		body: JSON.stringify({ message: 'Internal Error. Error ID: 7F3A9C2D', errorId: '7F3A9C2D' })
 	},
 	// As the hook sends a visitor without a session to sign-in.
 	'/file-signed-out': {
@@ -218,10 +218,10 @@ describe('the outcome of a fetch to an action', () => {
 		expect(await send('/access-refused')).toEqual({ kind: 'access refused' });
 	});
 
-	test('is an unexpected error, with its reference', async () => {
+	test('is an unexpected error, with its error ID', async () => {
 		expect(await send('/unexpected-error')).toEqual({
 			kind: 'unexpected error',
-			reference: '7F3A9C2D'
+			errorId: '7F3A9C2D'
 		});
 	});
 
@@ -284,10 +284,10 @@ describe('the outcome of a fetch of a file', () => {
 		expect(await fetchFrom('/file-refused')).toEqual({ kind: 'access refused' });
 	});
 
-	test('is an unexpected error, with its reference', async () => {
+	test('is an unexpected error, with its error ID', async () => {
 		expect(await fetchFrom('/file-failed')).toEqual({
 			kind: 'unexpected error',
-			reference: '7F3A9C2D'
+			errorId: '7F3A9C2D'
 		});
 	});
 
@@ -344,13 +344,13 @@ describe('what a page says of an outcome that every page treats alike', () => {
 		],
 		[
 			'en',
-			{ kind: 'unexpected error', reference: '7F3A9C2D' },
-			'Something went wrong in the tool. Try again, and if it happens again, tell whoever runs the server. Reference: 7F3A9C2D'
+			{ kind: 'unexpected error', errorId: '7F3A9C2D' },
+			'Something went wrong in the tool. Try again, and if it happens again, tell whoever runs the server. Error ID: 7F3A9C2D'
 		],
 		[
 			'sv',
-			{ kind: 'unexpected error', reference: '7F3A9C2D' },
-			'Något gick fel i verktyget. Försök igen, och om det händer igen, säg till den som driver servern. Referens: 7F3A9C2D'
+			{ kind: 'unexpected error', errorId: '7F3A9C2D' },
+			'Något gick fel i verktyget. Försök igen, och om det händer igen, säg till den som driver servern. Fel-ID: 7F3A9C2D'
 		],
 		[
 			'en',

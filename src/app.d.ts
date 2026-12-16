@@ -8,10 +8,10 @@ declare global {
 	namespace App {
 		interface Error {
 			/**
-			 * The reference of an unexpected error, such as `7F3A9C2D`, which the
+			 * The error ID of an unexpected error, such as `7F3A9C2D`, which the
 			 * page shows and the log line of the error carries.
 			 */
-			reference?: string;
+			errorId?: string;
 		}
 		interface Locals {
 			/**

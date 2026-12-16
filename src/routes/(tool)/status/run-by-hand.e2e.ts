@@ -55,7 +55,7 @@ test('an administrator starts a run after the confirmation, and Status shows it 
 	await expect(page.getByText(/this page updates itself/)).toBeHidden();
 });
 
-test('a run that fails to start says so where the administrator is, with a reference that the log holds', async ({
+test('a run that fails to start says so where the administrator is, with an error ID that the log holds', async ({
 	page,
 	app
 }) => {
@@ -79,7 +79,7 @@ test('a run that fails to start says so where the administrator is, with a refer
 		await expect(toast).toContainText(
 			'Something went wrong in the tool. Try again, and if it happens again, tell whoever runs the server.'
 		);
-		const reference = /Reference: ([0-9A-Z]{8})/.exec((await toast.textContent())!)![1];
+		const errorId = /Error ID: ([0-9A-Z]{8})/.exec((await toast.textContent())!)![1];
 		await expect(page.getByRole('dialog')).toHaveCount(0);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Status');
 		await expect(page.getByRole('button', { name: 'Start a run' })).toBeVisible();
@@ -87,7 +87,7 @@ test('a run that fails to start says so where the administrator is, with a refer
 		await expect
 			.poll(() => app.logged())
 			.toContain(
-				`error app [${reference}]: POST /(tool)/status?/start, role administrator: a fault inside the tool`
+				`error app [${errorId}]: POST /(tool)/status?/start, role administrator: a fault inside the tool`
 			);
 	} finally {
 		await db.execute(sql`drop trigger refuse_run on run; drop function refuse_run()`);

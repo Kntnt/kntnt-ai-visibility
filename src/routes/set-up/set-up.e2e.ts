@@ -171,9 +171,9 @@ async function hideLinks(app: App): Promise<() => Promise<void>> {
 	};
 }
 
-/** The reference that the page shows, as "Reference: 7F3A9C2D". */
-async function referenceOn(page: Page): Promise<string> {
-	const shown = /Reference: ([0-9A-F]{8})/;
+/** The error ID that the page shows, as "Error ID: 7F3A9C2D". */
+async function errorIdOn(page: Page): Promise<string> {
+	const shown = /Error ID: ([0-9A-F]{8})/;
 	const line = page.getByText(shown);
 	await expect(line).toBeVisible();
 	return shown.exec((await line.textContent())!)![1];
@@ -182,7 +182,7 @@ async function referenceOn(page: Page): Promise<string> {
 /** The address of the request with which the page opens its link. */
 const opening = /\/set-up\?\/open$/;
 
-test('a set-up link that the tool fails to open says so, with a reference that stands in the log, and not that the link no longer works', async ({
+test('a set-up link that the tool fails to open says so, with an error ID that stands in the log, and not that the link no longer works', async ({
 	page,
 	app
 }) => {
@@ -199,11 +199,11 @@ test('a set-up link that the tool fails to open says so, with a reference that s
 				'Something went wrong in the tool. Try again, and if it happens again, tell whoever runs the server.'
 			)
 		).toBeVisible();
-		const reference = await referenceOn(page);
+		const errorId = await errorIdOn(page);
 		await expect
 			.poll(() => app.logged())
 			.toContain(
-				`error app [${reference}]: POST /set-up?/open, role none: relation "link" does not exist`
+				`error app [${errorId}]: POST /set-up?/open, role none: relation "link" does not exist`
 			);
 		await expect(page).toBeAccessible();
 	} finally {
@@ -237,7 +237,7 @@ test('a set-up link that gets no answer says so, rather than that it is opening,
 	await expect(page.getByLabel('Your name')).toBeVisible();
 });
 
-test('a set-up that fails in the tool says so, with a reference, and keeps what was typed', async ({
+test('a set-up that fails in the tool says so, with an error ID, and keeps what was typed', async ({
 	page,
 	app
 }) => {
@@ -252,7 +252,7 @@ test('a set-up that fails in the tool says so, with a reference, and keeps what 
 		await page.getByRole('button', { name: 'Set up' }).click();
 
 		await expect(toasts(page)).toContainText('The tool could not be set up.');
-		await expect(toasts(page)).toContainText(/Reference: [0-9A-F]{8}/);
+		await expect(toasts(page)).toContainText(/Error ID: [0-9A-F]{8}/);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Set up the tool');
 		await expect(page.getByLabel('Your name')).toHaveValue('Ada Lovelace');
 		await expect(page.getByLabel('Organisation')).toHaveValue('Example Ltd');

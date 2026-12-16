@@ -35,19 +35,19 @@ describe('the log', () => {
 		]);
 	});
 
-	it('gives the line’s reference in brackets after the part', () => {
+	it('gives the line’s error ID in brackets after the part', () => {
 		const { log, lines } = testLog();
 
-		log.error('app', 'GET /status failed.', { reference: '7F3A9C2D' });
+		log.error('app', 'GET /status failed.', { errorId: '7F3A9C2D' });
 
 		expect(lines()).toEqual(['error app [7F3A9C2D]: GET /status failed.']);
 	});
 
-	it('begins every line of a message of several with the level, the part and the reference', () => {
+	it('begins every line of a message of several with the level, the part and the error ID', () => {
 		const { log, lines } = testLog();
 
 		log.error('app', 'It failed.\n    at one (a.ts:1:1)\n    at two (b.ts:2:2)', {
-			reference: '7F3A9C2D'
+			errorId: '7F3A9C2D'
 		});
 
 		expect(lines()).toEqual([
@@ -89,7 +89,7 @@ describe('the log', () => {
 			expect(lines().at(-1)).toBe('error queue: connect ECONNREFUSED 127.0.0.1:5432');
 		});
 
-		it('for each kind apart: its level, part, message and reference', () => {
+		it('for each kind apart: its level, part, message and error ID', () => {
 			const { log, lines, after } = testLog();
 
 			for (let time = 0; time < 2; time++) {
@@ -97,7 +97,7 @@ describe('the log', () => {
 				log.warn('queue', 'connect ECONNREFUSED 127.0.0.1:5432');
 				log.error('planner', 'connect ECONNREFUSED 127.0.0.1:5432');
 				log.error('queue', 'Connection terminated unexpectedly');
-				log.error('app', 'GET / failed.', { reference: time === 0 ? 'AAAAAAAA' : 'BBBBBBBB' });
+				log.error('app', 'GET / failed.', { errorId: time === 0 ? 'AAAAAAAA' : 'BBBBBBBB' });
 				after(1);
 			}
 

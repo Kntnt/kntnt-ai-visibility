@@ -283,3 +283,10 @@ _Swedish_: integratör
 A user who sees all results but changes nothing, and sees neither the settings, the API keys nor the destinations' secrets.
 _Avoid_: viewer, guest, read-only user
 _Swedish_: observatör
+
+### Running
+
+**Error ID**:
+The eight letters and digits, such as 7F3A9C2D, that the tool gives an unexpected error. The page shows it and the log carries it, so that a user can quote it to whoever runs the server.
+_Avoid_: reference, error code
+_Swedish_: fel-ID

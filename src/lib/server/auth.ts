@@ -55,7 +55,7 @@ export function createAuth(db: Database, plugins: BetterAuthPlugin[] = []) {
 		// signs users in through the handler (`throughHandler` in app.ts).
 		rateLimit: { enabled: true },
 		// An error of its own, such as the database's, Better Auth throws to the
-		// app's code that called it, which logs it once, with a reference, by
+		// app's code that called it, which logs it once, with an error ID, by
 		// the database's own reason; otherwise it would write the failed query
 		// to standard error, with its values, a session's token among them.
 		onAPIError: { throw: true },

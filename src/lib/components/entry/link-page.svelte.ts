@@ -35,7 +35,7 @@ export class OpenedLink<Link> {
 /**
  * Asks the `open` action of the link's page what the link with the token
  * leads to, and gives what it says, or why it could not say: an unexpected
- * error, with its reference, or no answer, as when the connection is lost.
+ * error, with its error ID, or no answer, as when the connection is lost.
  * Where the tool sends the page elsewhere, it goes there, and gives nothing.
  */
 async function openLink<Link>(

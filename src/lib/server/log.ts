@@ -1,6 +1,6 @@
 // The one log of the app, the worker and the commands, which every line they
 // log goes through, for whoever runs the tool. A line is its level, the part
-// of the tool, its reference in brackets where it has one, a colon and its
+// of the tool, its error ID in brackets where it has one, a colon and its
 // message, as plain text: `error planner: The runs could not be planned: …`.
 // Docker gives each line its time. What a command prints, such as `status`'s
 // lines or the file `export` writes, is its output, and no line of the log.
@@ -30,8 +30,8 @@ export type Part =
 
 /** What a line carries beside its message. */
 export interface LineOptions {
-	/** The reference that the line can be found by, such as the one an error page shows. */
-	reference?: string;
+	/** The error ID that the line can be found by, such as the one an error page shows. */
+	errorId?: string;
 }
 
 /**
@@ -41,7 +41,7 @@ export interface LineOptions {
  * database query: a database error is logged by the driver's own message, as
  * `reasonOf` gives it, never by the query that Drizzle wraps it in.
  *
- * A line that repeats, the same in its level, part, message and reference,
+ * A line that repeats, the same in its level, part, message and error ID,
  * such as the database's errors while it is down, is written at most once a
  * minute. The next one written says how many times it repeated meanwhile.
  */
@@ -72,8 +72,8 @@ export function createLog({
 	/** The lines written within the last minute, or repeated since, by their text: when each was last written, and how many times it has repeated since. */
 	const recent = new Map<string, { at: number; repeated: number }>();
 
-	function line(level: Level, part: Part, message: string, { reference }: LineOptions = {}) {
-		const prefix = `${level} ${part}${reference ? ` [${reference}]` : ''}: `;
+	function line(level: Level, part: Part, message: string, { errorId }: LineOptions = {}) {
+		const prefix = `${level} ${part}${errorId ? ` [${errorId}]` : ''}: `;
 		const text = message
 			.split('\n')
 			.map((row) => prefix + row)

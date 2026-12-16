@@ -370,7 +370,7 @@ test('the sheet is up to 780 pixels wide on a wide screen, and passes the access
 	await expect(page).toBeAccessible();
 });
 
-test('where the answers can’t be loaded for an error in the tool, the sheet says so with the reference that the log holds, and Try again loads them', async ({
+test('where the answers can’t be loaded for an error in the tool, the sheet says so with the error ID that the log holds, and Try again loads them', async ({
 	page,
 	app
 }) => {
@@ -389,11 +389,11 @@ test('where the answers can’t be loaded for an error in the tool, the sheet sa
 
 		const alert = sheet(page).getByRole('alert');
 		await expect(alert).toContainText(
-			'The answers could not be loaded. Something went wrong in the tool. Try again, and if it happens again, tell whoever runs the server. Reference: '
+			'The answers could not be loaded. Something went wrong in the tool. Try again, and if it happens again, tell whoever runs the server. Error ID: '
 		);
-		const reference = /Reference: ([0-9A-F]{8})/.exec((await alert.textContent())!)![1];
+		const errorId = /Error ID: ([0-9A-F]{8})/.exec((await alert.textContent())!)![1];
 		expect(app.logged()).toContain(
-			`error app [${reference}]: POST /(tool)?/answers, role administrator: relation "answer" does not exist`
+			`error app [${errorId}]: POST /(tool)?/answers, role administrator: relation "answer" does not exist`
 		);
 
 		await putRight();

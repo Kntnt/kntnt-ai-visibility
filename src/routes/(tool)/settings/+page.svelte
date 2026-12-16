@@ -92,7 +92,7 @@
 	}
 
 	// The users forms say what failed where the administrator is, with the
-	// reference of an unexpected error, and leave the page and its draft as
+	// error ID of an unexpected error, and leave the page and its draft as
 	// they are; where no answer came, they say that the tool can't tell what
 	// came of it, and show the users as they now are, where they can. Where the
 	// sign-in has ended, each is sent again once the administrator has signed

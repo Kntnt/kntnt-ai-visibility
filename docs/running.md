@@ -339,7 +339,7 @@ docker compose exec worker node src/worker/cli.ts link
 
 It prints a link to the installation's public address, such as `https://visibility.example.com/set-up#…`. Open it in a browser and give your name, your email and a password of at least 12 characters. If no import has made the organisation yet, give its name and its time zone too. The set-up makes you the first administrator, signs you in and shows you the Overview. An organisation made there has no other settings, and so no runs, until they are built in Settings, as [Editing the settings](using.md#editing-the-settings) describes, which the Overview's note leads to, or imported from a settings file. The slug that such a file needs is the organisation's name in lower case, with hyphens between the words, such as `example-ltd` for Example Ltd, and `status` and `settings` show it.
 
-- **The link works once, for 24 hours,** and a new one replaces the one before. A link that has been used, has run out or has been replaced says so, and how to get a new one. One that can't be opened for another reason, as when the app can't reach the database, says "The link could not be opened", with **Try again** and the reference of an unexpected error, as [A page says something went wrong](#a-page-says-something-went-wrong) describes, rather than that the link no longer works, so that nobody asks for a new link they don't need.
+- **The link works once, for 24 hours,** and a new one replaces the one before. A link that has been used, has run out or has been replaced says so, and how to get a new one. One that can't be opened for another reason, as when the app can't reach the database, says "The link could not be opened", with **Try again** and the error ID of an unexpected error, as [A page says something went wrong](#a-page-says-something-went-wrong) describes, rather than that the link no longer works, so that nobody asks for a new link they don't need.
 - **The token stays out of the logs.** It is the part of the link after `#`, which the browser never sends to a server, and the database keeps only its hash.
 - **Once the tool has an administrator,** `link` makes no set-up link, since the tool is set up. Given a user's email, it makes a password link instead, as [Users](#users) describes.
 - **An installation that holds several organisations** makes none either, and every page says that it must be split, until it is, as [Splitting an installation](#splitting-an-installation) describes.
@@ -539,7 +539,7 @@ docker inspect --format '{{json .State.Health}}' "$(docker compose ps --quiet wo
 
 ## The log
 
-The app, the worker, `migrate` and the commands write their log the same way, a line for each event: its level, the part of the tool, a reference in brackets where it has one, a colon and the message, which says what happened, and to what. Docker keeps the log of each service, with the time of each line.
+The app, the worker, `migrate` and the commands write their log the same way, a line for each event: its level, the part of the tool, an error ID in brackets where it has one, a colon and the message, which says what happened, and to what. Docker keeps the log of each service, with the time of each line.
 
 ```text
 info worker: Kntnt AI Visibility 0.7.0 started
@@ -547,12 +547,12 @@ warn calls: The call of "Which accounting firm in Leeds is best for a small busi
 error app [7F3A9C2D]: POST /(tool)/status?/start, role administrator: getaddrinfo ENOTFOUND postgres
 ```
 
-- **The levels.** `info` is for what goes as it should, such as a start. `warn` is for a failure that the tool gets over by itself, such as a call or a delivery that is tried again, and for the reasons that `/health` gives, but a database that can't be reached, which is an error. `error` is for one that it doesn't get over, or that someone must look into, such as a call that fails for good, or an unexpected error with its reference. `info` goes to standard output, and `warn` and `error` to standard error.
+- **The levels.** `info` is for what goes as it should, such as a start. `warn` is for a failure that the tool gets over by itself, such as a call or a delivery that is tried again, and for the reasons that `/health` gives, but a database that can't be reached, which is an error. `error` is for one that it doesn't get over, or that someone must look into, such as a call that fails for good, or an unexpected error with its error ID. `info` goes to standard output, and `warn` and `error` to standard error.
 - **The parts** of the tool that the lines are about:
 
   | Part | Its lines |
   | --- | --- |
-  | `app` | The app's start, the mistakes in `.env` that keep it from starting, every unexpected error, with its reference, as [A page says something went wrong](#a-page-says-something-went-wrong) describes, a download that breaks off among them, and the warning about failing destinations, where it can't be read |
+  | `app` | The app's start, the mistakes in `.env` that keep it from starting, every unexpected error, with its error ID, as [A page says something went wrong](#a-page-says-something-went-wrong) describes, a download that breaks off among them, and the warning about failing destinations, where it can't be read |
   | `worker` | The worker's start and stop, the mistakes in `.env` and the database that keep it from starting, and its health check |
   | `migrate` | The migrations, once applied |
   | `planner` | The planning of the runs and the deliveries, and the worker's heartbeat, where they fail |
@@ -569,10 +569,10 @@ error app [7F3A9C2D]: POST /(tool)/status?/start, role administrator: getaddrinf
   docker compose logs --follow app worker                                # as it comes
   docker compose logs --since 24h --timestamps worker                    # the last day's, with times
   docker compose logs --no-log-prefix app worker | grep -E '^(warn|error)'  # what failed
-  docker compose logs app | grep 7F3A9C2D                                # an error, by its reference
+  docker compose logs app | grep 7F3A9C2D                                # an error, by its error ID
   ```
 
-- **A line that repeats,** the same in its level, part, message and reference, such as the database's errors while it is down, is written at most once a minute. The next one written says how many times it repeated meanwhile, such as `(repeated 118 times since it was last logged)`.
+- **A line that repeats,** the same in its level, part, message and error ID, such as the database's errors while it is down, is written at most once a minute. The next one written says how many times it repeated meanwhile, such as `(repeated 118 times since it was last logged)`.
 - **Its size.** Docker keeps each service's log in at most five files of 10 MB, and drops the oldest first, so that the log of a service never takes more than 50 MB. `compose.override.yaml`, as [Behind a shared web server](#behind-a-shared-web-server) describes, can give a service other limits, which `docker compose up -d` applies:
 
   ```yaml
@@ -648,16 +648,16 @@ Sign-in says "Too many attempts to sign in from here. Wait a moment and try agai
 
 #### A page says something went wrong
 
-A page says "Something went wrong" and "The tool could not show this page. Try again in a while, and if it happens again, tell whoever runs the server.", with "Reference: 7F3A9C2D", or a message where an action failed, or a set-up or password link that "could not be opened", gives such a reference.
+A page says "Something went wrong" and "The tool could not show this page. Try again in a while, and if it happens again, tell whoever runs the server.", with "Error ID: 7F3A9C2D", or a message where an action failed, or a set-up or password link that "could not be opened", gives such an error ID.
 
-- **Cause:** an unexpected error, such as when the database can't be reached. The page shows only its reference, and the log holds the rest.
-- **What to do:** find the reference in the app's log:
+- **Cause:** an unexpected error, such as when the database can't be reached. The page shows only its error ID, and the log holds the rest.
+- **What to do:** find the error ID in the app's log:
 
   ```bash
   docker compose logs --no-log-prefix app | grep 7F3A9C2D
   ```
 
-  The line gives the request, the user's role and the error's reason, and the lines after it, with the same reference, where in the code it came from, such as `error app [7F3A9C2D]: GET /(tool)/status, role administrator: getaddrinfo ENOTFOUND postgres`. Mend what the reason names, such as the database. Where the reason looks like a fault of the tool's, report it in the project's issues, with the lines and the release, which Status shows and `status` prints first.
+  The line gives the request, the user's role and the error's reason, and the lines after it, with the same error ID, where in the code it came from, such as `error app [7F3A9C2D]: GET /(tool)/status, role administrator: getaddrinfo ENOTFOUND postgres`. Mend what the reason names, such as the database. Where the reason looks like a fault of the tool's, report it in the project's issues, with the lines and the release, which Status shows and `status` prints first.
 
 #### The page says that the sign-in has ended
 

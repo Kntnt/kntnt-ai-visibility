@@ -369,7 +369,7 @@
 	"error_failed": "Något gick fel",
 	"error_failed_text": "Verktyget kunde inte visa sidan. Försök igen om en stund, och om det händer igen, säg till den som driver servern.",
 	"error_code": "Felkod {status}",
-	"error_reference": "Referens: {reference}",
+	"error_id": "Fel-ID: {errorId}",
 	"outcome_access_refused": "Din roll tillåter inte det här. En administratör kan ändra den.",
 	"outcome_unexpected_error": "Något gick fel i verktyget. Försök igen, och om det händer igen, säg till den som driver servern.",
 	"outcome_no_answer": "Verktyget svarade inte. Kontrollera anslutningen och försök igen.",

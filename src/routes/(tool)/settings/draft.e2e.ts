@@ -581,7 +581,7 @@ test('a save cut off before it is sent says, once the tool can be reached, that 
 	expect(await heldName(app.database.db)).toBe('Example Group');
 });
 
-test('a save that fails in the tool says so, with a reference that the log holds, and keeps the draft', async ({
+test('a save that fails in the tool says so, with an error ID that the log holds, and keeps the draft', async ({
 	page,
 	app
 }) => {
@@ -601,10 +601,10 @@ test('a save that fails in the tool says so, with a reference that the log holds
 		);
 		// Where the tool failed, the page can't tell, so it doesn't say that nothing was saved.
 		await expect(review).not.toContainText('Nothing was saved');
-		const reference = /Reference: ([0-9A-Z]{8})/.exec((await review.textContent())!)![1];
+		const errorId = /Error ID: ([0-9A-Z]{8})/.exec((await review.textContent())!)![1];
 		await expect
 			.poll(() => app.logged())
-			.toContain(`error app [${reference}]: POST /(tool)/settings?/save, role administrator`);
+			.toContain(`error app [${errorId}]: POST /(tool)/settings?/save, role administrator`);
 		await expect(page).toBeAccessible();
 	} finally {
 		await allow();
@@ -634,7 +634,7 @@ test('a review that gets no answer says so, and keeps the draft', async ({ page,
 	await expect(bar(page)).toContainText('4 changes are not saved');
 });
 
-test('a users form that fails says so where the administrator is, with a reference, and keeps the draft in another section', async ({
+test('a users form that fails says so where the administrator is, with an error ID, and keeps the draft in another section', async ({
 	page,
 	app
 }) => {
@@ -656,10 +656,10 @@ test('a users form that fails says so where the administrator is, with a referen
 		await expect(toast).toContainText(
 			'Something went wrong in the tool. Try again, and if it happens again, tell whoever runs the server.'
 		);
-		const reference = /Reference: ([0-9A-Z]{8})/.exec((await toast.textContent())!)![1];
+		const errorId = /Error ID: ([0-9A-Z]{8})/.exec((await toast.textContent())!)![1];
 		await expect
 			.poll(() => app.logged())
-			.toContain(`error app [${reference}]: POST /(tool)/settings?/add, role administrator`);
+			.toContain(`error app [${errorId}]: POST /(tool)/settings?/add, role administrator`);
 	} finally {
 		await allow();
 	}

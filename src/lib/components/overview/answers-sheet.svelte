@@ -44,7 +44,7 @@
 	let loading = $state(false);
 	/**
 	 * Why the latest page of the answers could not be loaded, as every page
-	 * says it, such as with an error's reference, or nothing more where the
+	 * says it, such as with an error ID, or nothing more where the
 	 * tool refused it, until one is asked for again.
 	 */
 	let failure: string | undefined = $state();

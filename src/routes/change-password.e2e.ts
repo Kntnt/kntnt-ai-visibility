@@ -120,12 +120,12 @@ test('a change of password that fails says so in the dialog, which keeps what wa
 	try {
 		await change(dialog, password, newPassword);
 		await expect(dialog).toContainText(
-			'The password could not be changed. Something went wrong in the tool. Try again, and if it happens again, tell whoever runs the server. Reference: '
+			'The password could not be changed. Something went wrong in the tool. Try again, and if it happens again, tell whoever runs the server. Error ID: '
 		);
-		const reference = /Reference: ([0-9A-Z]{8})/.exec((await dialog.textContent())!)![1];
+		const errorId = /Error ID: ([0-9A-Z]{8})/.exec((await dialog.textContent())!)![1];
 		await expect
 			.poll(() => app.logged())
-			.toContain(`error app [${reference}]: POST /sign-in?/changePassword`);
+			.toContain(`error app [${errorId}]: POST /sign-in?/changePassword`);
 	} finally {
 		await db.execute(sql`drop trigger refuse_password on account; drop function refuse_password()`);
 	}

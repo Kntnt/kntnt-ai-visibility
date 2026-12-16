@@ -54,7 +54,7 @@ export const GET: RequestHandler = async (event) => {
 	});
 	const name = exportName(organisation.slug, asked.file, request.period, asked.format);
 	// The response has begun, so an error ends it short, and goes to the log
-	// with a reference, as an unexpected error does, unless the browser has
+	// with an error ID, as an unexpected error does, unless the browser has
 	// stopped the download.
 	written.on('error', (cause: Error & { code?: string }) => {
 		if (cause.code !== 'ABORT_ERR') logUnexpectedError(event, cause);

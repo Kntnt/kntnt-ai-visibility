@@ -41,8 +41,8 @@ export type Outcome<Data = Record<string, unknown>, Refusal = Record<string, unk
 	| { kind: 'sign-in ended' }
 	/** The user's role doesn't allow it. */
 	| { kind: 'access refused' }
-	/** Something went wrong in the tool, with the reference that its log line carries, where it has one. */
-	| { kind: 'unexpected error'; reference?: string }
+	/** Something went wrong in the tool, with the error ID that its log line carries, where it has one. */
+	| { kind: 'unexpected error'; errorId?: string }
 	/** No answer came: the network failed, the time limit passed, or a server in front of the tool answered in its place. */
 	| { kind: 'no answer' };
 
@@ -96,7 +96,7 @@ export type Failure = Extract<
  * The outcome of an enhanced form's action, from the result that SvelteKit
  * gives the form's callback, with the types of data that the action gives
  * on a success and on a refusal. An error that the tool answered with has the
- * response's status, or the reference of an unexpected error. One with
+ * response's status, or the error ID of an unexpected error. One with
  * neither was made in the browser, since no answer of the tool's came: the
  * network failed, the time limit passed, or a server in front of the tool,
  * such as Caddy, answered for it.
@@ -123,8 +123,8 @@ export function outcomeOfAction<Data = Record<string, unknown>, Refusal = Record
 
 /**
  * The outcome of an error that the tool answered with, where its status or
- * its reference tells it: the sign-in ended, with 401; access refused, with
- * 403; or an unexpected error, with its reference. Undefined where neither
+ * its error ID tells it: the sign-in ended, with 401; access refused, with
+ * 403; or an unexpected error, with its error ID. Undefined where neither
  * tells it.
  */
 function outcomeOfToolError(
@@ -133,8 +133,7 @@ function outcomeOfToolError(
 ): Extract<Common, { kind: 'sign-in ended' | 'access refused' | 'unexpected error' }> | undefined {
 	if (status === 401) return { kind: 'sign-in ended' };
 	if (status === 403) return { kind: 'access refused' };
-	if (error.reference !== undefined)
-		return { kind: 'unexpected error', reference: error.reference };
+	if (error.errorId !== undefined) return { kind: 'unexpected error', errorId: error.errorId };
 	return undefined;
 }
 
@@ -294,7 +293,7 @@ function isError(parsed: unknown): parsed is App.Error {
 /**
  * What a page says of an outcome that every page says the same of, in the
  * language of the interface unless another is given: access refused, an
- * unexpected error, with "Reference: 7F3A9C2D" where it has one, or no answer.
+ * unexpected error, with "Error ID: 7F3A9C2D" where it has one, or no answer.
  */
 export function messageOf(failure: Failure, language: Language = getLocale()): string {
 	const options = { locale: language };
@@ -303,8 +302,8 @@ export function messageOf(failure: Failure, language: Language = getLocale()): s
 			return m.outcome_access_refused({}, options);
 		case 'unexpected error': {
 			const text = m.outcome_unexpected_error({}, options);
-			const { reference } = failure;
-			return reference ? `${text} ${m.error_reference({ reference }, options)}` : text;
+			const { errorId } = failure;
+			return errorId ? `${text} ${m.error_id({ errorId }, options)}` : text;
 		}
 		case 'no answer':
 			return m.outcome_no_answer({}, options);

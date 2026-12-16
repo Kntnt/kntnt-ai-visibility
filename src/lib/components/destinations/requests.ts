@@ -34,7 +34,7 @@ export type Refused = Extract<Outcome<unknown, DestinationRefusal>, { kind: 'ref
  * What a failure says, below the title that says what failed: the
  * destination gone, or refused for the key secret, as the server said; or
  * what every page says of access refused, an unexpected error, with its
- * reference, or no answer.
+ * error ID, or no answer.
  */
 export function failureText(failure: Failure | Refused): string {
 	if (failure.kind !== 'refusal') return messageOf(failure);

@@ -51,19 +51,19 @@ async function hide(app: App, table: 'member' | 'account'): Promise<() => Promis
 }
 
 /**
- * The reference that the page shows, as "Reference: 7F3A9C2D" in English, or
- * as "Referens: 7F3A9C2D" in Swedish.
+ * The error ID that the page shows, as "Error ID: 7F3A9C2D" in English, or
+ * as "Fel-ID: 7F3A9C2D" in Swedish.
  */
-async function referenceOn(page: Page, label = 'Reference'): Promise<string> {
+async function errorIdOn(page: Page, label = 'Error ID'): Promise<string> {
 	const shown = new RegExp(`${label}: ([0-9A-Z]{8})`);
 	const line = page.getByText(shown);
 	await expect(line).toBeVisible();
 	return shown.exec((await line.textContent())!)![1];
 }
 
-/** The lines that the app has logged with the reference, without their prefix. */
-function loggedWith(app: App, reference: string): string[] {
-	const prefix = `error app [${reference}]: `;
+/** The lines that the app has logged with the error ID, without their prefix. */
+function loggedWith(app: App, errorId: string): string[] {
+	const prefix = `error app [${errorId}]: `;
 	return app
 		.logged()
 		.split('\n')
@@ -152,9 +152,9 @@ test('an error in the tool gives a page that says so, and nothing of the error',
 		await expect(page).toBeAccessible();
 		// Logged once, by the database's own reason, never by the query, which
 		// would give away the session's token.
-		const reference = await referenceOn(page);
+		const errorId = await errorIdOn(page);
 		await expect
-			.poll(() => loggedWith(app, reference)[0])
+			.poll(() => loggedWith(app, errorId)[0])
 			.toBe(`POST /sign-in?/signIn, role none: ${fault}`);
 		expect(app.logged()).not.toContain('Failed query');
 		expect(app.logged()).not.toContain('Better Auth');
@@ -164,7 +164,7 @@ test('an error in the tool gives a page that says so, and nothing of the error',
 	}
 });
 
-test('an error in the tool shows a user signed in the page with the header, and a reference that the log holds with the method, the route and the role', async ({
+test('an error in the tool shows a user signed in the page with the header, and an error ID that the log holds with the method, the route and the role', async ({
 	page,
 	app
 }) => {
@@ -178,12 +178,12 @@ test('an error in the tool shows a user signed in the page with the header, and 
 		await expect(page).toHaveTitle('Something went wrong · Kntnt AI Visibility');
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Something went wrong');
 		await expect(page.getByRole('main')).toContainText('Error 500');
-		const reference = await referenceOn(page);
+		const errorId = await errorIdOn(page);
 		await expect
-			.poll(() => loggedWith(app, reference)[0])
+			.poll(() => loggedWith(app, errorId)[0])
 			.toBe('GET /(tool)/settings, role administrator: relation "account" does not exist');
 		// Its stack follows, without the query that Drizzle's message holds.
-		const lines = loggedWith(app, reference);
+		const lines = loggedWith(app, errorId);
 		expect(lines[1]).toMatch(/^\s+at /);
 		expect(lines.join('\n')).not.toMatch(/select|from "account"/i);
 		const header = page.getByRole('banner');
@@ -216,9 +216,9 @@ test('where the tool cannot read who is signed in, every page says that somethin
 			'The tool could not show this page. Try again in a while, and if it happens again, tell whoever runs the server.'
 		);
 		await expect(page.getByRole('main')).toContainText('Error 500');
-		const reference = await referenceOn(page);
+		const errorId = await errorIdOn(page);
 		await expect
-			.poll(() => loggedWith(app, reference)[0])
+			.poll(() => loggedWith(app, errorId)[0])
 			.toBe('GET /(tool), role none: relation "member" does not exist');
 		await expect(page).toBeAccessible();
 	} finally {
@@ -255,7 +255,7 @@ test('where the tool cannot read who is signed in, the page prints with the tool
 	}
 });
 
-test('where even an error page of the tool’s own can’t be drawn, SvelteKit’s fallback page says so in English and Swedish, with the reference', async ({
+test('where even an error page of the tool’s own can’t be drawn, SvelteKit’s fallback page says so in English and Swedish, with the error ID', async ({
 	page,
 	app
 }) => {
@@ -283,9 +283,9 @@ test('where even an error page of the tool’s own can’t be drawn, SvelteKit�
 		);
 		await expect(main).toContainText('Error 500');
 		await expect(main).toContainText('Felkod 500');
-		const reference = await referenceOn(page);
+		const errorId = await errorIdOn(page);
 		await expect
-			.poll(() => loggedWith(app, reference)[0])
+			.poll(() => loggedWith(app, errorId)[0])
 			.toBe('GET /(tool), role none: relation "member" does not exist');
 		await expect(page).toBeAccessible();
 	} finally {
@@ -365,9 +365,9 @@ test.describe('in Swedish', () => {
 			expect((await answer).status()).toBe(500);
 			await expect(page.getByRole('heading', { level: 1 })).toHaveText('Något gick fel');
 			await expect(page.getByRole('main')).toContainText('Felkod 500');
-			const reference = await referenceOn(page, 'Referens');
+			const errorId = await errorIdOn(page, 'Fel-ID');
 			await expect
-				.poll(() => loggedWith(app, reference)[0])
+				.poll(() => loggedWith(app, errorId)[0])
 				.toMatch(/^POST \/sign-in\?\/signIn, role none: /);
 			// The accessibility check needs JavaScript; the test above runs it on the page.
 			await expect(page.locator('body')).not.toContainText(fault);
@@ -394,7 +394,7 @@ test.describe('in Swedish', () => {
 			await expect(page).toHaveTitle('Något gick fel · Kntnt AI Visibility');
 			await expect(page.getByRole('heading', { level: 1 })).toHaveText('Något gick fel');
 			await expect(page.getByRole('main')).toContainText('Felkod 500');
-			await referenceOn(page, 'Referens');
+			await errorIdOn(page, 'Fel-ID');
 			await expect(page).toBeAccessible();
 		} finally {
 			await putRight();

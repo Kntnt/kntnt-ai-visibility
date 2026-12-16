@@ -20,6 +20,6 @@ test.for(['en', 'sv'] as const)(
 	}
 );
 
-test('the fallback page shows the message, which holds the reference of an unexpected error', () => {
+test('the fallback page shows the message, which holds the error ID of an unexpected error', () => {
 	expect(page).toContain('%sveltekit.error.message%');
 });

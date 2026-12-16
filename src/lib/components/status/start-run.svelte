@@ -22,7 +22,7 @@
 	 * the worker makes them. A toast says that the run started, and the page
 	 * then shows it, and updates itself while it goes. With no active question
 	 * or no provider switched on, the button is disabled, and says why. A run
-	 * that fails to start says so in a toast, with the reference of an
+	 * that fails to start says so in a toast, with the error ID of an
 	 * unexpected error, and the page stays as it is. Where the sign-in has
 	 * ended, the dialog stays, and starts the run once the administrator has
 	 * signed in again.

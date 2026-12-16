@@ -33,10 +33,10 @@ export const init: ServerInit = async () => {
 
 /**
  * Gives an unexpected error, such as one thrown where a page is loaded or a
- * form is sent, a reference, and logs it with the reference. The page gets
- * the reference, which its error page, or the message of a failed action,
+ * form is sent, an error ID, and logs it with the error ID. The page gets
+ * the error ID, which its error page, or the message of a failed action,
  * shows, and never the error itself, and a message that carries the
- * reference in both languages, for SvelteKit's static fallback page.
+ * error ID in both languages, for SvelteKit's static fallback page.
  */
 export const handleError: HandleServerError = ({ kind, error, event }) => {
 	if (kind !== 'unknown') return;
@@ -47,19 +47,19 @@ export const handleError: HandleServerError = ({ kind, error, event }) => {
  * Responds to a request for a page with an error page of the tool's own, 500,
  * in the user's language and theme, where the hooks below fail, such as when
  * the database can't be read, rather than with SvelteKit's bare fallback
- * page. The error goes to the log, and the page shows only its reference. A
+ * page. The error goes to the log, and the page shows only its error ID. A
  * request for data or for JSON, such as a form sent from a page, gets
- * SvelteKit's own response, which `handleError` gives the reference.
+ * SvelteKit's own response, which `handleError` gives the error ID.
  */
 const failSafely: Handle = async ({ event, resolve }) => {
 	try {
 		return await resolve(event);
 	} catch (error) {
 		if (isRedirect(error) || isHttpError(error) || !forPage(event)) throw error;
-		const reference = logUnexpectedError(event, error);
+		const errorId = logUnexpectedError(event, error);
 		const language = extractLocaleFromRequest(event.request);
 		const theme = chosenTheme(event.cookies.get(themeCookie));
-		return new Response(failurePage(language, theme, reference), {
+		return new Response(failurePage(language, theme, errorId), {
 			status: 500,
 			headers: { 'content-type': 'text/html; charset=utf-8' }
 		});
