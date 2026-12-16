@@ -181,6 +181,30 @@ describe('bin/upgrade', () => {
 		expect((await installation.docker()).running).toBe('0.9.0');
 	});
 
+	it('checks .env with the installation’s own compose.override.yaml, as the switch starts the release with it', async () => {
+		await installation.release('0.9.0');
+		await writeFile(
+			join(installation.folder, 'compose.override.yaml'),
+			'services:\n  app:\n    environment:\n      AI_VISIBILITY_ADDRESS: other.example.com\n' +
+				'# The compose.override.yaml of the installation\n'
+		);
+
+		expect((await installation.upgrade('--roll-back', '0.9.0')).code).toBe(0);
+
+		const { calls } = await installation.docker();
+		const files =
+			'--file <compose.yaml of 0.9.0> --file <compose.override.yaml of the installation>';
+		expect(calls).toContain(
+			`compose ${files} --project-directory ${installation.folder} config --quiet`
+		);
+		for (const service of ['app', 'worker']) {
+			expect(calls).toContain(
+				`compose ${files} --project-directory ${installation.folder} ` +
+					`run --rm --no-deps -T --quiet-pull ${service} node src/worker/check-environment.ts ${service}`
+			);
+		}
+	});
+
 	it('lists the variables of the new .env.example that .env lacks, and goes on', async () => {
 		await installation.release('0.9.0', {
 			envExample: [

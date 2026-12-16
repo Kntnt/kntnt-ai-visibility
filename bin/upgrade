@@ -302,9 +302,12 @@ problems_in() {
 }
 
 # Runs Compose with the new release's compose.yaml and image, on this
-# installation's project and .env.
+# installation's project and .env, and with its compose.override.yaml where
+# it has one, which the switch's docker compose up reads too.
 compose_new() {
-	AI_VISIBILITY_VERSION="$version" docker compose --file "$scratch/compose.yaml" --project-directory "$PWD" "$@"
+	local files=(--file "$scratch/compose.yaml")
+	[[ ! -e compose.override.yaml ]] || files+=(--file compose.override.yaml)
+	AI_VISIBILITY_VERSION="$version" docker compose "${files[@]}" --project-directory "$PWD" "$@"
 }
 
 # Checks .env with the new release's check of the environment, for the app

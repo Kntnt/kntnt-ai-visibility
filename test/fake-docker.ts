@@ -41,9 +41,10 @@ const image = 'ghcr.io/kntnt/kntnt-ai-visibility';
 const stateFile = process.env.FAKE_DOCKER!;
 const state = JSON.parse(readFileSync(stateFile, 'utf8')) as FakeDockerState;
 const args = process.argv.slice(2);
-// A compose.yaml by the release whose it is, which the test's releases end with.
+// A compose file by the line that the tests end it with, such as the
+// compose.yaml of a release.
 state.calls.push(
-	args.map((arg, i) => (args[i - 1] === '--file' ? `<${releaseOf(arg)}>` : arg)).join(' ')
+	args.map((arg, i) => (args[i - 1] === '--file' ? `<${composeFileOf(arg)}>` : arg)).join(' ')
 );
 writeFileSync(stateFile, JSON.stringify(state, null, '\t'));
 
@@ -187,8 +188,8 @@ function composeVersion(folder: string): string {
 	return (line ?? '').slice('AI_VISIBILITY_VERSION='.length).replace(/^"(.*)"$/, '$1');
 }
 
-/** The release whose compose.yaml the file is, by the line that the test's releases end it with. */
-function releaseOf(file: string): string {
+/** What the compose file is, by the line that the tests end it with, such as `# The compose.yaml of 0.9.0`. */
+function composeFileOf(file: string): string {
 	const last = readFileSync(file, 'utf8').trimEnd().split('\n').at(-1) ?? '';
 	return last.replace(/^# The /, '');
 }
