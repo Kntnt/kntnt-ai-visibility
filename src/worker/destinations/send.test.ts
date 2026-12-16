@@ -30,7 +30,7 @@ const delivery: Delivery = {
 const allowed = { allowPrivate: true };
 
 describe('a delivery that the receiver takes', () => {
-	it('is POSTed as JSON, signed by Standard Webhooks with the secret, and gives the status', async () => {
+	it('is POSTed as JSON, by the tool’s user agent, signed by Standard Webhooks with the secret, and gives the status', async () => {
 		const sent = await send({ address: `${receiver.url}/deliveries`, secret }, delivery, allowed);
 
 		expect(sent).toMatchObject({ delivered: true, status: 204 });
@@ -39,7 +39,11 @@ describe('a delivery that the receiver takes', () => {
 			{
 				method: 'POST',
 				path: '/deliveries',
-				headers: { 'content-type': 'application/json', 'webhook-id': delivery.id }
+				headers: {
+					'content-type': 'application/json',
+					'user-agent': 'Konzilo-AI-Visibility',
+					'webhook-id': delivery.id
+				}
 			}
 		]);
 		expect(receiver.received[0].body).toBe(delivery.body);

@@ -65,7 +65,7 @@ describe('the worker’s release check', () => {
 		expect(request.url).toBe(
 			'https://api.github.com/repos/Kntnt/kntnt-ai-visibility/releases/latest'
 		);
-		expect(request.headers.get('user-agent')).toBe('Kntnt-AI-Visibility');
+		expect(request.headers.get('user-agent')).toBe('Konzilo-AI-Visibility');
 		expect(request.headers.get('user-agent')).not.toContain(running);
 		expect(request.headers.has('authorization')).toBe(false);
 	});
