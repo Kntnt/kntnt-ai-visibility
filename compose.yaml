@@ -66,6 +66,8 @@ services:
       AI_VISIBILITY_GEMINI_API_KEY: ${AI_VISIBILITY_GEMINI_API_KEY:-}
       AI_VISIBILITY_KEY_SECRET: ${AI_VISIBILITY_KEY_SECRET:-}
       AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS: ${AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS:-}
+      # Whether Status tells of a newer release, which the worker learns.
+      AI_VISIBILITY_CHECK_FOR_RELEASES: ${AI_VISIBILITY_CHECK_FOR_RELEASES:-}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -99,6 +101,9 @@ services:
       AI_VISIBILITY_GEMINI_API_KEY: ${AI_VISIBILITY_GEMINI_API_KEY:-}
       AI_VISIBILITY_KEY_SECRET: ${AI_VISIBILITY_KEY_SECRET:-}
       AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS: ${AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS:-}
+      # Whether the worker asks GitHub once a day for the latest release, and
+      # status tells of a newer one.
+      AI_VISIBILITY_CHECK_FOR_RELEASES: ${AI_VISIBILITY_CHECK_FOR_RELEASES:-}
     volumes:
       - ${AI_VISIBILITY_SETTINGS:-./settings}:/settings:ro
     depends_on:
