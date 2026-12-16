@@ -147,7 +147,8 @@ docker compose up -d
 - **The migrations run first.** `app` and `worker` start only once `migrate` has succeeded, so an upgrade needs no step of its own for the database, as [Upgrading](#upgrading) shows.
 - **Only Caddy can be reached from outside.** No other container has ports on the host.
 - **Pinned images.** The tool's image is that of the version in `.env`. It is built on an image of Node.js pinned by digest, with the packages pinned to exact versions, and the images of PostgreSQL and Caddy are pinned by digest too, so that every installation of a version runs the same thing.
-- **Hardened containers.** Every container has a read-only file system with a temporary `/tmp`, drops every capability and cannot gain new privileges.
+- **Hardened containers.** Every container has a read-only file system with a temporary `/tmp`, drops every capability and cannot gain new privileges. The app and the worker run under an init process, so that they stop at once when told to.
+- **Security headers.** The app sends its own, so that they hold whatever web server stands in front of it: a Content Security Policy that lets no script run but the tool's own and no other site frame its pages, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, and, where the public address is HTTPS, `Strict-Transport-Security`, which has a browser that has opened the tool reach its address over HTTPS alone for a year. The theme's and the language's cookies go to the tool alone, and over HTTPS alone where it is served so. The static files, such as the pages' scripts and the logo, which the app's server serves before the tool's own code, go without the headers.
 - **Logs.** Docker keeps each service's log, which `docker compose logs` shows, such as `docker compose logs -f worker` for the worker's, with the calls that failed, as [The log](#the-log) describes.
 
 ## The environment
@@ -156,19 +157,19 @@ docker compose up -d
 
 | Variable | Holds |
 | --- | --- |
-| `AI_VISIBILITY_VERSION` | The version of the tool to run, such as `0.1.0`: that of the release whose files you checked out |
-| `AI_VISIBILITY_ADDRESS` | The address Caddy serves the tool at, such as `visibility.example.com`. With `localhost`, Caddy serves it on your own machine, with a certificate from a certificate authority of its own, which browsers warn about. With the HTTPS port, it makes the installation's public address, such as `https://visibility.example.com`, which the links that `link` prints lead to, and which the app checks that a form was sent from |
+| `AI_VISIBILITY_VERSION` | The version of the tool to run, such as `0.7.0`: that of the release whose files you checked out |
+| `AI_VISIBILITY_ADDRESS` | The address Caddy serves the tool at, as the host name alone, with no `https://` and no path, such as `visibility.example.com`. With `localhost`, Caddy serves it on your own machine, with a certificate from a certificate authority of its own, which browsers warn about. With the HTTPS port, it makes the installation's public address, such as `https://visibility.example.com`, which the links that `link` prints lead to, and which the app checks that a form was sent from |
 | `AI_VISIBILITY_HTTP_PORT`, `AI_VISIBILITY_HTTPS_PORT` | The ports on the host that Caddy takes, 80 and 443 when not set. Set others if those are taken, as they may be on your own machine, with `127.0.0.1:` before them to keep them to it |
 | `AI_VISIBILITY_SETTINGS` | The folder of the settings files, `settings/` beside `compose.yaml` when not set |
 | `POSTGRES_PASSWORD` | The database's password, in letters and digits only. It is set when the database is made, at the first start |
 | `BETTER_AUTH_SECRET` | The secret that signs the sessions of the users signed in, at least 32 random characters. A new one signs everybody out |
 | `AI_VISIBILITY_CLAUDE_API_KEY`, `AI_VISIBILITY_CHATGPT_API_KEY`, `AI_VISIBILITY_GEMINI_API_KEY` | The API key of each provider you switch on, unless it is entered in Settings. A key here wins over one entered there |
 | `AI_VISIBILITY_KEY_SECRET` | The key secret, at least 32 random characters, such as from `openssl rand -base64 32`, which encrypts the API keys entered in Settings and the destinations' secrets, as [The key secret](#the-key-secret) describes |
-| `AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS` | `true`, `1` or `yes`, in any case, allows a destination with an `http://` address, or one in the server's own network, such as `localhost` or `192.168.1.20`, for testing against a receiver of your own or running one beside the tool. Leave it out otherwise, so that a destination can't reach the server's internal services |
+| `AI_VISIBILITY_ALLOW_PRIVATE_DESTINATIONS` | `true`, `1` or `yes`, in any case, allows a destination with an `http://` address, or one in the server's own network, such as `localhost` or `192.168.1.20`, for testing against a receiver of your own or running one beside the tool. Leave it out otherwise, or set `false`, `0` or `no`, so that a destination can't reach the server's internal services. The tool refuses to start with any other value |
 | `AI_VISIBILITY_HEALTH_THRESHOLD` | The share of failed calls, in per cent, at which `/health` fails, 10 when not set |
 | `DATABASE_URL`, `ORIGIN` | Only in development, outside Docker, as described under [Setting up](developing.md#setting-up) in the guide to developing the tool |
 
-Compose reads `.env` when it starts the containers, so a change takes effect with the next `docker compose up -d`.
+Compose reads `.env` when it starts the containers, so a change takes effect with the next `docker compose up -d`. The app, the worker and the commands check the variables as they start, and refuse to start with a mistake, such as an address with `https://`, a secret too short or a value that a variable doesn't take, naming each mistake in a line of its own, as [The app or the worker refuses to start](#the-app-or-the-worker-refuses-to-start) lists.
 
 ### The key secret
 
@@ -325,7 +326,7 @@ docker compose exec -T worker node src/worker/cli.ts export daily-counts --from 
 - **The filters:** `--provider <name>` and `--group <name>`, each as often as needed, as `metrics` takes them, or `--question <id>`, with a question's id as the files give it, in their column `question id`, in place of the groups, as on the Overview.
 - **The format:** `--format csv|xlsx|json`, CSV by default. Its headings are in English, in Excel too.
 
-It writes the same file as a download for the same period, comparison and filters. It refuses to write Excel to a terminal, and says to send it to a file instead. It refuses a provider that the tool can't ask, a group or question that the organisation doesn't have, `--question` with `--group`, a `--to` of today or later, a period that ends before it begins and a table with more rows than an Excel sheet holds, each with a message that says why.
+It writes the same file as a download for the same period, comparison and filters. It refuses to write Excel to a terminal, and says to send it to a file instead. It refuses a provider that the tool can't ask, a group or question that the organisation doesn't have, `--question` with `--group`, a `--to` of today or later, a period that ends before it begins and an Excel file too large for the server's memory, which a download refuses too, as [What fits in an Excel file](using.md#what-fits-in-an-excel-file) says, each with a message that says why.
 
 ## The first administrator
 
@@ -337,16 +338,16 @@ docker compose exec worker node src/worker/cli.ts link
 
 It prints a link to the installation's public address, such as `https://visibility.example.com/set-up#…`. Open it in a browser and give your name, your email and a password of at least 12 characters. If no import has made the organisation yet, give its name and its time zone too. The set-up makes you the first administrator, signs you in and shows you the Overview. An organisation made there has no other settings, and so no runs, until they are built in Settings, as [Editing the settings](using.md#editing-the-settings) describes, which the Overview's note leads to, or imported from a settings file. The slug that such a file needs is the organisation's name in lower case, with hyphens between the words, such as `example-ltd` for Example Ltd, and `status` and `settings` show it.
 
-- **The link works once, for 24 hours,** and a new one replaces the one before. A link that has been used, has run out or has been replaced says so, and how to get a new one.
+- **The link works once, for 24 hours,** and a new one replaces the one before. A link that has been used, has run out or has been replaced says so, and how to get a new one. One that can't be opened for another reason, as when the app can't reach the database, says "The link could not be opened", with **Try again** and the reference of an unexpected error, as [A page says something went wrong](#a-page-says-something-went-wrong) describes, rather than that the link no longer works, so that nobody asks for a new link they don't need.
 - **The token stays out of the logs.** It is the part of the link after `#`, which the browser never sends to a server, and the database keeps only its hash.
 - **Once the tool has an administrator,** `link` makes no set-up link, since the tool is set up. Given a user's email, it makes a password link instead, as [Users](#users) describes.
 - **An installation that holds several organisations** makes none either, and every page says that it must be split, until it is, as [Splitting an installation](#splitting-an-installation) describes.
 
-Then sign in at the tool's address with your email and password. Nobody can sign themselves up. A page asked for without signing in leads to sign-in, and back to the page afterwards. The user menu, under your initials, shows who you are signed in as, with your role, changes your password and signs you out. Changing it takes your current password too, and signs you out everywhere else, but not where you changed it.
+Then sign in at the tool's address with your email and password. Nobody can sign themselves up. A page asked for without signing in leads to sign-in, and back to the page afterwards, and a page whose sign-in ends while it is open lets the user sign in again where they are, as [Signing in](using.md#signing-in) in the guide to using the tool describes. The user menu, under your initials, shows who you are signed in as, with your role, opens the guide to using the tool with **Help**, changes your password and signs you out. Changing it takes your current password too, and signs you out everywhere else, but not where you changed it.
 
 ## Users
 
-An administrator lets people in under **Settings**, a tab beside Overview that only administrators see. Its Users section lists every user with their role, as [Roles](using.md#roles) describes, and marks a user who has yet to choose a password as awaiting a password. Each change to the users takes effect at once, outside the draft that holds the changes to the other sections, so that a password link is never held back.
+An administrator lets people in under **Settings**, a tab beside Overview that only administrators see. Its Users section lists every user with their role, as [Roles](using.md#roles) describes, and marks a user who has yet to choose a password as awaiting a password. Each change to the users takes effect at once, outside the draft that holds the changes to the other sections, so that a password link is never held back. Each says whether it worked, and one that fails keeps that draft, as [When something fails](using.md#when-something-fails) describes.
 
 - **Adding a user** takes their name, their email and their role, observer by default. An email that a user has already, in any case, is refused.
 - **The tool sends no email.** Adding a user gives a password link, which you copy and pass on yourself. It works once, for 7 days. The user opens it, chooses a password of at least 12 characters, and is signed in on the Overview.
@@ -381,7 +382,7 @@ services:
 
 A service with a profile that is not switched on does not start, so `docker compose up -d` then starts the tool without Caddy. Point the shared web server at `http://127.0.0.1:3000` for the address the tool is to have, and let it handle HTTPS. A shared web server in a container of its own can instead join the tool's network and reach the app at `http://app:3000`, with no port published.
 
-Two things that Caddy does by itself are then the shared web server's to do, or to be given:
+The tool's own [security headers](#installation) need nothing of the shared web server, which should pass them on as they are and add no Content Security Policy of its own, since a browser applies every policy it gets. Two things that Caddy does by itself are then the shared web server's to do, or to be given:
 
 - **The client's address in `X-Forwarded-For`.** The shared web server must set the header `X-Forwarded-For` to the address that the request came from, alone, replacing any that the client sent. Sign-in counts the attempts from each address by it, and allows three from one address in ten seconds. Without it, or with more than one address in it, as when the web server adds the client's address to one that the client sent, sign-in can't tell the users apart: every sign-in counts against one limit, so that a few at once refuse everybody with "Too many attempts to sign in from here", and the app's log says so once, in a line of Better Auth's, the library that signs users in: `WARN [Better Auth]: Rate limiting could not determine a client IP …`. Passed on as the client sent it, it would let anyone escape the limit by sending another address each time. In nginx, it is `proxy_set_header X-Forwarded-For $remote_addr;`, not `$proxy_add_x_forwarded_for`, which keeps what the client sent.
 - **The public address.** `AI_VISIBILITY_ADDRESS` must still be set in `.env` to the host name that the shared web server serves the tool at, such as `visibility.example.com`, and `AI_VISIBILITY_HTTPS_PORT` to its port where that is not 443. The app makes the installation's public address of them, such as `https://visibility.example.com`, for the links that `link` prints and the check that a form was sent from the tool's own pages. With another address, every form is refused, with `Cross-site POST form submissions are forbidden`.
@@ -550,7 +551,7 @@ error app [7F3A9C2D]: POST /(tool)/status?/start, role administrator: getaddrinf
 
   | Part | Its lines |
   | --- | --- |
-  | `app` | The app's start, the mistakes in `.env` that keep it from starting, and every unexpected error, with its reference, as [A page says something went wrong](#a-page-says-something-went-wrong) describes |
+  | `app` | The app's start, the mistakes in `.env` that keep it from starting, every unexpected error, with its reference, as [A page says something went wrong](#a-page-says-something-went-wrong) describes, a download that breaks off among them, and the warning about failing destinations, where it can't be read |
   | `worker` | The worker's start and stop, the mistakes in `.env` and the database that keep it from starting, and its health check |
   | `migrate` | The migrations, once applied |
   | `planner` | The planning of the runs and the deliveries, and the worker's heartbeat, where they fail |
@@ -646,7 +647,7 @@ Sign-in says "Too many attempts to sign in from here. Wait a moment and try agai
 
 #### A page says something went wrong
 
-A page says "Something went wrong" and "The tool could not show this page. Try again in a while, and if it happens again, tell whoever runs the server.", with "Reference: 7F3A9C2D", or a message where an action failed gives such a reference.
+A page says "Something went wrong" and "The tool could not show this page. Try again in a while, and if it happens again, tell whoever runs the server.", with "Reference: 7F3A9C2D", or a message where an action failed, or a set-up or password link that "could not be opened", gives such a reference.
 
 - **Cause:** an unexpected error, such as when the database can't be reached. The page shows only its reference, and the log holds the rest.
 - **What to do:** find the reference in the app's log:
@@ -655,7 +656,21 @@ A page says "Something went wrong" and "The tool could not show this page. Try a
   docker compose logs --no-log-prefix app | grep 7F3A9C2D
   ```
 
-  The line gives the request, the user's role and the error's reason, and the lines after it, with the same reference, where in the code it came from, such as `error app [7F3A9C2D]: GET /(tool)/status, role administrator: getaddrinfo ENOTFOUND postgres`. Mend what the reason names, such as the database. Where the reason looks like a fault of the tool's, report it in the project's issues, with the lines.
+  The line gives the request, the user's role and the error's reason, and the lines after it, with the same reference, where in the code it came from, such as `error app [7F3A9C2D]: GET /(tool)/status, role administrator: getaddrinfo ENOTFOUND postgres`. Mend what the reason names, such as the database. Where the reason looks like a fault of the tool's, report it in the project's issues, with the lines and the release, which Status shows and `status` prints first.
+
+#### The page says that the sign-in has ended
+
+A dialog says "Your sign-in has ended", and asks for the email and password.
+
+- **Cause:** the user's session has ended while the page was open: they changed their password elsewhere, which signs them out everywhere else; an administrator removed them; they hadn't used the tool for 30 days; or `BETTER_AUTH_SECRET` changed, which signs everybody out.
+- **What to do:** sign in again in the dialog. The page keeps what was typed, the draft in Settings among it, and goes on with what was asked, as [Signing in](using.md#signing-in) in the guide to using the tool describes.
+
+#### The tool did not answer
+
+A message says "The tool did not answer. Check the connection, and try again.", or that the tool can't tell whether an action was done, and Status "Couldn’t update at 10:14. Trying again."
+
+- **Cause:** the browser couldn't reach the app, or got no answer in time: the user's connection broke, or the app, Caddy or the server is down or overloaded.
+- **What to do:** where it happens to one user, check their connection. Where it happens to everybody, `docker compose ps` shows which service isn't up, as [When the tool doesn't start](#when-the-tool-doesnt-start) describes. Nothing typed is lost meanwhile, and Settings finds out whether a save went through, once it can reach the tool.
 
 #### Forms are refused, or links lead elsewhere
 

@@ -4,7 +4,7 @@ A web app that puts the same questions to Claude, Gemini and ChatGPT, week after
 
 ## Status
 
-**Under construction.** The work goes in five stages: collecting answers, measuring them, the interface, export and deliveries, and hardening. The first four are built. The tool puts the questions to the providers on a schedule, keeps every answer and finds the hits in it. Users sign in as administrators, integrators or observers, follow the metrics on the Overview, read the answers behind every figure, download the answers, the figures and the daily counts, and print any page, in British English or Swedish. Administrators change the settings and the API keys in Settings, and follow the runs, the failed calls and the use in Status. Administrators and integrators connect destinations in Destinations, and the tool delivers each complete day to them, signed, as [the guide to using the tool](docs/using.md) describes. The fifth stage, hardening, is still to come. [`CHANGELOG.md`](CHANGELOG.md) says what each release holds.
+**Built, and being tried.** The work went in five stages: collecting answers, measuring them, the interface, export and deliveries, and hardening, and all five are built. The tool puts the questions to the providers on a schedule, keeps every answer and finds the hits in it. Users sign in as administrators, integrators or observers, follow the metrics on the Overview, read the answers behind every figure, download the answers, the figures and the daily counts, and print any page, in British English or Swedish. Administrators change the settings and the API keys in Settings, and follow the runs, the failed calls and the use in Status. Administrators and integrators connect destinations in Destinations, and the tool delivers each complete day to them, signed, as [the guide to using the tool](docs/using.md) describes. When something fails, the tool says so, loses nothing typed and logs what went wrong, and `/health` tells a monitor whether the collection is running. The releases stay below 1.0 while the tool is tried further, but the settings file, the delivery format, the export files and the commands are meant to hold as a 1.0 would. [`CHANGELOG.md`](CHANGELOG.md) says what each release holds.
 
 ## Description
 
@@ -46,7 +46,7 @@ The tool turns the answers into a share that can be followed over time. It asks 
 
 ## Quick start
 
-The tool runs with Docker and Compose, on a server with a domain name that points to it or on your own machine, as [Requirements](docs/running.md#requirements) says. `<version>` is the release to install, such as `0.6.0`:
+The tool runs with Docker and Compose, on a server with a domain name that points to it or on your own machine, as [Requirements](docs/running.md#requirements) says. `<version>` is the release to install, such as `0.7.0`:
 
 ```bash
 git clone --branch v<version> https://github.com/Kntnt/kntnt-ai-visibility.git
@@ -65,9 +65,9 @@ docker compose exec worker node src/worker/cli.ts link
 ## Documentation
 
 - **[Running the tool](docs/running.md),** for whoever installs and runs it: the requirements, the server's size and the cost, a walk from an empty server to the first run, the installation, the environment, the commands, the users, a shared web server, backups, upgrading, health, the log and troubleshooting.
-- **[Using the tool](docs/using.md),** for its users: what it measures, setting it up in Settings or a settings file, the roles, the Overview, Status, the downloads, Destinations, printing and the frequently asked questions.
-- **[Writing a receiver](docs/receivers.md),** for whoever writes a program that takes the tool's deliveries into a store of the organisation's own: a delivery, its kinds, its signature, replacing a day and the versions.
-- **[Developing the tool](docs/developing.md),** for whoever works on its code: the checks, the browser tests, the layout of the code, making a release and the technical documents.
+- **[Using the tool](docs/using.md),** for its users, which **Help** in the user menu opens: what it measures, setting it up in Settings or a settings file, signing in, the roles, the Overview, Status, the downloads, Destinations, printing, what the tool does when something fails and the frequently asked questions.
+- **[Writing a receiver](docs/receivers.md),** for whoever writes a program that takes the tool's deliveries into a store of the organisation's own: a delivery, its kinds, its change records, its JSON Schema, its signature, replacing a day and the versions.
+- **[Developing the tool](docs/developing.md),** for whoever works on its code: the checks, the browser tests, the layout of the code, adding a language or a provider, making a release and the technical documents.
 
 ## Contributing
 
