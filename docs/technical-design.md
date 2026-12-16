@@ -656,7 +656,7 @@ The project supplies a Docker image with everything the tool needs and a Compose
   - every failed attempt of a call, with its provider, question, run and whether it will be tried again;
   - every failed delivery, with its destination, day, kind and status or network error;
   - a failure to plan the runs or the deliveries;
-  - every job that fails in a queue;
+  - every job that fails in a queue, by the error its handler throws, but not one that pg-boss fails by itself, as [the known catches](#known-catches) say;
   - pg-boss's warnings;
   - Better Auth's warnings and errors, through its `logger` option, as the app's lines;
   - every unexpected error in the app, with its reference. An error that Better Auth's handler meets, such as the database's, it throws to the app's code that called it, which logs it so, by the database's own reason; Better Auth would otherwise write the failed query to standard error, with its values, a session's token among them;
@@ -699,6 +699,10 @@ Checked on 9 December 2026:
 - **Two saves never run at once.** A save of the settings, from an import or the interface, first locks the organisation table `in share row exclusive mode`, so that a second save waits until the first has committed, and two first imports cannot each create an organisation: the second then finds the first's and refuses its file. The mode lets rows that refer to an organisation be written, and the analysis take its organisation's row, so it holds back nothing that the save's other locks allow.
 - **Bun is not the runtime.** [Bun's own guide](https://bun.sh/guides/ecosystem/sveltekit) points to the adapter svelte-adapter-bun, which is not one of SvelteKit's official ones. The code should be kept free of Bun-specific APIs, so that the switch can be made later.
 - **Better Auth's rate limiting skips its API.** Its documentation says that calls to its API made on the server are not rate-limited, and it has no setting that changes it, so sign-in goes through its HTTP handler instead, which the form action calls. Its rate limiting is on by default only where `NODE_ENV` is production, so the tool switches it on. Each other behaviour that [sign-in](#sign-in-users-and-roles) names has a setting of its own in Better Auth 1.7.
+
+Checked on 16 December 2026:
+
+- **pg-boss fails some jobs by itself, unlogged.** A job still being worked after its queue's time limit, 15 minutes by default, or whose worker has stopped beating, pg-boss fails in its own maintenance, and runs again as the queue's options say, with no event that the worker could log it by. Its only other trace is the job's row in `pgboss.job`, whose output says `job timed out`, and logging it from there would need a note of which were logged, kept across restarts, or a dead-letter queue for every queue, which would get every job that fails for good, one whose handler threw too, already logged. In the tool, such a job is rare and its effect is logged all the same: a call's attempt has a time limit of 10 minutes of its own, and one left running is ended and logged by the planner, the planner sends the analysis and the deliveries new jobs every minute, and a note's job is run again.
 
 Checked on 13 December 2026:
 
