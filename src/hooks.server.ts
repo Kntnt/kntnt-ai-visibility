@@ -11,7 +11,8 @@ import { member } from '#lib/server/db/schema.ts';
 import { refuseMistakes } from '#lib/server/env.ts';
 import { failurePage } from '#lib/server/failure-page.ts';
 import { readInstallation, type Organisation, type Role } from '#lib/server/installation.ts';
-import { fromScript, refusedForSignIn } from '#lib/server/sign-in-ended.ts';
+import { forPage, fromScript } from '#lib/server/request-kinds.ts';
+import { refusedForSignIn } from '#lib/server/sign-in-ended.ts';
 import { errorForPage, logUnexpectedError } from '#lib/server/unexpected-errors.ts';
 import { membershipOf } from '#lib/server/users.ts';
 import { languages } from '#lib/language.ts';
@@ -54,9 +55,7 @@ const failSafely: Handle = async ({ event, resolve }) => {
 	try {
 		return await resolve(event);
 	} catch (error) {
-		const forPage =
-			!event.isDataRequest && event.request.headers.get('accept')?.includes('text/html');
-		if (isRedirect(error) || isHttpError(error) || !forPage) throw error;
+		if (isRedirect(error) || isHttpError(error) || !forPage(event)) throw error;
 		const reference = logUnexpectedError(event, error);
 		const language = extractLocaleFromRequest(event.request);
 		const theme = chosenTheme(event.cookies.get(themeCookie));

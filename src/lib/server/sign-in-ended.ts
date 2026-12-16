@@ -1,4 +1,5 @@
 import { error, redirect, type RequestEvent } from '@sveltejs/kit';
+import { fromEnhancedForm, fromScript } from './request-kinds.ts';
 
 // What the tool answers a request that came without a valid session, as
 // where the sign-in has ended. A page's own script is told so with 401, which
@@ -10,27 +11,18 @@ import { error, redirect, type RequestEvent } from '@sveltejs/kit';
 const unauthorised = { message: 'Unauthorized' };
 
 /**
- * Whether the request was made by a page's own script, rather than by a
- * navigation: an enhanced form's, which SvelteKit marks, or a fetch that
- * asks for no page, such as of a file. A request for a page's data is a
- * navigation's, as SvelteKit makes one where a link is followed.
- */
-export function fromScript({ request, isDataRequest }: RequestEvent): boolean {
-	if (request.headers.get('x-sveltekit-action') === 'true') return true;
-	return !isDataRequest && !(request.headers.get('accept') ?? '').includes('text/html');
-}
-
-/**
  * The response to a request of a page's script without a valid session:
  * 401, as an action's error where it was an enhanced form's, which its
  * script reads as SvelteKit's own, and as the tool's error otherwise.
  */
 export function refusedForSignIn(event: RequestEvent): Response {
-	const action = event.request.headers.get('x-sveltekit-action') === 'true';
-	return Response.json(action ? { type: 'error', error: unauthorised } : unauthorised, {
-		status: 401,
-		headers: { 'cache-control': 'private, no-store' }
-	});
+	return Response.json(
+		fromEnhancedForm(event.request) ? { type: 'error', error: unauthorised } : unauthorised,
+		{
+			status: 401,
+			headers: { 'cache-control': 'private, no-store' }
+		}
+	);
 }
 
 /**
