@@ -1,14 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { enhance, type SubmitFunction } from '$app/forms';
+	import { enhance } from '$app/forms';
 	import EntryPage from '#lib/components/entry/entry-page.svelte';
 	import FormField from '#lib/components/entry/form-field.svelte';
 	import LinkFailed from '#lib/components/entry/link-failed.svelte';
-	import { openLink } from '#lib/components/entry/open-link.ts';
+	import { OpenedLink, sendingLinkForm } from '#lib/components/entry/link-page.svelte.ts';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { formatDateTime } from '#lib/format.ts';
-	import { outcomeOfAction, treat, type Failure } from '#lib/outcome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shortestPassword } from '#lib/passwords.ts';
 	import type { PasswordLink } from '#lib/server/users.ts';
@@ -18,49 +17,22 @@
 
 	/** The token of the link, which only the browser sees, in its fragment. */
 	let token = $state('');
-	/** What the link leads to, once the server has said; undefined until then. */
-	let opened = $state<PasswordLink>();
-	/** Why the server could not say what the link leads to, if it could not. */
-	let failure = $state<Failure>();
+	const opening = new OpenedLink<PasswordLink>();
+	/** What the link leads to, once the server has said, and an address with no link as one that is invalid. */
+	const opened = $derived<PasswordLink | undefined>(opening.link);
 
 	onMount(async () => {
 		token = location.hash.slice(1);
-		if (!token) {
-			opened = { status: 'invalid' };
-			return;
-		}
-		await open();
+		if (token) await opening.open(token);
+		else opening.link = { status: 'invalid' };
 	});
 
-	/** Asks the server what the link leads to, showing that it is opening it until it has said, or why it could not. */
-	async function open() {
-		failure = undefined;
-		const opening = await openLink<PasswordLink>(token);
-		if (opening && 'link' in opening) opened = opening.link;
-		else if (opening) failure = opening.failure;
-	}
-
-	/**
-	 * Sets the password, as SvelteKit's enhanced form does, or, where that
-	 * fails, says why in a toast, and keeps what was typed.
-	 */
-	const choosing: SubmitFunction = () => {
-		return async ({ result, update }) => {
-			const outcome = outcomeOfAction(result);
-			switch (outcome.kind) {
-				case 'success':
-				case 'refusal':
-				case 'redirect':
-					return update();
-				default:
-					return treat(outcome, m.set_password_failed());
-			}
-		};
-	};
+	/** Sets the password, or says why it could not in a toast, and keeps what was typed. */
+	const choosing = sendingLinkForm(m.set_password_failed);
 
 	const view = $derived.by(() => {
 		if (form && 'invalidLink' in form) return 'invalid';
-		if (failure) return 'failed';
+		if (opening.failure) return 'failed';
 		return opened?.status ?? 'opening';
 	});
 	/** Until when the link works, in the browser's time zone. */
@@ -78,8 +50,12 @@
 	<EntryPage title={m.link_invalid_title()} organisation={data.organisation?.name}>
 		<p>{m.password_link_invalid_text()}</p>
 	</EntryPage>
-{:else if view === 'failed' && failure}
-	<LinkFailed {failure} organisation={data.organisation?.name} ontryagain={open} />
+{:else if view === 'failed' && opening.failure}
+	<LinkFailed
+		failure={opening.failure}
+		organisation={data.organisation?.name}
+		ontryagain={() => opening.open(token)}
+	/>
 {:else if view === 'opening'}
 	<EntryPage title={m.set_password_title()} organisation={data.organisation?.name}>
 		<p role="status">{m.link_opening()}</p>
