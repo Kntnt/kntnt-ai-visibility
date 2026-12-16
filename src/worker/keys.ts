@@ -158,6 +158,36 @@ export async function lookUpKey(
 }
 
 /**
+ * Those of the organisation's providers, of the keys given by the settings'
+ * name for each provider, whose stored key is the one given, as the key
+ * secret opens it.
+ */
+export async function providersWithKeyStored(
+	db: Executor,
+	organisationId: string,
+	source: KeySource,
+	keys: Record<string, string>
+): Promise<Set<string>> {
+	if (Object.keys(keys).length === 0) return new Set();
+	const rows = await db
+		.select({ provider: providerSetting.provider, ...storedColumns })
+		.from(providerSetting)
+		.where(eq(providerSetting.organisationId, organisationId));
+	return new Set(
+		rows
+			.filter(({ provider, ...columns }) => {
+				const key = storedKeyOf(columns);
+				return (
+					provider in keys &&
+					key !== null &&
+					openKey(source.secret, provider, key.sealed) === keys[provider]
+				);
+			})
+			.map(({ provider }) => provider)
+	);
+}
+
+/**
  * Stores the keys entered for the organisation's providers, by the settings'
  * name for each, sealed with the key secret, with their last four characters
  * and when they were saved, in place of any stored before.

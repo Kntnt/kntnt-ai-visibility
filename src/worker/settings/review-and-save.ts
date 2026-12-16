@@ -14,7 +14,7 @@ import { callsAMonth, type CallsAMonthParts } from '#lib/calls-a-month.ts';
 import type { ChangeData, MadeBy } from '#lib/change-records.ts';
 import { recordChanges } from '#lib/server/change-records.ts';
 import type { Executor } from '#lib/server/db/index.ts';
-import { organisation, providerSetting } from '#lib/server/db/schema.ts';
+import { organisation } from '#lib/server/db/schema.ts';
 import {
 	answersWithHits,
 	countAnswers,
@@ -22,14 +22,7 @@ import {
 	type AnswersWithHits
 } from '#lib/server/hits.ts';
 import { noteDaysBetween } from '#lib/server/noted-days.ts';
-import {
-	keyInEnv,
-	openKey,
-	storeKeys,
-	storedColumns,
-	storedKeyOf,
-	type KeySource
-} from '../keys.ts';
+import { keyInEnv, providersWithKeyStored, storeKeys, type KeySource } from '../keys.ts';
 import { keyVariable, type Provider } from '../providers.ts';
 import { affectsHits, changesBetween, type Unrecorded } from './changes.ts';
 import { checkSettings } from './checks.ts';
@@ -184,36 +177,12 @@ export async function wereSaved(
 	request: ReviewRequest
 ): Promise<{ saved: true } | { saved: false; review: Review }> {
 	const found = await review(db, request);
-	const stored = await keysStored(db, request);
+	const { organisationId, edits, keys: source = noKeySource } = request;
+	const stored = await providersWithKeyStored(db, organisationId, source, keysIn(edits));
 	const left =
 		found.records.length > 0 ||
 		found.unrecorded.some((u) => u.change !== 'api-key' || !stored.has(u.provider));
 	return left ? { saved: false, review: found } : { saved: true };
-}
-
-/** The providers whose key that the edits enter is the one stored, as the key secret opens it. */
-async function keysStored(
-	db: Executor,
-	{ organisationId, edits, keys: source = noKeySource }: ReviewRequest
-): Promise<Set<string>> {
-	const entered = keysIn(edits);
-	if (Object.keys(entered).length === 0) return new Set();
-	const rows = await db
-		.select({ provider: providerSetting.provider, ...storedColumns })
-		.from(providerSetting)
-		.where(eq(providerSetting.organisationId, organisationId));
-	return new Set(
-		rows
-			.filter(({ provider, ...columns }) => {
-				const key = storedKeyOf(columns);
-				return (
-					provider in entered &&
-					key !== null &&
-					openKey(source.secret, provider, key.sealed) === entered[provider]
-				);
-			})
-			.map(({ provider }) => provider)
-	);
 }
 
 /** The review of the edits against the settings before them, with the settings after. */
