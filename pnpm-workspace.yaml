@@ -8,16 +8,7 @@ allowBuilds:
   core-js: false
   es5-ext: false
 engineStrict: true
-# The AI SDK's packages were republished on 9 December 2026, too recently for
-# pnpm's minimum release age; these exact versions are taken on purpose.
-minimumReleaseAgeExclude:
-  - '@ai-sdk/anthropic@4.0.119'
-  - '@ai-sdk/gateway@4.0.166'
-  - '@ai-sdk/google@4.0.137'
-  - '@ai-sdk/openai@4.0.133'
-  - '@ai-sdk/provider-utils@5.0.91'
-  - ai@7.1.4
-# Two development tools pull in versions with known vulnerabilities.
+# Some dependencies pull in versions with known vulnerabilities.
 overrides:
   # drizzle-kit declares a loader that it never loads, and the loader brings
   # esbuild 0.18 (GHSA-67mh-4wv8-2f99). Remove it.
@@ -26,6 +17,12 @@ overrides:
   # minimatch 9 (GHSA-c6wh-w8c3-cv3g, GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4).
   # A patched glob keeps the API that archiver-utils loads but never calls.
   archiver-utils>glob: 14.0.9
+  # The Excel writer's zip archiver, archiver-node, and its readdir-glob ask for
+  # minimatch 10 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4), which only
+  # readdir-glob loads. A patched minimatch 11 keeps the class and the options
+  # that it uses.
+  archiver-node>minimatch: 11.0.13
+  readdir-glob@3>minimatch: 11.0.13
 # CI's audit fails on a dependency with a known vulnerability of high or
 # critical severity. One that can't affect the tool is set aside here by the
 # identifier of its advisory, with a comment that says why. None is.

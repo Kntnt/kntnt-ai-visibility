@@ -136,6 +136,9 @@ test('an error in the tool gives a page that says so, and nothing of the error',
 }) => {
 	await page.goto('/sign-in');
 	const putRight = await refuseSessions(app);
+	// The app is shared by the tests before this one, whose failed sign-ins
+	// Better Auth warns of.
+	const since = app.logged().length;
 	try {
 		await page.getByLabel('Email').fill(administrator.email);
 		await page.getByLabel('Password').fill(administrator.password);
@@ -156,9 +159,10 @@ test('an error in the tool gives a page that says so, and nothing of the error',
 		await expect
 			.poll(() => loggedWith(app, errorId)[0])
 			.toBe(`POST /sign-in?/signIn, role none: ${fault}`);
-		expect(app.logged()).not.toContain('Failed query');
-		expect(app.logged()).not.toContain('Better Auth');
-		expect(app.logged()).not.toContain('SERVER_ERROR');
+		const loggedHere = app.logged().slice(since);
+		expect(loggedHere).not.toContain('Failed query');
+		expect(loggedHere).not.toContain('Better Auth');
+		expect(loggedHere).not.toContain('SERVER_ERROR');
 	} finally {
 		await putRight();
 	}

@@ -7,7 +7,7 @@ WORKDIR /app
 
 # The pnpm version that package.json's packageManager names.
 FROM node AS pnpm
-RUN npm install --global --no-audit --no-fund pnpm@12.28.0
+RUN npm install --global --no-audit --no-fund pnpm@12.29.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
 FROM pnpm AS build

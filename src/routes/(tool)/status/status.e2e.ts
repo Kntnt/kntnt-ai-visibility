@@ -455,7 +455,9 @@ test('while a run is going, the page updates itself every ten seconds, and stops
 	const { going } = scenario;
 	const [, waiting, beingMade] = stored.going.calls;
 	await page.clock.install();
-	await page.goto('/status');
+	// Once the page has hydrated, so that its timer runs before the clock does:
+	// the table shows the same before.
+	await page.goto('/status', { waitUntil: 'networkidle' });
 	const runs = part(page, 'Runs');
 	const latest = runs.locator('tbody').getByRole('row').first().getByRole('cell');
 	await expect(latest).toHaveText([when(going), 'By hand', 'Running', '1', '0', '2']);
