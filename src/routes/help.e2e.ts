@@ -17,7 +17,7 @@ test.beforeEach(async ({ context }) => {
 });
 
 /** The guide to using the tool, at the tag of the release that runs. */
-const usingGuide = `https://github.com/Kntnt/kntnt-ai-visibility/blob/v${packageJson.version}/docs/using.md`;
+const usingGuide = `https://github.com/konzilo/konzilo-ai-visibility/blob/v${packageJson.version}/docs/using.md`;
 
 /** Signs in a user of the role, the template's administrator for an administrator, and gives their name. */
 async function signInAs(page: Page, app: App, role: Role): Promise<string> {

@@ -60,7 +60,7 @@ test('an integrator finds Destinations in the header, with its link to the guide
 		})
 	).toHaveAttribute(
 		'href',
-		`https://github.com/Kntnt/kntnt-ai-visibility/blob/v${packageJson.version}/docs/receivers.md`
+		`https://github.com/konzilo/konzilo-ai-visibility/blob/v${packageJson.version}/docs/receivers.md`
 	);
 	await page.waitForLoadState('networkidle');
 	await addDestination(page, { name: 'Warehouse', address: receiver.url });

@@ -293,7 +293,7 @@ describe('an organisation that the set-up makes', () => {
 		expect(collection.output.slice(0, 4)).toEqual([
 			'Started a run by hand for Exämple Ltd & Co. (example-ltd-co): ' +
 				'0 calls, 0 active questions to 0 providers switched on.',
-			`Kntnt AI Visibility ${packageJson.version}`,
+			`Konzilo AI Visibility ${packageJson.version}`,
 			'Organisation: Exämple Ltd & Co. (example-ltd-co)',
 			'The latest runs, with times in Asia/Tokyo:'
 		]);
@@ -305,7 +305,7 @@ describe('an organisation that the set-up makes', () => {
 		await collection.command(status);
 
 		expect(collection.output).toEqual([
-			`Kntnt AI Visibility ${packageJson.version}`,
+			`Konzilo AI Visibility ${packageJson.version}`,
 			'Organisation: Exämple Ltd & Co. (example-ltd-co)',
 			'No runs yet.'
 		]);

@@ -33,7 +33,7 @@ async function expectPrintedFrame(page: Page, view: string) {
 	await page.emulateMedia({ media: 'print' });
 
 	await expect(printedHeader(page)).toBeVisible();
-	await expect(printedHeader(page)).toContainText('Kntnt AI Visibility');
+	await expect(printedHeader(page)).toContainText('Konzilo AI Visibility');
 	await expect(printedHeader(page)).toContainText('Example Ltd');
 	await expect(printedHeader(page)).toContainText(view);
 	await expect(printedFooter(page)).toBeVisible();
@@ -259,7 +259,7 @@ test('a PDF that Chromium prints from the Overview is A4 portrait, numbers its p
 		// Nothing, such as a chart's axis, runs into the right margin.
 		expect(textRight).toBeLessThanOrEqual(width - mm(14) + 1);
 		expect(text).toContain(`Page ${i + 1} of ${pages.length}`);
-		expect(text).toContain('Kntnt AI Visibility · Example Ltd');
+		expect(text).toContain('Konzilo AI Visibility · Example Ltd');
 		expect(text).toContain('Printed 13 Dec 2026');
 	}
 	// The other two charts are drawn to the paper's width: each one's time axis ends on the page,

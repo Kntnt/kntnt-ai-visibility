@@ -69,7 +69,7 @@ test('an administrator finds every user under the Settings tab, with their role,
 
 	// The Settings tab, at its Users section.
 	await expect(page).toHaveURL(`${app.url}/settings#users`);
-	await expect(page).toHaveTitle('Settings · Kntnt AI Visibility');
+	await expect(page).toHaveTitle('Settings · Konzilo AI Visibility');
 	await expect(page.getByRole('banner').getByRole('link', { name: 'Settings' })).toHaveAttribute(
 		'aria-current',
 		'page'
@@ -334,7 +334,7 @@ test.describe('in Swedish', () => {
 		const email = uniqueEmail('alan');
 		await openSettings(page, 'Användare');
 
-		await expect(page).toHaveTitle('Inställningar · Kntnt AI Visibility');
+		await expect(page).toHaveTitle('Inställningar · Konzilo AI Visibility');
 		await expect(
 			page.getByRole('heading', { level: 2, name: 'Användare', exact: true })
 		).toBeVisible();

@@ -29,7 +29,7 @@ test('an installation with no administrator shows on every page how to make a se
 			page.getByRole('link', { name: 'The guide to running the tool says more.' })
 		).toHaveAttribute(
 			'href',
-			`https://github.com/Kntnt/kntnt-ai-visibility/blob/v${packageJson.version}/docs/running.md#the-first-administrator`
+			`https://github.com/konzilo/konzilo-ai-visibility/blob/v${packageJson.version}/docs/running.md#the-first-administrator`
 		);
 	}
 	await expect(page).toBeAccessible();

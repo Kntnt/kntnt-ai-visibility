@@ -79,7 +79,7 @@ describe('bin/upgrade', () => {
 	});
 
 	describe('checks, and changes nothing where a check fails, with one line for each problem, all at once, and exit code 3', () => {
-		const image = 'ghcr.io/kntnt/kntnt-ai-visibility:0.9.0';
+		const image = 'ghcr.io/konzilo/konzilo-ai-visibility:0.9.0';
 		const found = 'Nothing is changed, since the upgrade to 0.9.0 found these problems:';
 		const dirty =
 			"- The checkout has changes of its own to tracked files, which git status lists. Keep them elsewhere and undo them, as with git stash, since the upgrade checks out the new release's files.";
@@ -111,7 +111,7 @@ describe('bin/upgrade', () => {
 					`Pulling the image ${image}.`,
 					found,
 					dirty,
-					'- There is no tag v0.9.0, even after fetching the tags. The releases are at https://github.com/Kntnt/kntnt-ai-visibility/releases.',
+					'- There is no tag v0.9.0, even after fetching the tags. The releases are at https://github.com/konzilo/konzilo-ai-visibility/releases.',
 					`- The image ${image} is not here, and can't be pulled: Error response from daemon: manifest for ${image} not found: manifest unknown. ` +
 						"A release's image is published some minutes after its tag, so where the release is new, try again in a while.",
 					''
@@ -176,7 +176,7 @@ describe('bin/upgrade', () => {
 
 		const { output, code } = await installation.upgrade('--roll-back', '0.9.0');
 
-		expect(output).toContain('Pulling the image ghcr.io/kntnt/kntnt-ai-visibility:0.9.0.');
+		expect(output).toContain('Pulling the image ghcr.io/konzilo/konzilo-ai-visibility:0.9.0.');
 		expect(code).toBe(0);
 		expect((await installation.docker()).running).toBe('0.9.0');
 	});
@@ -232,7 +232,7 @@ describe('bin/upgrade', () => {
 
 		const listed = [
 			'These releases ask for steps of your own, which their Upgrading sections in the changelog give: 0.9.0, 0.11.0.',
-			'https://github.com/Kntnt/kntnt-ai-visibility/blob/v0.11.0/CHANGELOG.md'
+			'https://github.com/konzilo/konzilo-ai-visibility/blob/v0.11.0/CHANGELOG.md'
 		];
 
 		it('lists them, and stops, changing nothing, with exit code 3, where no terminal can be asked and --steps-taken is not given', async () => {
@@ -262,7 +262,7 @@ describe('bin/upgrade', () => {
 
 			expect(output).toContain(
 				'These releases ask for steps of your own, which their Upgrading sections in the changelog give: 0.9.0.\n' +
-					'https://github.com/Kntnt/kntnt-ai-visibility/blob/v0.10.0/CHANGELOG.md\n'
+					'https://github.com/konzilo/konzilo-ai-visibility/blob/v0.10.0/CHANGELOG.md\n'
 			);
 			expect(code).toBe(0);
 		});
@@ -413,17 +413,31 @@ describe('bin/upgrade', () => {
 			expect(code).toBe(5);
 		});
 
+		it('goes back to a release that names itself otherwise, by the version that status names, with exit code 4', async () => {
+			await installation.setDocker({ names: { '0.8.0': 'An Earlier Name 0.8.0' } });
+
+			const { output, code } = await installation.upgrade('--roll-back', '0.9.0');
+
+			expect(output).toContain(
+				'Went back to 0.8.0, which runs with the data as before the upgrade, from backups/'
+			);
+			expect(code).toBe(4);
+			const docker = await installation.docker();
+			expect(docker.running).toBe('0.8.0');
+			expect(docker.database).toBe('the answers');
+		});
+
 		it('where status names another release than the new one', async () => {
 			await installation.setDocker({
 				failing: [],
-				names: { '0.9.0': '0.8.5' },
+				names: { '0.9.0': 'Konzilo AI Visibility 0.8.5' },
 				logged: { '0.9.0': { worker: ['warn planner: The day’s run is late.'] } }
 			});
 
 			const { output, code } = await installation.upgrade('--roll-back', '0.9.0');
 
 			expect(output).toContain(
-				'The switch to 0.9.0 failed: status names Kntnt AI Visibility 0.8.5, not 0.9.0.\n' +
+				'The switch to 0.9.0 failed: status names Konzilo AI Visibility 0.8.5, not 0.9.0.\n' +
 					'What 0.9.0’s migrate, app and worker logged as warn or error:\n' +
 					'  warn planner: The day’s run is late.\n'
 			);
@@ -545,7 +559,7 @@ describe('bin/upgrade', () => {
 		const { output, code } = await installation.upgrade('--roll-back', '0.9.0');
 
 		expect(code).toBe(0);
-		expect(output).toContain('Kntnt AI Visibility 0.9.0 runs.');
+		expect(output).toContain('Konzilo AI Visibility 0.9.0 runs.');
 		const docker = await installation.docker();
 		expect(docker.running).toBe('0.9.0');
 		expect(docker.database).toBe('the answers');
@@ -554,6 +568,18 @@ describe('bin/upgrade', () => {
 		expect(await installation.backups()).toEqual([
 			{ name: backupBefore('0.9.0'), holds: 'PGDMP the answers', mode: 0o600 }
 		]);
+	});
+
+	it('takes a new release that names itself otherwise as running, by the version that status names, with exit code 0', async () => {
+		await installation.release('0.9.0');
+		await installation.setDocker({ names: { '0.9.0': 'A Later Name 0.9.0' } });
+
+		const { output, code } = await installation.upgrade('--roll-back', '0.9.0');
+
+		expect(output).toContain('A Later Name 0.9.0 runs.');
+		expect(code).toBe(0);
+		expect((await installation.docker()).running).toBe('0.9.0');
+		expect(await installation.checkout()).toBe('v0.9.0');
 	});
 
 	it('runs the new release’s own bin/upgrade, from outside the checkout, with the options given, and exits as it does', async () => {

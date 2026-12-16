@@ -358,7 +358,7 @@ test('an administrator finds Status after Settings, with the runs, the calls sti
 
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Status');
 	await expect(page).toHaveURL(/\/status$/);
-	await expect(page).toHaveTitle('Status · Kntnt AI Visibility');
+	await expect(page).toHaveTitle('Status · Konzilo AI Visibility');
 	await expect(tabs(page).filter({ hasText: 'Status' })).toHaveAttribute('aria-current', 'page');
 	await expect(
 		page.getByText('A run is going, so this page updates itself every ten seconds.')
@@ -443,7 +443,7 @@ test('an administrator sees the release that runs, by the version in package.jso
 	await page.goto('/status');
 
 	await expect(
-		page.getByText(`Kntnt AI Visibility ${packageJson.version}`, { exact: true })
+		page.getByText(`Konzilo AI Visibility ${packageJson.version}`, { exact: true })
 	).toBeVisible();
 });
 
@@ -553,7 +553,7 @@ test.describe('in Swedish', () => {
 
 		await expect(tabs(page)).toHaveText(['Översikt', 'Inställningar', 'Status', 'Destinationer']);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Status');
-		await expect(page).toHaveTitle('Status · Kntnt AI Visibility');
+		await expect(page).toHaveTitle('Status · Konzilo AI Visibility');
 		await expect(
 			page.getByText('En körning pågår, så sidan uppdaterar sig själv var tionde sekund.')
 		).toBeVisible();

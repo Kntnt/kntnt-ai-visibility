@@ -89,7 +89,7 @@ async function askGitHub(
 		const response = await gitHubFetch(latestReleaseAddress, {
 			headers: {
 				accept: 'application/vnd.github+json',
-				'user-agent': 'Kntnt-AI-Visibility',
+				'user-agent': 'Konzilo-AI-Visibility',
 				'x-github-api-version': '2022-11-28'
 			},
 			signal: AbortSignal.any([signal, timeout])

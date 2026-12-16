@@ -92,7 +92,7 @@ export async function send(
 	const sentAt = new Date();
 	const headers: OutgoingHttpHeaders = {
 		'content-type': 'application/json',
-		'user-agent': 'Kntnt-AI-Visibility',
+		'user-agent': 'Konzilo-AI-Visibility',
 		'webhook-id': id,
 		'webhook-timestamp': String(Math.floor(sentAt.getTime() / 1000)),
 		'webhook-signature': webhook.sign(id, sentAt, body)

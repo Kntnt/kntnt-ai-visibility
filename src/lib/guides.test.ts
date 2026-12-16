@@ -6,10 +6,10 @@ import { guideAddress, guides } from './guides.ts';
 
 test('a link to a guide leads to it, or to a heading of it, at the tag of the release', () => {
 	expect(guideAddress(guides.using, '0.7.0')).toBe(
-		'https://github.com/Kntnt/kntnt-ai-visibility/blob/v0.7.0/docs/using.md'
+		'https://github.com/konzilo/konzilo-ai-visibility/blob/v0.7.0/docs/using.md'
 	);
 	expect(guideAddress(guides.firstAdministrator, '0.7.0')).toBe(
-		'https://github.com/Kntnt/kntnt-ai-visibility/blob/v0.7.0/docs/running.md#the-first-administrator'
+		'https://github.com/konzilo/konzilo-ai-visibility/blob/v0.7.0/docs/running.md#the-first-administrator'
 	);
 });
 
