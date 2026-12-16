@@ -10,7 +10,7 @@ import {
 	noteReportedModel
 } from './calls.ts';
 import { deliverDays, planDeliveries } from './destinations/deliveries.ts';
-import { planRuns } from './planner.ts';
+import { noteWorkerHeartbeat, planRuns } from './planner.ts';
 import {
 	analysisQueue,
 	callQueue,
@@ -56,7 +56,8 @@ export interface Worker {
  * worker, so its limit is the limit. It plans the scheduled runs every
  * minute, so that a run due in the day's last minute starts that day, and at
  * once when it starts after missing a time to plan, so that a run missed while
- * the worker was down starts as soon as it is back. When it plans, it also
+ * the worker was down starts as soon as it is back. Before it plans, it notes
+ * the worker's heartbeat. When it plans, it also
  * ends the attempts that were left running, gives each waiting call that lost
  * its job a new one, or fails it once its deadline is past, and starts the
  * analysis, which a call also starts once it has stored its answer. It starts the analysis at
@@ -120,6 +121,7 @@ export async function startWorker(services: Services): Promise<Worker> {
 			})
 	);
 	await work(plannerQueue, 'planner', polling, async () => {
+		await noteWorkerHeartbeat(services);
 		try {
 			await startAnalysis(services);
 			await planRuns(services);
