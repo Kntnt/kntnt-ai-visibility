@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { eq } from 'drizzle-orm';
 import { user } from '#lib/server/db/schema.ts';
 import { showSection } from '#test/browser/settings.ts';
-import { expect, test } from '#test/browser/test.ts';
+import { expect, newClientAddress, test } from '#test/browser/test.ts';
 import { administrator } from '#test/browser/templates.ts';
 import { addTestUser, signIn } from '#test/browser/users.ts';
 
@@ -254,7 +254,10 @@ test('a new observer goes from the link to the Overview, and sees no settings', 
 	const dialog = await addOnPage(page, { name: 'Grace Hopper', email });
 	const link = await linkIn(dialog);
 
-	const theirs = await browser.newContext({ baseURL: app.url });
+	const theirs = await browser.newContext({
+		baseURL: app.url,
+		extraHTTPHeaders: { 'X-Forwarded-For': newClientAddress() }
+	});
 	const observer = await theirs.newPage();
 	await observer.goto(link);
 	await expect(observer.getByText(`For ${email}.`)).toBeVisible();

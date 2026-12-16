@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { sql } from 'drizzle-orm';
-import { expect, test, type App } from '#test/browser/test.ts';
+import { expect, newClientAddress, test, type App } from '#test/browser/test.ts';
 import { administrator } from '#test/browser/templates.ts';
 import { addTestUser, signIn, signInTheAdministrator } from '#test/browser/users.ts';
 
@@ -341,7 +341,8 @@ test.describe('in Swedish', () => {
 		const context = await browser.newContext({
 			baseURL: app.url,
 			locale: 'sv-SE',
-			javaScriptEnabled: false
+			javaScriptEnabled: false,
+			extraHTTPHeaders: { 'X-Forwarded-For': newClientAddress() }
 		});
 		const page = await context.newPage();
 		await page.goto('/sign-in');

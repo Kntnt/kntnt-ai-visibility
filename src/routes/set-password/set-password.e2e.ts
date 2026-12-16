@@ -108,7 +108,10 @@ test('a new password replaces the old one, and signs the user out everywhere els
 	browser
 }) => {
 	const grace = await addTestUser(app, { name: 'Grace Hopper', password: 'the old password' });
-	const elsewhere = await browser.newContext({ baseURL: app.url });
+	const elsewhere = await browser.newContext({
+		baseURL: app.url,
+		extraHTTPHeaders: { 'X-Forwarded-For': newClientAddress() }
+	});
 	const other = await elsewhere.newPage();
 	await signIn(other, grace.email, 'the old password');
 
