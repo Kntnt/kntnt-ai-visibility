@@ -388,7 +388,7 @@ The tool sends its own security headers, so that they hold behind a shared web s
   - `connect-src` allows the tool;
   - `object-src` is `'none'`, and `base-uri` and `form-action` allow the tool;
   - `frame-ancestors` is `'none'`, so that no other site can frame the tool.
-- **The other headers:** the server hook sets `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, and `Strict-Transport-Security` for a year where the public address is HTTPS, on every response. The hook's own failure page gets the same headers, and inline styles that the policy allows.
+- **The other headers:** the app's web server, `src/server.ts`, which runs the handler that SvelteKit's adapter-node builds in place of the adapter's own server, sets `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, and `Strict-Transport-Security` for a year where the public address is HTTPS, on every response, before the handler: the static files, SvelteKit's refusal of a form sent from another site and its own response where the hooks fail, which never reach the hooks, among them. It sets the policy too, which the one that SvelteKit gives a page, with its nonces, replaces, so that the hook's own failure page has it, with the inline styles that it allows. A redirect that a hook throws, such as to sign-in, is SvelteKit's own, so that a cookie that a hook set before it goes with it, as when Better Auth deletes the cookie of a session that has ended.
 - **The cookies:** the theme cookie and the language cookie are `SameSite=Lax`, and `Secure` where the public address is HTTPS. The session cookie stays as it is.
 - **The open routes:** sign-in, set-up, set-password, `/health`, the error pages and the static files alone can be reached without a session. Every other page sends a visitor to sign-in, and every other action and endpoint refuses one. A browser test lists the app's routes and checks each one outside the open list, so that a new route is never open by mistake.
 
@@ -645,7 +645,8 @@ The project supplies a Docker image with everything the tool needs and a Compose
 - **The migrations:** at start, the worker and every command compare the migrations applied in the database with those that their release carries, so that they never fail silently every minute or write to tables they don't know.
   - A database that lacks some is refused, with a line that says to run `docker compose up`, which runs `migrate` first.
   - A database migrated by a later release is refused too, with a line that says so.
-- **Stopping:** the worker handles the signals to stop from the moment it begins, so that one sent while it starts stops it at once. Compose runs the app and the worker with an init process, so that the signals reach Node.
+- **The app's web server,** `src/server.ts`, checks the environment and gives SvelteKit the public address as `ORIGIN` before any of SvelteKit's code runs, and writes the app's start line once it listens, through the log module, so that every line that the app writes begins with its level.
+- **Stopping:** the worker handles the signals to stop from the moment it begins, so that one sent while it starts stops it at once. The app takes no more requests once told to stop, and exits once those under way have finished, within ten seconds. Compose runs the app and the worker with an init process, so that the signals reach Node.
 
 ### The log
 

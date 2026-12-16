@@ -13,7 +13,12 @@ test('behind Caddy, every kind of response carries the policy and the other secu
 }) => {
 	const responses = await responsesOfEachKind(page, app);
 
-	expect(Object.keys(responses)).toHaveLength(10);
+	expect(Object.keys(responses)).toHaveLength(13);
+	expect(responses['a static file'].status()).toBe(200);
+	expect(responses['the refusal of a form sent from another site'].status()).toBe(403);
+	expect(responses['SvelteKit’s response where the hooks fail for a page’s data'].status()).toBe(
+		500
+	);
 	for (const [kind, response] of Object.entries(responses)) {
 		expectSecurityHeaders(kind, response, true);
 	}

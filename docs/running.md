@@ -148,7 +148,7 @@ docker compose up -d
 - **Only Caddy can be reached from outside.** No other container has ports on the host.
 - **Pinned images.** The tool's image is that of the version in `.env`. It is built on an image of Node.js pinned by digest, with the packages pinned to exact versions, and the images of PostgreSQL and Caddy are pinned by digest too, so that every installation of a version runs the same thing.
 - **Hardened containers.** Every container has a read-only file system with a temporary `/tmp`, drops every capability and cannot gain new privileges. The app and the worker run under an init process, so that they stop at once when told to.
-- **Security headers.** The app sends its own, so that they hold whatever web server stands in front of it: a Content Security Policy that lets no script run but the tool's own and no other site frame its pages, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, and, where the public address is HTTPS, `Strict-Transport-Security`, which has a browser that has opened the tool reach its address over HTTPS alone for a year. The theme's and the language's cookies go to the tool alone, and over HTTPS alone where it is served so. The static files, such as the pages' scripts and the logo, which the app's server serves before the tool's own code, go without the headers.
+- **Security headers.** The app sends its own, so that they hold whatever web server stands in front of it: a Content Security Policy that lets no script run but the tool's own and no other site frame its pages, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, and, where the public address is HTTPS, `Strict-Transport-Security`, which has a browser that has opened the tool reach its address over HTTPS alone for a year. The theme's and the language's cookies go to the tool alone, and over HTTPS alone where it is served so. Every response carries the headers, the static files, such as the pages' scripts and the logo, among them.
 - **Logs.** Docker keeps each service's log, which `docker compose logs` shows, such as `docker compose logs -f worker` for the worker's, with the calls that failed, as [The log](#the-log) describes.
 
 ## The environment
@@ -584,7 +584,7 @@ error app [7F3A9C2D]: POST /(tool)/status?/start, role administrator: getaddrinf
           max-file: '10'
   ```
 
-- **No secret.** No line that the tool writes holds an API key, a destination's secret, a session, set-up or password token, a password, or the values of a database query: a database's error is logged by the database's own reason. A log can be shared when you ask for help. Lines that the tool doesn't write itself come as their makers write them: the app's web server's `Listening on http://0.0.0.0:3000`; the warnings of Better Auth, the library that signs users in, such as one when the database fails during a sign-in, which gives the query that failed but none of its values; the error of a migration that fails, which gives the migration's SQL; and the logs of PostgreSQL and Caddy. Caddy logs no requests.
+- **No secret.** No line that the tool writes holds an API key, a destination's secret, a session, set-up or password token, a password, or the values of a database query: a database's error is logged by the database's own reason. A log can be shared when you ask for help. Every line of the app, the worker and `migrate` begins with its level, those of Better Auth, the library that signs users in, among them. The logs of PostgreSQL and Caddy come as they write them. Caddy logs no requests.
 
 ## Troubleshooting
 
