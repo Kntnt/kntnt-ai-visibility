@@ -17,10 +17,13 @@
 	let {
 		organisation,
 		user,
+		version,
 		overviewQuery = ''
 	}: {
 		organisation?: { name: string };
-		user?: { name: string; email: string; role: Role };
+		user: { name: string; email: string; role: Role };
+		/** The version of the release that runs, whose guide Help opens. */
+		version: string;
 		/** The query string that chooses what the Overview shows, which its tab keeps. */
 		overviewQuery?: OverviewQuery;
 	} = $props();
@@ -53,7 +56,7 @@
 			>
 				{m.overview()}
 			</a>
-			{#if user?.role === 'administrator'}
+			{#if user.role === 'administrator'}
 				<a
 					href={resolve('/(tool)/settings')}
 					aria-current={page.url.pathname.startsWith('/settings') ? 'page' : undefined}
@@ -69,7 +72,7 @@
 					{m.status()}
 				</a>
 			{/if}
-			{#if connectsDestinations(user?.role)}
+			{#if connectsDestinations(user.role)}
 				<a
 					href={resolve('/(tool)/destinations')}
 					aria-current={page.url.pathname.startsWith('/destinations') ? 'page' : undefined}
@@ -81,9 +84,7 @@
 		</nav>
 		<div class="ml-auto flex items-center gap-2">
 			<ThemeButton />
-			{#if user}
-				<UserMenu {user} />
-			{/if}
+			<UserMenu {user} {version} />
 		</div>
 	</div>
 </header>

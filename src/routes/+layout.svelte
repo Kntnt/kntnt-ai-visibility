@@ -43,9 +43,9 @@
 <Tooltip.Provider>
 	<PrintFrame organisation={data.organisation?.name} {view} today={data.today}>
 		{#if data.notice === 'no administrator'}
-			<NotSetUp />
+			<NotSetUp version={data.version} />
 		{:else if data.notice === 'several organisations'}
-			<SeveralOrganisations />
+			<SeveralOrganisations version={data.version} />
 		{:else}
 			{@render children()}
 		{/if}

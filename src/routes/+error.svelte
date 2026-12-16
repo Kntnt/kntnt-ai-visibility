@@ -41,7 +41,7 @@
 {/snippet}
 
 {#if data.user}
-	<Header organisation={data.organisation} user={data.user} />
+	<Header organisation={data.organisation} user={data.user} version={data.version} />
 	<DeliveryWarning warning={data.deliveryWarning} role={data.user.role} />
 
 	<main class="mx-auto flex max-w-[1320px] flex-col gap-4 px-4 py-6 print:p-0">

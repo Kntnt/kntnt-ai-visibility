@@ -16,6 +16,7 @@ import {
 import { expect, test } from '#test/browser/signed-in.ts';
 import { startReceiver } from '#test/receiver.ts';
 import { sealSecret } from '../../../worker/destinations/secret.ts';
+import packageJson from '../../../../package.json' with { type: 'json' };
 
 // Destinations, with the administrator of Example Ltd, in London, signed in,
 // a key secret set and a few answers, the first on `firstAnswerDay`, which
@@ -31,6 +32,9 @@ const today = () =>
 	new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' }).format(
 		new Date(`${dayIn('Europe/London', new Date())}T00:00:00Z`)
 	);
+
+/** The guide to writing a receiver, at the tag of the release that runs. */
+const receiversGuide = `https://github.com/Kntnt/kntnt-ai-visibility/blob/v${packageJson.version}/docs/receivers.md`;
 
 /** Opens Destinations by its tab in the page's header, once it has hydrated. */
 async function openDestinations(page: Page): Promise<void> {
@@ -516,6 +520,29 @@ test('Destinations prints its destinations without their controls, and never a s
 	await expect(page.locator('body')).not.toContainText(secret);
 });
 
+test('Destinations links to the guide to writing a receiver at the tag of the release that runs, in a tab of its own, and doesn’t print the link', async ({
+	page,
+	context
+}) => {
+	await context.route('https://github.com/**', (route) =>
+		route.fulfill({ contentType: 'text/html', body: '<title>A guide</title>' })
+	);
+	await openDestinations(page);
+	const guide = page.getByRole('link', {
+		name: 'The guide to writing a receiver gives the format of the deliveries.'
+	});
+	await expect(guide).toHaveAttribute('href', receiversGuide);
+
+	const opened = context.waitForEvent('page');
+	await guide.click();
+	await expect(await opened).toHaveURL(receiversGuide);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Destinations');
+
+	await page.emulateMedia({ media: 'print' });
+	await expect(page.getByRole('heading', { level: 1, name: 'Destinations' })).toBeVisible();
+	await expect(guide).toBeHidden();
+});
+
 test.describe('in Swedish', () => {
 	test.use({ locale: 'sv-SE' });
 
@@ -524,6 +551,11 @@ test.describe('in Swedish', () => {
 		await page.getByRole('banner').getByRole('link', { name: 'Destinationer' }).click();
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Destinationer');
 		await expect(page.getByText('Ingen destination är inkopplad än.')).toBeVisible();
+		await expect(
+			page.getByRole('link', {
+				name: 'Leveransernas format står i guiden om att skriva en mottagare.'
+			})
+		).toHaveAttribute('href', receiversGuide);
 		await page.waitForLoadState('networkidle');
 
 		await page.getByRole('button', { name: 'Lägg till destination' }).click();
