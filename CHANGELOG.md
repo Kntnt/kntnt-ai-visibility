@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.1] – 2026-12-17
+
+### Upgrading
+
+No step of your own is needed.
+
+Upgrade with `bin/upgrade 0.8.1`, as [Upgrading](docs/running.md#upgrading) says.
+
+### Changed
+
+- Nothing but the version. This release was made so that an upgrade from 0.8.0 with `bin/upgrade` could be tried on a running installation, which no release before it allowed.
+
 ## [0.8.0] – 2026-12-16
 
 ### Upgrading
